@@ -5351,7 +5351,7 @@ def _resolve_net_js(relays_file=None, auto_relays=True):
         patched = encode_relays.patch_source(io_utils.read_text(tpl_path), entries)
         print("relays: %d built-in (obfuscated from %s)" % (len(entries), relays_file), flush=True)
         return _minify_inline_js(patched)
-    staged = io_utils.read_text(staged_path)
+    staged = text(staged_path)
     if not auto_relays:
         # The staged copy may be minified and already contain a local table.
         clean = encode_relays.patch_source(io_utils.read_text(tpl_path), [])
