@@ -86,7 +86,7 @@ Bad (DO NOT WRITE):
      ```bash
      python3 scripts/verify_patches_composition.py
      ```
-   - New TeaVM twins of previously unpatched MC classes must use `"isolated": true` in `patches/manifest.json`, be listed in `.gitignore`, AND have both `.class` and `$*.class` excluded from `flippedJar` in `game263/build.gradle.kts` (otherwise `flippedJar` shadows the twin at TeaVM link time).
+   - New TeaVM twins of previously unpatched MC classes must use `"isolated": true` in `patches/manifest.json`, be listed in `.gitignore`, AND have both `.class` and `$*.class` excluded from `flippedJar` in `gradle/game263/flipped-jar-excludes.txt` (otherwise `flippedJar` shadows the twin at TeaVM link time). `game263/build.gradle.kts` passes this file to `scripts/fabric_bake/FlipClassVersions.java` after declaring it as a task input.
 2. **TeaVM `@JSBody` strict ES5**:
    - Every `@JSBody` script in Java must be strict ES5: use `var` and `function() {}` only.
    - Forbidden in `@JSBody`: `const`, `let`, `=>`, `Object.assign`, template literals, `.innerHTML`, `</script`, `<!--`, `]]>`.
@@ -94,10 +94,14 @@ Bad (DO NOT WRITE):
    - Never emit raw `</script`, `<!--`, or `]]>` in JS strings or comments.
    - Never use `.innerHTML` for UI modals or overlays; build DOM elements with `document.createElement` and `textContent`.
    - Keep `scripts/make_offline.py` needle checks (`_check_index_html()`) and `PACKED_SCRIPTS` in sync with `target_teavm_263/wasm-gc/index.html` and `scripts/stage_site.py`.
-4. **Verification before commit / release**:
+4. **Fast iteration**:
+   - Run `python scripts/dev_check.py` for the JAR-free checks. GitHub Actions runs `python3 scripts/dev_check.py --ci`.
+   - See [Build architecture](docs/BUILD_ARCHITECTURE.md) for the Gradle and Python modules, which steps to rerun, and when to use `--fast`, `--daemon` and `--source-workers`.
+5. **Full local verification before commit / release**:
    - `python3 scripts/verify_patches_composition.py`
    - `python3 scripts/jvm_translator_selfcheck.py`
    - `python3 scripts/webgpu_selfcheck.py`
-   - `python3 scripts/simd_kernels_selfcheck.py`
+   - `python3 scripts/wasm_simd/simd_kernels_selfcheck.py` (on Windows, add `--clang <path-to-zig-or-wasm-clang>` if system Clang lacks the `wasm32` target).
+   - Run `python3 scripts/java_es5_audit.py --compile` on a bootstrapped checkout, then verify the link and test the staged and offline builds in a browser.
    - `node --check` on all edited `.js` files and `python3 -m py_compile` on all edited `.py` files.
    - Validate `webcraft-version.json` parses cleanly and its `version` matches the top entry in `releases[]`.
