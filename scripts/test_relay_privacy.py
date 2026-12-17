@@ -64,11 +64,14 @@ class RelayPrivacy(unittest.TestCase):
             self.assertEqual(relays.current(self.stage(source, True)), ("", []))
         with self.assertRaises(stage_site.StageError):
             self.stage(self.template, True, self.file)
-        (self.root / "minecraft-web-net.js").write_text(private, encoding="utf-8")
-        with patch.object(make_offline, "SRC", str(self.root)), \
-                patch.object(make_offline, "_minify_inline_js", lambda s: s):
-            self.assertEqual(make_offline._resolve_net_js(), private)
-            self.assertEqual(relays.current(make_offline._resolve_net_js(auto_relays=False)), ("", []))
+        staged = self.root / "minecraft-web-net.js"
+        for newline in ("\n", "\r\n"):
+            with self.subTest(newline=newline), patch.object(make_offline, "SRC", str(self.root)), \
+                    patch.object(make_offline, "_minify_inline_js", lambda s: s):
+                expected = private.replace("\r\n", "\n").replace("\n", newline)
+                staged.write_bytes(expected.encode("utf-8"))
+                self.assertEqual(make_offline._resolve_net_js(), expected)
+                self.assertEqual(relays.current(make_offline._resolve_net_js(auto_relays=False)), ("", []))
 
     def test_invalid_input_does_not_leak_values_to_build_logs(self):
         with self.assertRaises(SystemExit) as caught:
