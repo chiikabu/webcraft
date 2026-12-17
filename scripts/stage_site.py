@@ -149,7 +149,8 @@ def find_wgsl_translator_wasm(explicit=None, engine_dir=None):
 def naga_fingerprint(naga_path):
     try:
         identity = tools.tool_fingerprint(naga_path)
-        return identity.get("version") or "%d:%d" % (identity["size"], identity["mtime"])
+        ver = identity.get("version") or "%d:%d" % (identity["size"], identity["mtime"])
+        return "%s:%s" % (ver, identity["sha256"][:16])
     except OSError:
         return str(naga_path)
 

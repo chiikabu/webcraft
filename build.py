@@ -28,6 +28,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import urllib.request
 import zipfile
 
@@ -77,10 +78,18 @@ def find_naga(explicit=None):
 def find_tool(env_var, name, extra_candidates=()):
     return tools.find_tool(env_var, name, extra_candidates)
 
-def _wgsl_translator_stamp(crate_dir):
+def _find_wgsl_wasm_opt():
+    home = os.path.expanduser("~")
+    wopt_exe = "wasm-opt.exe" if os.name == "nt" else "wasm-opt"
+    return find_tool("WASM_OPT", "wasm-opt", [
+        os.path.join(home, "emsdk", "upstream", "bin", wopt_exe),
+    ])
+
+def _wgsl_translator_stamp(crate_dir, *, wasm_opt=True, wopt_identity=None):
     h = hashlib.sha256()
     watched = [
         os.path.join(crate_dir, "Cargo.toml"),
+        os.path.join(crate_dir, "Cargo.lock"),
         os.path.join(crate_dir, ".cargo", "config.toml"),
     ]
     src_dir = os.path.join(crate_dir, "src")
@@ -98,6 +107,8 @@ def _wgsl_translator_stamp(crate_dir):
         with open(path, "rb") as handle:
             h.update(handle.read())
         h.update(b"\0")
+    h.update(b"mode\0")
+    h.update(io_utils.json_bytes({"wasm_opt": bool(wasm_opt), "wopt": wopt_identity}))
     return h.hexdigest()
 
 def build_wgsl_translator(force=False, wasm_opt=True, optional=False):
@@ -110,7 +121,9 @@ def build_wgsl_translator(force=False, wasm_opt=True, optional=False):
         if optional:
             return out_wasm if os.path.isfile(out_wasm) else None
         fail("wgsl-translator crate not found at " + crate_dir)
-    stamp = _wgsl_translator_stamp(crate_dir)
+    wopt = _find_wgsl_wasm_opt() if wasm_opt else None
+    wopt_identity = tools.tool_fingerprint(wopt) if wopt else None
+    stamp = _wgsl_translator_stamp(crate_dir, wasm_opt=wasm_opt, wopt_identity=wopt_identity)
     if (not force and os.path.isfile(out_wasm) and os.path.isfile(stamp_path)
             and read_text(stamp_path).strip() == stamp):
         print("wgsl-translator up to date (%s)" % os.path.relpath(out_wasm, ROOT))
@@ -163,34 +176,35 @@ def build_wgsl_translator(force=False, wasm_opt=True, optional=False):
     os.makedirs(out_dir, exist_ok=True)
     part = out_wasm + ".part"
     shutil.copyfile(built, part)
-    if wasm_opt:
-        wopt_exe = "wasm-opt.exe" if os.name == "nt" else "wasm-opt"
-        wopt = find_tool("WASM_OPT", "wasm-opt", [
-            os.path.join(home, "emsdk", "upstream", "bin", wopt_exe),
-        ])
-        if wopt:
-            opt_part = out_wasm + ".opt.part"
-            try:
-                run([
-                    wopt, "-Oz",
-                    "--enable-bulk-memory",
-                    "--enable-bulk-memory-opt",
-                    "--enable-nontrapping-float-to-int",
-                    "--enable-sign-ext",
-                    "--enable-mutable-globals",
-                    "--enable-multivalue",
-                    "--enable-reference-types",
-                    "--strip-debug",
-                    "--strip-producers",
-                    "--strip-target-features",
-                    part, "-o", opt_part,
-                ])
-                os.replace(opt_part, part)
-            except subprocess.CalledProcessError:
-                if os.path.exists(opt_part):
-                    os.unlink(opt_part)
+    opt_failed = False
+    if wasm_opt and wopt:
+        opt_part = out_wasm + ".opt.part"
+        try:
+            run([
+                wopt, "-Oz",
+                "--enable-bulk-memory",
+                "--enable-bulk-memory-opt",
+                "--enable-nontrapping-float-to-int",
+                "--enable-sign-ext",
+                "--enable-mutable-globals",
+                "--enable-multivalue",
+                "--enable-reference-types",
+                "--strip-debug",
+                "--strip-producers",
+                "--strip-target-features",
+                part, "-o", opt_part,
+            ])
+            os.replace(opt_part, part)
+        except subprocess.CalledProcessError:
+            opt_failed = True
+            if os.path.exists(opt_part):
+                os.unlink(opt_part)
     os.replace(part, out_wasm)
-    write_text(stamp_path, stamp + "\n")
+    if opt_failed:
+        if os.path.exists(stamp_path):
+            os.unlink(stamp_path)
+    else:
+        write_text(stamp_path, stamp + "\n")
     print("wrote %s (%.2f MB)" % (os.path.relpath(out_wasm, ROOT), os.path.getsize(out_wasm) / 1e6))
     return out_wasm
 
@@ -328,33 +342,36 @@ def step_jar(inputs):
             and sha(inputs.patched_jar) == previous.get("sha256")):
         print("patched jar up to date (%s)" % os.path.relpath(inputs.patched_jar, ROOT))
         return
-    classes = os.path.join(BUILD, "patched-classes")
-    shutil.rmtree(classes, ignore_errors=True)
-    os.makedirs(classes)
+    os.makedirs(BUILD, exist_ok=True)
     extra = [download(spec, os.path.join(BUILD, "tools")) for spec in inputs.manifest.get("compile_only", [])]
     classpath = os.pathsep.join([inputs.jar] + libraries + extra)
-    argfile = os.path.join(BUILD, "javac.args")
-    with open(argfile, "w", encoding="utf-8") as f:
-        f.write("\n".join(options) + "\n-d\n\"%s\"\n-cp\n\"%s\"\n"
-                % (classes.replace("\\", "/"), classpath.replace("\\", "/")))
-        f.writelines('"%s"\n' % path.replace("\\", "/") for path in sources)
-    run([javac, "@" + argfile])
-    replaced = {}
-    for folder, _, names in os.walk(classes):
-        for name in names:
-            path = os.path.join(folder, name)
-            replaced[os.path.relpath(path, classes).replace(os.sep, "/")] = path
-    with io_utils.atomic_path(inputs.patched_jar) as part, zipfile.ZipFile(inputs.jar) as source, \
-            zipfile.ZipFile(part, "w", compression, compresslevel=level) as target:
-        for info in source.infolist():
-            name = info.filename
+    with tempfile.TemporaryDirectory(prefix="patched-classes-", dir=BUILD) as work:
+        classes = os.path.join(work, "classes")
+        os.makedirs(classes)
+        argfile = os.path.join(work, "javac.args")
+        with open(argfile, "w", encoding="utf-8") as f:
+            f.write("\n".join(options) + "\n-d\n\"%s\"\n-cp\n\"%s\"\n"
+                    % (classes.replace("\\", "/"), classpath.replace("\\", "/")))
+            f.writelines('"%s"\n' % path.replace("\\", "/") for path in sources)
+        run([javac, "@" + argfile])
+        replaced = {}
+        for folder, _, names in os.walk(classes):
+            for name in names:
+                path = os.path.join(folder, name)
+                replaced[os.path.relpath(path, classes).replace(os.sep, "/")] = path
+        with io_utils.atomic_path(inputs.patched_jar) as part:
+            with zipfile.ZipFile(inputs.jar) as source, \
+                    zipfile.ZipFile(part, "w", compression, compresslevel=level) as target:
+                for info in source.infolist():
+                    name = info.filename
 
-            if name in replaced or (name.startswith("META-INF/") and name.endswith(signatures)):
-                continue
-            target.writestr(info, source.read(name))
-        for name in sorted(replaced):
-            target.write(replaced[name], name)
-    io_utils.write_stamp(stamp_path, {"key": jar_stamp, "sha256": sha(inputs.patched_jar)})
+                    if name in replaced or (name.startswith("META-INF/") and name.endswith(signatures)):
+                        continue
+                    target.writestr(info, source.read(name))
+                for name in sorted(replaced):
+                    target.write(replaced[name], name)
+            built_sha = sha(part)
+    io_utils.write_stamp(stamp_path, {"key": jar_stamp, "sha256": built_sha})
     print("wrote %s (%d classes replaced or added)" % (os.path.relpath(inputs.patched_jar, ROOT), len(replaced)))
 
 def step_compiler(inputs):

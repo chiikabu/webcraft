@@ -590,7 +590,7 @@ def validate_webcraft_version(data: object) -> list[str]:
     if not valid_date(data.get("releaseDate")):
         errors.append("webcraft-version.json releaseDate must be a YYYY-MM-DD date")
     ver = data.get("version")
-    semver = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*)?")
+    semver = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9.]+)?")
     if not isinstance(ver, str) or not semver.fullmatch(ver):
         errors.append(f"webcraft-version.json invalid semver {ver!r}")
     releases = data.get("releases")

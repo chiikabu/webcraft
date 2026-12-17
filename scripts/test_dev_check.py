@@ -156,6 +156,7 @@ class VersionTests(unittest.TestCase):
     def test_bad_schema_dates_and_top_entry(self):
         for invalid in ({"schemaVersion": True}, {"schemaVersion": 2}, {"releases": []},
                         {"releases": {}}, {"releases": [None]}, {"version": "26.3.4"},
+                        {"version": "26.3.99-rc-1"},
                         {"releaseDate": "20261217"}, {"releaseDate": "2026-02-30"}):
             with self.subTest(invalid=invalid):
                 self.assertTrue(audit.validate_webcraft_version({**self.feed, **invalid}))

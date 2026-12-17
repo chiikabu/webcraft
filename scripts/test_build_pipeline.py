@@ -21,6 +21,7 @@ sys.path.insert(0, str(ROOT))
 import build
 import optimize_engine
 import source_edits
+import stage_site
 from buildlib import engine_cache, io_utils, tools
 
 
@@ -304,7 +305,12 @@ class Reconstruction(Workspace):
     def test_jar_stamp_and_integrity(self):
         self.reconstruct()
         self.run.reset_mock()
-        self.run.side_effect = lambda cmd: self.write("build/patched-classes/p/A.class", b"patched")
+        def fake_javac(cmd):
+            lines = Path(cmd[1][1:]).read_text(encoding="utf-8").splitlines()
+            out_dir = Path(lines[lines.index("-d") + 1].strip('"'))
+            io_utils.write_bytes_atomic(out_dir / "p/A.class", b"patched")
+
+        self.run.side_effect = fake_javac
         build.step_jar(self.inputs)
         with zipfile.ZipFile(self.inputs.patched_jar) as jar:
             self.assertEqual(jar.read("p/A.class"), b"patched")
@@ -388,7 +394,7 @@ class Engine(Workspace):
         self.assertEqual(self.process(size=True), ["size"])
         self.assertEqual(self.process(), [])
         self.splitter.write_bytes(b"changed")
-        self.assertEqual(self.process(), ["split"])
+        self.assertEqual(self.process(), ["split", "speed"])
         self.optimizer.write_bytes(b"changed")
         self.assertEqual(self.process(), ["speed"])
         self.canon.write_bytes(b"changed")
@@ -397,6 +403,49 @@ class Engine(Workspace):
         self.assertEqual(self.process(), ["speed"])
         self.linked_wasm.write_bytes(MODULE + CUSTOM)
         self.assertEqual(self.process(), ["split", "speed"])
+
+    def test_snapshot_isolates_concurrent_link(self):
+        # Mutate the shared linked Wasm inside the splitter callback to verify
+        # the cache hashed and split the snapshotted bytes, not the mutated file.
+        orig_invoke = self.invoke
+
+        def mutating_invoke(cmd, **_kwargs):
+            if Path(cmd[1]).name == "split_huge_wasm.py":
+                self.linked_wasm.write_bytes(MODULE + CUSTOM)
+                self.runtime.write_bytes(b"mutated-runtime")
+            orig_invoke(cmd)
+
+        self.calls.clear()
+        engine_cache.process_engine(self.root, self.build, self.linked, mutating_invoke, wasm_opt=False)
+        self.assertEqual(self.calls, ["split"])
+        self.assertEqual(self.wasm.read_bytes(), MODULE)
+        self.assertEqual((self.wasm.parent / self.runtime.name).read_bytes(), b"first")
+
+    def test_wgsl_translator_stamp_distinguishes_fast_and_release(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            crate = Path(tmp)
+            (crate / "Cargo.toml").write_text('[package]\nname = "x"\n', encoding="utf-8")
+            (crate / "Cargo.lock").write_text("version = 3\n", encoding="utf-8")
+            fast_stamp = build._wgsl_translator_stamp(str(crate), wasm_opt=False, wopt_identity=None)
+            rel_stamp = build._wgsl_translator_stamp(str(crate), wasm_opt=True, wopt_identity={"sha256": "aaa"})
+            rel_stamp2 = build._wgsl_translator_stamp(str(crate), wasm_opt=True, wopt_identity={"sha256": "bbb"})
+            self.assertNotEqual(fast_stamp, rel_stamp)
+            self.assertNotEqual(rel_stamp, rel_stamp2)
+            (crate / "Cargo.lock").write_text("version = 4\n", encoding="utf-8")
+            lock_stamp = build._wgsl_translator_stamp(str(crate), wasm_opt=True, wopt_identity={"sha256": "aaa"})
+            self.assertNotEqual(rel_stamp, lock_stamp)
+
+    def test_naga_fingerprint_distinguishes_same_version_binaries(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a = Path(tmp) / "naga-a"
+            b = Path(tmp) / "naga-b"
+            a.write_bytes(b"binary-a")
+            b.write_bytes(b"binary-b")
+            with patch.object(tools, "tool_fingerprint", side_effect=[
+                {"version": "naga 30.0.1", "size": 8, "mtime": 1, "sha256": "a" * 64},
+                {"version": "naga 30.0.1", "size": 8, "mtime": 1, "sha256": "b" * 64},
+            ]):
+                self.assertNotEqual(stage_site.naga_fingerprint(str(a)), stage_site.naga_fingerprint(str(b)))
 
     def test_fallback_is_retried(self):
         self.success = False

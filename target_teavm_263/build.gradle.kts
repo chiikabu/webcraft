@@ -240,6 +240,7 @@ val checkCompilerHost = tasks.register("checkCompilerHost") {
 tasks.withType<org.teavm.gradle.tasks.TeaVMTask>().configureEach {
 	val upstream = daemonClasspath.files.filterNot { it.name.startsWith("teavm-core-") || it.name.startsWith("teavm-tooling-") }
 	dependsOn(checkCompilerHost, patchTeaVMCore, patchTeaVMTooling)
+	inputs.file(file("async-cut.txt")).optional().withPathSensitivity(PathSensitivity.NONE)
 	daemonClasspath.setFrom(patchTeaVMCore, patchTeaVMTooling, upstream)
 }
 

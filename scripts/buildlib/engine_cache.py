@@ -89,15 +89,25 @@ def process_engine(root, build, linked, run, *, wasm_opt=True, size=False, force
 
     with tempfile.TemporaryDirectory(dir=cache) as tmp:
         work = Path(tmp)
+        # Snapshot linked inputs into the private workspace before hashing or
+        # splitting so a concurrent link cannot poison the cache key or pair
+        # a runtime JS file with a different Wasm module.
+        source_snap = work / ("linked-" + WASM)
+        runtime_snap = work / ("linked-" + RUNTIME)
+        shutil.copyfile(source, source_snap)
+        shutil.copyfile(linked / RUNTIME, runtime_snap)
 
         def split(output):
-            run([sys.executable, str(splitter), str(source), str(output)])
+            run([sys.executable, str(splitter), str(source_snap), str(output)])
 
-        split_key = [file_sha256(source), file_sha256(splitter)]
+        splitter_sha = file_sha256(splitter)
+        split_key = [file_sha256(source_snap), splitter_sha]
         module, info = _cached_stage(cache, "split", split_key, work, force, split)
         if wasm_opt:
             tool = tools.find_wasm_opt()
-            opt_key = [info["sha256"], file_sha256(optimizer), file_sha256(root / "scripts" / "wsc03.py"),
+            # optimize_engine.py imports Wasm parsing/encoding helpers from split_huge_wasm.py.
+            opt_key = [info["sha256"], file_sha256(optimizer), splitter_sha,
+                       file_sha256(root / "scripts" / "wsc03.py"),
                        "size" if size else "speed", tools.tool_fingerprint(tool),
                        tools.tool_fingerprint(shutil.which("node"))]
 
@@ -118,4 +128,4 @@ def process_engine(root, build, linked, run, *, wasm_opt=True, size=False, force
         copy_file_atomic(module, target)
         if info["funcmap"]:
             copy_file_atomic(_symbols(module), _symbols(target))
-        copy_file_atomic(linked / RUNTIME, target.parent / RUNTIME)
+        copy_file_atomic(runtime_snap, target.parent / RUNTIME)
