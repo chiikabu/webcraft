@@ -15,6 +15,8 @@ Checks:
 from __future__ import annotations
 
 import argparse
+import ast
+from datetime import date
 import json
 import os
 import re
@@ -369,7 +371,7 @@ def audit_java_jsbody(node_bin: str | None, scope_dirs: list[Path] | None = None
     total_blocks = 0
     js_snippets_for_syntax = []
 
-    search_roots = scope_dirs if scope_dirs else [JAVA_ROOT]
+    search_roots = scope_dirs if scope_dirs is not None else [JAVA_ROOT]
     java_files = []
     for root in search_roots:
         if root.is_file():
@@ -431,10 +433,78 @@ def audit_java_jsbody(node_bin: str | None, scope_dirs: list[Path] | None = None
     return total_blocks, errors
 
 
-def audit_js_and_packers(node_bin: str | None) -> tuple[int, list[str], list[str]]:
+def engine_destinations(loop: ast.For):
+    """Yield output directories for copies of ENGINE_FILES, ignoring source reads."""
+    if not isinstance(loop.target, ast.Name):
+        return
+    if not any(isinstance(n, ast.Name) and n.id == "ENGINE_FILES" for n in ast.walk(loop.iter)):
+        return
+    for call in ast.walk(loop):
+        if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Attribute):
+            continue
+        if call.func.attr in ("copy", "copyfile", "copy2") and len(call.args) >= 2:
+            dst = call.args[1]
+        elif call.func.attr == "write_bytes":
+            dst = call.func.value
+        else:
+            continue
+        if (isinstance(dst, ast.BinOp) and isinstance(dst.op, ast.Div)
+                and isinstance(dst.right, ast.Name) and dst.right.id == loop.target.id):
+            yield dst.left
+
+
+def packer_script_paths(source: str) -> set[str]:
+    """Resolve literal script names and the packers' split engine paths without importing them."""
+    tree = ast.parse(source)
+    paths = {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant)
+             and isinstance(n.value, str) and n.value.endswith(".js")}
+    directories = {"SRC": "", "out": ""}
+    engine_files = []
+
+    def joined_path(expr: ast.expr) -> str | None:
+        if isinstance(expr, ast.Name):
+            return directories.get(expr.id)
+        if isinstance(expr, ast.BinOp) and isinstance(expr.op, ast.Div):
+            base, parts = expr.left, [expr.right]
+        elif isinstance(expr, ast.Call) and ast.unparse(expr.func) == "os.path.join" and expr.args:
+            base, *parts = expr.args
+        else:
+            return None
+        prefix = joined_path(base)
+        if prefix is None:
+            return None
+        if not all(isinstance(p, ast.Constant) and isinstance(p.value, str) for p in parts):
+            return None
+        return "/".join(filter(None, [prefix, *(p.value for p in parts)]))
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name):
+            name = node.targets[0].id
+            if name == "ENGINE_FILES" and isinstance(node.value, (ast.Tuple, ast.List)):
+                engine_files = [p.value for p in node.value.elts if isinstance(p, ast.Constant)]
+            directory = joined_path(node.value)
+            if directory:
+                directories[name] = directory
+        elif isinstance(node, ast.Call) and ast.unparse(node.func) in ("read", "open") and node.args:
+            # make_offline reads via wasm_dir = os.path.join(SRC, "wasm-gc").
+            path = joined_path(node.args[0])
+            if path:
+                paths.add(path)
+        elif isinstance(node, ast.For):
+            # stage_site copies ENGINE_FILES + ENGINE_DEBUG_FILES to engine / name.
+            for dst in engine_destinations(node):
+                directory = joined_path(dst)
+                if directory:
+                    paths.update(f"{directory}/{file}" for file in engine_files)
+    return paths
+
+
+def audit_js_and_packers(node_bin: str | None, wasm_scripts: list[Path] | None = None) -> tuple[int, list[str], list[str]]:
     errors = []
     warnings = []
-    js_files = sorted(WASM_GC_DIR.glob("*.js")) + [
+    if wasm_scripts is None:
+        wasm_scripts = sorted(WASM_GC_DIR.glob("*.js"))
+    js_files = wasm_scripts + [
         SCRIPTS_DIR / "minecraft_xz_loader.js",
         SCRIPTS_DIR / "minecraft_blobstore.js",
     ]
@@ -473,20 +543,30 @@ def audit_js_and_packers(node_bin: str | None) -> tuple[int, list[str], list[str
         errors.append("minecraft-web.css contains forbidden '</style'")
 
     # Check index.html vs stage_site.py vs make_offline.py sync
-    make_offline_src = (SCRIPTS_DIR / "make_offline.py").read_text(encoding="utf-8")
-    stage_site_src = (SCRIPTS_DIR / "stage_site.py").read_text(encoding="utf-8")
     script_srcs = re.findall(r'<script[^>]+src="([^"]+\.js)"', index_html)
-    for s in script_srcs:
-        if s not in make_offline_src:
-            warnings.append(f"index.html script {s!r} not referenced in make_offline.py")
-        if s not in stage_site_src:
-            warnings.append(f"index.html script {s!r} not referenced in stage_site.py")
+    for packer in ("make_offline.py", "stage_site.py"):
+        try:
+            paths = packer_script_paths((SCRIPTS_DIR / packer).read_text(encoding="utf-8"))
+        except SyntaxError as exc:
+            errors.append(f"{packer}:{exc.lineno}: {exc.msg}")
+            continue
+        for src in script_srcs:
+            if src not in paths:
+                warnings.append(f"index.html script {src!r} not referenced in {packer}")
 
     return checked, errors, warnings
 
 
+def valid_date(value: object) -> bool:
+    if not isinstance(value, str):
+        return False
+    try:
+        return date.fromisoformat(value).isoformat() == value
+    except ValueError:
+        return False
+
+
 def audit_webcraft_version() -> list[str]:
-    errors = []
     vf = REPO / "webcraft-version.json"
     if not vf.exists():
         return ["webcraft-version.json missing"]
@@ -495,28 +575,43 @@ def audit_webcraft_version() -> list[str]:
     except Exception as e:
         return [f"webcraft-version.json invalid JSON: {e}"]
 
-    if data.get("schemaVersion") != 1:
+    return validate_webcraft_version(data)
+
+
+def validate_webcraft_version(data: object) -> list[str]:
+    if not isinstance(data, dict):
+        return ["webcraft-version.json must be an object"]
+    errors = []
+    if type(data.get("schemaVersion")) is not int or data["schemaVersion"] != 1:
         errors.append(f"webcraft-version.json schemaVersion must be 1, got {data.get('schemaVersion')!r}")
-    for key in ("version", "minecraftVersion", "releaseDate", "feedUrl", "downloadUrl", "offlineHtmlUrl", "releases"):
-        if key not in data:
-            errors.append(f"webcraft-version.json missing required key {key!r}")
-    ver = str(data.get("version", ""))
-    if not re.match(r"^\d+\.\d+\.\d+(-[a-zA-Z0-9.]+)?$", ver):
+    for key in ("version", "minecraftVersion", "releaseDate", "feedUrl", "downloadUrl", "offlineHtmlUrl"):
+        if not isinstance(data.get(key), str) or not data[key].strip():
+            errors.append(f"webcraft-version.json {key} must be a non-empty string")
+    if not valid_date(data.get("releaseDate")):
+        errors.append("webcraft-version.json releaseDate must be a YYYY-MM-DD date")
+    ver = data.get("version")
+    semver = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*)?")
+    if not isinstance(ver, str) or not semver.fullmatch(ver):
         errors.append(f"webcraft-version.json invalid semver {ver!r}")
     releases = data.get("releases")
     if not isinstance(releases, list) or not releases:
         errors.append("webcraft-version.json releases must be a non-empty array")
     else:
-        top = releases[0]
-        if top.get("version") != ver:
-            errors.append(f"webcraft-version.json version ({ver}) != releases[0].version ({top.get('version')})")
         for idx, rel in enumerate(releases):
-            for rk in ("version", "date", "changes"):
-                if rk not in rel:
-                    errors.append(f"releases[{idx}] missing {rk!r}")
-            changes = rel.get("changes", [])
+            if not isinstance(rel, dict):
+                errors.append(f"releases[{idx}] must be an object")
+                continue
+            version = rel.get("version")
+            if not isinstance(version, str) or not semver.fullmatch(version):
+                errors.append(f"releases[{idx}].version invalid semver {version!r}")
+            if idx == 0 and version != ver:
+                errors.append(f"webcraft-version.json version ({ver}) != releases[0].version ({version})")
+            if not valid_date(rel.get("date")):
+                errors.append(f"releases[{idx}].date must be a YYYY-MM-DD date")
+            changes = rel.get("changes")
             if not isinstance(changes, list) or not changes:
                 errors.append(f"releases[{idx}].changes must be a non-empty array")
+                continue
             for ci, ch in enumerate(changes):
                 if not isinstance(ch, str) or not ch.strip():
                     errors.append(f"releases[{idx}].changes[{ci}] empty or non-string")
@@ -558,18 +653,26 @@ def run_gradle_compile() -> list[str]:
 def main() -> int:
     ap = argparse.ArgumentParser(description="Audit @JSBody ES5, HTML/XML safety, version schema, and Java compile.")
     ap.add_argument("--compile", action="store_true", help="Also run :target_teavm_263:compileJava")
-    ap.add_argument("--path", action="append", help="Restrict Java @JSBody scan to specific path(s)")
+    scan = ap.add_mutually_exclusive_group()
+    scan.add_argument("--path", action="append", help="Restrict Java @JSBody scan to specific path(s)")
+    scan.add_argument("--tracked", action="store_true", help="Only discover Java and JS files in the Git index")
     args = ap.parse_args()
 
     node_bin = find_node()
     scope = [Path(p) if Path(p).is_absolute() else (REPO / p) for p in args.path] if args.path else None
+    wasm_scripts = None
+    if args.tracked:
+        raw = subprocess.check_output(["git", "ls-files", "-z", "--", "target_teavm_263"], cwd=REPO)
+        tracked = [REPO / os.fsdecode(p) for p in raw.split(b"\0") if p]
+        scope = [p for p in tracked if p.is_relative_to(JAVA_ROOT) and p.suffix == ".java"]
+        wasm_scripts = [p for p in tracked if p.parent == WASM_GC_DIR and p.suffix == ".js"]
 
     all_errors = []
     jsbody_count, jsbody_errs = audit_java_jsbody(node_bin, scope)
     print(f"[audit] @JSBody blocks checked: {jsbody_count} (errors={len(jsbody_errs)})")
     all_errors.extend(jsbody_errs)
 
-    js_count, js_errs, js_warns = audit_js_and_packers(node_bin)
+    js_count, js_errs, js_warns = audit_js_and_packers(node_bin, wasm_scripts)
     print(f"[audit] JS/packer files checked: {js_count} (errors={len(js_errs)}, warnings={len(js_warns)})")
     for w in js_warns:
         print(f"  [WARN] {w}")
