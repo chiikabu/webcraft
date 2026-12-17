@@ -53,6 +53,9 @@ import time
 _SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _SCRIPTS_DIR)
 sys.path.insert(0, os.path.join(_SCRIPTS_DIR, "..", "port263"))
+from buildlib import tools
+from buildlib.engine_cache import describe_output
+from buildlib.io_utils import copy_file_atomic, write_stamp
 from split_huge_wasm import uleb, sleb, encode_uleb, sections_of, oversized  # noqa: E402
 from wsc03 import canonicalize_wasm, remap_funcmap  # noqa: E402
 
@@ -95,15 +98,7 @@ PRODUCERS = {0x20, 0x23, 0x41, 0x42, 0x43, 0x44, 0xD0, 0xD2}
 
 
 def find_wasm_opt(explicit):
-    exe = "wasm-opt" + (".exe" if os.name == "nt" else "")
-    candidates = [explicit] if explicit else []
-    if os.environ.get("BINARYEN"):
-        candidates.append(os.path.join(os.environ["BINARYEN"], "bin", exe))
-    candidates.append(shutil.which("wasm-opt"))
-    for root in (os.environ.get("EMSDK"), os.path.join(os.path.expanduser("~"), "emsdk")):
-        if root:
-            candidates.append(os.path.join(root, "upstream", "bin", exe))
-    return next((c for c in candidates if c and os.path.isfile(c)), None)
+    return tools.find_wasm_opt(explicit)
 
 
 def name_at(data, i):
@@ -557,6 +552,7 @@ def main():
     parser.add_argument("input")
     parser.add_argument("output")
     parser.add_argument("--wasm-opt")
+    parser.add_argument("--result-json", help="write optimization outcome and output checksums")
     parser.add_argument("--size", action="store_true",
                         help="optimize for minimal size (-Os, T5) instead of full speed (-O3, T4)")
     parser.add_argument("--open-world", action="store_true",
@@ -583,11 +579,16 @@ def main():
             if os.path.exists(path):
                 os.remove(path)
 
+    def record(optimized):
+        if args.result_json:
+            write_stamp(args.result_json, describe_output(args.output, optimized))
+
     def unchanged(reason):
         cleanup_parts()
         print(reason + ": engine left unoptimized", flush=True)
         if os.path.abspath(args.input) != os.path.abspath(args.output):
-            shutil.copyfile(args.input, args.output)
+            copy_file_atomic(args.input, args.output)
+        record(False)
 
     wasm_opt = find_wasm_opt(args.wasm_opt)
     if not wasm_opt:
@@ -618,6 +619,7 @@ def main():
                 ok, reason, (nfuncs, largest) = verify_output(tmp_py, result, shutil.which("node"))
                 if ok:
                     os.replace(tmp_py, args.output)
+                    record(False)
                     print("pure-python wasm cleanup (%s): %.2f MB -> %.2f MB (%d funcs)" % (
                         ", ".join(notes), len(data) / 1e6, len(result) / 1e6, nfuncs), flush=True)
                     return
@@ -724,6 +726,7 @@ def main():
 
         os.replace(optimized, args.output)
         os.replace(funcmap, args.output + ".funcmap")
+        record(True)
         print("optimized engine (%s%s%s%s): %.2f MB -> %.2f MB (%d funcs, largest %.1f KB) in %.0f s" % (
             mode_label, dropped_note, sorted_note, canon_note,
             before / 1e6, len(result) / 1e6, nfuncs, largest / 1000.0, time.time() - began), flush=True)
