@@ -10971,17 +10971,52 @@ ctx._scheduledTasks.push(rec);ctx._hookEpoch=((ctx._hookEpoch|0)+1)|0;
 return fut;}
 ctx._queueScheduledTask=queueScheduledTask;
 rt._runDueTasks=function(ahead){return runScheduledTasks(ctx,ahead);};
-var execMethods={
-execute(r){
+function execIsTerminatedBridge(exec){
+return!!(exec&&(exec._shut||exec._shutdown)&&(!exec._bgFibers||exec._bgFibers.length===0)&&(!exec._pendingQueue||exec._pendingQueue.length===0));}
+function execEnqueueBridgeTask(exec,r){
+if(!exec._runQueuedTask){exec._runQueuedTask=function(nr,fromQueue){execRunBridgeTask(exec,nr,fromQueue);};}
+if(typeof rt._enqueueExecTask==="function"){rt._enqueueExecTask(exec,r);}
+else{
+if(!exec._pendingQueue){exec._pendingQueue=[];}
+exec._pendingQueue.push({r:r,modId:rt.currentModId||null});}}
+function execRunBridgeTask(exec,r,fromQueue){
 if(!r){return;}
+if(!fromQueue&&exec&&(exec._shut||exec._shutdown)){
+throw rt.makeException(_JUC+"RejectedExecutionException","Executor has been shut down");}
+if(exec&&exec._maxWorkers>0&&exec._bgFibers&&exec._bgFibers.length>=exec._maxWorkers){
+execEnqueueBridgeTask(exec,r);
+return;}
 var d=ctx._execDepth|0;
 if(d>=4){queueScheduledTask(r,1,0,"MILLISECONDS",false);return;}
 ctx._execDepth=d+1;
-try{invokeJavaCallback(rt,r,"run","()V",[]);}catch(e){logHookErrorOnce(ctx,"Executor.execute","",e);}
-finally{ctx._execDepth=d;}},
+try{
+var bgFrame=(typeof r==="object"&&!rt.isInstanceOf(r,_JUC+"FutureTask")&&!rt.isInstanceOf(r,_JUC+"ForkJoinTask")&&typeof rt._resolveBgEntryFrame==="function")?rt._resolveBgEntryFrame(r):null;
+if(bgFrame&&typeof rt._runBgRunnable==="function"){
+if(exec&&!exec._runQueuedTask){exec._runQueuedTask=function(nr,fq){execRunBridgeTask(exec,nr,fq);};}
+rt._runBgRunnable(r,bgFrame,exec);}
+else{invokeJavaCallback(rt,r,"run","()V",[]);}
+}catch(e){logHookErrorOnce(ctx,"Executor.execute","",e);}
+finally{ctx._execDepth=d;}}
+var execMethods={
+execute(r){execRunBridgeTask(this,r,false);},
 submit(task,res){
+if(this._shut||this._shutdown){
+throw rt.makeException(_JUC+"RejectedExecutionException","Executor has been shut down");}
+if(!task){throw rt.makeException(_JL+"NullPointerException","task");}
+if(this._maxWorkers>0&&this._bgFibers&&this._bgFibers.length>=this._maxWorkers){
+var qFut=_O(_JUC+"CompletableFuture",{_val:null,_err:null,_done:false});
+var qWrap={
+__cls:_JL+"Runnable",
+__interfaces:[_JL+"Runnable"],
+__jsCallable(){
+if(qFut._done){return;}
+try{
+var rv=invokeJavaCallback(rt,task,["call","run"],null,[]);
+rt._settleFuture(qFut,res!==undefined?res:(rv===undefined?null:rv),null);
+}catch(err){rt._settleFuture(qFut,null,err);}}};
+execEnqueueBridgeTask(this,qWrap);
+return qFut;}
 var out=res!==undefined?res:null,err=null;
-if(task){
 var d=ctx._execDepth|0;
 if(d>=4){
 var wrappedTask=res!==undefined?function(){invokeJavaCallback(rt,task,["call","run"],null,[]);return res;}:task;
@@ -10990,7 +11025,7 @@ ctx._execDepth=d+1;
 try{
 var rVal=invokeJavaCallback(rt,task,["call","run"],null,[]);
 if(res===undefined&&rVal!==undefined){out=rVal;}}catch(e){err=e;}
-finally{ctx._execDepth=d;}}
+finally{ctx._execDepth=d;}
 return _O(_JUC+"CompletableFuture",{_val:out,_err:err,_done:true});},
 schedule(task,delay,unit){return queueScheduledTask(task,delay,0,unit,false);},
 scheduleAtFixedRate(task,initDelay,period,unit){
@@ -10999,14 +11034,34 @@ return queueScheduledTask(task,initDelay,period,unit,false);},
 scheduleWithFixedDelay(task,initDelay,delay,unit){
 if(delay<=0){throw rt.makeException(_JL+"IllegalArgumentException",null);}
 return queueScheduledTask(task,initDelay,delay,unit,true);},
-shutdown(){this._shut=true;},
-shutdownNow(){this._shut=true;return _O(_JU+"ArrayList",{_arr:[]});},
-isShutdown(){return!!this._shut;},
-isTerminated(){return!!this._shut;},
-awaitTermination(){return true;}};
+shutdown(){this._shut=true;this._shutdown=true;},
+shutdownNow(){
+this._shut=true;
+this._shutdown=true;
+this._shutdownNow=true;
+if(rt._bgPendingExecs){rt._bgPendingExecs.delete(this);}
+var rawUnstarted=(this._pendingQueue&&this._pendingQueue.length>0)?this._pendingQueue.splice(0):[];
+var unstarted=[];
+for(var ui=0;ui<rawUnstarted.length;ui++){
+var uItem=rawUnstarted[ui];
+unstarted.push(uItem&&uItem.r!==undefined?uItem.r:uItem);}
+if(this._bgFibers&&typeof rt._bgInterruptThread==="function"){
+var keep=[];
+for(var i=0;i<this._bgFibers.length;i++){
+var bf=this._bgFibers[i];
+if(bf&&!bf.done){
+if(bf.threadObj){rt._bgInterruptThread(bf.threadObj);}
+if(!bf.done){keep.push(bf);}}}
+this._bgFibers=keep;}
+return makeListObj(unstarted);},
+isShutdown(){return!!(this._shut||this._shutdown);},
+isTerminated(){return execIsTerminatedBridge(this);},
+awaitTermination:Object.assign(function(timeout,unit){
+if(typeof rt._execAwaitTermination==="function"){return!!rt._execAwaitTermination(this,timeout,unit);}
+return execIsTerminatedBridge(this);},{__waits:true})};
 _R(_JUC+"ExecutorService",{isInterface:true,interfaces:[_JUC+"Executor"],methods:execMethods});
 _R(_JUC+"ScheduledExecutorService",{isInterface:true,interfaces:[_JUC+"ExecutorService",_JUC+"Executor"],methods:execMethods});
-_R(_JUC+"ThreadPoolExecutor",{interfaces:[_JUC+"ExecutorService",_JUC+"Executor"],methods:Object.assign({"<init>":NOOP_FN,allowCoreThreadTimeOut:NOOP_FN,allowsCoreThreadTimeOut:RET_FALSE,setCorePoolSize:NOOP_FN,getCorePoolSize(){return 1;},setMaximumPoolSize:NOOP_FN,getMaximumPoolSize(){return 4;},setKeepAliveTime:NOOP_FN,prestartCoreThread:RET_FALSE,prestartAllCoreThreads(){return 0;},getActiveCount(){return 0;},getPoolSize(){return 1;},purge:NOOP_FN,getQueue(){return _O(_JUC+"LinkedBlockingQueue",{_arr:[]});}},execMethods)});
+_R(_JUC+"ThreadPoolExecutor",{interfaces:[_JUC+"ExecutorService",_JUC+"Executor"],methods:Object.assign({"<init>"(c,m){var mc=toInt(m);var cc=toInt(c);this._maxWorkers=mc>0?mc:(cc>0?cc:0);},allowCoreThreadTimeOut:NOOP_FN,allowsCoreThreadTimeOut:RET_FALSE,setCorePoolSize:NOOP_FN,getCorePoolSize(){return 1;},setMaximumPoolSize:NOOP_FN,getMaximumPoolSize(){return 4;},setKeepAliveTime:NOOP_FN,prestartCoreThread:RET_FALSE,prestartAllCoreThreads(){return 0;},getActiveCount(){return this._bgFibers?this._bgFibers.length:0;},getPoolSize(){return 1;},purge:NOOP_FN,getQueue(){return _O(_JUC+"LinkedBlockingQueue",{_arr:[]});}},execMethods)});
 // java.util.concurrent.AbstractExecutorService: submit/invokeAll/invokeAny go through the subclass's
 // own newTaskFor and execute, as in the JDK. A task execute() left queued runs when get() reaches it.
 function aesTaskFor(self,task,val,isCallable){
@@ -11056,12 +11111,12 @@ return _O(_JUC+"FutureTask",{_done:false,_cancelled:false,_val:null,_err:null,_r
 if(!toBool(rt.invokeVirtual(this,"isTerminated","()Z",[]))){rt.invokeVirtual(this,"shutdown","()V",[]);}}}});
 _R(_JUC+"Executors",{
 staticMethods:{
-newSingleThreadExecutor(){return _O(_JUC+"ThreadPoolExecutor",{});},
-newFixedThreadPool(){return _O(_JUC+"ThreadPoolExecutor",{});},
-newCachedThreadPool(){return _O(_JUC+"ThreadPoolExecutor",{});},
-newScheduledThreadPool(){return _O(_JUC+"ScheduledThreadPoolExecutor",{});},
-newSingleThreadScheduledExecutor(){return _O(_JUC+"ScheduledThreadPoolExecutor",{});},
-newVirtualThreadPerTaskExecutor(){return _O(_JUC+"ThreadPoolExecutor",{});},
+newSingleThreadExecutor(){return _O(_JUC+"ThreadPoolExecutor",{_maxWorkers:1});},
+newFixedThreadPool(n){var c=toInt(n);return _O(_JUC+"ThreadPoolExecutor",{_maxWorkers:c>0?c:1});},
+newCachedThreadPool(){return _O(_JUC+"ThreadPoolExecutor",{_maxWorkers:0});},
+newScheduledThreadPool(n){var c=toInt(n);return _O(_JUC+"ScheduledThreadPoolExecutor",{_maxWorkers:c>0?c:1});},
+newSingleThreadScheduledExecutor(){return _O(_JUC+"ScheduledThreadPoolExecutor",{_maxWorkers:1});},
+newVirtualThreadPerTaskExecutor(){return _O(_JUC+"ThreadPoolExecutor",{_maxWorkers:0});},
 defaultThreadFactory(){return _O(_JUC+"ThreadFactory",{});}}});
 _R(_JUC+"LinkedBlockingQueue",{superName:_JU+"ArrayDeque"});
 _R(_JUC+"CountDownLatch",{

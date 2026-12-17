@@ -6027,16 +6027,53 @@ function removeConditionWait(w){
 if(!w.signaled){
 const i=w.queue.indexOf(w);
 if(i>=0)w.queue.splice(i,1);}}
-function bgFinishFiber(rt,fiber){
+function enqueueExecTask(rt,exec,r){
+if(!exec||typeof exec!=="object"||!r)return;
+if(!exec._pendingQueue)exec._pendingQueue=[];
+exec._pendingQueue.push({r,modId:rt.currentModId||null});
+if(rt._bgPendingExecs)rt._bgPendingExecs.add(exec);}
+function drainExecQueue(rt,exec,maxTasks,deadlineMs){
+if(!exec||exec._drainingQueue||exec._shutdownNow||!exec._pendingQueue||exec._pendingQueue.length===0)return 0;
+exec._drainingQueue=true;
+const savedAct=rt._bgActiveFiber,savedCur=curBgFiberAny,savedNd=rt._bgNativeDepth,savedMod=rt.currentModId;
+rt._bgActiveFiber=null;curBgFiberAny=null;rt._bgNativeDepth=0;
+let ran=0;
+try{
+const lim=maxTasks>0?maxTasks:4;
+while(exec._pendingQueue.length>0&&!exec._shutdownNow&&ran<lim&&(deadlineMs<=0||bgNowMs()<deadlineMs)){
+if(exec._maxWorkers>0&&exec._bgFibers&&exec._bgFibers.length>=exec._maxWorkers)break;
+const item=exec._pendingQueue.shift();
+if(!item||!item.r)continue;
+ran++;
+rt.currentModId=item.modId;
+if(typeof exec._runQueuedTask==="function")exec._runQueuedTask(item.r,true);
+else runIsolatedExecutorTask(rt,exec,item.r,true);}
+}finally{
+rt.currentModId=savedMod;
+rt._bgActiveFiber=savedAct;curBgFiberAny=savedCur;rt._bgNativeDepth=savedNd;
+exec._drainingQueue=false;
+if(rt._bgPendingExecs&&(!exec._pendingQueue||exec._pendingQueue.length===0||exec._shutdownNow)){
+rt._bgPendingExecs.delete(exec);}}
+return ran;}
+function bgFinishFiber(rt,fiber,forcedTeardown){
 if(fiber._conditionWait){
 removeConditionWait(fiber._conditionWait);
 fiber._conditionWait=null;}
 fiber.done=true;
 fiber.state="TERMINATED";
 fiber.frames.length=0;
+const finishedExec=fiber._execObj;
+if(finishedExec&&finishedExec._bgFibers){
+const eb=finishedExec._bgFibers;
+const eIdx=eb.indexOf(fiber);
+if(eIdx>=0)eb.splice(eIdx,1);}
+fiber._execObj=null;
 if(fiber.threadObj){
-fiber.threadObj._alive=false;}
-rt._bgNotifyObject(fiber.threadObj,true);}
+fiber.threadObj._alive=false;
+if(fiber._isPoolWorker)fiber.threadObj._target=null;}
+rt._bgNotifyObject(fiber.threadObj,true);
+if(!forcedTeardown&&finishedExec&&!finishedExec._drainingQueue&&!finishedExec._shutdownNow&&finishedExec._pendingQueue&&finishedExec._pendingQueue.length>0){
+drainExecQueue(rt,finishedExec,4,bgNowMs()+2);}}
 function bgUnwindException(rt,fiber,rawErr){
 let ex=rawErr;
 if(!ex||typeof ex!=="object"||!ex.__cls){
@@ -6060,7 +6097,7 @@ frame.stack.push(ex);
 frame.idx=hIdx;
 return true;}}}}
 fiber.frames.pop();}
-dispatchUncaughtBgException(rt,fiber.threadObj,null,ex,fiber.entryClsName);
+dispatchUncaughtBgException(rt,fiber.threadObj,fiber._execObj||null,ex,fiber.entryClsName);
 bgFinishFiber(rt,fiber);
 return false;}
 function dispatchUncaughtBgException(rt,threadObj,execObj,err,tagHint){
@@ -6474,8 +6511,64 @@ rt.registerNativeClass(CF,{interfaces:[_JUC+"Future",CS],methods:_OA({},bare,bar
 const stage={};
 for(const k of _OK(bare))if(!/^(<init>|complete|obtrude|cancel|is|get|join|resultNow|exceptionNow|copy|minimal|orTimeout|state|newIncomplete|defaultExec|toString)/.test(k))stage[k]=bare[k];
 rt.registerNativeClass(CS,{isInterface:true,methods:stage});}
-function runIsolatedExecutorTask(rt,exec,r){
+function execIsTerminated(exec){
+return!!(exec&&(exec._shutdown||exec._shut)&&(!exec._bgFibers||exec._bgFibers.length===0)&&(!exec._pendingQueue||exec._pendingQueue.length===0));}
+function execShutdownNow(rt,exec,skipStop){
+const rawUnstarted=(!skipStop&&exec&&exec._pendingQueue&&exec._pendingQueue.length>0)?exec._pendingQueue.splice(0):[];
+if(!skipStop&&exec){
+exec._shutdown=true;
+exec._shutdownNow=true;
+if(rt._bgPendingExecs)rt._bgPendingExecs.delete(exec);
+if(exec._bgFibers){
+const keep=[];
+for(let i=0;i<exec._bgFibers.length;i++){
+const bf=exec._bgFibers[i];
+if(bf&&!bf.done){
+if(bf.threadObj)rt._bgInterruptThread(bf.threadObj);
+if(!bf.done)keep.push(bf);}}
+exec._bgFibers=keep;}}
+const list=rt.newInstance(_AL);
+rt.invokeSpecial(list,_AL,"<init>","()V",_EA);
+for(let i=0;i<rawUnstarted.length;i++){
+const it=rawUnstarted[i];
+rt.invokeVirtual(list,"add",_DOZ,[it&&it.r!==undefined?it.r:it]);}
+return list;}
+function execAwaitTermination(rt,exec,timeout,unit){
+if(execIsTerminated(exec))return 1;
+if(!exec||!(exec._shutdown||exec._shut))return 0;
+let ms=0;
+if(unit!=null){
+try{ms=Number(rt.invokeVirtual(unit,"toMillis","(J)J",[typeof timeout==="bigint"?timeout:BigInt(Math.trunc(Number(timeout)||0))]));}catch(_e){ms=Number(timeout)||0;}
+}else{ms=Number(timeout)||0;}
+if(!Number.isFinite(ms)||ms<=0)return execIsTerminated(exec)?1:0;
+const b=rt._bgActiveFiber;
+if(b&&rt._bgNativeDepth===0){
+if(b.threadObj&&b.threadObj._interrupted){
+b.threadObj._interrupted=false;
+b._awaitTermFor=null;
+throw rt.makeException(_JL+"InterruptedException",null);}
+if(b._awaitTermFor!==exec){b._awaitTermFor=exec;b._awaitTermUntil=(rt._bgVirtualNowMs||0)+ms;}
+if((rt._bgVirtualNowMs||0)>=b._awaitTermUntil){b._awaitTermFor=null;return execIsTerminated(exec)?1:0;}
+const rem=Math.max(1,b._awaitTermUntil-(rt._bgVirtualNowMs||0));
+b._retryInvoke=true;
+rt._bgYieldSleep(Math.min(25,rem));}
+if(!b&&!rt._bgSteppingFromMain&&((rt._bgThreads&&rt._bgThreads.length>0)||(rt._bgPendingExecs&&rt._bgPendingExecs.size>0))){
+const vEnd=(rt._bgVirtualNowMs||0)+ms;
+const wallCap=IS_HEADLESS_JS?Math.min(Math.max(ms,200),5000):Math.min(ms,200);
+const dl=bgNowMs()+wallCap;
+rt._bgSteppingFromMain=true;
+try{
+while(!execIsTerminated(exec)&&(rt._bgVirtualNowMs||0)<vEnd&&bgNowMs()<dl&&((rt._bgThreads&&rt._bgThreads.length>0)||(rt._bgPendingExecs&&rt._bgPendingExecs.size>0))){
+rt.stepBackgroundThreads(Math.min(25,Math.max(1,dl-bgNowMs())));}}
+finally{rt._bgSteppingFromMain=false;}}
+return execIsTerminated(exec)?1:0;}
+function runIsolatedExecutorTask(rt,exec,r,fromQueue){
 if(!r)throw rt.makeException(_NPE,"command");
+if(!fromQueue&&exec&&typeof exec==="object"&&(exec._shutdown||exec._shut)){
+throw rt.makeException(_JUC+"RejectedExecutionException","Executor has been shut down");}
+if(exec&&typeof exec==="object"&&exec._maxWorkers>0&&exec._bgFibers&&exec._bgFibers.length>=exec._maxWorkers){
+enqueueExecTask(rt,exec,r);
+return;}
 const d=rt._execDepth|0;
 if(d>=16){
 if(typeof console!=="undefined"&&console.warn){
@@ -6488,13 +6581,39 @@ console.warn("[EaglerJvmTranslator] Executor.execute recursion limit reached ("+
 return;}
 rt._execDepth=d+1;
 try{
-if(typeof r.__jsCallable==="function")r.__jsCallable.call(r);
+const bgFrame=(typeof r==="object"&&!rt.isInstanceOf(r,_JUC+"FutureTask")&&!rt.isInstanceOf(r,_JUC+"ForkJoinTask")&&typeof rt._resolveBgEntryFrame==="function")?rt._resolveBgEntryFrame(r):null;
+if(bgFrame&&typeof rt._runBgRunnable==="function"){
+rt._runBgRunnable(r,bgFrame,exec);
+}else if(typeof r.__jsCallable==="function")r.__jsCallable.call(r);
 else rt.invokeInterface(r,_JL+"Runnable","run","()V",_EA);
 }catch(err){
 dispatchUncaughtBgException(rt,null,exec,err,(exec&&exec.__cls)||"Executor");
 }finally{
 rt._execDepth=d;}}
-function runIsolatedFutureTask(rt,task,isCallable,res,clsName){
+function runIsolatedFutureTask(rt,task,isCallable,res,clsName,exec){
+if(exec&&typeof exec==="object"&&(exec._shutdown||exec._shut)){
+throw rt.makeException(_JUC+"RejectedExecutionException","Executor has been shut down");}
+if(exec&&typeof exec==="object"&&exec._maxWorkers>0&&exec._bgFibers&&exec._bgFibers.length>=exec._maxWorkers&&clsName===_JUC+"Future"){
+const fut=rt.newInstance(_JUC+"CompletableFuture");
+fut._val=null;fut._err=null;fut._done=false;fut._deps=null;
+const wrapper={
+__cls:_JL+"Runnable",
+__interfaces:[_JL+"Runnable"],
+__jsCallable(){
+if(fut._done)return;
+try{
+let rv;
+if(isCallable){
+rv=(typeof task.__jsCallable==="function")?task.__jsCallable.call(task):rt.invokeInterface(task,_JUC+"Callable","call",_DO,_EA);
+}else{
+if(typeof task.__jsCallable==="function")task.__jsCallable.call(task);
+else rt.invokeInterface(task,_JL+"Runnable","run","()V",_EA);
+rv=res!==undefined?res:null;}
+rt._settleFuture(fut,rv===undefined?null:rv,null);
+}catch(err){
+rt._settleFuture(fut,null,err);}}};
+enqueueExecTask(rt,exec,wrapper);
+return fut;}
 let val=isCallable?null:(res!==undefined?res:null);
 let err=null;
 const d=rt._execDepth|0;
@@ -6583,8 +6702,16 @@ rt._bgActiveFiber=fiber;
 curBgFiberAny=fiber;
 rt._bgNativeDepth=0;
 fiber.state="RUNNABLE";
+fiber._interruptibleWait=false;
 let ops=0;
 try{
+if(fiber._pendingInterrupt){
+const intMsg=typeof fiber._pendingInterrupt==="string"?fiber._pendingInterrupt:"sleep interrupted";
+fiber._pendingInterrupt=false;
+if(fiber.threadObj)fiber.threadObj._interrupted=false;
+const topF=fiber.frames[fiber.frames.length-1];
+if(topF&&topF.idx>0)topF.idx--;
+if(!bgUnwindException(rt,fiber,rt.makeException(_JL+"InterruptedException",intMsg)))return 0;}
 while(fiber.frames.length>0&&ops<maxOps){
 if((ops&63)===0&&ops>0&&bgNowMs()>=deadlineMs){
 return ops;}
@@ -6975,7 +7102,7 @@ insn._indySite={cls:frame.cls,indy,parsedDesc:pd,cachedTarget:null,_concatPlan:n
 const rv=rt._invokeDynamic(insn._indySite,args);
 if(rv!==null&&typeof rv==="object"&&rv.__lambdaSite===insn._indySite&&rv.__lambdaTarget===undefined){
 const plan=insn._indySite._lambdaPlan;
-rv.__lambdaTarget={mh:plan.implMh,captured:args,direct:plan.canFast};}
+rv.__lambdaTarget={mh:plan.implMh,captured:args,direct:plan.canFast,bgRunnable:plan.samIface===_JL+"Runnable"&&plan.canBg};}
 bgPushRet(S,pd.ret,rv);
 frame.idx++;
 break;}
@@ -12745,6 +12872,9 @@ _descriptor:rc.descriptor,
 _signature:rc.signature||null,
 _annotations:rc.annotations||[]};}
 return arr;},
+"isHidden()Z"(){
+const c=getCls(this);
+return(c&&c._isHiddenClass)?1:0;},
 "isSealed()Z"(){
 const c=getCls(this);
 return(c&&c.parsed&&_IA(c.parsed.permittedSubclasses))?1:0;},
@@ -14566,7 +14696,7 @@ if(memberName?isAuthProtectedMemberInHierarchy(ownerCls,memberName,rt):isAuthPro
 const tgt=memberName?(ownerCls+"."+memberName):ownerCls;
 reportAuthBlock("methodhandle",tgt,op);
 throw _mEx(_JL+"SecurityException",op+" blocked for protected auth target: "+tgt);}}
-const defaultLookup={__cls:_JLI+"MethodHandles$Lookup"};
+const defaultLookup={__cls:_JLI+"MethodHandles$Lookup",_lookupCls:_OBJ,_hasOriginalAccess:false,_lookupModes:0x21};
 function verifyLookupMethod(owner,name,desc,kind){
 const startCls=owner?rt._resolveClassNoInit(owner):null;
 if(!startCls||startCls.isNative||startCls.isStub)return;
@@ -14659,11 +14789,13 @@ if(ifn&&!visited.has(ifn)){
 const ic=rt._resolveClassNoInit(ifn);
 if(ic)q.push(ic);}}}}
 throw _mEx(_JL+"NoSuchFieldException",owner+"."+name+":"+fieldDesc);}
+const lookupModesOf=function(lk){
+return lk._lookupModes!==undefined?(lk._lookupModes|0):(lk._hasOriginalAccess===false?0x1F:0x5F);};
 _reg(_JLI+"MethodHandles$Lookup",{
 methods:{
-"lookupModes()I"(){return 0x5F;},
-"hasFullPrivilegeAccess()Z"(){return 1;},
-"hasPrivateAccess()Z"(){return 1;},
+"lookupModes()I"(){return lookupModesOf(this);},
+"hasFullPrivilegeAccess()Z"(){return(lookupModesOf(this)&0x12)===0x12?1:0;},
+"hasPrivateAccess()Z"(){return(lookupModesOf(this)&0x02)!==0?1:0;},
 "unreflect(Ljava/lang/reflect/Method;)Ljava/lang/invoke/MethodHandle;"(m){
 if(!m)throw _mEx(_NPE,null);
 checkAuthLookup(m._owner,m._name,"unreflect");
@@ -14757,9 +14889,14 @@ checkAuthLookup(owner,nm,"findStaticVarHandle");
 verifyLookupField(owner,nm,fd,true);
 return{__cls:_JLI+"VarHandle",_owner:owner,_name:nm,_type:fd,_isStatic:true};},
 "in(Ljava/lang/Class;)Ljava/lang/invoke/MethodHandles$Lookup;"(cls){
-const targetCls=cls?classObjInternalName(cls):(this._lookupCls||_OBJ);
+if(!cls)throw _mEx(_NPE,"requestedLookupClass");
+const targetCls=classObjInternalName(cls);
 if(isAuthHardHiddenClassName(targetCls,rt))checkAuthLookup(targetCls,null,"Lookup.in");
-return{__cls:_JLI+"MethodHandles$Lookup",_lookupCls:targetCls,_classData:this._classData};},
+const same=targetCls===this._lookupCls;
+const curModes=this._lookupModes!==undefined?(this._lookupModes|0):(this._hasOriginalAccess===false?0x1F:0x5F);
+const lk={__cls:_JLI+"MethodHandles$Lookup",_lookupCls:targetCls,_hasOriginalAccess:same?(this._hasOriginalAccess!==false):false,_lookupModes:same?curModes:(curModes&~0x40)};
+if(same&&this._classData!==undefined)lk._classData=this._classData;
+return lk;},
 "lookupClass()Ljava/lang/Class;"(){
 return _gco(this._lookupCls||_OBJ);},
 "defineClass([B)Ljava/lang/Class;"(bytes){
@@ -14775,24 +14912,66 @@ rt.defineClass(parsed,true);
 rt._invalidateCaches();
 return _gco(parsed.name);}
 return _gco((this._lookupCls||_OBJ)+"$Def$"+(++nextCompiledFnId));},
-"defineHiddenClass([BZ[Ljava/lang/invoke/MethodHandles$Lookup$ClassOption;)Ljava/lang/invoke/MethodHandles$Lookup;"(bytes,initialize){
-return _iv(this,"defineHiddenClassWithClassData","([BLjava/lang/Object;Z[Ljava/lang/invoke/MethodHandles$Lookup$ClassOption;)Ljava/lang/invoke/MethodHandles$Lookup;",[bytes,null,initialize,null]);},
-"defineHiddenClassWithClassData([BLjava/lang/Object;Z[Ljava/lang/invoke/MethodHandles$Lookup$ClassOption;)Ljava/lang/invoke/MethodHandles$Lookup;"(bytes,classData,initialize){
-if(bytes&&bytes.length>=10&&(bytes[0]&0xFF)===0xCA&&(bytes[1]&0xFF)===0xFE&&(bytes[2]&0xFF)===0xBA&&(bytes[3]&0xFF)===0xBE){
+"defineHiddenClass([BZ[Ljava/lang/invoke/MethodHandles$Lookup$ClassOption;)Ljava/lang/invoke/MethodHandles$Lookup;"(bytes,initialize,options){
+return _iv(this,"defineHiddenClassWithClassData","([BLjava/lang/Object;Z[Ljava/lang/invoke/MethodHandles$Lookup$ClassOption;)Ljava/lang/invoke/MethodHandles$Lookup;",[bytes,null,initialize,options||null]);},
+"defineHiddenClassWithClassData([BLjava/lang/Object;Z[Ljava/lang/invoke/MethodHandles$Lookup$ClassOption;)Ljava/lang/invoke/MethodHandles$Lookup;"(bytes,classData,initialize,options){
+if(!bytes)throw _mEx(_NPE,"bytes");
+if((lookupModesOf(this)&0x12)!==0x12)throw _mEx(_JL+"IllegalAccessException","lookup does not have full privilege access");
+if(!(bytes.length>=10&&(bytes[0]&0xFF)===0xCA&&(bytes[1]&0xFF)===0xFE&&(bytes[2]&0xFF)===0xBA&&(bytes[3]&0xFF)===0xBE)){
+throw _mEx(_JL+"ClassFormatError","Incompatible magic value in class file");}
 const u8=new Uint8Array(bytes.length);
 for(let i=0;i<bytes.length;i++)u8[i]=bytes[i]&0xFF;
-const parsed=parseClass(u8);
-checkAuthLookup(parsed.name,null,"Lookup.defineHiddenClass");
+let parsed;
+try{parsed=parseClass(u8);}catch(e){throw(e&&typeof e==="object"&&e.__cls)?e:_mEx(_JL+"ClassFormatError",formatErrorShort(e));}
+const origName=parsed.name;
+checkAuthLookup(origName,null,"Lookup.defineHiddenClass");
 if(parsed.superName&&isAuthHardHiddenClassName(parsed.superName,rt))checkAuthLookup(parsed.superName,null,"Lookup.defineHiddenClass.extends");
 if(parsed.interfaces)for(let ii=0;ii<parsed.interfaces.length;ii++)if(isAuthHardHiddenClassName(parsed.interfaces[ii],rt))checkAuthLookup(parsed.interfaces[ii],null,"Lookup.defineHiddenClass.implements");
-const hiddenName=parsed.name+"$Hidden$"+(++nextCompiledFnId);
+const hiddenName=origName+"$Hidden$"+(++nextCompiledFnId);
+const origDesc="L"+origName+";",hiddenDesc="L"+hiddenName+";";
+const rwDesc=function(d){return(typeof d==="string"&&d.indexOf(origDesc)>=0)?d.replace(/L([^;]+);/g,function(m,cn){return cn===origName?hiddenDesc:m;}):d;};
+const rwName=function(n){return n===origName?hiddenName:rwDesc(n);};
 parsed.name=hiddenName;
+parsed.nestHost=null;
+parsed.nestMembers=null;
+if(_IA(parsed.cp)){
+for(let ci=1;ci<parsed.cp.length;ci++){
+const e=parsed.cp[ci];
+if(!e||typeof e!=="object")continue;
+if(e.tag===7){e.name=rwName(e.name);}
+else if(e.tag===9||e.tag===10||e.tag===11||e.tag===15){
+const selfOwn=e.owner===origName;
+e.owner=rwName(e.owner);
+if(selfOwn)e.descriptor=rwDesc(e.descriptor);}
+else if(e.tag===16||e.tag===17||e.tag===18){
+e.descriptor=rwDesc(e.descriptor);}}}
+if(_IA(parsed.fields)){
+for(let fi=0;fi<parsed.fields.length;fi++){
+if(parsed.fields[fi])parsed.fields[fi].descriptor=rwDesc(parsed.fields[fi].descriptor);}}
+if(_IA(parsed.methods)){
+for(let mi=0;mi<parsed.methods.length;mi++){
+const mm=parsed.methods[mi];
+if(!mm)continue;
+mm.descriptor=rwDesc(mm.descriptor);
+if(mm.code&&_IA(mm.code.exceptionTable)){
+for(let ei=0;ei<mm.code.exceptionTable.length;ei++){
+const ex=mm.code.exceptionTable[ei];
+if(ex&&ex.catchType===origName)ex.catchType=hiddenName;}}}}
+if(_IA(options)&&this._lookupCls){
+for(let oi=0;oi<options.length;oi++){
+const opt=options[oi];
+if(opt&&(opt._name==="NESTMATE"||opt==="NESTMATE")){
+const hostCls=rt._resolveClassNoInit(this._lookupCls);
+const effHost=(hostCls&&hostCls.parsed&&hostCls.parsed.nestHost)?hostCls.parsed.nestHost:this._lookupCls;
+if(isAuthHardHiddenClassName(effHost,rt))checkAuthLookup(effHost,null,"Lookup.defineHiddenClass.nestmate");
+parsed.nestHost=effHost;
+break;}}}
 const def=rt.defineClass(parsed,true);
 rt._invalidateCaches();
+def._isHiddenClass=true;
 def._hiddenClassData=classData;
 if(initialize)rt.loadClass(hiddenName);
-return{__cls:_JLI+"MethodHandles$Lookup",_lookupCls:hiddenName,_classData:classData};}
-return{__cls:_JLI+"MethodHandles$Lookup",_lookupCls:this._lookupCls||_OBJ,_classData:classData};},
+return{__cls:_JLI+"MethodHandles$Lookup",_lookupCls:hiddenName,_classData:classData,_hasOriginalAccess:true};},
 "ensureInitialized(Ljava/lang/Class;)Ljava/lang/Class;"(targetCls){
 if(!targetCls)throw _mEx(_NPE,null);
 const rawCn=classObjInternalName(targetCls);
@@ -14811,6 +14990,50 @@ superName:_JL+"Enum",
 staticFields:{
 NESTMATE:{__cls:_JLI+"MethodHandles$Lookup$ClassOption",_name:"NESTMATE",_ordinal:0},
 STRONG:{__cls:_JLI+"MethodHandles$Lookup$ClassOption",_name:"STRONG",_ordinal:1}}});
+const readClassDataChecked=function(lk,name,type){
+if(!lk)throw _mEx(_NPE,"caller");
+if(name==null)throw _mEx(_NPE,"name");
+if(!type)throw _mEx(_NPE,"type");
+if(strOf(name)!=="_")throw _mEx(_IAE,"name must be \"_\" (ConstantDescs.DEFAULT_NAME): "+strOf(name));
+if(lk._hasOriginalAccess===false)throw _mEx(_JL+"IllegalAccessException","lookup does not have ORIGINAL access");
+const td=classObjToDescriptor(type);
+if(td==="V")throw _mEx(_IAE,"void type");
+const lc=lk._lookupCls;
+const def=lc?rt.getDefinedClass(lc):null;
+if(def&&(def.initState===0||def.initState===3))rt._ensureInitialized(def);
+const cd=def?(def._hiddenClassData!==undefined?def._hiddenClassData:null):(lk._classData!==undefined?lk._classData:null);
+return{td,cd};};
+const convertClassDataValue=function(val,td,type){
+if(td.length===1){
+if(val==null)throw _mEx(_NPE,"null classData for primitive type "+td);
+const vCls=rt._getClassName(val);
+if(td==="Z"){if(vCls===_JL+"Boolean")return val;}
+else if(td==="B"){if(vCls===_JL+"Byte")return val;}
+else if(td==="C"){if(vCls===_JL+"Character")return val;}
+else if(td==="S"){
+if(vCls===_JL+"Short")return val;
+if(vCls===_JL+"Byte")return _CH.boxShort(val._numValue!==undefined?val._numValue:val.value);
+}else if(td==="I"){
+if(vCls===_JL+"Integer")return val;
+if(vCls===_JL+"Short"||vCls===_JL+"Byte")return _CH.boxInt(val._numValue!==undefined?val._numValue:val.value);
+if(vCls===_JL+"Character")return _CH.boxInt(val._charValue!==undefined?val._charValue:val.value);
+}else if(td==="J"){
+if(vCls===_JL+"Long")return val;
+if(vCls===_JL+"Integer"||vCls===_JL+"Short"||vCls===_JL+"Byte")return _CH.boxLong(BigInt(val._numValue!==undefined?val._numValue:val.value));
+if(vCls===_JL+"Character")return _CH.boxLong(BigInt(val._charValue!==undefined?val._charValue:val.value));
+}else if(td==="F"){
+if(vCls===_JL+"Float")return val;
+if(vCls===_JL+"Long"||vCls===_JL+"Integer"||vCls===_JL+"Short"||vCls===_JL+"Byte")return _CH.boxFloat(Number(val._numValue!==undefined?val._numValue:val.value));
+if(vCls===_JL+"Character")return _CH.boxFloat(Number(val._charValue!==undefined?val._charValue:val.value));
+}else if(td==="D"){
+if(vCls===_JL+"Double")return val;
+if(vCls===_JL+"Float"||vCls===_JL+"Long"||vCls===_JL+"Integer"||vCls===_JL+"Short"||vCls===_JL+"Byte")return _CH.boxDouble(Number(val._numValue!==undefined?val._numValue:val.value));
+if(vCls===_JL+"Character")return _CH.boxDouble(Number(val._charValue!==undefined?val._charValue:val.value));}
+throw _mEx(_JL+"ClassCastException","Cannot convert "+vCls+" to "+td);}
+if(val!=null){
+const ti=classObjInternalName(type);
+if(ti!==_OBJ&&!rt.isInstanceOf(val,ti))throw _mEx(_JL+"ClassCastException",rt._getClassName(val)+" cannot be cast to "+ti);}
+return val;};
 _reg(_JLI+"MethodHandles",{
 methods:{
 "lookup()Ljava/lang/invoke/MethodHandles$Lookup;"(){
@@ -14818,15 +15041,27 @@ const frames=captureLiveJavaStackFrames(1);
 const lc=frames.length>0?frames[0]._internalName:_OBJ;
 return{__cls:_JLI+"MethodHandles$Lookup",_lookupCls:lc};},
 "publicLookup()Ljava/lang/invoke/MethodHandles$Lookup;"(){return defaultLookup;},
-"privateLookupIn(Ljava/lang/Class;Ljava/lang/invoke/MethodHandles$Lookup;)Ljava/lang/invoke/MethodHandles$Lookup;"(cls){
+"privateLookupIn(Ljava/lang/Class;Ljava/lang/invoke/MethodHandles$Lookup;)Ljava/lang/invoke/MethodHandles$Lookup;"(cls,caller){
 const targetCls=cls?classObjInternalName(cls):_OBJ;
 checkAuthLookup(targetCls,null,"privateLookupIn");
-return{__cls:_JLI+"MethodHandles$Lookup",_lookupCls:targetCls};},
-"classData(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/Class;)Ljava/lang/Object;"(lk){
-if(lk&&lk._classData!==undefined)return lk._classData;
-const lc=lk&&lk._lookupCls;
-const def=lc?rt.getDefinedClass(lc):null;
-return(def&&def._hiddenClassData!==undefined)?def._hiddenClassData:null;},
+return{__cls:_JLI+"MethodHandles$Lookup",_lookupCls:targetCls,_hasOriginalAccess:false,_lookupModes:0x1F};},
+"classData(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/Class;)Ljava/lang/Object;"(lk,name,type){
+const r=readClassDataChecked(lk,name,type);
+if(r.cd==null)return null;
+return convertClassDataValue(r.cd,r.td,type);},
+"classDataAt(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/Class;I)Ljava/lang/Object;"(lk,name,type,idx){
+const r=readClassDataChecked(lk,name,type);
+if(r.cd==null)return null;
+const i=idx|0;
+let val=null;
+if(_IA(r.cd)){
+if(i<0||i>=r.cd.length)throw _mEx(_JL+"IndexOutOfBoundsException","Index "+i+" out of bounds for length "+r.cd.length);
+val=r.cd[i];
+}else if(rt.isInstanceOf(r.cd,_JU+"List")){
+val=_ii(r.cd,_JU+"List","get","(I)Ljava/lang/Object;",[i]);
+}else{
+throw _mEx(_JL+"ClassCastException",rt._getClassName(r.cd)+" cannot be cast to java/util/List");}
+return convertClassDataValue(val,r.td,type);},
 "constant(Ljava/lang/Class;Ljava/lang/Object;)Ljava/lang/invoke/MethodHandle;"(_t,val){
 if(!_t)throw _mEx(_JL+"NullPointerException");
 const d=classObjToDescriptor(_t);
@@ -15321,9 +15556,9 @@ methods:{
 "getException()Ljava/lang/Throwable;"(){return this._err||null;},
 "getRawResult()Ljava/lang/Object;"(){return this._val!==undefined?this._val:null;}}});}
 const commonFjp={__cls:_JUC+"ForkJoinPool"};
-const fjpSubRun=function(r){if(!r)throw _mEx(_NPE,"task");return runIsolatedFutureTask(rt,r,false,null,_JUC+"ForkJoinTask");};
-const fjpSubRunRes=function(r,res){if(!r)throw _mEx(_NPE,"task");return runIsolatedFutureTask(rt,r,false,res,_JUC+"ForkJoinTask");};
-const fjpSubCall=function(c){if(!c)throw _mEx(_NPE,"task");return runIsolatedFutureTask(rt,c,true,null,_JUC+"ForkJoinTask");};
+const fjpSubRun=function(r){if(!r)throw _mEx(_NPE,"task");return runIsolatedFutureTask(rt,r,false,null,_JUC+"ForkJoinTask",this);};
+const fjpSubRunRes=function(r,res){if(!r)throw _mEx(_NPE,"task");return runIsolatedFutureTask(rt,r,false,res,_JUC+"ForkJoinTask",this);};
+const fjpSubCall=function(c){if(!c)throw _mEx(_NPE,"task");return runIsolatedFutureTask(rt,c,true,null,_JUC+"ForkJoinTask",this);};
 _reg(_JUC+"ForkJoinPool",{
 interfaces:[_JUC+"ExecutorService",_JUC+"Executor"],
 methods:{
@@ -15342,10 +15577,10 @@ execute(r){runIsolatedExecutorTask(rt,this,r);},
 "submit(Ljava/util/concurrent/Callable;)Ljava/util/concurrent/ForkJoinTask;":fjpSubCall,
 "submit(Ljava/util/concurrent/Callable;)Ljava/util/concurrent/Future;":fjpSubCall,
 "shutdown()V"(){if(this!==commonFjp)this._shutdown=true;},
-"shutdownNow()Ljava/util/List;"(){if(this!==commonFjp)this._shutdown=true;return _ni(_AL,_EA);},
+"shutdownNow()Ljava/util/List;"(){return execShutdownNow(rt,this,this===commonFjp);},
 "isShutdown()Z"(){return this._shutdown?1:0;},
-"isTerminated()Z"(){return this._shutdown?1:0;},
-"awaitTermination(JLjava/util/concurrent/TimeUnit;)Z":_RET1,
+"isTerminated()Z"(){return execIsTerminated(this)?1:0;},
+"awaitTermination(JLjava/util/concurrent/TimeUnit;)Z":waiting(function(t,u){return execAwaitTermination(rt,this,t,u);}),
 "close()V"(){if(this!==commonFjp)this._shutdown=true;},
 "getParallelism()I":_RET1}});
 _reg(_FU+"longs/LongOpenHashSet",{
@@ -16326,38 +16561,38 @@ const execSvcMethods={
 runIsolatedExecutorTask(rt,this,r);},
 "submit(Ljava/lang/Runnable;)Ljava/util/concurrent/Future;"(r){
 if(!r)throw _mEx(_NPE,"task");
-return runIsolatedFutureTask(rt,r,false,null,_JUC+"Future");},
+return runIsolatedFutureTask(rt,r,false,null,_JUC+"Future",this);},
 "submit(Ljava/lang/Runnable;Ljava/lang/Object;)Ljava/util/concurrent/Future;"(r,res){
 if(!r)throw _mEx(_NPE,"task");
-return runIsolatedFutureTask(rt,r,false,res,_JUC+"Future");},
+return runIsolatedFutureTask(rt,r,false,res,_JUC+"Future",this);},
 "submit(Ljava/util/concurrent/Callable;)Ljava/util/concurrent/Future;"(c){
 if(!c)throw _mEx(_NPE,"task");
-return runIsolatedFutureTask(rt,c,true,null,_JUC+"Future");},
+return runIsolatedFutureTask(rt,c,true,null,_JUC+"Future",this);},
 "schedule(Ljava/lang/Runnable;JLjava/util/concurrent/TimeUnit;)Ljava/util/concurrent/ScheduledFuture;"(r){
 if(!r)throw _mEx(_NPE,"command");
-return runIsolatedFutureTask(rt,r,false,null,_JUC+"ScheduledFuture");},
+return runIsolatedFutureTask(rt,r,false,null,_JUC+"ScheduledFuture",this);},
 "schedule(Ljava/util/concurrent/Callable;JLjava/util/concurrent/TimeUnit;)Ljava/util/concurrent/ScheduledFuture;"(c){
 if(!c)throw _mEx(_NPE,"callable");
-return runIsolatedFutureTask(rt,c,true,null,_JUC+"ScheduledFuture");},
+return runIsolatedFutureTask(rt,c,true,null,_JUC+"ScheduledFuture",this);},
 "scheduleAtFixedRate"(){return makeCompletedFuture(null,true);},
 "scheduleWithFixedDelay"(){return makeCompletedFuture(null,true);},
 "shutdown()V"(){this._shutdown=true;},
-"shutdownNow()Ljava/util/List;"(){this._shutdown=true;return _ni(_AL,_EA);},
+"shutdownNow()Ljava/util/List;"(){return execShutdownNow(rt,this,false);},
 "isShutdown()Z"(){return this._shutdown?1:0;},
-"isTerminated()Z"(){return this._shutdown?1:0;},
-"awaitTermination(JLjava/util/concurrent/TimeUnit;)Z":_RET1,
+"isTerminated()Z"(){return execIsTerminated(this)?1:0;},
+"awaitTermination(JLjava/util/concurrent/TimeUnit;)Z":waiting(function(t,u){return execAwaitTermination(rt,this,t,u);}),
 "close()V"(){this._shutdown=true;}};
 _reg(_JUC+"ThreadPoolExecutor",{
 interfaces:[_JUC+"ScheduledExecutorService",_JUC+"ExecutorService",_JUC+"Executor"],
 methods:_OA({},execSvcMethods,{
-"<init>(IIJLjava/util/concurrent/TimeUnit;Ljava/util/concurrent/BlockingQueue;)V":_NOOP,
-"<init>(IIJLjava/util/concurrent/TimeUnit;Ljava/util/concurrent/BlockingQueue;Ljava/util/concurrent/ThreadFactory;)V"(_c,_m,_k,_u,_q,tf){if(tf)this._threadFactory=tf;},
-"<init>(IIJLjava/util/concurrent/TimeUnit;Ljava/util/concurrent/BlockingQueue;Ljava/util/concurrent/RejectedExecutionHandler;)V":_NOOP,
-"<init>(IIJLjava/util/concurrent/TimeUnit;Ljava/util/concurrent/BlockingQueue;Ljava/util/concurrent/ThreadFactory;Ljava/util/concurrent/RejectedExecutionHandler;)V"(_c,_m,_k,_u,_q,tf){if(tf)this._threadFactory=tf;},
+"<init>(IIJLjava/util/concurrent/TimeUnit;Ljava/util/concurrent/BlockingQueue;)V"(c,m){this._maxWorkers=(m|0)>0?(m|0):((c|0)>0?(c|0):0);},
+"<init>(IIJLjava/util/concurrent/TimeUnit;Ljava/util/concurrent/BlockingQueue;Ljava/util/concurrent/ThreadFactory;)V"(c,m,_k,_u,_q,tf){this._maxWorkers=(m|0)>0?(m|0):((c|0)>0?(c|0):0);if(tf)this._threadFactory=tf;},
+"<init>(IIJLjava/util/concurrent/TimeUnit;Ljava/util/concurrent/BlockingQueue;Ljava/util/concurrent/RejectedExecutionHandler;)V"(c,m){this._maxWorkers=(m|0)>0?(m|0):((c|0)>0?(c|0):0);},
+"<init>(IIJLjava/util/concurrent/TimeUnit;Ljava/util/concurrent/BlockingQueue;Ljava/util/concurrent/ThreadFactory;Ljava/util/concurrent/RejectedExecutionHandler;)V"(c,m,_k,_u,_q,tf){this._maxWorkers=(m|0)>0?(m|0):((c|0)>0?(c|0):0);if(tf)this._threadFactory=tf;},
 "allowCoreThreadTimeOut(Z)V"(v){this._allowCoreTimeout=!!v;},
 "allowsCoreThreadTimeOut()Z"(){return this._allowCoreTimeout?1:0;},
 "purge()V":_NOOP})});
-const makeExec=function(){return{__cls:_JUC+"ThreadPoolExecutor",_shutdown:false};};
+const makeExec=function(maxW){return{__cls:_JUC+"ThreadPoolExecutor",_shutdown:false,_maxWorkers:(maxW|0)>0?(maxW|0):0};};
 const defThreadFactory={
 __cls:_JUC+"ThreadFactory",
 __interfaces:[_JUC+"ThreadFactory"],
@@ -16372,14 +16607,14 @@ _isp(t,_JL+"Thread","<init>","(Ljava/lang/Runnable;)V",[r]);
 return t;}}};
 _reg(_JUC+"Executors",{
 methods:{
-"newSingleThreadExecutor":makeExec,
-"newFixedThreadPool":makeExec,
-"newCachedThreadPool":makeExec,
-"newScheduledThreadPool":makeExec,
-"newSingleThreadScheduledExecutor":makeExec,
+"newSingleThreadExecutor":function(){return makeExec(1);},
+"newFixedThreadPool":function(n){return makeExec((n|0)>0?(n|0):1);},
+"newCachedThreadPool":function(){return makeExec(0);},
+"newScheduledThreadPool":function(n){return makeExec((n|0)>0?(n|0):1);},
+"newSingleThreadScheduledExecutor":function(){return makeExec(1);},
 "newWorkStealingPool":function(){return{__cls:_JUC+"ForkJoinPool",_shutdown:false};},
-"newVirtualThreadPerTaskExecutor":makeExec,
-"newThreadPerTaskExecutor(Ljava/util/concurrent/ThreadFactory;)Ljava/util/concurrent/ExecutorService;"(tf){if(!tf)throw _mEx(_NPE,"threadFactory");const ex=makeExec();ex._threadFactory=tf;return ex;},
+"newVirtualThreadPerTaskExecutor":function(){return makeExec(0);},
+"newThreadPerTaskExecutor(Ljava/util/concurrent/ThreadFactory;)Ljava/util/concurrent/ExecutorService;"(tf){if(!tf)throw _mEx(_NPE,"threadFactory");const ex=makeExec(0);ex._threadFactory=tf;return ex;},
 "unconfigurableExecutorService"(e){return e||makeExec();},
 "unconfigurableScheduledExecutorService"(e){return e||makeExec();},
 "defaultThreadFactory()Ljava/util/concurrent/ThreadFactory;"(){return defThreadFactory;},
@@ -17229,7 +17464,11 @@ return 1;},
 "poll(JLjava/util/concurrent/TimeUnit;)Ljava/lang/Object;":_qPoll,
 "take()Ljava/lang/Object;":waiting(function(){
 const a=ensure(this);
-if(a.length===0&&rt._bgActiveFiber&&rt._bgNativeDepth===0)rt._bgYieldQueue(this);
+if(rt._bgActiveFiber&&rt._bgNativeDepth===0){
+if(rt._bgActiveFiber.threadObj&&rt._bgActiveFiber.threadObj._interrupted){
+rt._bgActiveFiber.threadObj._interrupted=false;
+throw _mEx(_JL+"InterruptedException",null);}
+if(a.length===0)rt._bgYieldQueue(this);}
 return a.length>0?a.shift():null;}),
 "peek()Ljava/lang/Object;"(){const a=ensure(this);return a.length>0?a[0]:null;},
 "element()Ljava/lang/Object;"(){
@@ -17348,7 +17587,11 @@ if(rt._bgThreads&&rt._bgThreads.length>0)rt._bgNotifyQueue(this);},
 "poll(JLjava/util/concurrent/TimeUnit;)Ljava/lang/Object;":sqPoll,
 "take()Ljava/lang/Object;":waiting(function(){
 const h=sqHand(this);
-if(h.length===0&&rt._bgActiveFiber&&rt._bgNativeDepth===0)rt._bgYieldQueue(this);
+if(rt._bgActiveFiber&&rt._bgNativeDepth===0){
+if(rt._bgActiveFiber.threadObj&&rt._bgActiveFiber.threadObj._interrupted){
+rt._bgActiveFiber.threadObj._interrupted=false;
+throw _mEx(_JL+"InterruptedException",null);}
+if(h.length===0)rt._bgYieldQueue(this);}
 return h.length>0?h.shift():null;}),
 "peek()Ljava/lang/Object;":_RETNULL,
 "size()I"(){return 0;},
@@ -24392,6 +24635,9 @@ try{return rt.stepBackgroundThreads(budgetMs);}
 finally{rt._bgSteppingFromMain=false;}};
 const coopSleepMs=waiting(function(ms){
 if(rt._bgActiveFiber&&rt._bgNativeDepth===0){
+if(rt._bgActiveFiber.threadObj&&rt._bgActiveFiber.threadObj._interrupted){
+rt._bgActiveFiber.threadObj._interrupted=false;
+throw _mEx(_JL+"InterruptedException","sleep interrupted");}
 rt._bgYieldSleep(ms);
 return;}
 rt._advanceSleepClock(ms);
@@ -24399,6 +24645,9 @@ const m=Number(ms);
 _pumpBgFromMain(m>0?Math.min(m,5):2);});
 const coopWaitMs=function(obj,ms){
 if(rt._bgActiveFiber&&rt._bgNativeDepth===0){
+if(rt._bgActiveFiber.threadObj&&rt._bgActiveFiber.threadObj._interrupted){
+rt._bgActiveFiber.threadObj._interrupted=false;
+throw _mEx(_JL+"InterruptedException","wait interrupted");}
 rt._bgYieldWait(obj,ms);
 return;}
 const m=Number(ms);
@@ -26502,10 +26751,10 @@ regNew(_JUC+"ScheduledThreadPoolExecutor",{
 superName:_JUC+"ThreadPoolExecutor",
 interfaces:[_JUC+"ScheduledExecutorService",_JUC+"ExecutorService",_JUC+"Executor"],
 methods:withBare({
-"<init>(I)V":_NOOP,
-"<init>(ILjava/util/concurrent/ThreadFactory;)V":_NOOP,
-"<init>(ILjava/util/concurrent/RejectedExecutionHandler;)V":_NOOP,
-"<init>(ILjava/util/concurrent/ThreadFactory;Ljava/util/concurrent/RejectedExecutionHandler;)V":_NOOP,
+"<init>(I)V"(c){this._maxWorkers=(c|0)>0?(c|0):1;},
+"<init>(ILjava/util/concurrent/ThreadFactory;)V"(c,tf){this._maxWorkers=(c|0)>0?(c|0):1;if(tf)this._threadFactory=tf;},
+"<init>(ILjava/util/concurrent/RejectedExecutionHandler;)V"(c){this._maxWorkers=(c|0)>0?(c|0):1;},
+"<init>(ILjava/util/concurrent/ThreadFactory;Ljava/util/concurrent/RejectedExecutionHandler;)V"(c,tf){this._maxWorkers=(c|0)>0?(c|0):1;if(tf)this._threadFactory=tf;},
 "setRemoveOnCancelPolicy(Z)V"(v){this._remOnCancel=!!v;},
 "getRemoveOnCancelPolicy()Z"(){return this._remOnCancel?1:0;},
 "setContinueExistingPeriodicTasksAfterShutdownPolicy(Z)V"(v){this._contPeriodic=!!v;},
@@ -50148,6 +50397,9 @@ _bgVirtualNowMs:0,
 _bgLastWallMs:0,
 _bgRoundRobinIdx:0,
 _bgLoggedErrors:new Set(),
+_bgPendingExecs:new Set(),
+_enqueueExecTask(exec,r){enqueueExecTask(this,exec,r);},
+_execAwaitTermination:waiting(function(exec,t,u){return execAwaitTermination(this,exec,t,u);}),
 _getUnnamedModule(){
 if(!this._unnamedModuleObj){
 this._unnamedModuleObj={__cls:_JL+"Module",_name:null,_named:false,_reads:new Set()};}
@@ -50164,6 +50416,8 @@ if(!targetObj)return null;
 if(targetObj.__lambdaTarget&&targetObj.__lambdaTarget.mh){
 const lt=targetObj.__lambdaTarget;
 const mh=lt.mh;
+if(!(lt.direct||lt.bgRunnable)||mh.referenceKind===8)return null;
+if(mh.referenceKind!==6&&(!lt.captured||lt.captured.length===0||lt.captured[0]==null))return null;
 const tCls=this.loadClass(mh.owner);
 let found=null;
 if(mh.referenceKind===6){
@@ -50222,14 +50476,14 @@ stepBgFiber(this,fiber,lowEnd?12000:25000,bgNowMs()+(lowEnd?1.5:2.5));
 if(fiber.done){
 const idx=this._bgThreads.indexOf(fiber);
 if(idx>=0)this._bgThreads.splice(idx,1);}},
-_runBgRunnable(runnableObj){
+_runBgRunnable(runnableObj,preFrame,execObj){
 if(!runnableObj)return;
-const initialFrame=this._resolveBgEntryFrame(runnableObj);
+const initialFrame=preFrame!==undefined?preFrame:this._resolveBgEntryFrame(runnableObj);
 if(!initialFrame){
 try{
 this.invokeInterface(runnableObj,_JL+"Runnable","run","()V",_EA);
 }catch(err){
-dispatchUncaughtBgException(this,null,null,err,"pool-worker");
+dispatchUncaughtBgException(this,null,execObj||null,err,"pool-worker");
 }
 return;}
 const tObj={__cls:_JL+"Thread",_name:"pool-worker-"+this._bgNextId,_id:BigInt(this._bgNextId++),_target:runnableObj,_daemon:true,_alive:true,_bgStarted:true};
@@ -50237,6 +50491,10 @@ const fiber={
 id:Number(tObj._id),
 threadObj:tObj,
 modId:this.currentModId||null,
+_execObj:(execObj&&typeof execObj==="object")?execObj:null,
+_isPoolWorker:true,
+_interruptibleWait:false,
+_pendingInterrupt:false,
 frames:[initialFrame],
 state:"RUNNABLE",
 wakeAtMs:0,
@@ -50247,6 +50505,9 @@ _retryInvoke:false,
 done:false};
 tObj._bgFiber=fiber;
 this._bgThreads.push(fiber);
+if(fiber._execObj){
+if(!fiber._execObj._bgFibers)fiber._execObj._bgFibers=[];
+fiber._execObj._bgFibers.push(fiber);}
 const lowEnd=isLowEndDevice();
 stepBgFiber(this,fiber,lowEnd?12000:25000,bgNowMs()+(lowEnd?1.5:2.5));
 if(fiber.done){
@@ -50258,6 +50519,7 @@ if(!f)return;
 const n=typeof ms==="bigint"?Number(ms):Number(ms||0);
 const dur=Number.isFinite(n)&&n>0?Math.min(Math.trunc(n),5000):1;
 f.state="SLEEPING";
+f._interruptibleWait="sleep interrupted";
 f.waitObj=null;
 f.waitQueue=null;
 f.wakeAtMs=this._bgVirtualNowMs+dur;
@@ -50267,6 +50529,7 @@ const f=this._bgActiveFiber;
 if(!f)return;
 const n=typeof timeoutMs==="bigint"?Number(timeoutMs):Number(timeoutMs||0);
 f.state="WAITING";
+f._interruptibleWait=!f._retryInvoke?"wait interrupted":false;
 f.waitObj=monitorObj||null;
 f.waitQueue=null;
 f.wakeAtMs=(Number.isFinite(n)&&n>0)?(this._bgVirtualNowMs+Math.min(Math.trunc(n),5000)):0;
@@ -50334,6 +50597,9 @@ if(!threadObj)return;
 threadObj._interrupted=true;
 const f=threadObj._bgFiber;
 if(f&&!f.done){
+if(f._interruptibleWait&&(f.state==="SLEEPING"||f.state==="WAITING")){
+f._pendingInterrupt=f._interruptibleWait;
+f._interruptibleWait=false;}
 f.state="RUNNABLE";
 f.waitObj=null;
 f.waitQueue=null;
@@ -50354,7 +50620,8 @@ if(idx>=0)this._bgThreads.splice(idx,1);}},
 stepBackgroundThreads(budgetMs){
 if(this._timers!==undefined&&this._timers.length>0)this._runTimers();
 const list=this._bgThreads;
-if(list.length===0)return 0;
+const hasPend=!!(this._bgPendingExecs&&this._bgPendingExecs.size>0);
+if(list.length===0&&!hasPend)return 0;
 const wallNow=bgNowMs();
 let deltaMs;
 if(this._bgLastWallMs>0){
@@ -50373,6 +50640,7 @@ let totalOps=0;
 const maxTotalOps=lowEnd?40000:120000;
 const perFiberMaxOps=lowEnd?15000:40000;
 const n=list.length;
+if(n>0){
 const startIdx=this._bgRoundRobinIdx%n;
 let anyDone=false;
 for(let k=0;k<n;k++){
@@ -50402,7 +50670,11 @@ if(anyDone){
 let w=0;
 for(let i=0;i<list.length;i++){
 if(list[i]&&!list[i].done)list[w++]=list[i];}
-list.length=w;}
+list.length=w;}}
+if(this._bgPendingExecs&&this._bgPendingExecs.size>0&&bgNowMs()<deadline){
+const pend=Array.from(this._bgPendingExecs);
+for(let pi=0;pi<pend.length&&bgNowMs()<deadline;pi++){
+totalOps+=drainExecQueue(this,pend[pi],8,deadline);}}
 return totalOps;},
 parseMethodDescriptor,
 _invalidateCaches:invalidateCaches,
@@ -53680,8 +53952,10 @@ val={__cls:_JLI+"VarHandle",_arrayType:arrType};}
 }else if(bsm.methodRef.referenceKind===6||bsm.methodRef.tag===15){
 const self=this;
 const staticArgs=(bsm.args||[]).map(function(a){return self._resolveCpArg(cls,a);});
+const bsmLookup={__cls:_JLI+"MethodHandles$Lookup",_lookupCls:cls.name};
+if(cls._hiddenClassData!==undefined)bsmLookup._classData=cls._hiddenClassData;
 const bsmCallArgs=[
-{__cls:_JLI+"MethodHandles$Lookup"},
+bsmLookup,
 entry.name,
 this._classForDescriptor(entry.descriptor)
 ].concat(staticArgs);
@@ -53812,15 +54086,16 @@ return(fCh!==76&&fCh!==91)||(tCh!==76&&tCh!==91);};
 const kind=implMh.referenceKind;
 const startIdx=(kind===5||kind===7||kind===9)?1:0;
 const implN=implDesc.params.length;
-let canFast=(kind===5||kind===6||kind===7||kind===9)
+let canBg=(kind===5||kind===6||kind===7||kind===9)
 &&allCallDescs.length===startIdx+implN
 &&samParsed.params.length===instParsed.params.length;
-if(canFast){
+if(canBg){
 for(let i=0;i<samParsed.params.length;i++){
-if(needsAdapt(samParsed.params[i],instParsed.params[i])){canFast=false;break;}}}
-if(canFast){
+if(needsAdapt(samParsed.params[i],instParsed.params[i])){canBg=false;break;}}}
+if(canBg){
 for(let i=0;i<implN;i++){
-if(needsAdapt(allCallDescs[startIdx+i],implDesc.params[i])){canFast=false;break;}}}
+if(needsAdapt(allCallDescs[startIdx+i],implDesc.params[i])){canBg=false;break;}}}
+let canFast=canBg;
 if(canFast){
 if(samParsed.ret==="V"){
 if(implDesc.ret!=="V")canFast=false;
@@ -53855,6 +54130,7 @@ capN:capNPlan,
 samN:samNPlan,
 kind,
 implN,
+canBg,
 canFast,
 inv:null,
 invEpoch:0,
@@ -53943,7 +54219,7 @@ callArgs[captured.length+i]=self._adaptValue(raw,fromD,toD);}
 return self._invokeMethodHandle(implMh,callArgs,allCallDescs,samParsed.ret);};
 const proxy=plan.makeProxy(jsCallable);
 if(plan.samIface===_JL+"Runnable"){
-proxy.__lambdaTarget={mh:implMh,captured,direct:plan.canFast};}
+proxy.__lambdaTarget={mh:implMh,captured,direct:plan.canFast,bgRunnable:plan.canBg};}
 if(capN===0){
 site.cachedTarget=proxy;}
 return proxy;}
@@ -54152,8 +54428,10 @@ site._customCallSite=null;
 try{
 const self=this;
 const staticArgs=(bsm.args||[]).map(function(a){return self._resolveCpArg(cls,a);});
+const bsmLookup={__cls:_JLI+"MethodHandles$Lookup",_lookupCls:cls.name};
+if(cls._hiddenClassData!==undefined)bsmLookup._classData=cls._hiddenClassData;
 const bsmCallArgs=[
-{__cls:_JLI+"MethodHandles$Lookup"},
+bsmLookup,
 indy.name,
 this._resolveMethodType(indy.descriptor)
 ].concat(staticArgs);
@@ -54225,12 +54503,29 @@ modAssets.delete(ap);}
 owned.modAssets.clear();}},
 unregisterMod(modId){
 const mid=String(modId);
+if(this._bgPendingExecs&&this._bgPendingExecs.size>0){
+for(const ex of Array.from(this._bgPendingExecs)){
+if(ex&&ex._pendingQueue&&ex._pendingQueue.length>0){
+let pw=0;
+for(let pi=0;pi<ex._pendingQueue.length;pi++){
+const it=ex._pendingQueue[pi];
+if(it&&it.modId!==mid)ex._pendingQueue[pw++]=it;}
+ex._pendingQueue.length=pw;
+if(pw===0)this._bgPendingExecs.delete(ex);}}}
 if(this._bgThreads.length>0){
 let bw=0;
 for(let bi=0;bi<this._bgThreads.length;bi++){
 const f=this._bgThreads[bi];
 if(f&&f.modId===mid){
-bgFinishFiber(this,f);
+const fEx=f._execObj;
+if(fEx&&fEx._pendingQueue&&fEx._pendingQueue.length>0){
+let pw=0;
+for(let pi=0;pi<fEx._pendingQueue.length;pi++){
+const it=fEx._pendingQueue[pi];
+if(it&&it.modId!==mid)fEx._pendingQueue[pw++]=it;}
+fEx._pendingQueue.length=pw;
+if(pw===0&&this._bgPendingExecs)this._bgPendingExecs.delete(fEx);}
+bgFinishFiber(this,f,true);
 }else if(f&&!f.done){
 this._bgThreads[bw++]=f;}}
 this._bgThreads.length=bw;}
