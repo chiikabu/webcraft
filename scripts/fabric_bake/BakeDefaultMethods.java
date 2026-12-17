@@ -30,7 +30,25 @@ public final class BakeDefaultMethods {
         Set<String> visited;
     }
 
-    private final Path target;
+    private interface ClassFiles {
+        boolean contains(String entry);
+        byte[] read(String entry) throws IOException;
+        void write(String entry, byte[] bytes) throws IOException;
+    }
+
+    private record Directory(Path root) implements ClassFiles {
+        public boolean contains(String entry) { return Files.isRegularFile(root.resolve(entry)); }
+        public byte[] read(String entry) throws IOException { return Files.readAllBytes(root.resolve(entry)); }
+        public void write(String entry, byte[] bytes) throws IOException { Files.write(root.resolve(entry), bytes); }
+    }
+
+    private record InMemory(Map<String, byte[]> entries) implements ClassFiles {
+        public boolean contains(String entry) { return entries.containsKey(entry); }
+        public byte[] read(String entry) { return entries.get(entry); }
+        public void write(String entry, byte[] bytes) { entries.put(entry, bytes); }
+    }
+
+    private final ClassFiles target;
     private final List<ZipFile> lookup = new ArrayList<>();
     private final List<Path> lookupDirs = new ArrayList<>();
     private final Map<String, Info> infos = new HashMap<>();
@@ -40,7 +58,7 @@ public final class BakeDefaultMethods {
     private final Set<String> done = new HashSet<>();
     private int unresolved;
 
-    private BakeDefaultMethods(Path target, List<Path> lookupRoots) throws IOException {
+    private BakeDefaultMethods(ClassFiles target, List<Path> lookupRoots) throws IOException {
         this.target = target;
         for (Path root : lookupRoots) {
             if (Files.isDirectory(root)) lookupDirs.add(root);
@@ -50,8 +68,7 @@ public final class BakeDefaultMethods {
 
     private byte[] bytes(String name) throws IOException {
         String entry = name + ".class";
-        Path local = target.resolve(entry);
-        if (Files.isRegularFile(local)) return Files.readAllBytes(local);
+        if (target.contains(entry)) return target.read(entry);
         for (Path dir : lookupDirs) {
             Path file = dir.resolve(entry);
             if (Files.isRegularFile(file)) return Files.readAllBytes(file);
@@ -181,7 +198,7 @@ public final class BakeDefaultMethods {
         if (!done.add(name)) return;
         Info cls = info(name);
         if (cls == null || cls.isInterface) return;
-        if (cls.parent != null && Files.isRegularFile(target.resolve(cls.parent + ".class"))) process(cls.parent);
+        if (cls.parent != null && target.contains(cls.parent + ".class")) process(cls.parent);
         if (!model(cls)) return;
         Set<String> all = new HashSet<>();
         for (Info c = cls; c != null; c = info(c.parent)) {
@@ -242,7 +259,7 @@ public final class BakeDefaultMethods {
         Path target = Path.of(args[first]);
         List<Path> lookup = new ArrayList<>();
         for (int i = first + 1; i < args.length; i++) lookup.add(Path.of(args[i]));
-        var tool = new BakeDefaultMethods(target, lookup);
+        var tool = new BakeDefaultMethods(new Directory(target), lookup);
         List<String> names = new ArrayList<>();
         try (var paths = Files.walk(target)) {
             for (Path path : paths.filter(p -> p.toString().endsWith(".class")).sorted().toList()) {
@@ -251,20 +268,33 @@ public final class BakeDefaultMethods {
                 names.add(relative.substring(0, relative.length() - ".class".length()));
             }
         }
-        for (String name : names) tool.process(name);
+        tool.run(names, report);
+    }
+
+    /** Replace bridged classes in place. Keys are slash-separated paths including .class. */
+    public static void bake(Map<String, byte[]> entries) throws IOException {
+        // Use the same Path ordering as the directory walk, including on Windows.
+        List<String> names = entries.keySet().stream().filter(name -> name.endsWith(".class"))
+            .map(Path::of).sorted().map(path -> path.toString().replace('\\', '/'))
+            .map(name -> name.substring(0, name.length() - ".class".length())).toList();
+        new BakeDefaultMethods(new InMemory(entries), List.of()).run(names, false);
+    }
+
+    private void run(List<String> names, boolean report) throws IOException {
+        for (String name : names) process(name);
         int methods = 0;
-        for (var entry : tool.bridges.entrySet()) {
+        for (var entry : bridges.entrySet()) {
             for (String line : entry.getValue()) System.out.println("BRIDGE " + entry.getKey() + "." + line);
             methods += entry.getValue().size();
         }
         if (!report) {
-            for (var entry : tool.patched.entrySet()) {
+            for (var entry : patched.entrySet()) {
                 ClassWriter writer = new ClassWriter(0);
                 entry.getValue().accept(writer);
-                Files.write(target.resolve(entry.getKey() + ".class"), writer.toByteArray());
+                target.write(entry.getKey() + ".class", writer.toByteArray());
             }
         }
-        System.out.println("DEFAULT_METHODS " + (report ? "found " : "bridged ") + methods + " in " + tool.bridges.size()
-            + " of " + names.size() + " classes, " + tool.unresolved + " unbridged");
+        System.out.println("DEFAULT_METHODS " + (report ? "found " : "bridged ") + methods + " in " + bridges.size()
+            + " of " + names.size() + " classes, " + unresolved + " unbridged");
     }
 }

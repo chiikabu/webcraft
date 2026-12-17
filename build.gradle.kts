@@ -5,8 +5,6 @@ plugins {
 }
 
 allprojects {
-	apply(plugin = "eclipse")
-
 	repositories {
 		mavenCentral()
 	}
