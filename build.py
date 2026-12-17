@@ -35,29 +35,23 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 BUILD = os.path.join(ROOT, "build")
 PATCHES = os.path.join(ROOT, "patches")
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
+from buildlib import engine_cache, io_utils, sources as source_cache, tools
 from minecraft_xz import format_experiments_help, parse_experiments
 
 def fail(message):
     sys.exit("build.py: " + message)
 
 def sha(path, kind="sha256"):
-    h = hashlib.new(kind)
-    with open(path, "rb") as f:
-        for block in iter(lambda: f.read(1 << 20), b""):
-            h.update(block)
-    return h.hexdigest()
+    return io_utils.file_hash(path, kind)
 
 def text_sha(text):
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+    return io_utils.text_sha256(text)
 
 def read_text(path):
-    with open(path, "rb") as f:
-        return f.read().decode("utf-8").replace("\r\n", "\n")
+    return io_utils.read_text(path)
 
 def write_text(path, text):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8", newline="\n") as f:
-        f.write(text)
+    io_utils.write_text_atomic(path, text)
 
 def run(args, **kwargs):
     print("+ " + " ".join(str(a) for a in args[:6]) + (" ..." if len(args) > 6 else ""), flush=True)
@@ -72,41 +66,16 @@ def default_minecraft_dir():
     return os.path.join(home, ".minecraft")
 
 def java(home, tool="java"):
-    path = os.path.join(home, "bin", tool + (".exe" if os.name == "nt" else ""))
-    if not os.path.isfile(path):
+    path = tools.resolve_java_tool(home, tool)
+    if not path:
         fail("no %s in %s" % (tool, home))
     return path
 
 def find_naga(explicit=None):
-    home = os.path.expanduser("~")
-    exe = "naga.exe" if os.name == "nt" else "naga"
-    cargo_home = os.environ.get("CARGO_HOME")
-    candidates = [
-        explicit,
-        os.environ.get("NAGA"),
-        shutil.which("naga"),
-        os.path.join(cargo_home, "bin", exe) if cargo_home else None,
-        os.path.join(home, "Tools", "cargo", "bin", exe),
-        os.path.join(home, ".cargo", "bin", exe),
-        os.path.join(home, ".cargo", "bin", "naga"),
-    ]
-    for cand in candidates:
-        if not cand:
-            continue
-        resolved = shutil.which(cand) or cand
-        if os.path.isfile(resolved):
-            return os.path.abspath(resolved)
-    return None
+    return tools.find_naga(explicit)
 
 def find_tool(env_var, name, extra_candidates=()):
-    candidates = [os.environ.get(env_var), shutil.which(name)] + list(extra_candidates)
-    for cand in candidates:
-        if not cand:
-            continue
-        resolved = shutil.which(cand) or cand
-        if os.path.isfile(resolved):
-            return os.path.abspath(resolved)
-    return None
+    return tools.find_tool(env_var, name, extra_candidates)
 
 def _wgsl_translator_stamp(crate_dir):
     h = hashlib.sha256()
@@ -311,54 +280,20 @@ def download(spec, folder):
     return path
 
 def decompile(inputs, out):
-    manifest = inputs.manifest
-    isolated = sorted(family for family, entry in manifest["classes"].items() if entry.get("isolated"))
-    families = set(manifest["classes"]) - set(isolated)
-    vineflower = download(manifest["decompiler"], os.path.join(BUILD, "tools"))
-    subset = os.path.join(BUILD, "subset.jar")
-    os.makedirs(BUILD, exist_ok=True)
-    with zipfile.ZipFile(inputs.jar) as source, zipfile.ZipFile(subset, "w", zipfile.ZIP_STORED) as target:
-        for name in sorted(source.namelist()):
-            if name.endswith(".class") and name[:-6].split("$")[0] in families:
-                target.writestr(zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0)), source.read(name))
-    shutil.rmtree(out, ignore_errors=True)
-    os.makedirs(out)
-    context = ["-e=" + inputs.jar] + ["-e=" + lib for lib in inputs.libraries()]
-    with open(os.path.join(BUILD, "decompile.log"), "w") as log:
-        run([java(inputs.need("jdk25")), "-Xmx4g", "-jar", vineflower, *context, subset, out],
-            stdout=log, stderr=subprocess.STDOUT)
-        # A family marked "isolated" in the manifest gets a decompiler run of its own, with nothing
-        # else in the subset. The decompiler writes a class differently depending on which other
-        # classes share its subset (nested class names, imports), so a family added to the shared
-        # subset above would change the decompiled text, and the checksum, of families already there.
-        for family in isolated:
-            with zipfile.ZipFile(inputs.jar) as source, zipfile.ZipFile(subset, "w", zipfile.ZIP_STORED) as target:
-                for name in sorted(source.namelist()):
-                    if name.endswith(".class") and name[:-6].split("$")[0] == family:
-                        target.writestr(zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0)), source.read(name))
-            run([java(inputs.need("jdk25")), "-Xmx4g", "-jar", vineflower, *context, subset, out],
-                stdout=log, stderr=subprocess.STDOUT)
+    vineflower = download(inputs.manifest["decompiler"], os.path.join(BUILD, "tools"))
+    return source_cache.reconstruct_raw(
+        inputs.manifest, inputs.jar, inputs.libraries(), java(inputs.need("jdk25")),
+        vineflower, out, run, workers=getattr(inputs, "source_workers", 2),
+        force=getattr(inputs, "force", False))
 
 def step_sources(inputs):
-    from source_edits import apply_edits
     inputs.check_jar()
-    raw_dir = os.path.join(BUILD, "raw")
-    decompile(inputs, raw_dir)
-    written = 0
-    for family, entry in sorted(inputs.manifest["classes"].items()):
-        raw = read_text(os.path.join(raw_dir, *family.split("/")) + ".java")
-        if text_sha(raw) != entry["raw"]:
-            fail("decompiled %s differs from the text the patches were made against. Use the same "
-                 "tools as the manifest (decompiler %s on JDK %s)."
-                 % (family, inputs.manifest["decompiler"]["version"], inputs.manifest["jdk"]))
-        for output in entry["outputs"]:
-            with open(os.path.join(PATCHES, *output["edits"].split("/")), encoding="utf-8") as f:
-                result = apply_edits(raw, json.load(f))
-            if text_sha(result) != output["sha256"]:
-                fail("patch for %s did not produce the expected source" % output["path"])
-            write_text(os.path.join(ROOT, *output["path"].split("/")), result)
-            written += 1
-    print("patched %d sources from %d decompiled classes" % (written, len(inputs.manifest["classes"])))
+    try:
+        raw = decompile(inputs, os.path.join(BUILD, "raw"))
+        source_cache.apply_patches(inputs.manifest, raw, ROOT, PATCHES, os.path.join(BUILD, "sources.json"),
+                                   force=getattr(inputs, "force", False))
+    except ValueError as error:
+        fail(str(error))
 
 def step_jar(inputs):
     inputs.check_jar()
@@ -370,55 +305,56 @@ def step_jar(inputs):
     expected = inputs.manifest["jar_sources"]
     if len(sources) != expected:
         fail("port263/java has %d sources, expected %d: run the sources step first" % (len(sources), expected))
-    stamp_hasher = hashlib.sha256()
-    stamp_hasher.update(inputs.manifest["minecraft"]["sha1"].encode("ascii"))
-    stamp_hasher.update(b"\0")
-    for spec in inputs.manifest.get("compile_only", []):
-        stamp_hasher.update(spec.get("sha256", "").encode("ascii"))
-        stamp_hasher.update(b"\0")
-    for path in sources:
-        rel = os.path.relpath(path, sources_root).replace(os.sep, "/")
-        stamp_hasher.update(rel.encode("utf-8"))
-        stamp_hasher.update(b"\0")
-        with open(path, "rb") as handle:
-            stamp_hasher.update(handle.read())
-        stamp_hasher.update(b"\0")
-    jar_stamp = stamp_hasher.hexdigest()
+    javac = java(inputs.need("jdk25"), "javac")
+    libraries = inputs.libraries()
+    options = ["-g", "-nowarn", "-proc:none", "-encoding", "UTF-8"]
+    signatures = (".RSA", ".SF", ".DSA", ".EC")
+    compression, level = zipfile.ZIP_DEFLATED, 1
+    recipe = {
+        "client": inputs.manifest["minecraft"]["sha1"],
+        "libraries": tools.library_fingerprints(libraries),
+        "compile_only": inputs.manifest.get("compile_only", []),
+        "javac": tools.tool_fingerprint(javac, "-version"),
+        "options": options,
+        "assembly": ["original-then-sorted-replacements-v1", signatures, compression, level],
+        "sources": [[os.path.relpath(path, sources_root).replace(os.sep, "/"), sha(path)]
+                    for path in sources],
+    }
+    jar_stamp = io_utils.bytes_sha256(io_utils.json_bytes(recipe))
     stamp_path = inputs.patched_jar + ".stamp"
-    if (not getattr(inputs, "force", False)
+    previous = io_utils.read_stamp(stamp_path)
+    if (not getattr(inputs, "force", False) and previous.get("key") == jar_stamp
             and os.path.isfile(inputs.patched_jar)
-            and os.path.isfile(stamp_path)
-            and read_text(stamp_path).strip() == jar_stamp):
+            and sha(inputs.patched_jar) == previous.get("sha256")):
         print("patched jar up to date (%s)" % os.path.relpath(inputs.patched_jar, ROOT))
         return
     classes = os.path.join(BUILD, "patched-classes")
     shutil.rmtree(classes, ignore_errors=True)
     os.makedirs(classes)
     extra = [download(spec, os.path.join(BUILD, "tools")) for spec in inputs.manifest.get("compile_only", [])]
-    classpath = os.pathsep.join([inputs.jar] + inputs.libraries() + extra)
+    classpath = os.pathsep.join([inputs.jar] + libraries + extra)
     argfile = os.path.join(BUILD, "javac.args")
     with open(argfile, "w", encoding="utf-8") as f:
-        f.write("-g\n-nowarn\n-proc:none\n-encoding\nUTF-8\n-d\n\"%s\"\n-cp\n\"%s\"\n"
+        f.write("\n".join(options) + "\n-d\n\"%s\"\n-cp\n\"%s\"\n"
                 % (classes.replace("\\", "/"), classpath.replace("\\", "/")))
         f.writelines('"%s"\n' % path.replace("\\", "/") for path in sources)
-    run([java(inputs.need("jdk25"), "javac"), "@" + argfile])
+    run([javac, "@" + argfile])
     replaced = {}
     for folder, _, names in os.walk(classes):
         for name in names:
             path = os.path.join(folder, name)
             replaced[os.path.relpath(path, classes).replace(os.sep, "/")] = path
-    with zipfile.ZipFile(inputs.jar) as source, \
-            zipfile.ZipFile(inputs.patched_jar + ".part", "w", zipfile.ZIP_DEFLATED, compresslevel=1) as target:
+    with io_utils.atomic_path(inputs.patched_jar) as part, zipfile.ZipFile(inputs.jar) as source, \
+            zipfile.ZipFile(part, "w", compression, compresslevel=level) as target:
         for info in source.infolist():
             name = info.filename
 
-            if name in replaced or (name.startswith("META-INF/") and name.endswith((".RSA", ".SF", ".DSA", ".EC"))):
+            if name in replaced or (name.startswith("META-INF/") and name.endswith(signatures)):
                 continue
             target.writestr(info, source.read(name))
         for name in sorted(replaced):
             target.write(replaced[name], name)
-    os.replace(inputs.patched_jar + ".part", inputs.patched_jar)
-    write_text(stamp_path, jar_stamp + "\n")
+    io_utils.write_stamp(stamp_path, {"key": jar_stamp, "sha256": sha(inputs.patched_jar)})
     print("wrote %s (%d classes replaced or added)" % (os.path.relpath(inputs.patched_jar, ROOT), len(replaced)))
 
 def step_compiler(inputs):
@@ -454,7 +390,7 @@ def step_link(inputs):
     env = dict(os.environ, JAVA_HOME=inputs.need("jdk17"), JAVA_TOOL_OPTIONS="-Xss32m")
     wrapper = os.path.join(ROOT, "gradlew.bat" if os.name == "nt" else "gradlew")
     gradle_cmd = [
-        wrapper, "--no-daemon", "--console=plain",
+        wrapper, "--daemon" if getattr(inputs, "daemon", False) else "--no-daemon", "--console=plain",
         "-Dmaven.repo.local=" + inputs.maven,
         "-Porg.gradle.java.installations.paths=%s,%s" % (inputs.jdk17, inputs.need("jdk25")),
         "-Pgame263.reconstructedJar=" + inputs.patched_jar,
@@ -466,21 +402,9 @@ def step_link(inputs):
     run(gradle_cmd, env=env, cwd=ROOT)
     linked = os.path.join(ROOT, "target_teavm_263", "javascript-wasm-gc", "wasm-gc")
     engine = os.path.join(BUILD, "engine")
-    shutil.rmtree(engine, ignore_errors=True)
-    os.makedirs(engine)
-
-    run([sys.executable, os.path.join(ROOT, "port263", "split_huge_wasm.py"),
-         os.path.join(linked, "classes263.wasm"), os.path.join(engine, "classes263.wasm")])
-    if inputs.wasm_opt:
-        # Makes the engine download smaller. Without wasm-opt, or when its output fails a check,
-        # the engine stays as linked.
-        opt_cmd = [sys.executable, os.path.join(ROOT, "scripts", "optimize_engine.py"),
-                   os.path.join(engine, "classes263.wasm"), os.path.join(engine, "classes263.wasm")]
-        if getattr(inputs, "size", False) or getattr(inputs, "experiments", ()):
-            opt_cmd.append("--size")
-        run(opt_cmd)
-    shutil.copyfile(os.path.join(linked, "classes263.wasm-runtime.js"),
-                    os.path.join(engine, "classes263.wasm-runtime.js"))
+    size = bool(getattr(inputs, "size", False) or getattr(inputs, "experiments", ()))
+    engine_cache.process_engine(ROOT, BUILD, linked, run, wasm_opt=inputs.wasm_opt,
+                                size=size, force=getattr(inputs, "force", False))
     print("engine in " + os.path.relpath(engine, ROOT))
 
 def step_site(inputs):
@@ -560,15 +484,21 @@ def main():
     parser.add_argument("--naga", default=None,
                         help="site: naga binary for WebGPU shaders (default: auto-detected from NAGA, PATH, or cargo bin)")
     parser.add_argument("--link-memory-mb", type=int, default=12288)
+    parser.add_argument("--source-workers", type=int, default=2, metavar="N",
+                        help="sources: isolated decompiler workers, each with a 4 GiB heap (default 2)")
+    parser.add_argument("--daemon", action="store_true",
+                        help="link: reuse the Gradle daemon (default --no-daemon)")
+    parser.add_argument("--fast", action="store_true",
+                        help="skip Binaryen and default to Brotli quality 4, keeping mandatory Wasm splitting")
     parser.add_argument("--no-wasm-opt", action="store_true",
-                        help="link: leave the engine as TeaVM wrote it (skips Binaryen's wasm-opt)")
+                        help="link: skip Binaryen's wasm-opt after splitting oversized Wasm functions")
     parser.add_argument("--no-minimal-metadata", action="store_true",
                         help="link: disable TeaVM minimal reflection/generic metadata stripping (default: enabled)")
     parser.add_argument("--size", action="store_true",
                         help="link: optimize the linked wasm engine for minimal size (-Oz) instead of speed (-O3)")
     parser.add_argument("--force", action="store_true",
                         help="rebuild even when cached outputs match current inputs")
-    parser.add_argument("--brotli-quality", type=int, default=11, choices=range(12), metavar="0-11",
+    parser.add_argument("--brotli-quality", type=int, choices=range(12), metavar="0-11",
                         help="site: Brotli quality of the .br files (default 11 with lgwin=24, SHA-256 cached; "
                              "pass 9 for faster uncached builds)")
     parser.add_argument("--relays", default=None,
@@ -585,13 +515,19 @@ def main():
         print(format_experiments_help())
         return
     args = parser.parse_args()
+    if args.source_workers < 1:
+        parser.error("--source-workers must be at least 1")
+    if args.brotli_quality is None:
+        args.brotli_quality = 4 if args.fast else 11
     try:
         experiments = parse_experiments(args.experiment)
     except ValueError as err:
         parser.error(str(err))
     inputs = Inputs(args)
     inputs.link_memory_mb = args.link_memory_mb
-    inputs.wasm_opt = not args.no_wasm_opt
+    inputs.source_workers = args.source_workers
+    inputs.daemon = args.daemon
+    inputs.wasm_opt = not (args.no_wasm_opt or args.fast)
     inputs.minimal_metadata = not args.no_minimal_metadata
     inputs.size = args.size
     inputs.brotli_quality = args.brotli_quality

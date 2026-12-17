@@ -69,6 +69,7 @@ REPO = HERE.parent
 STAGE_CACHE = REPO / "build" / "stage-cache"
 UGLIFY_BIN = REPO / "build" / "teavm" / "source" / "core" / "node_modules" / "uglify-js" / "bin" / "uglifyjs"
 sys.path.insert(0, str(HERE))
+from buildlib import io_utils, tools
 import asset_pack as ap
 from bake_shaders_263 import library_classpath
 import encode_relays
@@ -114,34 +115,14 @@ class StageError(Exception):
     pass
 
 def sha256(data):
-    return hashlib.sha256(data).hexdigest()
+    return io_utils.bytes_sha256(data)
 
 def file_hash(path, kind="sha256"):
-    h = hashlib.new(kind)
-    with open(path, "rb") as handle:
-        for block in iter(lambda: handle.read(1 << 20), b""):
-            h.update(block)
-    return h.hexdigest()
+    return io_utils.file_hash(path, kind)
 
 def find_naga(explicit=None):
-    exe = "naga.exe" if os.name == "nt" else "naga"
-    cargo_home = os.environ.get("CARGO_HOME")
-    candidates = [
-        explicit,
-        os.environ.get("NAGA"),
-        shutil.which("naga"),
-        str(Path(cargo_home) / "bin" / exe) if cargo_home else None,
-        str(Path.home() / "Tools" / "cargo" / "bin" / exe),
-        str(Path.home() / ".cargo" / "bin" / exe),
-        str(Path.home() / ".cargo" / "bin" / "naga"),
-    ]
-    for cand in candidates:
-        if not cand:
-            continue
-        resolved = shutil.which(cand) or cand
-        if os.path.isfile(resolved):
-            return str(Path(resolved).resolve())
-    return None
+    path = tools.find_naga(explicit)
+    return str(Path(path).resolve()) if path else None
 
 def find_wgsl_translator_wasm(explicit=None, engine_dir=None):
     candidates = [
@@ -167,33 +148,20 @@ def find_wgsl_translator_wasm(explicit=None, engine_dir=None):
 
 def naga_fingerprint(naga_path):
     try:
-        proc = subprocess.run([naga_path, "--version"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                              text=True, timeout=10)
-        if proc.returncode == 0 and proc.stdout.strip():
-            return proc.stdout.strip()
-    except (OSError, subprocess.SubprocessError):
-        pass
-    try:
-        st = os.stat(naga_path)
-        return "%d:%d" % (st.st_size, st.st_mtime_ns)
+        identity = tools.tool_fingerprint(naga_path)
+        return identity.get("version") or "%d:%d" % (identity["size"], identity["mtime"])
     except OSError:
         return str(naga_path)
 
 def cache_write_bytes(path, data):
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        part = path.with_name(path.name + ".%d.part" % os.getpid())
-        part.write_bytes(data)
-        os.replace(part, path)
+        io_utils.write_bytes_atomic(path, data)
     except OSError:
         pass
 
 def cache_copy_in(src, dst):
     try:
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        part = dst.with_name(dst.name + ".%d.part" % os.getpid())
-        shutil.copyfile(src, part)
-        os.replace(part, dst)
+        io_utils.copy_file_atomic(src, dst)
     except OSError:
         pass
 
@@ -232,24 +200,7 @@ def minify_wgsl_bytes(data):
         return data
 
 def strip_png_ancillary(data):
-    if len(data) < 33 or data[:8] != b"\x89PNG\r\n\x1a\n":
-        return data
-    pos = 8
-    n = len(data)
-    parts = [b"\x89PNG\r\n\x1a\n"]
-    dropped = False
-    while pos + 12 <= n:
-        clen = struct.unpack_from(">I", data, pos)[0]
-        ctype = data[pos + 4:pos + 8]
-        end = pos + 12 + clen
-        if end > n:
-            return data
-        if ctype in (b"IHDR", b"PLTE", b"tRNS", b"IDAT", b"IEND"):
-            parts.append(data[pos:end])
-        else:
-            dropped = True
-        pos = end
-    return b"".join(parts) if dropped and pos == n else data
+    return io_utils.strip_png_ancillary(data)
 
 def optimize_lossless_assets(files):
     wgsl_saved = 0
@@ -312,36 +263,17 @@ def apply_compact_textures(files):
 
 def find_ffmpeg():
     exe = "ffmpeg.exe" if os.name == "nt" else "ffmpeg"
-    cands = [
-        os.environ.get("FFMPEG"),
-        shutil.which("ffmpeg"),
-        str(Path.home() / ".local" / "bin" / exe),
-    ]
-    for c in cands:
-        if not c:
-            continue
-        resolved = shutil.which(c) or c
-        if os.path.isfile(resolved):
-            return str(Path(resolved).resolve())
-    return None
+    path = tools.find_tool("FFMPEG", "ffmpeg", [Path.home() / ".local" / "bin" / exe])
+    return str(Path(path).resolve()) if path else None
 
 def find_zig():
     exe = "zig.exe" if os.name == "nt" else "zig"
-    for cand in (
-        os.environ.get("ZIG"),
-        shutil.which("zig"),
-        str(Path.home() / "Tools" / "zig-0.16.0" / exe),
-    ):
-        if not cand:
-            continue
-        resolved = shutil.which(cand) or cand
-        if os.path.isfile(resolved):
-            return str(Path(resolved).resolve())
-    return "zig"
+    path = tools.find_tool("ZIG", "zig", [Path.home() / "Tools" / "zig-0.16.0" / exe])
+    return str(Path(path).resolve()) if path else "zig"
 
 def _asset_pack_tag():
     h = hashlib.sha256(b"av2-limg06-v1:")
-    for name in ("asset_pack.py", "limg06_codec.c", "limg04_codec.c", "uhex03_codec.c"):
+    for name in ("asset_pack.py", "limg04.c", "limg05.c", "limg06.c", "uhex03.c"):
         p = HERE / name
         if p.is_file():
             h.update(name.encode("ascii"))
@@ -491,7 +423,7 @@ def reencode_sfx_for_experiment(sounds, store, out, audio_mode, use_cache=True):
     return new_sounds, set(sha_remap.values()), new_total
 
 def compact_json(value):
-    return json.dumps(value, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return io_utils.json_bytes(value)
 
 def gz(data, use_cache=True):
     if len(data) >= 1000000:
@@ -558,8 +490,7 @@ def find_asset_index(args, meta):
     return found[0]
 
 def find_jdk(args, meta, meta_path, needed):
-    home = os.environ.get("JAVA_HOME")
-    java = shutil.which(args.java or (str(Path(home) / "bin" / "java") if home else "java"))
+    java = tools.resolve_java_tool(explicit=args.java)
     if not java:
         return None, "no java found"
     java = Path(java)
@@ -642,6 +573,11 @@ def pipeline_list(args, java, meta_path, work):
     run([str(java), "-Xmx512m", "--class-path", classpath, str(PIPELINE_SOURCE), str(out)],
         "pipeline list (WgslManifest)", cwd=work)
     return out.read_bytes()
+
+def _wgsl_cache_key(jar_sha1, manifest_sha, naga):
+    files = (HERE / "webgpu_generate_wgsl.py", HERE / "webgpu_shader_audit.py")
+    digests = [file_hash(path) if path.is_file() else "none" for path in files]
+    return sha256(":".join([jar_sha1, manifest_sha, *digests, naga_fingerprint(naga)]).encode())[:24]
 
 def wgsl_modules(files, pipelines, naga, work):
     from webgpu_generate_wgsl import generate
@@ -1221,10 +1157,7 @@ def build(args, out, work):
 
         wgsl_count = 0
         if pipelines and args.naga:
-            gen_wgsl_path = HERE / "webgpu_generate_wgsl.py"
-            gen_wgsl_sha = sha256(gen_wgsl_path.read_bytes()) if gen_wgsl_path.is_file() else "none"
-            wgsl_key = sha256(("%s:%s:%s:%s" % (
-                jar_sha1, manifest_sha, gen_wgsl_sha, naga_fingerprint(args.naga))).encode())[:24]
+            wgsl_key = _wgsl_cache_key(jar_sha1, manifest_sha, args.naga)
             wgsl_cache = STAGE_CACHE / ("wgsl-%s.zip" % wgsl_key)
             wgsl_files = None
             if use_cache and wgsl_cache.is_file():
@@ -1238,12 +1171,9 @@ def build(args, out, work):
                 wgsl_files = wgsl_modules(files, pipelines, args.naga, work)
                 if use_cache and wgsl_files:
                     try:
-                        wgsl_cache.parent.mkdir(parents=True, exist_ok=True)
-                        part = wgsl_cache.with_name(wgsl_cache.name + ".%d.part" % os.getpid())
-                        with zipfile.ZipFile(part, "w", zipfile.ZIP_STORED) as zf:
+                        with io_utils.atomic_path(wgsl_cache) as part, zipfile.ZipFile(part, "w", zipfile.ZIP_STORED) as zf:
                             for wname, wdata in sorted(wgsl_files.items()):
                                 zf.writestr(zipfile.ZipInfo(wname, (1980, 1, 1, 0, 0, 0)), wdata)
-                        os.replace(part, wgsl_cache)
                     except OSError:
                         pass
             wgsl_count = len(wgsl_files)

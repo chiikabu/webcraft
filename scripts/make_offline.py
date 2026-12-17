@@ -54,6 +54,7 @@ import zipfile
 import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from buildlib import io_utils, tools
 from minecraft_xz import (
     archive as xz_archive,
     base122_html_decode,
@@ -140,26 +141,10 @@ def text(path):
     return read(path).decode("utf-8")
 
 def sha256(data):
-    return hashlib.sha256(data).hexdigest()
+    return io_utils.bytes_sha256(data)
 
 def _strip_png_ancillary_bytes(data):
-    if len(data) < 33 or data[:8] != b"\x89PNG\r\n\x1a\n":
-        return data
-    pos, n = 8, len(data)
-    parts = [b"\x89PNG\r\n\x1a\n"]
-    dropped = False
-    while pos + 12 <= n:
-        clen = struct.unpack_from(">I", data, pos)[0]
-        ctype = data[pos + 4:pos + 8]
-        end = pos + 12 + clen
-        if end > n:
-            return data
-        if ctype in (b"IHDR", b"PLTE", b"tRNS", b"IDAT", b"IEND"):
-            parts.append(data[pos:end])
-        else:
-            dropped = True
-        pos = end
-    return b"".join(parts) if dropped and pos == n else data
+    return io_utils.strip_png_ancillary(data)
 
 def _opt_palette_png_bytes(raw):
     """Losslessly optimize small UI PNGs (boot-logo, favicon) to PLTE+tRNS when <=256 RGBA colors."""
@@ -537,55 +522,13 @@ def pack_unifont_zips(zip_map):
                 out += struct.pack("<I", len(raw)) + raw
     return bytes(out)
 
-def _extract_ogvp_shas(ogvp_meta):
-    """Return ordered list of 40-char hex SHA-1 strings stored in OGVP4M01 / OGVP4M02 metadata."""
-    if len(ogvp_meta) < 20 or ogvp_meta[:8] not in (b"OGVP4M01", b"OGVP4M02"):
-        return []
-    is_v2 = (ogvp_meta[:8] == b"OGVP4M02")
-    num_setups, num_entries, prior_size = struct.unpack_from("<III", ogvp_meta, 8)
-    off = 20
-    for _ in range(num_setups):
-        il, sl = struct.unpack_from("<HH", ogvp_meta, off)
-        off += 4 + il + sl + prior_size
-    shas = []
-    for _ in range(num_entries):
-        shas.append(ogvp_meta[off:off + 20].hex())
-        off += 20
-        if is_v2:
-            _, _, m_len = struct.unpack_from("<III", ogvp_meta, off)
-            off += 12 + m_len
-        else:
-            _, _, _, m_len = struct.unpack_from("<IIII", ogvp_meta, off)
-            off += 16 + m_len
-    return shas
-
 def _find_ffmpeg():
     exe = "ffmpeg.exe" if os.name == "nt" else "ffmpeg"
-    for cand in (
-        os.environ.get("FFMPEG"),
-        shutil.which("ffmpeg"),
-        os.path.join(os.path.expanduser("~"), ".local", "bin", exe),
-    ):
-        if not cand:
-            continue
-        resolved = shutil.which(cand) or cand
-        if os.path.isfile(resolved):
-            return os.path.abspath(resolved)
-    return None
+    return tools.find_tool("FFMPEG", "ffmpeg", [os.path.join(os.path.expanduser("~"), ".local", "bin", exe)])
 
 def _find_node():
     exe = "node.exe" if os.name == "nt" else "node"
-    for cand in (
-        os.environ.get("NODE"),
-        shutil.which("node"),
-        os.path.join(os.path.expanduser("~"), "AppData", "Local", "nodejs", exe),
-    ):
-        if not cand:
-            continue
-        resolved = shutil.which(cand) or cand
-        if os.path.isfile(resolved):
-            return os.path.abspath(resolved)
-    return None
+    return tools.find_tool("NODE", "node", [os.path.join(os.path.expanduser("~"), "AppData", "Local", "nodejs", exe)])
 
 def _find_7z():
     found = shutil.which("7z")
@@ -4281,12 +4224,6 @@ def _extract_script_payload_with_enc(doc, script_id):
         body = body.strip()
     return body, enc
 
-def _extract_script_payload(doc, script_id):
-    body, _ = _extract_script_payload_with_enc(doc, script_id)
-    if body is None:
-        raise ValueError("script#%s not found in source offline bundle" % script_id)
-    return body
-
 def _decode_payload_text(body, enc):
     if enc in ("b64", "base64"):
         return base64.b64decode(re.sub(r"\s+", "", body))
@@ -5321,7 +5258,7 @@ _MINIFY_CACHE = {}
 def _minify_css(css):
     if "</style" in css.lower() or "]]>" in css:
         return css
-    key = ("css", hashlib.sha256(css.encode("utf-8")).hexdigest())
+    key = ("css", io_utils.text_sha256(css))
     if key in _MINIFY_CACHE:
         return _MINIFY_CACHE[key]
     out = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
@@ -5365,7 +5302,7 @@ def _minify_net_js(source):
         return source
 
 def _minify_inline_js(source):
-    key = ("js", hashlib.sha256(source.encode("utf-8")).hexdigest())
+    key = ("js", io_utils.text_sha256(source))
     if key in _MINIFY_CACHE:
         return _MINIFY_CACHE[key]
     minified = _minify_net_js(source)
@@ -5411,19 +5348,19 @@ def _resolve_net_js(relays_file=None, auto_relays=True):
         entries = encode_relays.load_file(relays_file)
         if not entries:
             raise ValueError("no relays found in %s" % relays_file)
-        patched = encode_relays.patch_source(text(tpl_path).replace("\r\n", "\n"), entries)
+        patched = encode_relays.patch_source(io_utils.read_text(tpl_path), entries)
         print("relays: %d built-in (obfuscated from %s)" % (len(entries), relays_file), flush=True)
         return _minify_inline_js(patched)
-    staged = text(staged_path)
+    staged = io_utils.read_text(staged_path)
     if not auto_relays:
         # The staged copy may be minified and already contain a local table.
-        clean = encode_relays.patch_source(text(tpl_path).replace("\r\n", "\n"), [])
+        clean = encode_relays.patch_source(io_utils.read_text(tpl_path), [])
         return _minify_inline_js(clean)
     if encode_relays.has_baked_relays(staged):
         return staged
     entries, filename = encode_relays.local_entries(REPO)
     if entries:
-        patched = encode_relays.patch_source(text(tpl_path).replace("\r\n", "\n"), entries)
+        patched = encode_relays.patch_source(io_utils.read_text(tpl_path), entries)
         print("relays: %d built-in (obfuscated from %s)" % (len(entries), filename), flush=True)
         return _minify_inline_js(patched)
     print("NOTE: offline bundle has 0 built-in relays (add relays.local.txt or pass --relays <file>)", flush=True)
