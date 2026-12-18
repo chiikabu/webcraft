@@ -701,9 +701,13 @@ public final class SDLBrowser {
 		return buttonMask;
 	}
 
-	static void warpMouse(float x, float y) {
+	static boolean warpMouse(float x, float y) {
+		if (!Float.isFinite(x) || !Float.isFinite(y)) {
+			return false;
+		}
 		mouseX = x;
 		mouseY = y;
+		return true;
 	}
 
 	static boolean relativeMode() {
@@ -747,6 +751,9 @@ public final class SDLBrowser {
 	private static boolean droppedLast;
 
 	static boolean isMotionSpike(float dx, float dy) {
+		if (!Float.isFinite(dx) || !Float.isFinite(dy)) {
+			return true;
+		}
 		if (skipLockedMoves > 0) {
 			skipLockedMoves--;
 			return true;
@@ -761,21 +768,27 @@ public final class SDLBrowser {
 		return false;
 	}
 
+	// TeaVM's integer MouseEvent getters lose non-finite offsets during conversion.
+	@JSBody(params = {"event"}, script = "return event.offsetX;")
+	private static native float offsetX(MouseEvent event);
+
+	@JSBody(params = {"event"}, script = "return event.offsetY;")
+	private static native float offsetY(MouseEvent event);
+
 	private static void onMouseMove(MouseEvent event) {
 		if (!active) {
 			return;
 		}
 		float dx = (float) event.getMovementX();
 		float dy = (float) event.getMovementY();
-		if (pointerLocked && isMotionSpike(dx, dy)) {
-			return;
-		}
 		if (pointerLocked) {
+			if (isMotionSpike(dx, dy)) {
+				return;
+			}
 			mouseX = clamp(mouseX + dx, cssWidth());
 			mouseY = clamp(mouseY + dy, cssHeight());
-		} else {
-			mouseX = event.getOffsetX();
-			mouseY = event.getOffsetY();
+		} else if (!Float.isFinite(dx) || !Float.isFinite(dy) || !warpMouse(offsetX(event), offsetY(event))) {
+			return;
 		}
 		SDLEventQueue.pushMotion(canvasWindowId(), buttonMask, mouseX, mouseY, dx, dy);
 	}
@@ -795,8 +808,7 @@ public final class SDLBrowser {
 			return;
 		}
 		if (!pointerLocked) {
-			mouseX = event.getOffsetX();
-			mouseY = event.getOffsetY();
+			warpMouse(offsetX(event), offsetY(event));
 		}
 		buttonMask |= 1 << (button - 1);
 		SDLEventQueue.pushButton(true, canvasWindowId(), button, Math.max(1, event.getDetail()), mouseX, mouseY);
@@ -815,8 +827,7 @@ public final class SDLBrowser {
 		if (onCanvas) {
 			event.preventDefault();
 			if (!pointerLocked) {
-				mouseX = event.getOffsetX();
-				mouseY = event.getOffsetY();
+				warpMouse(offsetX(event), offsetY(event));
 			}
 		}
 		syncMouseModifiers(event);
@@ -928,17 +939,15 @@ public final class SDLBrowser {
 		} else if (kind == 4) {
 			SDLEventQueue.pushText(id, new String(Character.toChars((int) x)));
 		} else {
-			float oldX = mouseX;
-			float oldY = mouseY;
-			if (kind == 3) {
-				mouseX = clamp(mouseX + (float) x, cssWidth());
-				mouseY = clamp(mouseY + (float) y, cssHeight());
-				SDLEventQueue.pushMotion(id, buttonMask, mouseX, mouseY, (float) x, (float) y);
-			} else {
-				mouseX = (float) x;
-				mouseY = (float) y;
-				SDLEventQueue.pushMotion(id, buttonMask, mouseX, mouseY, mouseX - oldX, mouseY - oldY);
+			boolean relative = kind == 3;
+			float dx = relative ? (float) x : (float) x - mouseX;
+			float dy = relative ? (float) y : (float) y - mouseY;
+			if (!Float.isFinite(dx) || !Float.isFinite(dy)) {
+				return;
 			}
+			mouseX = relative ? clamp(mouseX + dx, cssWidth()) : (float) x;
+			mouseY = relative ? clamp(mouseY + dy, cssHeight()) : (float) y;
+			SDLEventQueue.pushMotion(id, buttonMask, mouseX, mouseY, dx, dy);
 		}
 	}
 

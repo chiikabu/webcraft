@@ -595,7 +595,7 @@
         {
           "path": "port263/java/net/minecraft/client/Minecraft.java",
           "edits": "port263/net/minecraft/client/Minecraft.json",
-          "sha256": "dcdc1bef88e09edb1495fc61ac78f31c5697ba1ca1f716d31550e45d0c2f72f4"
+          "sha256": "a0c0b7df2e13d59e3c470e1e6471db2e357a8c83ce826f24bd5505322942e4e2"
         }
       ]
     },
@@ -2248,7 +2248,7 @@
         {
           "path": "port263/java/net/minecraft/server/network/ServerGamePacketListenerImpl.java",
           "edits": "port263/net/minecraft/server/network/ServerGamePacketListenerImpl.json",
-          "sha256": "c7576747868f1e43620a0f5bad566bafafba6b698893c4ca8b6fc584f340fbe3"
+          "sha256": "1b703e57c1995f529877a1935121f0d1fab3e16b22221b86b665bd308f2d0e56"
         }
       ]
     },
