@@ -263,9 +263,13 @@ const IRIS_IMP = project("iris", { id: "YL57xq9U", title: "Iris Shaders", loader
 version(IRIS_IMP, "1.8.0+26.3", ["26.3"], { id: "iris" });
 const VOXY_IMP = project("voxy", { id: "fxxUqruK", title: "Voxy", loaders: ["fabric"] });
 version(VOXY_IMP, "0.2.0+26.3", ["26.3"], { id: "voxy" });
-const UNLISTED_SODIUM_ADDON = project("fancy-sodium-tweak", { title: "Fancy Sodium Tweak", loaders: ["fabric"] });
-version(UNLISTED_SODIUM_ADDON, "1.0.0+26.3", ["26.3"], { id: "fancysodiumtweak", depends: { sodium: "*" } }, [
+const UNLISTED_SODIUM_DEP = project("continuity-like", { title: "Continuity Like", loaders: ["fabric"] });
+version(UNLISTED_SODIUM_DEP, "1.0.0+26.3", ["26.3"], { id: "continuitylike", depends: { sodium: "*" } }, [
 	{ dependency_type: "required", project_id: SODIUM_IMP.id },
+]);
+const UNLISTED_IRIS_ADDON = project("fancy-iris-tweak", { title: "Fancy Iris Tweak", loaders: ["fabric"] });
+version(UNLISTED_IRIS_ADDON, "1.0.0+26.3", ["26.3"], { id: "fancyiristweak", depends: { iris: "*" } }, [
+	{ dependency_type: "required", project_id: IRIS_IMP.id },
 ]);
 const RP_WITH_IRIS = project("shiny-rp", { title: "Shiny RP", projectType: "resourcepack", loaders: ["minecraft"] });
 version(RP_WITH_IRIS, "1.0.0", ["26.3"], null, [{ dependency_type: "required", project_id: IRIS_IMP.id }], ["minecraft"]);
@@ -276,9 +280,9 @@ version(RP_TRANSITIVE_IRIS, "1.0.0", ["26.3"], null, [{ dependency_type: "requir
 const NESTED_SODIUM_COMPAT_MOD = project("compat-jij-mod", { title: "Compat JiJ Mod", loaders: ["fabric"] });
 const nestedCompatBytes = buildZip([{ name: "fabric.mod.json", data: JSON.stringify({ schemaVersion: 1, id: "compat-sodium-helper", version: "1.0.0", depends: { sodium: "*" } }) }]);
 version(NESTED_SODIUM_COMPAT_MOD, "1.0.0+26.3", ["26.3"], { id: "compatjijmod", depends: { minecraft: "26.3" } }, [], ["fabric"], [{ name: "META-INF/jars/compat-sodium-helper.jar", data: nestedCompatBytes }]);
-const BUNDLED_SODIUM_ROOT = project("bundled-sodium-root", { title: "Bundled Sodium Root", loaders: ["fabric"] });
-const nestedSodiumBytes = buildZip([{ name: "fabric.mod.json", data: JSON.stringify({ schemaVersion: 1, id: "sodium", version: "0.6.0" }) }]);
-version(BUNDLED_SODIUM_ROOT, "1.0.0+26.3", ["26.3"], { id: "bundledsodiumroot", depends: { minecraft: "26.3", sodium: "*" } }, [], ["fabric"], [{ name: "META-INF/jars/sodium.jar", data: nestedSodiumBytes }]);
+const BUNDLED_IRIS_ROOT = project("bundled-iris-root", { title: "Bundled Iris Root", loaders: ["fabric"] });
+const nestedIrisBytes = buildZip([{ name: "fabric.mod.json", data: JSON.stringify({ schemaVersion: 1, id: "iris", version: "1.8.0" }) }]);
+version(BUNDLED_IRIS_ROOT, "1.0.0+26.3", ["26.3"], { id: "bundledirisroot", depends: { minecraft: "26.3", iris: "*" } }, [], ["fabric"], [{ name: "META-INF/jars/iris.jar", data: nestedIrisBytes }]);
 const DISTANT_HORIZONS = project("distanthorizons", { id: "uCdwusMi", title: "Distant Horizons", loaders: ["fabric"] });
 version(DISTANT_HORIZONS, "2.3.0+26.3", ["26.3"], { id: "distanthorizons" });
 const BOBBY_MOD = project("bobby", { id: "M08ruV16", title: "Bobby", loaders: ["fabric"] });
@@ -393,10 +397,15 @@ check(has(l, "quilt-263-mod", "2.0.0-quilt-26.3"), "L: Quilt 26.3 fallback wins 
 	} catch (err) { sodVerOnlyErr = String(err && err.message ? err.message : err); }
 	check(/OpenGL|browser renderer/i.test(sodVerOnlyErr), "M7: versionId-only resolveInstallPlan also rejects Sodium before download", sodVerOnlyErr);
 
-	let addonErr = "";
-	try { await plan(api, UNLISTED_SODIUM_ADDON); } catch (err) { addonErr = String(err && err.message ? err.message : err); }
-	check(/requires .*cannot run in a browser/i.test(addonErr) && /Sodium/i.test(addonErr), "M8: unlisted mod requiring Sodium as API dep is rejected before download", addonErr);
+	let irisAddonErr = "";
+	try { await plan(api, UNLISTED_IRIS_ADDON); } catch (err) { irisAddonErr = String(err && err.message ? err.message : err); }
+	check(/requires .*cannot run in a browser/i.test(irisAddonErr) && /Iris|YL57xq9U/i.test(irisAddonErr), "M8: unlisted mod requiring Iris as API dep is rejected before download", irisAddonErr);
 	check(jarDownloadCount === dlBeforeImp, "M9: rejected impossible mods trigger zero jar downloads", "downloads=" + (jarDownloadCount - dlBeforeImp));
+
+	// M9b: Unlisted mod declaring Sodium as a dependency skips Sodium and installs cleanly to try running without it.
+	const sodDepPlan = await plan(api, UNLISTED_SODIUM_DEP);
+	check(has(sodDepPlan, "continuity-like", "1.0.0+26.3") && !has(sodDepPlan, "sodium"),
+		"M9b: mod declaring Sodium as a dependency skips Sodium and installs cleanly", sodDepPlan.text);
 
 	const rpIris = await api.resolveInstallPlan({
 		projectId: RP_WITH_IRIS.id, slug: RP_WITH_IRIS.slug, title: RP_WITH_IRIS.title,
@@ -408,16 +417,16 @@ check(has(l, "quilt-263-mod", "2.0.0-quilt-26.3"), "L: Quilt 26.3 fallback wins 
 	const dhPlan = await plan(api, DISTANT_HORIZONS);
 	check(has(dhPlan, "distanthorizons", "2.3.0+26.3"), "M11: Distant Horizons resolves cleanly", dhPlan.text);
 
-	// M12: Already-installed disabled/red Sodium must NEVER satisfy a Sodium addon's required dependency.
+	// M12: Already-installed disabled/red Iris must NEVER satisfy an Iris addon's required dependency.
 	let addonInstalledErr = "";
 	try {
 		await api.resolveInstallPlan({
-			projectId: UNLISTED_SODIUM_ADDON.id, slug: UNLISTED_SODIUM_ADDON.slug, title: UNLISTED_SODIUM_ADDON.title,
-			projectType: "mod", loader: "fabric", installed: ["sodium"],
+			projectId: UNLISTED_IRIS_ADDON.id, slug: UNLISTED_IRIS_ADDON.slug, title: UNLISTED_IRIS_ADDON.title,
+			projectType: "mod", loader: "fabric", installed: ["iris"],
 		});
 	} catch (err) { addonInstalledErr = String(err && err.message ? err.message : err); }
-	check(/requires .*cannot run in a browser/i.test(addonInstalledErr) && /Sodium/i.test(addonInstalledErr),
-		"M12: installed=['sodium'] still rejects Sodium addon as impossible", addonInstalledErr);
+	check(/requires .*cannot run in a browser/i.test(addonInstalledErr) && /Iris|YL57xq9U/i.test(addonInstalledErr),
+		"M12: installed=['iris'] still rejects Iris addon as impossible", addonInstalledErr);
 
 	// M13: Nested JiJ compat helper depending on Sodium must be skipped with warning, NOT reject parent mod.
 	const jijPlan = await plan(api, NESTED_SODIUM_COMPAT_MOD);
@@ -438,11 +447,11 @@ check(has(l, "quilt-263-mod", "2.0.0-quilt-26.3"), "L: Quilt 26.3 fallback wins 
 	// M15: Vivecraft is NOT flagged as impossible.
 	check(!api.isImpossibleMod("vivecraft", "wGoQDPN5"), "M15: Vivecraft is not flagged as impossible");
 
-	// M16: Root mod declaring depends:{sodium:"*"} AND bundling META-INF/jars/sodium.jar must STILL be rejected.
-	let bundledSodErr = "";
-	try { await plan(api, BUNDLED_SODIUM_ROOT); } catch (err) { bundledSodErr = String(err && err.message ? err.message : err); }
-	check(/requires sodium.*cannot run in a browser/i.test(bundledSodErr),
-		"M16: root mod bundling impossible Sodium via JiJ is still rejected", bundledSodErr);
+	// M16: Root mod declaring depends:{iris:"*"} AND bundling META-INF/jars/iris.jar must STILL be rejected.
+	let bundledIrisErr = "";
+	try { await plan(api, BUNDLED_IRIS_ROOT); } catch (err) { bundledIrisErr = String(err && err.message ? err.message : err); }
+	check(/requires iris.*cannot run in a browser/i.test(bundledIrisErr),
+		"M16: root mod bundling impossible Iris via JiJ is still rejected", bundledIrisErr);
 	const bobbyPlan = await plan(api, BOBBY_MOD);
 	check(has(bobbyPlan, "bobby", "5.2.0+26.3"), "M12: Bobby resolves cleanly", bobbyPlan.text);
 

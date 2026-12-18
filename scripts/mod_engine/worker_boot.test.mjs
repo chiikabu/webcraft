@@ -532,7 +532,8 @@ test("planEngineMods marks truly impossible mods as red errors with reason while
     const nestedHelper=makeModJar("sodium-helper.jar",{id:"sodium-helper",name:"Sodium Helper",environment:"*",depends:{minecraft:"26.3"}});
     const sodiumJar=makeModJar("sodium-0.9.4.jar",{id:"sodium",name:"Sodium",environment:"client",depends:{minecraft:"26.3"},jars:[{file:"META-INF/jars/sodium-helper.jar"}]},[{name:"META-INF/jars/sodium-helper.jar",data:Buffer.from(nestedHelper.bytes)}]);
     const sodiumExtraJar=makeModJar("sodium-extra-0.9.7.jar",{id:"sodium-extra",name:"Sodium Extra",environment:"*",depends:{minecraft:"26.3",sodium:">=0.6.0","fabric-api":"*"}});
-    const customSodiumAddon=makeModJar("custom-sodium-addon.jar",{id:"custom-sodium-addon",name:"Custom Sodium Addon",environment:"*",depends:{minecraft:"26.3",sodium:"*"}});
+    const customSodiumDepMod=makeModJar("continuity-like-1.0.jar",{id:"continuity-like",name:"Continuity Like",environment:"client",depends:{minecraft:"26.3",sodium:"*"}});
+    const customIrisAddon=makeModJar("custom-iris-addon.jar",{id:"custom-iris-addon",name:"Custom Iris Addon",environment:"*",depends:{minecraft:"26.3",iris:"*"}});
     const helperUserJar=makeModJar("helper-user-1.0.jar",{id:"helper-user",name:"Helper User",environment:"*",depends:{minecraft:"26.3","sodium-helper":"*"}});
     const irisJar=makeModJar("iris-1.8.0.jar",{id:"iris",name:"Iris",environment:"client",depends:{minecraft:"26.3"}});
     const voxyJar=makeModJar("voxy-0.2.0.jar",{id:"voxy",name:"Voxy",environment:"client",depends:{minecraft:"26.3"}});
@@ -544,21 +545,24 @@ test("planEngineMods marks truly impossible mods as red errors with reason while
     const zoomifyJar=makeModJar("zoomify-2.14.0.jar",{id:"zoomify",name:"Zoomify",environment:"client",depends:{minecraft:"26.3"}});
     const depUserJar=makeModJar("dep-user-1.0.jar",{id:"dep-user",name:"Dep User",environment:"client",depends:{minecraft:"26.3",zoomify:"*"}});
 
-    const plan=ctx.EaglerJvmTranslator.planEngineMods([sodiumJar,sodiumExtraJar,customSodiumAddon,helperUserJar,irisJar,voxyJar,physicsJar,axiomJar,dhJar,bobbyJar,vivecraftJar,zoomifyJar],{side:"client"});
+    const plan=ctx.EaglerJvmTranslator.planEngineMods([sodiumJar,sodiumExtraJar,customSodiumDepMod,customIrisAddon,helperUserJar,irisJar,voxyJar,physicsJar,axiomJar,dhJar,bobbyJar,vivecraftJar,zoomifyJar],{side:"client"});
     const byId=Object.fromEntries(plan.map(r=>[r.id,r]));
-    for(const impId of ["sodium","sodium-extra","custom-sodium-addon","iris","voxy","physicsmod","axiom"]){
+    for(const impId of ["sodium","sodium-extra","custom-iris-addon","iris","voxy","physicsmod","axiom"]){
         assert.equal(byId[impId].status,"error",`${impId} must have error status (RED)`);
         assert.equal(byId[impId].impossible,true,`${impId} must be tagged impossible`);
         assert.equal(byId[impId].blocked,true);
         assert.ok(byId[impId].reason&&byId[impId].reason.length>15,`${impId} must include clear reason`);
     }
     assert.match(byId.sodium.reason,/OpenGL|browser renderer/i);
-    assert.match(byId["custom-sodium-addon"].reason,/Requires Sodium.*browser/i);
+    assert.match(byId["custom-iris-addon"].reason,/Requires Iris.*browser/i);
     assert.match(byId.iris.reason,/Shader Packs/i);
     assert.match(byId.voxy.reason,/Distant Horizons|Bobby/i);
     assert.match(byId.physicsmod.reason,/JNI|C\+\+|browser/i);
     assert.match(byId.axiom.reason,/ImGui|JNI|browser/i);
     assert.equal(byId["helper-user"].status,"inactive","nested JiJ inside excluded Sodium must not leak");
+    // Unlisted mods declaring Sodium as a dependency (like Continuity / Particle Rain) MUST try to run!
+    assert.equal(byId["continuity-like"].status,"active","mod depending on Sodium should try to run without Sodium");
+    assert.ok(!byId["continuity-like"].impossible);
     // Blanket-patched & compatible mods MUST stay active (including Vivecraft)!
     assert.equal(byId.distanthorizons.status,"active","Distant Horizons has WebLodEngine blanket patch and must remain active");
     assert.equal(byId.bobby.status,"active","Bobby has WebLodEngine blanket patch and must remain active");
@@ -566,17 +570,17 @@ test("planEngineMods marks truly impossible mods as red errors with reason while
     assert.ok(!byId.vivecraft.impossible);
     assert.equal(byId.zoomify.status,"active");
 
-    // Server side: common addon depending on Sodium must also be marked error and must NOT trigger server engine or Fabric API.
-    const srvPlan=ctx.EaglerJvmTranslator.planEngineMods([sodiumJar,sodiumExtraJar,customSodiumAddon],{side:"server"});
+    // Server side: explicit Sodium-only addon and Iris addon must also be marked error and must NOT trigger server engine or Fabric API.
+    const srvPlan=ctx.EaglerJvmTranslator.planEngineMods([sodiumJar,sodiumExtraJar,customIrisAddon],{side:"server"});
     assert.equal(srvPlan.find(r=>r.id==="sodium-extra").status,"error");
-    assert.equal(srvPlan.find(r=>r.id==="custom-sodium-addon").status,"error");
-    assert.equal(ctx.EaglerJvmTranslator.engineJarsNeedServer([sodiumJar,sodiumExtraJar,customSodiumAddon]),false);
-    assert.equal(ctx.EaglerJvmTranslator.engineLacksFabric([sodiumJar,sodiumExtraJar,customSodiumAddon],{side:"client"}),"");
+    assert.equal(srvPlan.find(r=>r.id==="custom-iris-addon").status,"error");
+    assert.equal(ctx.EaglerJvmTranslator.engineJarsNeedServer([sodiumJar,sodiumExtraJar,customIrisAddon]),false);
+    assert.equal(ctx.EaglerJvmTranslator.engineLacksFabric([sodiumJar,sodiumExtraJar,customIrisAddon],{side:"client"}),"");
 
     // Held records (when user adds/drops impossible mod): must show RED (runtimeStatus="error", ok=false, errors=[reason], needsRestart=false).
     ctx.__minecraftEngineParts={wasm:"classes263m.wasm"};
     ctx.__minecraftEngineSite={mode:"none",detail:"",side:"client",files:{},asked:{},open:"",fabric:false};
-    const held=ctx.EaglerJvmTranslator.loadJarBatch([sodiumJar,sodiumExtraJar,customSodiumAddon,physicsJar]);
+    const held=ctx.EaglerJvmTranslator.loadJarBatch([sodiumJar,sodiumExtraJar,customIrisAddon,physicsJar]);
     for(const h of held){
         assert.equal(h.ok,false,`${h.id} must be ok=false`);
         assert.equal(h.runtimeStatus,"error",`${h.id} must be runtimeStatus=error (RED)`);
@@ -586,22 +590,26 @@ test("planEngineMods marks truly impossible mods as red errors with reason while
     }
 
     // Live engine mode: dragging an impossible mod while mods are running must also immediately return RED error instead of "Starts after a reload",
-    // whereas a compatible mod depending on an already-running mod must return "Starts after a reload" (NOT a false RED error).
+    // whereas a compatible mod depending on an already-running mod or soft-skipped Sodium must return "Starts after a reload" (NOT a false RED error).
     const loadedRecs=ctx.EaglerJvmTranslator.engineMods({side:"client",table:{allocs:[],strings:[],classes:[]},jars:[zoomifyJar,sodiumJar]});
     ctx.__minecraftEngineSite={mode:"engine",detail:"",side:"client",files:{"zoomify-2.14.0.jar":true},asked:{"zoomify-2.14.0.jar":true,"sodium-0.9.4.jar":true},open:"",fabric:false,engine:loadedRecs};
     loadedRecs.load();
-    const droppedLate=ctx.EaglerJvmTranslator.loadJarBatch([physicsJar,customSodiumAddon,depUserJar]);
+    const droppedLate=ctx.EaglerJvmTranslator.loadJarBatch([physicsJar,customIrisAddon,customSodiumDepMod,depUserJar]);
     const latePhysics=droppedLate.find(r=>r.filename==="physicsmod-3.0.jar");
-    const lateAddon=droppedLate.find(r=>r.filename==="custom-sodium-addon.jar");
+    const lateAddon=droppedLate.find(r=>r.filename==="custom-iris-addon.jar");
+    const lateSodiumDep=droppedLate.find(r=>r.filename==="continuity-like-1.0.jar");
     const lateDepUser=droppedLate.find(r=>r.filename==="dep-user-1.0.jar");
     assert.equal(latePhysics.runtimeStatus,"error");
     assert.equal(latePhysics.ok,false);
     assert.equal(latePhysics.impossible,true);
     assert.equal(latePhysics.needsRestart,false);
     assert.match(latePhysics.errors[0],/JNI|C\+\+|browser/i);
-    assert.equal(lateAddon.runtimeStatus,"error","late-dropped addon requiring impossible Sodium must immediately show RED error");
+    assert.equal(lateAddon.runtimeStatus,"error","late-dropped addon requiring impossible Iris must immediately show RED error");
     assert.equal(lateAddon.impossible,true);
     assert.equal(lateAddon.needsRestart,false);
+    assert.equal(lateSodiumDep.runtimeStatus,"restart","late-dropped non-impossible mod depending on Sodium should queue to run");
+    assert.equal(lateSodiumDep.needsRestart,true);
+    assert.ok(!lateSodiumDep.impossible);
     assert.equal(lateDepUser.runtimeStatus,"restart","compatible late-dropped mod with active dep must not false-error");
     assert.equal(lateDepUser.needsRestart,true);
     assert.ok(!lateDepUser.impossible);

@@ -3524,6 +3524,36 @@
 		return !!getImpossibleModReason(slugOrId, projectId);
 	}
 
+	// Renderer replacements that cannot run themselves, but whose non-impossible dependents
+	// (e.g. visual/particle/connected-texture mods declaring Sodium as a dependency) should
+	// skip Sodium and still be allowed to install and try running on Webcraft's renderer.
+	var SOFT_SKIPPED_RENDERER_SLUGS = {
+		"sodium": true,
+		"indium": true,
+		"embeddium": true,
+		"rubidium": true
+	};
+	var SOFT_SKIPPED_RENDERER_IDS = {
+		"AANobbMI": true,
+		"Orvt0mRa": true,
+		"sk9rgfiA": true,
+		"4ZqxOvjD": true
+	};
+
+	function isSoftSkippedRendererDep(slugOrId, projectId) {
+		var pid = String(projectId || "").trim();
+		if (pid && Object.prototype.hasOwnProperty.call(SOFT_SKIPPED_RENDERER_IDS, pid)) {
+			return true;
+		}
+		var raw = String(slugOrId || "").trim();
+		if (!raw) { return false; }
+		if (Object.prototype.hasOwnProperty.call(SOFT_SKIPPED_RENDERER_IDS, raw)) {
+			return true;
+		}
+		var low = raw.toLowerCase().replace(/_/g, "-");
+		return !!SOFT_SKIPPED_RENDERER_SLUGS[low];
+	}
+
 	function applyImpossibleFilter(res, includeImpossible) {
 		if (!res || includeImpossible || !Array.isArray(res.hits)) { return res; }
 		var kept = [];
@@ -6283,6 +6313,7 @@
 				for (var di = 0; di < preDeps.length; di++) {
 					var pd = preDeps[di];
 					if (!pd || String(pd.dependencyType || "").toLowerCase() !== "required" || !pd.projectId) { continue; }
+					if (isSoftSkippedRendererDep("", pd.projectId)) { continue; }
 					var preDepImp = getImpossibleModReason("", pd.projectId);
 					if (preDepImp) {
 						var preErr = new Error(node.title + " requires an incompatible mod (" + pd.projectId + "), which cannot run in a browser (" + preDepImp + ")");
@@ -6423,6 +6454,10 @@
 					if (!allowImpossible && meta.projectType === "mod") {
 						var depImp = getImpossibleModReason(meta.slug, meta.id);
 						if (depImp) {
+							if (isSoftSkippedRendererDep(meta.slug, meta.id)) {
+								pushUniqStr(warnings, "Skipped " + (meta.title || meta.slug || pid) + " (not used in browser renderer); " + parentNode.title + " will try to run without it");
+								return null;
+							}
 							pushUniqStr(incompatibleDeps, meta.title || meta.slug || pid);
 							if (parentNode.projectType === "mod" && rejectImpossibleDeps) {
 								var impErr = new Error(parentNode.title + " requires " + (meta.title || meta.slug || pid) + ", which cannot run in a browser (" + depImp + ")");
@@ -6583,6 +6618,10 @@
 				var jarDepImp = getImpossibleModReason(lookupKey, "");
 				if (jarDepImp) {
 					visitedModIds[lookupFlat] = "missed";
+					if (isSoftSkippedRendererDep(lookupKey, "")) {
+						pushUniqStr(warnings, "Skipped '" + depModId + "' (not used in browser renderer); " + parentNode.title + " will try to run without it");
+						return Promise.resolve();
+					}
 					pushUniqStr(incompatibleDeps, depModId);
 					if (isRootDep && parentNode.projectType === "mod" && parentNode.source !== "local-jar" && rejectImpossibleDeps) {
 						var jarImpErr = new Error(parentNode.title + " requires " + depModId + ", which cannot run in a browser (" + jarDepImp + ")");
@@ -6642,6 +6681,10 @@
 					var candImp = getImpossibleModReason(meta.slug, pid);
 					if (candImp) {
 						visitedModIds[lookupFlat] = "missed";
+						if (isSoftSkippedRendererDep(meta.slug, pid)) {
+							pushUniqStr(warnings, "Skipped '" + (meta.title || meta.slug || depModId) + "' (not used in browser renderer); " + parentNode.title + " will try to run without it");
+							return null;
+						}
 						pushUniqStr(incompatibleDeps, meta.title || meta.slug || depModId);
 						if (isRootDep && parentNode.projectType === "mod" && parentNode.source !== "local-jar" && rejectImpossibleDeps) {
 							var candErr = new Error(parentNode.title + " requires " + (meta.title || meta.slug || depModId) + ", which cannot run in a browser (" + candImp + ")");
@@ -6965,6 +7008,7 @@
 					for (var vdi = 0; vdi < ver.dependencies.length; vdi++) {
 						var vd = ver.dependencies[vdi];
 						if (!vd || String(vd.dependencyType || "").toLowerCase() !== "required" || !vd.projectId) { continue; }
+						if (isSoftSkippedRendererDep("", vd.projectId)) { continue; }
 						var vdImp = getImpossibleModReason("", vd.projectId);
 						if (vdImp) {
 							throw new Error(rootTitle + " requires an incompatible mod (" + vd.projectId + "), which cannot run in a browser (" + vdImp + ")");

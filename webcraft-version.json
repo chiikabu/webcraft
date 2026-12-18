@@ -1,13 +1,26 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.44",
+  "version": "26.3.3-beta.45",
   "minecraftVersion": "26.3",
-  "releaseDate": "2026-12-16",
+  "releaseDate": "2026-12-17",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
   "downloadUrl": "https://chiikabu.moe/minecraft/download",
   "offlineHtmlUrl": "https://chiikabu.moe/minecraft/download",
   "offlineSilentHtmlUrl": "https://chiikabu.moe/minecraft/download-silent",
   "releases": [
+    {
+      "version": "26.3.3-beta.45",
+      "date": "2026-12-17",
+      "changes": [
+        "Added a tab-close confirmation prompt, Screen Wake Lock, and expanded gameplay shortcut blocking.",
+        "Hidden incompatible desktop-renderer and native-JNI mods from Modrinth and marked them red with reasons.",
+        "Allowed mods that declare Sodium as a dependency to install and run without Sodium.",
+        "Fixed datapacks using 26.3 overlays and builtin datapacks, including Geophilic and Tectonic.",
+        "Fixed crash recovery poisoning future reloads and secondary class-init errors hiding root causes.",
+        "Fixed WebGL2 frame-pacer stalls and LIMG06 native-vs-WASM floating-point mismatches.",
+        "Added 1.21 EntityType.Builder compatibility and cooperative background fibers for modded worlds."
+      ]
+    },
     {
       "version": "26.3.3-beta.44",
       "date": "2026-12-16",

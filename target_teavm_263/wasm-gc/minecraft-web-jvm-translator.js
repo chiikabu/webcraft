@@ -78330,6 +78330,13 @@ function getEngineImpossibleModReason(id){
 const raw=String(id||"").trim().toLowerCase();
 if(!raw)return"";
 return ENGINE_IMPOSSIBLE_MODS.get(raw)||ENGINE_IMPOSSIBLE_MODS.get(raw.replace(/_/g,"-"))||"";}
+// Renderer replacements that are themselves impossible, but whose dependents (e.g. visual/particle
+// or connected-texture mods not explicitly listed as Sodium-only renderer addons) should still try
+// to load and run on Webcraft's renderer with FabricLoader.isModLoaded("sodium") === false.
+const ENGINE_SOFT_SKIPPED_RENDERER_DEPS=new Set(["sodium","indium","embeddium","rubidium"]);
+function isEngineSoftSkippedRendererDep(id){
+const raw=String(id||"").trim().toLowerCase().replace(/_/g,"-");
+return ENGINE_SOFT_SKIPPED_RENDERER_DEPS.has(raw);}
 const ENGINE_FABRIC_API_RE=/^fabric(?:-api(?:-base)?|-[a-z0-9-]+-v\d+)?$/;
 const ENGINE_CLIENT_ONLY_IDS=new Set([
 "xaerominimap","xaerominimapfair","xaeroworldmap","xaerosminimap","xaerosworldmap",
@@ -79102,6 +79109,7 @@ for(const m of list){
 const d=m.json.depends&&typeof m.json.depends==="object"?_OK(m.json.depends):[];
 let miss=null,blockedMiss=null,impossibleMiss=null;
 for(let i=0;i<d.length;i++)if(!has.has(d[i])){
+if(isEngineSoftSkippedRendererDep(d[i]))continue;
 if(miss===null)miss=d[i];
 const am=aside.get(d[i]);
 if(impossibleMiss===null&&((am&&typeof am.impossible==="string")||getEngineImpossibleModReason(d[i])!==""))impossibleMiss=d[i];
@@ -79671,6 +79679,34 @@ if(!rt.nativeClasses.has("net/fabricmc/fabric/api/resource/IdentifiableResourceR
 rt.registerNativeClass("net/fabricmc/fabric/api/resource/IdentifiableResourceReloadListener",{isInterface:true,interfaces:["net/minecraft/server/packs/resources/PreparableReloadListener"]});}
 if(!rt.nativeClasses.has("net/fabricmc/fabric/api/resource/SimpleSynchronousResourceReloadListener")){
 rt.registerNativeClass("net/fabricmc/fabric/api/resource/SimpleSynchronousResourceReloadListener",{isInterface:true,interfaces:["net/fabricmc/fabric/api/resource/IdentifiableResourceReloadListener","net/minecraft/server/packs/resources/ResourceManagerReloadListener"]});}
+// No-op Sodium API shims so mods that try running without Sodium (e.g. SpriteUtil.INSTANCE.markSpriteActive)
+// do not crash if they touch optional Sodium helper interfaces directly.
+if(!rt.nativeClasses.has("net/caffeinemc/mods/sodium/api/texture/SpriteUtil")){
+const _suInst={__cls:"net/caffeinemc/mods/sodium/api/texture/SpriteUtil",
+markSpriteActive:_NOOP,
+"markSpriteActive(Lnet/minecraft/client/renderer/texture/TextureAtlasSprite;)V":_NOOP,
+hasAnimation:function(){return 1;},
+"hasAnimation(Lnet/minecraft/client/renderer/texture/TextureAtlasSprite;)Z":function(){return 1;}};
+rt.registerNativeClass("net/caffeinemc/mods/sodium/api/texture/SpriteUtil",{isInterface:true,statics:{INSTANCE:_suInst},staticMethods:{
+markSpriteActive:_NOOP,
+"markSpriteActive(Lnet/minecraft/client/renderer/texture/TextureAtlasSprite;)V":_NOOP}});}
+if(!rt.nativeClasses.has("me/jellysquid/mods/sodium/client/render/texture/SpriteUtil")){
+rt.registerNativeClass("me/jellysquid/mods/sodium/client/render/texture/SpriteUtil",{staticMethods:{
+markSpriteActive:_NOOP,
+"markSpriteActive(Lnet/minecraft/client/renderer/texture/TextureAtlasSprite;)V":_NOOP}});}
+if(!rt.nativeClasses.has("net/caffeinemc/mods/sodium/api/config/ConfigEntryPoint")){
+rt.registerNativeClass("net/caffeinemc/mods/sodium/api/config/ConfigEntryPoint",{isInterface:true});}
+if(!rt.nativeClasses.has("net/caffeinemc/mods/sodium/client/services/PlatformRuntimeInformation")){
+const _priInst={__cls:"net/caffeinemc/mods/sodium/client/services/PlatformRuntimeInformation",
+isDevelopmentEnvironment:function(){return 0;},
+"isDevelopmentEnvironment()Z":function(){return 0;},
+usesAlphaPipelining:function(){return 0;},
+"usesAlphaPipelining()Z":function(){return 0;},
+isModInModList:function(){return 0;},
+"isModInModList(Ljava/lang/String;)Z":function(){return 0;}};
+rt.registerNativeClass("net/caffeinemc/mods/sodium/client/services/PlatformRuntimeInformation",{isInterface:true,staticMethods:{
+getInstance:function(){return _priInst;},
+"getInstance()Lnet/caffeinemc/mods/sodium/client/services/PlatformRuntimeInformation;":function(){return _priInst;}}});}
 return{runtime:rt,side,
 /** The engine's imports, before it is put together. */
 imports:function(i){rt._engine.install(i);},
