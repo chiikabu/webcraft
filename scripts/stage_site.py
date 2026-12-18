@@ -273,7 +273,7 @@ def find_zig():
     return str(Path(path).resolve()) if path else "zig"
 
 def _asset_pack_tag():
-    h = hashlib.sha256(b"av2-limg06-v1:")
+    h = hashlib.sha256(b"av2-limg06-v2:")
     for name in ("asset_pack.py", "limg04.c", "limg05.c", "limg06.c", "uhex03.c"):
         p = HERE / name
         if p.is_file():

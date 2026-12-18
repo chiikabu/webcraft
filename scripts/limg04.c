@@ -14,6 +14,7 @@
 //            bit 7 (128): fast residual model adaptation (step=6, max_tot=3072 vs 4/2048)
 //   [5..]  32-bit carry-propagating range-coded bitstream
 
+#pragma STDC FP_CONTRACT OFF
 #include <stdint.h>
 #include <stddef.h>
 

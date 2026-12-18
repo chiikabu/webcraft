@@ -15,6 +15,7 @@
 //      - R: Gram-Schmidt (G,B)-weighted LocalWLR (INV_WLR16 LUT, reg=0.15) + d^3 LUT bilateral + cond WH
 //   6. Sub-pixel 1/8-px frac_s/frac_d + CALIC smooth 2D error-energy rows + BitRes5 (Mix6+APM2 on nz/mag1..7/msb3..6/sign, Mix6+APM1 on m1/m2)
 
+#pragma STDC FP_CONTRACT OFF
 #include <stdint.h>
 #include <stddef.h>
 
@@ -519,7 +520,7 @@ static size_t limg6_codec(int enc, const uint8_t *src, uint8_t *dst, int w, int 
 
     for (int y=0; y<h; y++) {
         int cr = (y & 1) * w, pr = ((y ^ 1) & 1) * w;
-        uint8_t *r0_w = dst + (size_t)y * stride;
+        uint8_t *r0_w = enc ? NULL : dst + (size_t)y * stride;
         const uint8_t *r0 = img_r + (size_t)y * stride;
         const uint8_t *r1 = y ? r0 - stride : NULL;
         const uint8_t *r2 = (y >= 2) ? r1 - stride : NULL;

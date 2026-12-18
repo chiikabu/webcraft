@@ -57,6 +57,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import zipfile
 import zlib
@@ -132,7 +133,7 @@ def _find_node(node=None):
 
 def _atomic_write(path, data):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = f"{path}.tmp.{os.getpid()}.{time.time_ns()}"
+    tmp = f"{path}.tmp.{os.getpid()}.{threading.get_ident()}.{time.time_ns()}"
     with open(tmp, "wb") as f:
         f.write(data)
     os.replace(tmp, path)
@@ -242,26 +243,44 @@ def _xz_est(data, lc=4, lp=0, pb=0):
 # ==============================================================================
 # LIMG04 Toolchain (Freestanding WASM32 Decoder + Cached Native C Batch Encoder)
 # ==============================================================================
-def get_limg04_decoder_wasm(zig=None, rebuild=False):
-    """Return freestanding zero-WASI-import `scripts/limg04_decoder.wasm` bytes."""
-    if not rebuild and os.path.isfile(LIMG04_WASM_PATH):
-        with open(LIMG04_WASM_PATH, "rb") as f:
+_NATIVE_BUILD_LOCK = threading.Lock()
+
+
+def _get_limg_decoder_wasm(name, c_path, wasm_path, define_flag, opt_flag, zig=None, rebuild=False):
+    with open(c_path, "rb") as f:
+        src_hash = _sha256_hex(f"wasm-fp-contract-off-v2:{define_flag}:{opt_flag}:".encode("ascii") + f.read())[:12]
+    os.makedirs(DEFAULT_CACHE_DIR, exist_ok=True)
+    cached_path = os.path.join(DEFAULT_CACHE_DIR, f"{name}_dec_{src_hash}.wasm")
+    if not rebuild and os.path.isfile(cached_path):
+        with open(cached_path, "rb") as f:
             data = f.read()
         if data[:4] == b"\x00asm":
+            needs_mirror = True
+            if os.path.isfile(wasm_path):
+                with open(wasm_path, "rb") as wf:
+                    needs_mirror = (wf.read() != data)
+            if needs_mirror:
+                _atomic_write(wasm_path, data)
             return data
     zig_bin = _find_zig(zig)
     with tempfile.TemporaryDirectory() as td:
-        out_p = os.path.join(td, "limg04_decoder.wasm")
+        out_p = os.path.join(td, f"{name}_decoder.wasm")
         subprocess.run([
-            zig_bin, "cc", "-target", "wasm32-freestanding", "-nostdlib", "-O3", "-flto",
-            "-DLIMG_WASM", LIMG04_C_PATH,
-            "-Wl,--no-entry", "-Wl,--strip-all", "-Wl,--max-memory=268435456",
+            zig_bin, "cc", "-target", "wasm32-freestanding", "-nostdlib", opt_flag, "-flto",
+            "-ffp-contract=off", f"-D{define_flag}", c_path,
+            "-Wl,--no-entry", "-Wl,--strip-all", "-Wl,-z,stack-size=262144", "-Wl,--max-memory=268435456",
             "-o", out_p,
         ], check=True)
         with open(out_p, "rb") as f:
             data = f.read()
-    _atomic_write(LIMG04_WASM_PATH, data)
+    _atomic_write(cached_path, data)
+    _atomic_write(wasm_path, data)
     return data
+
+
+def get_limg04_decoder_wasm(zig=None, rebuild=False):
+    """Return freestanding zero-WASI-import `scripts/limg04_decoder.wasm` bytes."""
+    return _get_limg_decoder_wasm("limg04", LIMG04_C_PATH, LIMG04_WASM_PATH, "LIMG_WASM", "-O3", zig=zig, rebuild=rebuild)
 
 
 def ensure_limg04_native_encoder(zig=None, cache_dir=None):
@@ -269,15 +288,18 @@ def ensure_limg04_native_encoder(zig=None, cache_dir=None):
     cache_root = cache_dir or DEFAULT_CACHE_DIR
     os.makedirs(cache_root, exist_ok=True)
     with open(LIMG04_C_PATH, "rb") as f:
-        src_hash = _sha256_hex(f.read())[:12]
+        src_hash = _sha256_hex(b"fp-contract-off-v2:" + f.read())[:12]
     ext = ".exe" if os.name == "nt" else ""
     exe_path = os.path.join(cache_root, f"limg04_enc_{src_hash}{ext}")
     if os.path.isfile(exe_path):
         return exe_path
-    zig_bin = _find_zig(zig)
-    tmp_exe = f"{exe_path}.tmp.{os.getpid()}{ext}"
-    subprocess.run([zig_bin, "cc", "-O3", LIMG04_C_PATH, "-o", tmp_exe], check=True)
-    os.replace(tmp_exe, exe_path)
+    with _NATIVE_BUILD_LOCK:
+        if os.path.isfile(exe_path):
+            return exe_path
+        zig_bin = _find_zig(zig)
+        tmp_exe = f"{exe_path}.tmp.{os.getpid()}.{threading.get_ident()}.{time.time_ns()}{ext}"
+        subprocess.run([zig_bin, "cc", "-O3", "-ffp-contract=off", LIMG04_C_PATH, "-o", tmp_exe], check=True)
+        os.replace(tmp_exe, exe_path)
     return exe_path
 
 
@@ -287,10 +309,11 @@ def _limg04_encode_batch(items, zig=None, cache_dir=None, workers=8):
     and parallel persistent `limg04 --batch` native workers (each verifies memcmp == 0!).
     Returns `{key: limg_bytes}`.
     """
-    cache_root = os.path.join(cache_dir or DEFAULT_CACHE_DIR, "limg04_v1")
+    cache_root = os.path.join(cache_dir or DEFAULT_CACHE_DIR, "limg04_v2")
     os.makedirs(cache_root, exist_ok=True)
     results = {}
     misses = []
+    seen_misses = {}
     for key, raw_bytes, w, h, spec in items:
         hkey = _sha256_hex(f"{w}x{h}:{spec}:".encode("ascii") + raw_bytes)[:32]
         cpath = os.path.join(cache_root, f"{hkey}.limg")
@@ -300,7 +323,11 @@ def _limg04_encode_batch(items, zig=None, cache_dir=None, workers=8):
             if len(cand) >= 5 and (cand[0] | (cand[1] << 8)) == w and (cand[2] | (cand[3] << 8)) == h:
                 results[key] = cand
                 continue
-        misses.append((key, raw_bytes, w, h, spec, cpath))
+        if hkey in seen_misses:
+            seen_misses[hkey].append(key)
+        else:
+            seen_misses[hkey] = [key]
+            misses.append((hkey, raw_bytes, w, h, spec, cpath))
     if not misses:
         return results
 
@@ -314,13 +341,13 @@ def _limg04_encode_batch(items, zig=None, cache_dir=None, workers=8):
         with tempfile.TemporaryDirectory() as td:
             lines = []
             paths = []
-            for j, (key, raw_bytes, w, h, spec, cpath) in enumerate(shard):
+            for j, (hkey, raw_bytes, w, h, spec, cpath) in enumerate(shard):
                 rp = os.path.join(td, f"in_{sidx}_{j}.raw")
                 op = os.path.join(td, f"out_{sidx}_{j}.limg")
                 with open(rp, "wb") as f:
                     f.write(raw_bytes)
                 lines.append(f"{rp}\t{w}\t{h}\t{op}\t{spec}\n")
-                paths.append((key, op, cpath))
+                paths.append((hkey, op, cpath))
             proc = subprocess.run(
                 [exe_path, "--batch"],
                 input="".join(lines),
@@ -331,11 +358,12 @@ def _limg04_encode_batch(items, zig=None, cache_dir=None, workers=8):
             out_lines = proc.stdout.strip().splitlines()
             if len(out_lines) != len(paths):
                 raise RuntimeError(f"limg04 --batch line count mismatch: {len(out_lines)} vs {len(paths)}")
-            for (key, op, cpath), _ in zip(paths, out_lines):
+            for (hkey, op, cpath), _ in zip(paths, out_lines):
                 with open(op, "rb") as f:
                     blob = f.read()
                 _atomic_write(cpath, blob)
-                out_map[key] = blob
+                for k in seen_misses[hkey]:
+                    out_map[k] = blob
         return out_map
 
     with ThreadPoolExecutor(max_workers=n_workers) as pool:
@@ -349,24 +377,7 @@ def _limg04_encode_batch(items, zig=None, cache_dir=None, workers=8):
 # ==============================================================================
 def get_limg05_decoder_wasm(zig=None, rebuild=False):
     """Return freestanding zero-WASI-import `scripts/limg05_decoder.wasm` bytes (-Os -flto)."""
-    if not rebuild and os.path.isfile(LIMG05_WASM_PATH):
-        with open(LIMG05_WASM_PATH, "rb") as f:
-            data = f.read()
-        if data[:4] == b"\x00asm":
-            return data
-    zig_bin = _find_zig(zig)
-    with tempfile.TemporaryDirectory() as td:
-        out_p = os.path.join(td, "limg05_decoder.wasm")
-        subprocess.run([
-            zig_bin, "cc", "-target", "wasm32-freestanding", "-nostdlib", "-Os", "-flto",
-            "-DLIMG5_WASM", LIMG05_C_PATH,
-            "-Wl,--no-entry", "-Wl,--strip-all", "-Wl,--max-memory=268435456",
-            "-o", out_p,
-        ], check=True)
-        with open(out_p, "rb") as f:
-            data = f.read()
-    _atomic_write(LIMG05_WASM_PATH, data)
-    return data
+    return _get_limg_decoder_wasm("limg05", LIMG05_C_PATH, LIMG05_WASM_PATH, "LIMG5_WASM", "-Os", zig=zig, rebuild=rebuild)
 
 
 def ensure_limg05_native_encoder(zig=None, cache_dir=None):
@@ -374,16 +385,19 @@ def ensure_limg05_native_encoder(zig=None, cache_dir=None):
     cache_root = cache_dir or DEFAULT_CACHE_DIR
     os.makedirs(cache_root, exist_ok=True)
     with open(LIMG05_C_PATH, "rb") as f:
-        src_hash = _sha256_hex(f.read())[:12]
+        src_hash = _sha256_hex(b"fp-contract-off-v2:" + f.read())[:12]
     ext = ".exe" if os.name == "nt" else ""
     exe_path = os.path.join(cache_root, f"limg05_enc_{src_hash}{ext}")
     if os.path.isfile(exe_path):
         return exe_path
-    cc_bin = shutil.which("clang")
-    cmd = [cc_bin, "-O3", LIMG05_C_PATH, "-o"] if cc_bin else [_find_zig(zig), "cc", "-O3", LIMG05_C_PATH, "-o"]
-    tmp_exe = f"{exe_path}.tmp.{os.getpid()}{ext}"
-    subprocess.run(cmd + [tmp_exe], check=True)
-    os.replace(tmp_exe, exe_path)
+    with _NATIVE_BUILD_LOCK:
+        if os.path.isfile(exe_path):
+            return exe_path
+        cc_bin = shutil.which("clang")
+        cmd = [cc_bin, "-O3", "-ffp-contract=off", LIMG05_C_PATH, "-o"] if cc_bin else [_find_zig(zig), "cc", "-O3", "-ffp-contract=off", LIMG05_C_PATH, "-o"]
+        tmp_exe = f"{exe_path}.tmp.{os.getpid()}.{threading.get_ident()}.{time.time_ns()}{ext}"
+        subprocess.run(cmd + [tmp_exe], check=True)
+        os.replace(tmp_exe, exe_path)
     return exe_path
 
 
@@ -393,10 +407,11 @@ def _limg05_encode_batch(items, zig=None, cache_dir=None, workers=6):
     and parallel `limg05 --batch` native workers (each verifies memcmp == 0!).
     Returns `{key: limg5_bytes}`.
     """
-    cache_root = os.path.join(cache_dir or DEFAULT_CACHE_DIR, "limg05_v1")
+    cache_root = os.path.join(cache_dir or DEFAULT_CACHE_DIR, "limg05_v2")
     os.makedirs(cache_root, exist_ok=True)
     results = {}
     misses = []
+    seen_misses = {}
     for key, raw_bytes, w, h, spec in items:
         hkey = _sha256_hex(f"l5:{w}x{h}:{spec}:".encode("ascii") + raw_bytes)[:32]
         cpath = os.path.join(cache_root, f"{hkey}.limg5")
@@ -406,7 +421,11 @@ def _limg05_encode_batch(items, zig=None, cache_dir=None, workers=6):
             if len(cand) >= 5 and (cand[0] | (cand[1] << 8)) == w and (cand[2] | (cand[3] << 8)) == h:
                 results[key] = cand
                 continue
-        misses.append((key, raw_bytes, w, h, spec, cpath))
+        if hkey in seen_misses:
+            seen_misses[hkey].append(key)
+        else:
+            seen_misses[hkey] = [key]
+            misses.append((hkey, raw_bytes, w, h, spec, cpath))
     if not misses:
         return results
 
@@ -420,13 +439,13 @@ def _limg05_encode_batch(items, zig=None, cache_dir=None, workers=6):
         with tempfile.TemporaryDirectory() as td:
             lines = []
             paths = []
-            for j, (key, raw_bytes, w, h, spec, cpath) in enumerate(shard):
+            for j, (hkey, raw_bytes, w, h, spec, cpath) in enumerate(shard):
                 rp = os.path.join(td, f"in_{sidx}_{j}.raw")
                 op = os.path.join(td, f"out_{sidx}_{j}.limg5")
                 with open(rp, "wb") as f:
                     f.write(raw_bytes)
                 lines.append(f"{rp}\t{w}\t{h}\t{op}\t{spec}\n")
-                paths.append((key, op, cpath))
+                paths.append((hkey, op, cpath))
             proc = subprocess.run(
                 [exe_path, "--batch"],
                 input="".join(lines),
@@ -437,11 +456,12 @@ def _limg05_encode_batch(items, zig=None, cache_dir=None, workers=6):
             out_lines = proc.stdout.strip().splitlines()
             if len(out_lines) != len(paths):
                 raise RuntimeError(f"limg05 --batch line count mismatch: {len(out_lines)} vs {len(paths)}")
-            for (key, op, cpath), _ in zip(paths, out_lines):
+            for (hkey, op, cpath), _ in zip(paths, out_lines):
                 with open(op, "rb") as f:
                     blob = f.read()
                 _atomic_write(cpath, blob)
-                out_map[key] = blob
+                for k in seen_misses[hkey]:
+                    out_map[k] = blob
         return out_map
 
     with ThreadPoolExecutor(max_workers=n_workers) as pool:
@@ -455,24 +475,7 @@ def _limg05_encode_batch(items, zig=None, cache_dir=None, workers=6):
 # ==============================================================================
 def get_limg06_decoder_wasm(zig=None, rebuild=False):
     """Return freestanding zero-WASI-import `scripts/limg06_decoder.wasm` bytes (-O3 -flto)."""
-    if not rebuild and os.path.isfile(LIMG06_WASM_PATH):
-        with open(LIMG06_WASM_PATH, "rb") as f:
-            data = f.read()
-        if data[:4] == b"\x00asm":
-            return data
-    zig_bin = _find_zig(zig)
-    with tempfile.TemporaryDirectory() as td:
-        out_p = os.path.join(td, "limg06_decoder.wasm")
-        subprocess.run([
-            zig_bin, "cc", "-target", "wasm32-freestanding", "-nostdlib", "-O3", "-flto",
-            "-DLIMG6_WASM", LIMG06_C_PATH,
-            "-Wl,--no-entry", "-Wl,--strip-all", "-Wl,--max-memory=268435456",
-            "-o", out_p,
-        ], check=True)
-        with open(out_p, "rb") as f:
-            data = f.read()
-    _atomic_write(LIMG06_WASM_PATH, data)
-    return data
+    return _get_limg_decoder_wasm("limg06", LIMG06_C_PATH, LIMG06_WASM_PATH, "LIMG6_WASM", "-O3", zig=zig, rebuild=rebuild)
 
 
 def ensure_limg06_native_encoder(zig=None, cache_dir=None):
@@ -480,24 +483,27 @@ def ensure_limg06_native_encoder(zig=None, cache_dir=None):
     cache_root = cache_dir or DEFAULT_CACHE_DIR
     os.makedirs(cache_root, exist_ok=True)
     with open(LIMG06_C_PATH, "rb") as f:
-        src_hash = _sha256_hex(f.read())[:12]
+        src_hash = _sha256_hex(b"fp-contract-off-v2:" + f.read())[:12]
     ext = ".exe" if os.name == "nt" else ""
     exe_path = os.path.join(cache_root, f"limg06_enc_{src_hash}{ext}")
     if os.path.isfile(exe_path):
         return exe_path
-    cc_bin = None
-    for cand in (
-        os.environ.get("CLANG"),
-        shutil.which("clang"),
-        os.path.join(os.path.expanduser("~"), "Tools", "llvm-mingw", "bin", "clang.exe"),
-    ):
-        if cand and os.path.isfile(cand):
-            cc_bin = os.path.abspath(cand)
-            break
-    cmd = [cc_bin, "-O3", LIMG06_C_PATH, "-o"] if cc_bin else [_find_zig(zig), "cc", "-O3", LIMG06_C_PATH, "-o"]
-    tmp_exe = f"{exe_path}.tmp.{os.getpid()}{ext}"
-    subprocess.run(cmd + [tmp_exe], check=True)
-    os.replace(tmp_exe, exe_path)
+    with _NATIVE_BUILD_LOCK:
+        if os.path.isfile(exe_path):
+            return exe_path
+        cc_bin = None
+        for cand in (
+            os.environ.get("CLANG"),
+            shutil.which("clang"),
+            os.path.join(os.path.expanduser("~"), "Tools", "llvm-mingw", "bin", "clang.exe"),
+        ):
+            if cand and os.path.isfile(cand):
+                cc_bin = os.path.abspath(cand)
+                break
+        cmd = [cc_bin, "-O3", "-ffp-contract=off", LIMG06_C_PATH, "-o"] if cc_bin else [_find_zig(zig), "cc", "-O3", "-ffp-contract=off", LIMG06_C_PATH, "-o"]
+        tmp_exe = f"{exe_path}.tmp.{os.getpid()}.{threading.get_ident()}.{time.time_ns()}{ext}"
+        subprocess.run(cmd + [tmp_exe], check=True)
+        os.replace(tmp_exe, exe_path)
     return exe_path
 
 
@@ -507,10 +513,11 @@ def _limg06_encode_batch(items, zig=None, cache_dir=None, workers=8):
     and parallel `limg06 --batch` native workers (each verifies memcmp == 0!).
     Returns `{key: limg6_bytes}`.
     """
-    cache_root = os.path.join(cache_dir or DEFAULT_CACHE_DIR, "limg06_v1")
+    cache_root = os.path.join(cache_dir or DEFAULT_CACHE_DIR, "limg06_v2")
     os.makedirs(cache_root, exist_ok=True)
     results = {}
     misses = []
+    seen_misses = {}
     for key, raw_bytes, w, h, spec in items:
         hkey = _sha256_hex(f"l6:{w}x{h}:{spec}:".encode("ascii") + raw_bytes)[:32]
         cpath = os.path.join(cache_root, f"{hkey}.limg6")
@@ -520,7 +527,11 @@ def _limg06_encode_batch(items, zig=None, cache_dir=None, workers=8):
             if len(cand) >= 5 and (cand[0] | (cand[1] << 8)) == w and (cand[2] | (cand[3] << 8)) == h:
                 results[key] = cand
                 continue
-        misses.append((key, raw_bytes, w, h, spec, cpath))
+        if hkey in seen_misses:
+            seen_misses[hkey].append(key)
+        else:
+            seen_misses[hkey] = [key]
+            misses.append((hkey, raw_bytes, w, h, spec, cpath))
     if not misses:
         return results
 
@@ -534,13 +545,13 @@ def _limg06_encode_batch(items, zig=None, cache_dir=None, workers=8):
         with tempfile.TemporaryDirectory() as td:
             lines = []
             paths = []
-            for j, (key, raw_bytes, w, h, spec, cpath) in enumerate(shard):
+            for j, (hkey, raw_bytes, w, h, spec, cpath) in enumerate(shard):
                 rp = os.path.join(td, f"in_{sidx}_{j}.raw")
                 op = os.path.join(td, f"out_{sidx}_{j}.limg6")
                 with open(rp, "wb") as f:
                     f.write(raw_bytes)
                 lines.append(f"{rp}\t{w}\t{h}\t{op}\t{spec}\n")
-                paths.append((key, op, cpath))
+                paths.append((hkey, op, cpath))
             proc = subprocess.run(
                 [exe_path, "--batch"],
                 input="".join(lines),
@@ -551,11 +562,12 @@ def _limg06_encode_batch(items, zig=None, cache_dir=None, workers=8):
             out_lines = proc.stdout.strip().splitlines()
             if len(out_lines) != len(paths):
                 raise RuntimeError(f"limg06 --batch line count mismatch: {len(out_lines)} vs {len(paths)}")
-            for (key, op, cpath), _ in zip(paths, out_lines):
+            for (hkey, op, cpath), _ in zip(paths, out_lines):
                 with open(op, "rb") as f:
                     blob = f.read()
                 _atomic_write(cpath, blob)
-                out_map[key] = blob
+                for k in seen_misses[hkey]:
+                    out_map[k] = blob
         return out_map
 
     with ThreadPoolExecutor(max_workers=n_workers) as pool:

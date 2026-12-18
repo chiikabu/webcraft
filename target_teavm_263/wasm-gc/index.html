@@ -943,16 +943,31 @@
 							return apLib.unpackPanoLimg(panoBuf, limgEx, wantPanoBmp, null, limg6Ex);
 						}
 					}
+					function av2CacheKeys(meta) {
+						var v2 = meta && meta.assetsV2;
+						var tag = (v2 && v2.packSha256 && v2.limgSha256)
+							? ("av2-v2:" + String(v2.packSha256).slice(0, 16) + ":" + String(v2.limgSha256).slice(0, 16) + ":")
+							: "av2-v2:";
+						return {
+							indexKey: tag + "idx:" + meta.indexSha256,
+							assetsKey: tag + "bin:" + meta.assetsSha256,
+							extraIdxKey: tag + "xidx:" + meta.indexSha256,
+							extraBinKey: tag + "xbin:" + meta.assetsSha256
+						};
+					}
 					async function loadAssetsV2(meta) {
-						var extraIdxKey = "av2-xidx:" + meta.indexSha256;
-						var extraBinKey = "av2-xbin:" + meta.assetsSha256;
-						if (store && (!window.__minecraftHasCacheHints || window.__minecraftHasCacheHints(store, [meta.indexSha256, meta.assetsSha256]))) {
+						var keys = av2CacheKeys(meta);
+						var idxKey = keys.indexKey;
+						var binKey = keys.assetsKey;
+						var extraIdxKey = keys.extraIdxKey;
+						var extraBinKey = keys.extraBinKey;
+						if (store && (!window.__minecraftHasCacheHints || window.__minecraftHasCacheHints(store, [idxKey, binKey]))) {
 							try {
 								var hasExtraHint = !!(window.__minecraftHasCacheHints && window.__minecraftHasCacheHints(store, [extraIdxKey, extraBinKey]));
 								var fetchExtra = !window.__minecraftHasCacheHints || hasExtraHint;
 								var cReqs = [
-									Promise.resolve(store.get(meta.indexSha256)).catch(function () { return null; }),
-									Promise.resolve(store.get(meta.assetsSha256)).catch(function () { return null; })
+									Promise.resolve(store.get(idxKey)).catch(function () { return null; }),
+									Promise.resolve(store.get(binKey)).catch(function () { return null; })
 								];
 								if (fetchExtra) {
 									cReqs.push(
@@ -987,8 +1002,8 @@
 									}
 								}
 								if (window.__minecraftRemoveCacheHint) {
-									if (!cPair[0]) { window.__minecraftRemoveCacheHint(store, meta.indexSha256); }
-									if (!cPair[1]) { window.__minecraftRemoveCacheHint(store, meta.assetsSha256); }
+									if (!cPair[0]) { window.__minecraftRemoveCacheHint(store, idxKey); }
+									if (!cPair[1]) { window.__minecraftRemoveCacheHint(store, binKey); }
 								}
 							} catch (e) {}
 						}
@@ -1063,8 +1078,8 @@
 						var idxBytes = new TextEncoder().encode(JSON.stringify(outIndex));
 						if (store) {
 							pendingV2Cache = {
-								indexKey: meta.indexSha256, indexBytes: idxBytes,
-								assetsKey: meta.assetsSha256, assetsBytes: outAssets,
+								indexKey: idxKey, indexBytes: idxBytes,
+								assetsKey: binKey, assetsBytes: outAssets,
 								extraIndexKey: extraIdxBytes ? extraIdxKey : null,
 								extraIndexBytes: extraIdxBytes,
 								extraAssetsKey: extraAssets ? extraBinKey : null,
@@ -1569,9 +1584,12 @@
 						window.__minecraftWorkerExtraAssetsIndex = shardPack.extraIndex;
 					}
 					installObjectShim(shardArr[2], shardPack.emptyObjects ? {} : JSON.parse(td.decode(shardArr[3])), extraShas);
-					var keepShards = [meta.indexSha256, meta.assetsSha256];
+					var keepShards = [];
 					if (meta.assetsV2 && (wantExtremeAssets || !meta.assetsSha256)) {
-						keepShards.push("av2-xidx:" + meta.indexSha256, "av2-xbin:" + meta.assetsSha256);
+						var keepV2 = av2CacheKeys(meta);
+						keepShards.push(keepV2.indexKey, keepV2.assetsKey, keepV2.extraIdxKey, keepV2.extraBinKey);
+					} else {
+						keepShards.push(meta.indexSha256, meta.assetsSha256);
 					}
 					if (!shardPack.emptyObjects) {
 						keepShards.push(meta.objectsSha256, meta.objectsMapSha256);
