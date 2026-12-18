@@ -22,14 +22,12 @@ DEFAULT_WORKERS = min(4, os.cpu_count() or 2)
 Task = Callable[[], None]
 
 # Opt in only reviewed fixtures. run_packs binds an HTTP server and writes build/.
-# game_input extracts an incomplete IIFE starting at a nested setTimeout in
-# minecraft-web-shell.js, so its vm.Script fails before any tests can run.
 MOD_FIXTURES = """
 access_widener animals area_tools armor atomic_fields attachments campaign canopy
 check_table class_pack compare_terrain compatibility compiled_calls compressed_stack
 computer crafting crops decay display engine_arrays engine_download engine_enum
 engine_init engine_time entrypoints exhibit face_storage factories feature_checks
-field_slots food frame_capture gallery game_data generated_blocks gson_output habitat
+field_slots food frame_capture gallery game_data game_input generated_blocks gson_output habitat
 handling harvest initializer_readers inspect_actions inspector_pipe key_options
 key_trials ladder lambda_fast landscape live_log loader_evidence market market_evidence
 menus migrations mixin_arguments mixin_capture movement orbs pairs pasture

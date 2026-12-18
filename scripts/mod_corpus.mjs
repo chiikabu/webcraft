@@ -252,7 +252,7 @@ for (let i = 0; i < top.length; i++) {
 		const plan = await api.resolveInstallPlan({
 			projectId: p.projectId, slug: p.slug, title: p.title, projectType: "mod",
 			clientSide: p.clientSide, serverSide: p.serverSide, loader: "fabric",
-			mcVersions: [MC_VERSION], inspectJars: true, installed: [],
+			mcVersions: [MC_VERSION], inspectJars: true, allowImpossible: true, installed: [],
 		});
 		const items = [];
 		for (const it of plan.items || []) {

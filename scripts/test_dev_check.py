@@ -72,8 +72,9 @@ class DevCheckTests(unittest.TestCase):
             self.assertIn(f"{name}.test.mjs SKIP (no python3)", output.getvalue())
             self.assertIn(path, ci)
         self.assertIn("scripts/mod_engine/campaign.test.mjs", ci)
-        for name in ("game_input", "run_packs"):
-            self.assertNotIn(f"scripts/mod_engine/{name}.test.mjs", ci)
+        self.assertIn("scripts/mod_engine/game_input.test.mjs", local)
+        self.assertIn("scripts/mod_engine/game_input.test.mjs", ci)
+        self.assertNotIn("scripts/mod_engine/run_packs.test.mjs", ci)
 
     def test_missing_fixture_fails_before_execution(self):
         with self.assertRaisesRegex(RuntimeError, "Missing tracked mod-engine fixtures"):

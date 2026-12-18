@@ -39,7 +39,7 @@ function buildZip(entries) {
 	let off = 0;
 	for (const e of entries) {
 		const name = Buffer.from(e.name, "utf8");
-		const raw = Buffer.from(e.data, "utf8");
+		const raw = Buffer.isBuffer(e.data) ? e.data : Buffer.from(e.data, "utf8");
 		const comp = zlib.deflateRawSync(raw);
 		const crc = crc32(raw);
 		const lh = Buffer.alloc(30);
@@ -70,18 +70,19 @@ const searchHits = new Map(); // query -> [project ids]
 let seq = 0;
 
 function project(slug, opts) {
-	const id = "P" + String(++seq).padStart(7, "0");
-	const p = { id, slug, title: opts.title || slug, project_type: opts.projectType || "mod", loaders: opts.loaders || ["fabric"], game_versions: [], client_side: "optional", server_side: "optional", downloads: opts.downloads || 50000, versions: [] };
+	const id = (opts && opts.id) || ("P" + String(++seq).padStart(7, "0"));
+	const p = { id, slug, title: opts.title || slug, project_type: opts.projectType || opts.project_type || "mod", loaders: opts.loaders || ["fabric"], game_versions: [], client_side: "optional", server_side: "optional", downloads: opts.downloads || 50000, versions: [] };
 	projects.set(id, p);
 	bySlug.set(slug, p);
 	return p;
 }
 // fmj: fabric.mod.json object; deps: Modrinth dependencies
-function version(p, number, gameVersions, fmj, deps, loaders) {
+function version(p, number, gameVersions, fmj, deps, loaders, extraEntries) {
 	const id = "V" + String(++seq).padStart(7, "0");
 	const filename = p.slug + "-" + number + ".jar";
 	const url = "https://cdn.modrinth.com/data/" + p.id + "/versions/" + id + "/" + filename;
-	const bytes = buildZip([{ name: "fabric.mod.json", data: JSON.stringify(Object.assign({ schemaVersion: 1, version: number }, fmj)) }]);
+	const entries = [{ name: "fabric.mod.json", data: JSON.stringify(Object.assign({ schemaVersion: 1, version: number }, fmj)) }].concat(extraEntries || []);
+	const bytes = buildZip(entries);
 	files.set(url, bytes);
 	const v = {
 		id, project_id: p.id, name: number, version_number: number, version_type: "release",
@@ -254,6 +255,38 @@ const QUILT_FALLBACK = project("quilt-263-mod", { title: "Quilt 26.3 Mod", loade
 version(QUILT_FALLBACK, "1.0.0-fabric-1.20.1", ["1.20.1"], { id: "quilt263" }, [], ["fabric"]);
 version(QUILT_FALLBACK, "2.0.0-quilt-26.3", ["26.3"], { id: "quilt263" }, [], ["quilt"]);
 
+// M: Truly impossible mods (Sodium, Iris, Voxy, Physics Mod, Axiom, plus unlisted addon depending on Sodium)
+// must be hidden from Modrinth search & rejected before download, while blanket-patched Distant Horizons & Bobby stay available.
+const SODIUM_IMP = project("sodium", { id: "AANobbMI", title: "Sodium", loaders: ["fabric"] });
+const sodiumVer = version(SODIUM_IMP, "0.6.0+26.3", ["26.3"], { id: "sodium" });
+const IRIS_IMP = project("iris", { id: "YL57xq9U", title: "Iris Shaders", loaders: ["fabric"] });
+version(IRIS_IMP, "1.8.0+26.3", ["26.3"], { id: "iris" });
+const VOXY_IMP = project("voxy", { id: "fxxUqruK", title: "Voxy", loaders: ["fabric"] });
+version(VOXY_IMP, "0.2.0+26.3", ["26.3"], { id: "voxy" });
+const UNLISTED_SODIUM_ADDON = project("fancy-sodium-tweak", { title: "Fancy Sodium Tweak", loaders: ["fabric"] });
+version(UNLISTED_SODIUM_ADDON, "1.0.0+26.3", ["26.3"], { id: "fancysodiumtweak", depends: { sodium: "*" } }, [
+	{ dependency_type: "required", project_id: SODIUM_IMP.id },
+]);
+const RP_WITH_IRIS = project("shiny-rp", { title: "Shiny RP", projectType: "resourcepack", loaders: ["minecraft"] });
+version(RP_WITH_IRIS, "1.0.0", ["26.3"], null, [{ dependency_type: "required", project_id: IRIS_IMP.id }], ["minecraft"]);
+const IRIS_WRAPPER_MOD = project("iris-wrapper-mod", { title: "Iris Wrapper Mod", loaders: ["fabric"] });
+version(IRIS_WRAPPER_MOD, "1.0.0+26.3", ["26.3"], { id: "iriswrapper", depends: { iris: "*" } }, [{ dependency_type: "required", project_id: IRIS_IMP.id }]);
+const RP_TRANSITIVE_IRIS = project("transitive-rp", { title: "Transitive RP", projectType: "resourcepack", loaders: ["minecraft"] });
+version(RP_TRANSITIVE_IRIS, "1.0.0", ["26.3"], null, [{ dependency_type: "required", project_id: IRIS_WRAPPER_MOD.id }], ["minecraft"]);
+const NESTED_SODIUM_COMPAT_MOD = project("compat-jij-mod", { title: "Compat JiJ Mod", loaders: ["fabric"] });
+const nestedCompatBytes = buildZip([{ name: "fabric.mod.json", data: JSON.stringify({ schemaVersion: 1, id: "compat-sodium-helper", version: "1.0.0", depends: { sodium: "*" } }) }]);
+version(NESTED_SODIUM_COMPAT_MOD, "1.0.0+26.3", ["26.3"], { id: "compatjijmod", depends: { minecraft: "26.3" } }, [], ["fabric"], [{ name: "META-INF/jars/compat-sodium-helper.jar", data: nestedCompatBytes }]);
+const BUNDLED_SODIUM_ROOT = project("bundled-sodium-root", { title: "Bundled Sodium Root", loaders: ["fabric"] });
+const nestedSodiumBytes = buildZip([{ name: "fabric.mod.json", data: JSON.stringify({ schemaVersion: 1, id: "sodium", version: "0.6.0" }) }]);
+version(BUNDLED_SODIUM_ROOT, "1.0.0+26.3", ["26.3"], { id: "bundledsodiumroot", depends: { minecraft: "26.3", sodium: "*" } }, [], ["fabric"], [{ name: "META-INF/jars/sodium.jar", data: nestedSodiumBytes }]);
+const DISTANT_HORIZONS = project("distanthorizons", { id: "uCdwusMi", title: "Distant Horizons", loaders: ["fabric"] });
+version(DISTANT_HORIZONS, "2.3.0+26.3", ["26.3"], { id: "distanthorizons" });
+const BOBBY_MOD = project("bobby", { id: "M08ruV16", title: "Bobby", loaders: ["fabric"] });
+version(BOBBY_MOD, "5.2.0+26.3", ["26.3"], { id: "bobby" });
+searchHits.set("sodium", [SODIUM_IMP.id, DISTANT_HORIZONS.id]);
+searchHits.set("distanthorizons", [DISTANT_HORIZONS.id]);
+searchHits.set("bobby", [BOBBY_MOD.id]);
+
 // ---- run ----------------------------------------------------------------------------------------
 const api = loadApi();
 
@@ -335,6 +368,91 @@ check(has(k, "compat-121-mod", "2.0.0+1.21.1"), "K: 1.21.1 Fabric root mod still
 
 const l = await plan(api, QUILT_FALLBACK);
 check(has(l, "quilt-263-mod", "2.0.0-quilt-26.3"), "L: Quilt 26.3 fallback wins when Fabric only has 1.20.1", l.text);
+
+// M: Impossible mods hidden on Modrinth search & rejected before download; blanket-patched mods stay searchable & installable.
+{
+	const dlBeforeImp = jarDownloadCount;
+	const sodSearch = await api.search({ query: "sodium", projectType: "mod", mcVersion: "any", limit: 20 });
+	check(!sodSearch.hits.some((h) => h.slug === "sodium" || h.id === "AANobbMI"), "M1: sodium is hidden from Modrinth search", JSON.stringify(sodSearch.hits.map((h) => h.slug)));
+	const urlSearch = await api.search({ query: "https://modrinth.com/mod/iris", projectType: "mod", mcVersion: "any", limit: 10 });
+	check(urlSearch.hits.length === 0 && /Shader Packs|native desktop OpenGL/i.test(urlSearch.fallbackNote || ""), "M2: direct Modrinth URL for iris is hidden with incompatibility note", JSON.stringify(urlSearch));
+	const idSearch = await api.search({ query: "fxxUqruK", projectType: "mod", mcVersion: "any", limit: 10 });
+	check(idSearch.hits.length === 0 && /Distant Horizons|Bobby|OpenGL 4\.6/i.test(idSearch.fallbackNote || ""), "M3: exact Modrinth ID for voxy is hidden with incompatibility note", JSON.stringify(idSearch));
+	const dhSearch = await api.search({ query: "distanthorizons", projectType: "mod", mcVersion: "any", limit: 10 });
+	check(dhSearch.hits.some((h) => h.slug === "distanthorizons"), "M4: blanket-patched Distant Horizons remains visible in Modrinth search", JSON.stringify(dhSearch.hits.map((h) => h.slug)));
+	const bobbySearch = await api.search({ query: "bobby", projectType: "mod", mcVersion: "any", limit: 10 });
+	check(bobbySearch.hits.some((h) => h.slug === "bobby"), "M5: blanket-patched Bobby remains visible in Modrinth search", JSON.stringify(bobbySearch.hits.map((h) => h.slug)));
+
+	let sodPlanErr = "";
+	try { await plan(api, SODIUM_IMP); } catch (err) { sodPlanErr = String(err && err.message ? err.message : err); }
+	check(/OpenGL|browser renderer/i.test(sodPlanErr), "M6: resolveInstallPlan rejects Sodium before download", sodPlanErr);
+
+	let sodVerOnlyErr = "";
+	try {
+		await api.resolveInstallPlan({ projectType: "mod", versionId: sodiumVer.id, loader: "fabric", title: "Unknown", installed: [] });
+	} catch (err) { sodVerOnlyErr = String(err && err.message ? err.message : err); }
+	check(/OpenGL|browser renderer/i.test(sodVerOnlyErr), "M7: versionId-only resolveInstallPlan also rejects Sodium before download", sodVerOnlyErr);
+
+	let addonErr = "";
+	try { await plan(api, UNLISTED_SODIUM_ADDON); } catch (err) { addonErr = String(err && err.message ? err.message : err); }
+	check(/requires .*cannot run in a browser/i.test(addonErr) && /Sodium/i.test(addonErr), "M8: unlisted mod requiring Sodium as API dep is rejected before download", addonErr);
+	check(jarDownloadCount === dlBeforeImp, "M9: rejected impossible mods trigger zero jar downloads", "downloads=" + (jarDownloadCount - dlBeforeImp));
+
+	const rpIris = await api.resolveInstallPlan({
+		projectId: RP_WITH_IRIS.id, slug: RP_WITH_IRIS.slug, title: RP_WITH_IRIS.title,
+		projectType: "resourcepack", loader: "", installed: [],
+	});
+	check(rpIris.items.some((i) => i.slug === "shiny-rp") && !rpIris.items.some((i) => i.slug === "iris"),
+		"M10: resource pack listing Iris skips Iris cleanly instead of failing", JSON.stringify(rpIris.items.map((i) => i.slug)));
+
+	const dhPlan = await plan(api, DISTANT_HORIZONS);
+	check(has(dhPlan, "distanthorizons", "2.3.0+26.3"), "M11: Distant Horizons resolves cleanly", dhPlan.text);
+
+	// M12: Already-installed disabled/red Sodium must NEVER satisfy a Sodium addon's required dependency.
+	let addonInstalledErr = "";
+	try {
+		await api.resolveInstallPlan({
+			projectId: UNLISTED_SODIUM_ADDON.id, slug: UNLISTED_SODIUM_ADDON.slug, title: UNLISTED_SODIUM_ADDON.title,
+			projectType: "mod", loader: "fabric", installed: ["sodium"],
+		});
+	} catch (err) { addonInstalledErr = String(err && err.message ? err.message : err); }
+	check(/requires .*cannot run in a browser/i.test(addonInstalledErr) && /Sodium/i.test(addonInstalledErr),
+		"M12: installed=['sodium'] still rejects Sodium addon as impossible", addonInstalledErr);
+
+	// M13: Nested JiJ compat helper depending on Sodium must be skipped with warning, NOT reject parent mod.
+	const jijPlan = await plan(api, NESTED_SODIUM_COMPAT_MOD);
+	check(has(jijPlan, "compat-jij-mod", "1.0.0+26.3") && !has(jijPlan, "sodium"),
+		"M13: parent mod with nested JiJ sodium compat helper installs cleanly", jijPlan.text);
+
+	// M14: Resource pack with transitive mod dep requiring Iris skips BOTH Iris and the unusable wrapper mod cleanly.
+	const rpTrans = await api.resolveInstallPlan({
+		projectId: RP_TRANSITIVE_IRIS.id, slug: RP_TRANSITIVE_IRIS.slug, title: RP_TRANSITIVE_IRIS.title,
+		projectType: "resourcepack", loader: "", installed: [],
+	});
+	check(rpTrans.items.some((i) => i.slug === "transitive-rp")
+			&& !rpTrans.items.some((i) => i.slug === "iris")
+			&& !rpTrans.items.some((i) => i.slug === "iris-wrapper-mod"),
+		"M14: resource pack with transitive Iris dep excludes unusable wrapper mod while installing root pack",
+		JSON.stringify(rpTrans.items.map((i) => i.slug)));
+
+	// M15: Vivecraft is NOT flagged as impossible.
+	check(!api.isImpossibleMod("vivecraft", "wGoQDPN5"), "M15: Vivecraft is not flagged as impossible");
+
+	// M16: Root mod declaring depends:{sodium:"*"} AND bundling META-INF/jars/sodium.jar must STILL be rejected.
+	let bundledSodErr = "";
+	try { await plan(api, BUNDLED_SODIUM_ROOT); } catch (err) { bundledSodErr = String(err && err.message ? err.message : err); }
+	check(/requires sodium.*cannot run in a browser/i.test(bundledSodErr),
+		"M16: root mod bundling impossible Sodium via JiJ is still rejected", bundledSodErr);
+	const bobbyPlan = await plan(api, BOBBY_MOD);
+	check(has(bobbyPlan, "bobby", "5.2.0+26.3"), "M12: Bobby resolves cleanly", bobbyPlan.text);
+
+	// Local JAR missing-dep resolution must not try to download Sodium and must warn cleanly.
+	const localDep = await api.resolveMissingJarDependencies([
+		{ filename: "local-sodium-addon.jar", modMeta: { ok: true, modId: "local-addon", name: "Local Addon", externalDepends: ["sodium"], rawDepends: { sodium: "*" }, provides: [], embeddedIds: [] } }
+	], { loader: "fabric", installed: [] });
+	check(localDep.items.length === 0 && localDep.warnings.some((w) => /sodium/i.test(w)),
+		"M13: resolveMissingJarDependencies skips Sodium and warns", JSON.stringify(localDep.warnings));
+}
 
 // F: Fabric version predicates, checked directly against the resolver's matcher.
 {

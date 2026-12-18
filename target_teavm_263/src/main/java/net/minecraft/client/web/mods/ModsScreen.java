@@ -1198,10 +1198,15 @@ public class ModsScreen extends Screen {
 				state.fallbackNote = res.fallbackNote;
 
 				if (state.hits.isEmpty()) {
-					state.status = q.isEmpty()
-						? ("No " + state.itemNounPlural + " found")
-						: ("No " + state.itemNounPlural + " matched \"" + q + "\"");
-					state.statusColor = COLOR_AMBER;
+					if (!state.fallbackNote.isEmpty()) {
+						state.status = state.fallbackNote;
+						state.statusColor = COLOR_ERROR;
+					} else {
+						state.status = q.isEmpty()
+							? ("No " + state.itemNounPlural + " found")
+							: ("No " + state.itemNounPlural + " matched \"" + q + "\"");
+						state.statusColor = COLOR_AMBER;
+					}
 				} else {
 					String countStr = "Showing " + state.hits.size() + " of "
 						+ ModrinthClient.formatCount(state.totalHits) + " " + state.itemNounPlural;

@@ -1397,7 +1397,10 @@
 								} else {
 									stage(isoNotice, null);
 								}
-								setTimeout(function () { location.reload(); }, 450);
+								setTimeout(function () {
+									if (shell && typeof shell.allowUnload === "function") { shell.allowUnload(); }
+									location.reload();
+								}, 450);
 								return "reloading";
 							}
 							var modsNotice = (rec && rec.culprit ? rec.culprit + " failed to load" : "Mods failed to start") + " \u2014 starting without broken mods...";

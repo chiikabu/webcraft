@@ -255,25 +255,39 @@ const mockSearchHandler = async (urlStr) => {
 		const isRp = facets.includes("project_type:resourcepack");
 		const pType = isPack ? "modpack" : (isRp ? "resourcepack" : "mod");
 		const hits = [];
-		for (let i = 0; i < Math.min(limit, 5); i++) {
-			const idx = offset + i;
-			hits.push({
-				project_id: (isPack ? "pack" : (isRp ? "rp" : "mod")) + "_" + idx,
-				slug: (isPack ? "sample-pack-" : (isRp ? "sample-rp-" : "sample-mod-")) + idx,
-				title: (isPack ? "Sample Pack " : (isRp ? "Sample RP " : "Sample Mod ")) + idx + (q ? " [" + q + "]" : ""),
-				description: "Synthetic hit #" + idx,
-				author: "tester",
-				project_type: pType,
-				icon_url: "",
-				downloads: 10000 - idx * 100,
-				follows: 500 - idx,
-				latest_version: "ver_" + idx,
-				versions: ["1.21.4", "26.1", "26.3"],
-				categories: isPack ? ["fabric", "optimization"] : (isRp ? ["vanilla-like", "16x"] : ["fabric", "utility"]),
-				display_categories: isRp ? ["vanilla-like", "16x"] : ["optimization"],
-				client_side: "required",
-				server_side: "optional",
-			});
+		if (pType === "mod" && offset === 0 && q === "__impossible_mix__") {
+			hits.push(
+				{ project_id: "AANobbMI", slug: "sodium", title: "Sodium", description: "Native renderer", author: "jellysquid3", project_type: "mod", icon_url: "", downloads: 999999, follows: 10000, latest_version: "v_sod", versions: ["26.3"], categories: ["fabric"], display_categories: ["optimization"], client_side: "required", server_side: "unsupported" },
+				{ project_id: "YL57xq9U", slug: "iris", title: "Iris Shaders", description: "Native shaders", author: "coderbot", project_type: "mod", icon_url: "", downloads: 888888, follows: 9000, latest_version: "v_iris", versions: ["26.3"], categories: ["fabric"], display_categories: ["optimization"], client_side: "required", server_side: "unsupported" },
+				{ project_id: "uCdwusMi", slug: "distanthorizons", title: "Distant Horizons", description: "LOD", author: "seibel", project_type: "mod", icon_url: "", downloads: 777777, follows: 8000, latest_version: "v_dh", versions: ["26.3"], categories: ["fabric"], display_categories: ["optimization"], client_side: "required", server_side: "optional" },
+				{ project_id: "gvQqBUqZ", slug: "lithium", title: "Lithium", description: "Perf", author: "jellysquid3", project_type: "mod", icon_url: "", downloads: 666666, follows: 7000, latest_version: "v_li", versions: ["26.3"], categories: ["fabric"], display_categories: ["optimization"], client_side: "optional", server_side: "required" }
+			);
+		} else if (pType === "mod" && offset === 0 && q === "__impossible_page0__") {
+			hits.push(
+				{ project_id: "AANobbMI", slug: "sodium", title: "Sodium", description: "Native renderer", author: "jellysquid3", project_type: "mod", icon_url: "", downloads: 999999, follows: 10000, latest_version: "v_sod", versions: ["26.3"], categories: ["fabric"], display_categories: ["optimization"], client_side: "required", server_side: "unsupported" },
+				{ project_id: "YL57xq9U", slug: "iris", title: "Iris Shaders", description: "Native shaders", author: "coderbot", project_type: "mod", icon_url: "", downloads: 888888, follows: 9000, latest_version: "v_iris", versions: ["26.3"], categories: ["fabric"], display_categories: ["optimization"], client_side: "required", server_side: "unsupported" }
+			);
+		} else {
+			for (let i = 0; i < Math.min(limit, 5); i++) {
+				const idx = offset + i;
+				hits.push({
+					project_id: (isPack ? "pack" : (isRp ? "rp" : "mod")) + "_" + idx,
+					slug: (isPack ? "sample-pack-" : (isRp ? "sample-rp-" : "sample-mod-")) + idx,
+					title: (isPack ? "Sample Pack " : (isRp ? "Sample RP " : "Sample Mod ")) + idx + (q ? " [" + q + "]" : ""),
+					description: "Synthetic hit #" + idx,
+					author: "tester",
+					project_type: pType,
+					icon_url: "",
+					downloads: 10000 - idx * 100,
+					follows: 500 - idx,
+					latest_version: "ver_" + idx,
+					versions: ["1.21.4", "26.1", "26.3"],
+					categories: isPack ? ["fabric", "optimization"] : (isRp ? ["vanilla-like", "16x"] : ["fabric", "utility"]),
+					display_categories: isRp ? ["vanilla-like", "16x"] : ["optimization"],
+					client_side: "required",
+					server_side: "optional",
+				});
+			}
 		}
 		const payload = JSON.stringify({
 			hits,
@@ -336,6 +350,34 @@ try {
 		rpRes.hits.length > 0 && rpRes.hits[0].projectType === "resourcepack",
 		"mock_resourcepack_search_results",
 		`type=${rpRes.hits[0]?.projectType}`,
+		true,
+	);
+
+	// Check impossible mods are filtered out of search while blanket-patched / compatible mods & nextOffset stay intact.
+	const mixRes = await mockApi.search({ query: "__impossible_mix__", projectType: "mod", mcVersion: "any", sort: "downloads", offset: 0, limit: 20 });
+	const mixSlugs = mixRes.hits.map((h) => h.slug);
+	check(
+		!mixSlugs.includes("sodium") && !mixSlugs.includes("iris")
+			&& mixSlugs.includes("distanthorizons") && mixSlugs.includes("lithium")
+			&& mixRes.nextOffset === 4,
+		"mock_impossible_mods_filtered_preserve_pagination",
+		`slugs=${mixSlugs.join(",")} nextOffset=${mixRes.nextOffset}`,
+		true,
+	);
+	check(
+		mockApi.isImpossibleMod("sodium") && mockApi.isImpossibleMod("vulkanmod") && mockApi.isImpossibleMod("physicsmod")
+			&& !mockApi.isImpossibleMod("distanthorizons") && !mockApi.isImpossibleMod("bobby")
+			&& !mockApi.isImpossibleMod("lithium") && !mockApi.isImpossibleMod("vivecraft", "wGoQDPN5"),
+		"mock_impossible_mod_classifier",
+		"verified impossible vs blanket-patched & vivecraft",
+		true,
+	);
+	// When an entire search page is filtered out as impossible while more hits exist, auto-advance to next page.
+	const advRes = await mockApi.search({ query: "__impossible_page0__", projectType: "mod", mcVersion: "any", sort: "downloads", offset: 0, limit: 20 });
+	check(
+		advRes.hits.length > 0 && advRes.hits.every((h) => !mockApi.isImpossibleMod(h.slug, h.id)) && advRes.nextOffset > 2,
+		"mock_impossible_full_page_auto_advances",
+		`hits=${advRes.hits.length} nextOffset=${advRes.nextOffset}`,
 		true,
 	);
 } catch (err) {
@@ -945,14 +987,17 @@ if (!OFFLINE) {
 	console.log("=== 4. Live Modrinth v2 API Probes ===");
 	const { api: liveApi, recordedUrls: liveUrls } = loadModrinthSandbox(null);
 	try {
-		// Broad empty query for mods
+		// Broad empty query for mods (impossible mods like sodium/iris are hidden)
 		const broad = await liveApi.search({ query: "", projectType: "mod", mcVersion: "any", sort: "downloads", offset: 0, limit: 20 });
-		check(broad.hits.length >= 15 && broad.totalHits > 1000, "live_mod_search_broad_any", `hits=${broad.hits.length} total=${broad.totalHits}`);
+		check(broad.hits.length >= 10 && broad.totalHits > 1000 && broad.hits.every((h) => !liveApi.isImpossibleMod(h.slug, h.id)),
+			"live_mod_search_broad_any", `hits=${broad.hits.length} total=${broad.totalHits}`);
 
-		// Specific popular mod query: sodium
+		// Specific popular compatible mod query: lithium; impossible mod query: sodium hidden
+		const lith = await liveApi.search({ query: "lithium", projectType: "mod", mcVersion: "any", sort: "relevance", offset: 0, limit: 15 });
+		const foundLithium = lith.hits.some((h) => h.slug === "lithium" || /lithium/i.test(h.title));
+		check(foundLithium, "live_mod_search_lithium", `hits=${lith.hits.length} total=${lith.totalHits}`);
 		const sod = await liveApi.search({ query: "sodium", projectType: "mod", mcVersion: "any", sort: "relevance", offset: 0, limit: 15 });
-		const foundSodium = sod.hits.some((h) => h.slug === "sodium" || /sodium/i.test(h.title));
-		check(foundSodium, "live_mod_search_sodium", `hits=${sod.hits.length} total=${sod.totalHits}`);
+		check(!sod.hits.some((h) => h.slug === "sodium" || h.id === "AANobbMI"), "live_mod_search_sodium_hidden", `hits=${sod.hits.length}`);
 
 		// Pagination pages 2 & 3 (60 unique items)
 		const page2 = await liveApi.search({ query: "", projectType: "mod", mcVersion: "any", sort: "downloads", offset: 20, limit: 20 });
@@ -984,9 +1029,11 @@ if (!OFFLINE) {
 			const peek = await liveApi.inspectModpackVersion(v0.fileUrl, v0.sha1 || "", v0.sha512 || "", v0.filename || "fo.mrpack", v0.fileSize || 0);
 			check(peek && peek.ok && peek.modCount >= 10, "live_range_peek_fabulously_optimized", `mods=${peek && peek.modCount} overrides=${peek && peek.overrideCount}`);
 		}
-		// Direct Modrinth URL paste lookup
-		const urlMod = await liveApi.search({ query: "https://modrinth.com/mod/sodium", projectType: "mod", mcVersion: "any", sort: "relevance", offset: 0, limit: 5 });
-		check(urlMod.hits.some((h) => h.slug === "sodium"), "live_search_direct_modrinth_url_paste", `hits=${urlMod.hits.length} top=${urlMod.hits[0]?.slug}`, true);
+		// Direct Modrinth URL paste lookup (compatible mod found, impossible mod hidden)
+		const urlMod = await liveApi.search({ query: "https://modrinth.com/mod/lithium", projectType: "mod", mcVersion: "any", sort: "relevance", offset: 0, limit: 5 });
+		check(urlMod.hits.some((h) => h.slug === "lithium"), "live_search_direct_modrinth_url_paste", `hits=${urlMod.hits.length} top=${urlMod.hits[0]?.slug}`, true);
+		const urlImp = await liveApi.search({ query: "https://modrinth.com/mod/sodium", projectType: "mod", mcVersion: "any", sort: "relevance", offset: 0, limit: 5 });
+		check(!urlImp.hits.some((h) => h.slug === "sodium"), "live_search_direct_modrinth_url_impossible_hidden", `hits=${urlImp.hits.length} note=${urlImp.fallbackNote}`, true);
 
 		// Live resource pack search + category facet + URL paste
 		const rpBroad = await liveApi.search({ query: "", projectType: "resourcepack", mcVersion: "any", category: "vanilla-like", sort: "downloads", offset: 0, limit: 10 });

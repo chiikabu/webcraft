@@ -3435,6 +3435,121 @@
 		return JSON.stringify(facets);
 	}
 
+	// Mods that are physically impossible in Webcraft's browser WASM sandbox
+	// (native desktop OpenGL/Vulkan/NVIDIA renderers, direct Sodium-only addons,
+	// or native C/C++/JNI OS binaries). Mods with Webcraft blanket patches such as
+	// Distant Horizons and Bobby are intentionally NOT listed here.
+	var IMPOSSIBLE_MODS_BY_SLUG = {
+		"sodium": "Sodium replaces Minecraft's native OpenGL renderer using raw memory access and cannot run in Webcraft's browser renderer",
+		"sodium-extra": "Sodium Extra requires Sodium's native OpenGL renderer and cannot run in Webcraft",
+		"reeses-sodium-options": "Reese's Sodium Options requires Sodium's native renderer and cannot run in Webcraft",
+		"sodium-shadowy-path-blocks": "Sodium Shadowy Path Blocks requires Sodium's native renderer and cannot run in Webcraft",
+		"sspb": "Sodium Shadowy Path Blocks requires Sodium's native renderer and cannot run in Webcraft",
+		"sodium-options-api": "Sodium Options API requires Sodium's native renderer and cannot run in Webcraft",
+		"sodiumoptionsapi": "Sodium Options API requires Sodium's native renderer and cannot run in Webcraft",
+		"sodium-options-mod-compat": "Sodium Options Mod Compat requires Sodium's native renderer and cannot run in Webcraft",
+		"sodiumoptionsmodcompat": "Sodium Options Mod Compat requires Sodium's native renderer and cannot run in Webcraft",
+		"sodium-dynamic-lights": "Sodium Dynamic Lights requires Sodium's native renderer (try LambDynamicLights instead)",
+		"sodiumdynamiclights": "Sodium Dynamic Lights requires Sodium's native renderer (try LambDynamicLights instead)",
+		"sodiumleafculling": "Sodium Leaf Culling requires Sodium's native renderer and cannot run in Webcraft",
+		"sodium-leaf-culling": "Sodium Leaf Culling requires Sodium's native renderer and cannot run in Webcraft",
+		"se-leafculling": "Sodium Leaf Culling requires Sodium's native renderer and cannot run in Webcraft",
+		"chloride": "Chloride is a Sodium native-renderer addon and cannot run in Webcraft",
+		"iris": "Iris requires Sodium and native desktop OpenGL shaders; use Webcraft's built-in Shader Packs menu instead",
+		"oculus": "Oculus requires native desktop OpenGL shaders; use Webcraft's built-in Shader Packs menu instead",
+		"indium": "Indium is a Sodium native-renderer bridge and cannot run in Webcraft's browser renderer",
+		"vulkanmod": "VulkanMod replaces Minecraft's renderer with native desktop Vulkan and cannot run in a browser",
+		"nvidium": "Nvidium requires native NVIDIA desktop OpenGL mesh-shader extensions and cannot run in a browser",
+		"voxy": "Voxy requires native OpenGL 4.6 persistent buffers and native RocksDB binaries; use Distant Horizons or Bobby instead",
+		"canvas": "Canvas Renderer replaces Minecraft's native OpenGL renderer and cannot run in Webcraft's browser renderer",
+		"embeddium": "Embeddium replaces Minecraft's native OpenGL renderer (Sodium fork) and cannot run in Webcraft's browser renderer",
+		"rubidium": "Rubidium replaces Minecraft's native OpenGL renderer (Sodium fork) and cannot run in Webcraft's browser renderer",
+		"optifabric": "OptiFabric requires native desktop OptiFine and cannot run in Webcraft's browser renderer",
+		"ixeris": "Ixeris requires native OS-thread GLFW polling hooks that cannot run inside a browser",
+		"mcef": "MCEF embeds native desktop Chromium C++ binaries via JNI and cannot run in a browser",
+		"webdisplays": "WebDisplays depends on native Chromium C++ binaries (MCEF) and cannot run in a browser",
+		"physicsmod": "Physics Mod requires native desktop C++ physics binaries (JNI) that cannot run in a browser",
+		"physics-mod": "Physics Mod requires native desktop C++ physics binaries (JNI) that cannot run in a browser",
+		"axiom": "Axiom requires native desktop C++ ImGui binaries (JNI) that cannot run in a browser"
+	};
+	var IMPOSSIBLE_MODS_BY_ID = {
+		"AANobbMI": IMPOSSIBLE_MODS_BY_SLUG["sodium"],
+		"PtjYWJkn": IMPOSSIBLE_MODS_BY_SLUG["sodium-extra"],
+		"Bh37bMuy": IMPOSSIBLE_MODS_BY_SLUG["reeses-sodium-options"],
+		"EIa1eiMm": IMPOSSIBLE_MODS_BY_SLUG["sodium-shadowy-path-blocks"],
+		"Es5v4eyq": IMPOSSIBLE_MODS_BY_SLUG["sodium-options-api"],
+		"Yg1VT27P": IMPOSSIBLE_MODS_BY_SLUG["sodium-options-mod-compat"],
+		"PxQSWIcD": IMPOSSIBLE_MODS_BY_SLUG["sodium-dynamic-lights"],
+		"M25bkObt": IMPOSSIBLE_MODS_BY_SLUG["sodiumleafculling"],
+		"xtym7fz7": IMPOSSIBLE_MODS_BY_SLUG["se-leafculling"],
+		"yD9qW65f": IMPOSSIBLE_MODS_BY_SLUG["chloride"],
+		"YL57xq9U": IMPOSSIBLE_MODS_BY_SLUG["iris"],
+		"GchcoXML": IMPOSSIBLE_MODS_BY_SLUG["oculus"],
+		"Orvt0mRa": IMPOSSIBLE_MODS_BY_SLUG["indium"],
+		"JYQhtZtO": IMPOSSIBLE_MODS_BY_SLUG["vulkanmod"],
+		"SfMw2IZN": IMPOSSIBLE_MODS_BY_SLUG["nvidium"],
+		"fxxUqruK": IMPOSSIBLE_MODS_BY_SLUG["voxy"],
+		"VOYxIjFI": IMPOSSIBLE_MODS_BY_SLUG["canvas"],
+		"sk9rgfiA": IMPOSSIBLE_MODS_BY_SLUG["embeddium"],
+		"4ZqxOvjD": IMPOSSIBLE_MODS_BY_SLUG["rubidium"],
+		"p8RJPJIC": IMPOSSIBLE_MODS_BY_SLUG["ixeris"],
+		"TObQ0HxZ": IMPOSSIBLE_MODS_BY_SLUG["mcef"],
+		"bRa1UAVZ": IMPOSSIBLE_MODS_BY_SLUG["webdisplays"],
+		"Xy8aRQKS": IMPOSSIBLE_MODS_BY_SLUG["physicsmod"],
+		"N6n5dqoA": IMPOSSIBLE_MODS_BY_SLUG["axiom"]
+	};
+
+	function getImpossibleModReason(slugOrId, projectId) {
+		var pid = String(projectId || "").trim();
+		if (pid && Object.prototype.hasOwnProperty.call(IMPOSSIBLE_MODS_BY_ID, pid)) {
+			return IMPOSSIBLE_MODS_BY_ID[pid];
+		}
+		var raw = String(slugOrId || "").trim();
+		if (!raw) { return ""; }
+		if (Object.prototype.hasOwnProperty.call(IMPOSSIBLE_MODS_BY_ID, raw)) {
+			return IMPOSSIBLE_MODS_BY_ID[raw];
+		}
+		var low = raw.toLowerCase();
+		if (Object.prototype.hasOwnProperty.call(IMPOSSIBLE_MODS_BY_SLUG, low)) {
+			return IMPOSSIBLE_MODS_BY_SLUG[low];
+		}
+		var dashed = low.replace(/_/g, "-");
+		if (Object.prototype.hasOwnProperty.call(IMPOSSIBLE_MODS_BY_SLUG, dashed)) {
+			return IMPOSSIBLE_MODS_BY_SLUG[dashed];
+		}
+		return "";
+	}
+
+	function isImpossibleMod(slugOrId, projectId) {
+		return !!getImpossibleModReason(slugOrId, projectId);
+	}
+
+	function applyImpossibleFilter(res, includeImpossible) {
+		if (!res || includeImpossible || !Array.isArray(res.hits)) { return res; }
+		var kept = [];
+		var hidden = [];
+		for (var i = 0; i < res.hits.length; i++) {
+			var h = res.hits[i];
+			if (h && h.projectType === "mod" && isImpossibleMod(h.slug, h.id)) {
+				hidden.push(h);
+			} else {
+				kept.push(h);
+			}
+		}
+		if (!hidden.length) { return res; }
+		var out = Object.assign({}, res);
+		out.hits = kept;
+		out.hiddenImpossibleCount = hidden.length;
+		if (!kept.length && hidden.length) {
+			var firstHidden = hidden[0];
+			var why = getImpossibleModReason(firstHidden.slug, firstHidden.id);
+			if (why) {
+				out.fallbackNote = (firstHidden.title || firstHidden.slug) + ": " + why;
+			}
+		}
+		return out;
+	}
+
 	function mapSearchHit(h) {
 		var allVers = Array.isArray(h.versions) ? h.versions : [];
 		var has263 = false;
@@ -3532,17 +3647,43 @@
 		var limit = Math.max(1, Math.min(100, ((opts && opts.limit) | 0) || 20));
 		var forceRefresh = !!(opts && (opts.forceRefresh || opts.noCache));
 		var autoFallback = !(opts && opts.autoFallback === false);
+		var includeImpossible = !!(opts && opts.includeImpossible === true);
+		var exactQueryImpossible = (!includeImpossible && (projectType === "mod" || projectType === "all") && q)
+			? getImpossibleModReason(q, q) : "";
 
-		return executeSearchOnce(q, projectType, mcVersion, loader, category, sort, offset, limit, forceRefresh).then(function (res) {
+		function runSearchOnce(sq, sType, sMc, sLoader, sCat, sSort, sOff, sLim) {
+			function fetchPage(curOff, remainingSkips, lastHiddenNote) {
+				return executeSearchOnce(sq, sType, sMc, sLoader, sCat, sSort, curOff, sLim, forceRefresh).then(function (r) {
+					var filtered = applyImpossibleFilter(r, includeImpossible);
+					var note = filtered.fallbackNote || lastHiddenNote || "";
+					if (!includeImpossible && !exactQueryImpossible && filtered.hits.length === 0
+						&& filtered.hiddenImpossibleCount > 0 && filtered.hasMore
+						&& filtered.rawHitCount > 0 && remainingSkips > 0
+						&& filtered.nextOffset > curOff) {
+						return fetchPage(filtered.nextOffset, remainingSkips - 1, note);
+					}
+					if (filtered.hits.length === 0 && !filtered.fallbackNote && note) {
+						return shallowCloneOpts(filtered, "fallbackNote", note);
+					}
+					return filtered;
+				});
+			}
+			return fetchPage(sOff, 3, "");
+		}
+
+		return runSearchOnce(q, projectType, mcVersion, loader, category, sort, offset, limit).then(function (res) {
 			if (!autoFallback || offset > 0 || !q || (res.hits && res.hits.length > 0)) {
 				return res;
+			}
+			if (exactQueryImpossible) {
+				return res.fallbackNote ? res : shallowCloneOpts(res, "fallbackNote", exactQueryImpossible);
 			}
 			var chain = Promise.resolve(res);
 			// Auto-fallback 0: if category filter yielded 0 hits, broaden to all categories
 			if (category) {
 				chain = chain.then(function (cur) {
 					if (cur.hits && cur.hits.length > 0) { return cur; }
-					return executeSearchOnce(q, projectType, mcVersion, loader, "", sort, 0, limit, forceRefresh).then(function (broader) {
+					return runSearchOnce(q, projectType, mcVersion, loader, "", sort, 0, limit).then(function (broader) {
 						if (broader.hits && broader.hits.length > 0) {
 							return shallowCloneOpts(broader, "fallbackNote", "No matches in " + category + " - showing all categories");
 						}
@@ -3554,7 +3695,7 @@
 			if (mcVersion !== "any") {
 				chain = chain.then(function (cur) {
 					if (cur.hits && cur.hits.length > 0) { return cur; }
-					return executeSearchOnce(q, projectType, "any", loader, "", sort, 0, limit, forceRefresh).then(function (broader) {
+					return runSearchOnce(q, projectType, "any", loader, "", sort, 0, limit).then(function (broader) {
 						if (broader.hits && broader.hits.length > 0) {
 							return shallowCloneOpts(broader, "fallbackNote", "No MC " + mcVersion + " matches - showing all versions");
 						}
@@ -3566,7 +3707,7 @@
 			if (loader !== "all" && (projectType === "mod" || projectType === "modpack")) {
 				chain = chain.then(function (cur) {
 					if (cur.hits && cur.hits.length > 0) { return cur; }
-					return executeSearchOnce(q, projectType, "any", "all", "", sort, 0, limit, forceRefresh).then(function (allRes) {
+					return runSearchOnce(q, projectType, "any", "all", "", sort, 0, limit).then(function (allRes) {
 						if (allRes.hits && allRes.hits.length > 0) {
 							return shallowCloneOpts(allRes, "fallbackNote", "No Fabric/Quilt matches - showing all loaders");
 						}
@@ -3574,13 +3715,19 @@
 					}, function () { return cur; });
 				});
 			}
-			// Auto-fallback 3: exact project ID or slug lookup (e.g. AANobbMI or pasted slug)
+			// Auto-fallback 3: exact project ID or slug lookup (e.g. P7dR8mSH or pasted slug)
 			if (/^[a-zA-Z0-9_-]{3,64}$/.test(q)) {
 				chain = chain.then(function (cur) {
 					if (cur.hits && cur.hits.length > 0) { return cur; }
 					return getProject(q).then(function (proj) {
 						if (!proj || !proj.id) { return cur; }
 						if (projectType !== "all" && proj.projectType !== projectType) { return cur; }
+						if (!includeImpossible && proj.projectType === "mod") {
+							var impWhy = getImpossibleModReason(proj.slug, proj.id);
+							if (impWhy) {
+								return shallowCloneOpts(cur, "fallbackNote", (proj.title || proj.slug) + ": " + impWhy);
+							}
+						}
 						var singleHit = mapSearchHit({
 							project_id: proj.id,
 							slug: proj.slug,
@@ -5099,15 +5246,23 @@
 
 		collectNestedFromZip(u8, zip, jarPaths, 1);
 
-		// Build self-provided ID set (modId + provides + embeddedIds)
+		// Build root-provided ID set (modId + provides) separately from full selfReg (+ embeddedIds)
+		// so a root mod that depends on AND bundles an impossible mod (e.g., Sodium) is still rejected
+		// rather than treating the excluded embedded JAR as satisfying the dependency.
+		var rootSelfReg = createModIdRegistry();
 		var selfReg = createModIdRegistry();
+		var rootProvidedIds = [];
 		var allProvidedIds = [];
 		if (modId) {
+			pushUniqId(rootProvidedIds, modId);
 			pushUniqId(allProvidedIds, modId);
+			rootSelfReg.add(modId);
 			selfReg.add(modId);
 		}
 		for (var pr = 0; pr < provides.length; pr++) {
+			pushUniqId(rootProvidedIds, provides[pr]);
 			pushUniqId(allProvidedIds, provides[pr]);
+			rootSelfReg.add(provides[pr]);
 			selfReg.add(provides[pr]);
 		}
 		for (var em = 0; em < embeddedIds.length; em++) {
@@ -5115,16 +5270,24 @@
 			selfReg.add(embeddedIds[em]);
 		}
 		if (modId === "fabric-api") {
+			pushUniqId(rootProvidedIds, "fabric");
 			pushUniqId(allProvidedIds, "fabric");
+			rootSelfReg.add("fabric");
 			selfReg.add("fabric");
 		}
 
 		// externalDepends: required non-builtin deps (top-level + nested JiJ) NOT satisfied by self/provides/JiJ
+		// rootExternalDepends: only top-level mod's own required non-builtin deps (excludes nested JiJ compat helpers,
+		// but preserves top-level impossible deps even if bundled inside META-INF/jars/).
 		var externalDepends = [];
+		var rootExternalDepends = [];
 		for (var td = 0; td < topDepends.length; td++) {
 			var depA = topDepends[td];
-			if (!isBuiltinDependency(depA) && !selfReg.has(depA)) {
+			if (isBuiltinDependency(depA) || rootSelfReg.has(depA)) { continue; }
+			var embeddedImpossible = selfReg.has(depA) && !!getImpossibleModReason(cleanModId(depA), "");
+			if (!selfReg.has(depA) || embeddedImpossible) {
 				pushUniqId(externalDepends, depA);
+				pushUniqId(rootExternalDepends, depA);
 			}
 		}
 		for (var nd = 0; nd < nestedRequiredDeps.length; nd++) {
@@ -5145,6 +5308,7 @@
 			environment: environment,
 			depends: topDepends,
 			externalDepends: externalDepends,
+			rootExternalDepends: rootExternalDepends,
 			rawDepends: rawDepends,
 			recommends: recommends,
 			suggests: suggests,
@@ -5153,6 +5317,7 @@
 			embeddedIds: embeddedIds,
 			embeddedMods: embeddedMods,
 			jarPaths: jarPaths,
+			rootProvidedIds: rootProvidedIds,
 			allProvidedIds: allProvidedIds
 		};
 	}
@@ -5806,6 +5971,9 @@
 		var maxDepth = Math.max(1, Math.min(16, (opts && (opts.maxDepth | 0)) || 8));
 		var maxDeps = Math.max(1, Math.min(64, (opts && (opts.maxDeps | 0)) || 32));
 		var inspectJars = (opts && opts.inspectJars !== undefined) ? !!opts.inspectJars : true;
+		var allowImpossible = !!(opts && opts.allowImpossible === true);
+		var rootProjectType = String((opts && opts.rootProjectType) || "mod");
+		var rejectImpossibleDeps = (rootProjectType === "mod") && !(opts && opts.rejectImpossibleDeps === false) && !allowImpossible;
 		var onProgress = (opts && typeof opts.onProgress === "function") ? opts.onProgress : null;
 
 		var installedReg = createModIdRegistry();
@@ -6109,6 +6277,21 @@
 			if (!node) { return Promise.resolve(); }
 			var depth = node.depth | 0;
 
+			// 0. Fast-fail before downloading if Modrinth API metadata already declares a required impossible mod dependency.
+			if (!allowImpossible && node.projectType === "mod" && rejectImpossibleDeps && node.version && Array.isArray(node.version.dependencies)) {
+				var preDeps = node.version.dependencies;
+				for (var di = 0; di < preDeps.length; di++) {
+					var pd = preDeps[di];
+					if (!pd || String(pd.dependencyType || "").toLowerCase() !== "required" || !pd.projectId) { continue; }
+					var preDepImp = getImpossibleModReason("", pd.projectId);
+					if (preDepImp) {
+						var preErr = new Error(node.title + " requires an incompatible mod (" + pd.projectId + "), which cannot run in a browser (" + preDepImp + ")");
+						preErr._impossibleMod = true;
+						return Promise.reject(preErr);
+					}
+				}
+			}
+
 			// 1. Inspect JAR first (if mod & enabled) so we know embedded JiJ IDs & fabric.mod.json depends
 			var inspectStep = (inspectJars && node.projectType === "mod" && !node.inspected && node.version && node.version.fileUrl)
 				? downloadAndInspectNode(node)
@@ -6116,6 +6299,14 @@
 
 			return inspectStep.then(function () {
 				if (node.skipAlreadyInstalled) { return; }
+				if (!allowImpossible && node.projectType === "mod" && node.modMeta && node.modMeta.ok && node.modMeta.modId) {
+					var inspectedImp = getImpossibleModReason(node.modMeta.modId, "");
+					if (inspectedImp) {
+						var inspErr = new Error(inspectedImp);
+						inspErr._impossibleMod = true;
+						throw inspErr;
+					}
+				}
 				// 2. Resolve Modrinth API dependencies
 				return resolveApiDepsForNode(node, depth + 1).then(function () {
 					// 3. Resolve missing fabric.mod.json / quilt.mod.json / JiJ dependencies not covered by Modrinth API
@@ -6229,6 +6420,24 @@
 
 				return fetchProjectMeta(pid).then(function (metaRaw) {
 					var meta = metaRaw || { id: pid, slug: pid, title: pid, projectType: "mod", loaders: [] };
+					if (!allowImpossible && meta.projectType === "mod") {
+						var depImp = getImpossibleModReason(meta.slug, meta.id);
+						if (depImp) {
+							pushUniqStr(incompatibleDeps, meta.title || meta.slug || pid);
+							if (parentNode.projectType === "mod" && rejectImpossibleDeps) {
+								var impErr = new Error(parentNode.title + " requires " + (meta.title || meta.slug || pid) + ", which cannot run in a browser (" + depImp + ")");
+								impErr._impossibleMod = true;
+								throw impErr;
+							}
+							if (parentNode.projectType === "mod" && parentNode.isDependency) {
+								parentNode.blockedByImpossible = true;
+								pushUniqStr(warnings, "Skipped unusable dependency " + parentNode.title + " (requires " + (meta.title || meta.slug || pid) + ": " + depImp + ")");
+							} else {
+								pushUniqStr(warnings, "Skipped incompatible dependency " + (meta.title || meta.slug || pid) + ": " + depImp);
+							}
+							return null;
+						}
+					}
 					var depLoader = meta.projectType === "mod" ? (preferredLoader || "fabric") : "";
 					if (!isLoaderCompatibleProject(meta, depLoader)) {
 						return null;
@@ -6320,6 +6529,7 @@
 				if (!childNode) { return; }
 				return processNode(childNode);
 			}, function (err) {
+				if (err && err._impossibleMod) { throw err; }
 				pushUniqStr(warnings, "Dependency lookup failed: " + String(err && err.message ? err.message : err));
 			});
 		}
@@ -6340,13 +6550,57 @@
 			return chain;
 		}
 
+		function isSelfProvidedByNode(depModId, node) {
+			if (!node || !node.modMeta) { return false; }
+			var rootIds = Array.isArray(node.modMeta.rootProvidedIds) ? node.modMeta.rootProvidedIds : null;
+			if (rootIds && rootIds.length) {
+				var rReg = createModIdRegistry();
+				rReg.addList(rootIds);
+				if (rReg.has(depModId)) { return true; }
+			}
+			// Embedded JiJ JARs cannot satisfy a required impossible mod dependency because the engine excludes them.
+			if (!allowImpossible && getImpossibleModReason(cleanModId(depModId), "")) {
+				return false;
+			}
+			if (node.modMeta.allProvidedIds && node.modMeta.allProvidedIds.length) {
+				var selfReg = createModIdRegistry();
+				selfReg.addList(node.modMeta.allProvidedIds);
+				if (selfReg.has(depModId)) { return true; }
+			}
+			return false;
+		}
+
 		function resolveOneJarDep(depModId, parentNode, depth) {
-			if (isModIdSatisfiedForNode(depModId, parentNode)) {
+			if (isSelfProvidedByNode(depModId, parentNode)) {
 				return Promise.resolve();
 			}
 			// Collapse fabric-* API submodules to canonical "fabric-api" lookup so we don't repeat lookups 5 times
 			var lookupKey = isFabricApiSubmodule(depModId) ? "fabric-api" : cleanModId(depModId);
 			var lookupFlat = flatModToken(lookupKey);
+			var isRootDep = !(parentNode.modMeta && Array.isArray(parentNode.modMeta.rootExternalDepends))
+				|| parentNode.modMeta.rootExternalDepends.indexOf(depModId) >= 0;
+			if (!allowImpossible) {
+				var jarDepImp = getImpossibleModReason(lookupKey, "");
+				if (jarDepImp) {
+					visitedModIds[lookupFlat] = "missed";
+					pushUniqStr(incompatibleDeps, depModId);
+					if (isRootDep && parentNode.projectType === "mod" && parentNode.source !== "local-jar" && rejectImpossibleDeps) {
+						var jarImpErr = new Error(parentNode.title + " requires " + depModId + ", which cannot run in a browser (" + jarDepImp + ")");
+						jarImpErr._impossibleMod = true;
+						return Promise.reject(jarImpErr);
+					}
+					if (isRootDep && parentNode.projectType === "mod" && parentNode.isDependency) {
+						parentNode.blockedByImpossible = true;
+						pushUniqStr(warnings, "Skipped unusable dependency " + parentNode.title + " (requires '" + depModId + "': " + jarDepImp + ")");
+					} else {
+						pushUniqStr(warnings, (isRootDep ? "Cannot install '" : "Skipped incompatible nested dependency '") + depModId + "' (referenced by " + parentNode.title + "): " + jarDepImp);
+					}
+					return Promise.resolve();
+				}
+			}
+			if (isModIdSatisfiedForNode(depModId, parentNode)) {
+				return Promise.resolve();
+			}
 			if (visitedModIds[lookupFlat]) {
 				var existingPid = visitedModIds[lookupFlat];
 				if (existingPid && existingPid !== "missed" && existingPid !== "pending" && parentNode.apiDepPids.indexOf(existingPid) < 0) {
@@ -6384,6 +6638,25 @@
 
 			function acceptCandidate(meta, picked, inspectedMeta) {
 				var pid = meta.id;
+				if (!allowImpossible && meta.projectType === "mod") {
+					var candImp = getImpossibleModReason(meta.slug, pid);
+					if (candImp) {
+						visitedModIds[lookupFlat] = "missed";
+						pushUniqStr(incompatibleDeps, meta.title || meta.slug || depModId);
+						if (isRootDep && parentNode.projectType === "mod" && parentNode.source !== "local-jar" && rejectImpossibleDeps) {
+							var candErr = new Error(parentNode.title + " requires " + (meta.title || meta.slug || depModId) + ", which cannot run in a browser (" + candImp + ")");
+							candErr._impossibleMod = true;
+							throw candErr;
+						}
+						if (isRootDep && parentNode.projectType === "mod" && parentNode.isDependency) {
+							parentNode.blockedByImpossible = true;
+							pushUniqStr(warnings, "Skipped unusable dependency " + parentNode.title + " (requires '" + (meta.title || meta.slug || depModId) + "': " + candImp + ")");
+						} else {
+							pushUniqStr(warnings, (isRootDep ? "Cannot install '" : "Skipped incompatible nested dependency '") + (meta.title || meta.slug || depModId) + "' (referenced by " + parentNode.title + "): " + candImp);
+						}
+						return null;
+					}
+				}
 				visitedModIds[lookupFlat] = pid;
 				if (isInstalledCheck(pid, meta.slug, picked.filename, lookupKey)) {
 					pushUniqStr(skippedDeps, meta.title || meta.slug || pid);
@@ -6439,6 +6712,20 @@
 				if (ci >= cands.length) { return onExhausted ? onExhausted() : giveUp(); }
 				var meta = cands[ci];
 				var pid = meta.id;
+				if (!allowImpossible && meta.projectType === "mod") {
+					var preCandImp = getImpossibleModReason(meta.slug, pid);
+					if (preCandImp) {
+						visitedModIds[lookupFlat] = "missed";
+						pushUniqStr(incompatibleDeps, meta.title || meta.slug || depModId);
+						if (isRootDep && parentNode.projectType === "mod" && parentNode.source !== "local-jar" && rejectImpossibleDeps) {
+							var preCandErr = new Error(parentNode.title + " requires " + (meta.title || meta.slug || depModId) + ", which cannot run in a browser (" + preCandImp + ")");
+							preCandErr._impossibleMod = true;
+							throw preCandErr;
+						}
+						pushUniqStr(warnings, (isRootDep ? "Cannot install '" : "Skipped incompatible nested dependency '") + (meta.title || meta.slug || depModId) + "' (referenced by " + parentNode.title + "): " + preCandImp);
+						return null;
+					}
+				}
 				if (isInstalledCheck(pid, meta.slug, "", lookupKey)) {
 					visitedModIds[lookupFlat] = pid;
 					pushUniqStr(skippedDeps, meta.title || meta.slug || pid);
@@ -6492,6 +6779,7 @@
 				return processNode(childNode);
 			}, function (err) {
 				visitedModIds[lookupFlat] = "missed";
+				if (err && err._impossibleMod) { throw err; }
 				pushUniqStr(warnings, "Fallback lookup failed for '" + depModId + "': " + String(err && err.message ? err.message : err));
 			});
 		}
@@ -6524,8 +6812,39 @@
 		}
 
 		function topoSortDependencyNodes(rootNode) {
+			// Propagate incompatibility through required transitive mod deps (e.g., resource pack ->
+			// wrapper mod -> Iris) so unusable intermediate mods are excluded from the install plan
+			// while allowing the non-mod root pack to install cleanly.
+			var blockedPids = Object.create(null);
+			var hasBlocked = false;
+			for (var bi = 0; bi < depNodeList.length; bi++) {
+				if (depNodeList[bi].blockedByImpossible) {
+					blockedPids[depNodeList[bi].projectId] = true;
+					hasBlocked = true;
+				}
+			}
+			if (hasBlocked) {
+				var changed = true;
+				while (changed) {
+					changed = false;
+					for (var bj = 0; bj < depNodeList.length; bj++) {
+						var bn = depNodeList[bj];
+						if (bn.blockedByImpossible || bn.projectType !== "mod" || !bn.isDependency) { continue; }
+						var deps = bn.apiDepPids || [];
+						for (var bk = 0; bk < deps.length; bk++) {
+							if (blockedPids[deps[bk]]) {
+								bn.blockedByImpossible = true;
+								blockedPids[bn.projectId] = true;
+								pushUniqStr(warnings, "Skipped unusable dependency " + bn.title + " (depends on an incompatible browser mod)");
+								changed = true;
+								break;
+							}
+						}
+					}
+				}
+			}
 			// Sort all active dependency nodes in dependency-first order using BOTH Modrinth API edges and fabric.mod.json metadata
-			var activeDeps = depNodeList.filter(function (dn) { return !dn.skipAlreadyInstalled; });
+			var activeDeps = depNodeList.filter(function (dn) { return !dn.skipAlreadyInstalled && !dn.blockedByImpossible; });
 			var topoInputs = activeDeps.map(function (dn) {
 				var mm = dn.modMeta;
 				return {
@@ -6537,7 +6856,7 @@
 					embeddedIds: (mm && mm.embeddedIds) ? mm.embeddedIds : [],
 					allProvidedIds: (mm && mm.allProvidedIds) ? mm.allProvidedIds : [],
 					externalDepends: (mm && mm.externalDepends) ? mm.externalDepends : [],
-					extraDepends: dn.apiDepPids,
+					extraDepends: (dn.apiDepPids || []).filter(function (pid) { return !blockedPids[pid]; }),
 					_node: dn
 				};
 			});
@@ -6559,10 +6878,10 @@
 			for (var si = 0; si < sortedDeps.ordered.length; si++) {
 				var nd = sortedDeps.ordered[si]._node;
 				orderedNodes.push(nd);
-				graph[nd.projectId] = nd.apiDepPids.slice();
+				graph[nd.projectId] = (nd.apiDepPids || []).filter(function (pid) { return !blockedPids[pid]; });
 			}
 			if (rootNode) {
-				graph[rootNode.projectId] = rootNode.apiDepPids.slice();
+				graph[rootNode.projectId] = (rootNode.apiDepPids || []).filter(function (pid) { return !blockedPids[pid]; });
 			}
 			return { orderedNodes: orderedNodes, cycles: cycles, graph: graph };
 		}
@@ -6601,6 +6920,14 @@
 		var rootVersionId = String((opts && opts.versionId) || "");
 		var preferredLoader = String((opts && opts.loader) || (rootType === "mod" ? "fabric" : ""));
 		var inspectJars = (opts && opts.inspectJars !== undefined) ? !!opts.inspectJars : (rootType === "mod");
+		var allowImpossible = !!(opts && opts.allowImpossible === true);
+
+		if (!allowImpossible && rootType === "mod") {
+			var rootImp = getImpossibleModReason(rootSlug, rootProjectId);
+			if (rootImp) {
+				return Promise.reject(new Error(rootImp));
+			}
+		}
 
 		var session = createResolverSession({
 			loader: preferredLoader,
@@ -6608,6 +6935,8 @@
 			maxDepth: opts && opts.maxDepth,
 			maxDeps: opts && opts.maxDeps,
 			inspectJars: inspectJars,
+			allowImpossible: allowImpossible,
+			rootProjectType: rootType,
 			installed: opts && opts.installed,
 			onProgress: opts && opts.onProgress
 		});
@@ -6629,6 +6958,20 @@
 
 		function validateRootVersion(ver) {
 			if (!ver) { throw new Error("No downloadable version found for " + rootTitle); }
+			if (!allowImpossible && rootType === "mod") {
+				var verImp = getImpossibleModReason(rootSlug, ver.projectId || rootProjectId);
+				if (verImp) { throw new Error(verImp); }
+				if (Array.isArray(ver.dependencies)) {
+					for (var vdi = 0; vdi < ver.dependencies.length; vdi++) {
+						var vd = ver.dependencies[vdi];
+						if (!vd || String(vd.dependencyType || "").toLowerCase() !== "required" || !vd.projectId) { continue; }
+						var vdImp = getImpossibleModReason("", vd.projectId);
+						if (vdImp) {
+							throw new Error(rootTitle + " requires an incompatible mod (" + vd.projectId + "), which cannot run in a browser (" + vdImp + ")");
+						}
+					}
+				}
+			}
 			var strictRootMod = (rootType === "mod" && (preferredLoader === "fabric" || preferredLoader === "quilt"));
 			if (!strictRootMod) { return ver; }
 			var vLoaders = Array.isArray(ver.loaders) ? ver.loaders : [];
@@ -6784,6 +7127,7 @@
 			maxDepth: opts && opts.maxDepth,
 			maxDeps: opts && opts.maxDeps,
 			inspectJars: (opts && opts.inspectJars !== undefined) ? !!opts.inspectJars : true,
+			rejectImpossibleDeps: false,
 			installed: opts && opts.installed,
 			onProgress: opts && opts.onProgress
 		});
@@ -7998,6 +8342,8 @@
 		sortModsTopologicallyJson: sortModsTopologicallyJson,
 		isBuiltinDependency: isBuiltinDependency,
 		isFabricApiSubmodule: isFabricApiSubmodule,
+		getImpossibleModReason: getImpossibleModReason,
+		isImpossibleMod: isImpossibleMod,
 		mapModIdToModrinthSlug: mapModIdToModrinthSlug,
 		getCandidateModrinthSlugs: getCandidateModrinthSlugs,
 		formatInstallSummary: formatInstallSummary,

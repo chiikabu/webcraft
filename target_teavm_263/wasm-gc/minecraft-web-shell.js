@@ -797,22 +797,148 @@
 		});
 	};
 
+	// Ask before closing or leaving the tab (both online and offline HTML) unless
+	// an intentional internal reload disarms the guard or ?noconfirmclose=1 is set.
+	(function () {
+		var confirmClose = !/[?&]noconfirmclose=1(?:[&]|$)/.test(location.search || "");
+		var wasmUnloadArmed = false;
+		var unloadAllowed = false;
+		var bypassUntil = 0;
+
+		try {
+			wasmUnloadArmed = !!window.__minecraftUnloadArmed;
+			Object.defineProperty(window, "__minecraftUnloadArmed", {
+				configurable: true,
+				enumerable: true,
+				get: function () {
+					return !unloadAllowed && confirmClose && wasmUnloadArmed;
+				},
+				set: function (v) {
+					var next = !!v;
+					if (!next) {
+						// Compiled Wasm reload paths (e.g. WebMods.jsReloadPage) clear
+						// __minecraftUnloadArmed immediately before location.reload().
+						// Allow that synchronous reload while keeping close-confirmation
+						// active afterward on the Title Screen.
+						bypassUntil = Date.now() + 350;
+					} else {
+						bypassUntil = 0;
+						unloadAllowed = false;
+					}
+					wasmUnloadArmed = next;
+				}
+			});
+		} catch (e) {}
+
+		T.setConfirmClose = function (enabled) {
+			confirmClose = !!enabled;
+			if (confirmClose) {
+				unloadAllowed = false;
+				bypassUntil = 0;
+			}
+		};
+		T.isConfirmCloseEnabled = function () {
+			return confirmClose;
+		};
+		T.allowUnload = function () {
+			unloadAllowed = true;
+			wasmUnloadArmed = false;
+		};
+
+		window.addEventListener("beforeunload", function (e) {
+			if (unloadAllowed || !confirmClose) { return; }
+			if (!wasmUnloadArmed && Date.now() < bypassUntil) { return; }
+			e.preventDefault();
+			e.returnValue = "";
+		});
+		window.addEventListener("pageshow", function () {
+			unloadAllowed = false;
+		});
+	})();
+
 	// Browsers reserve Ctrl+W before dispatching a key event in a tab. Keyboard
 	// Lock can deliver it in page fullscreen. Restrict both to actual gameplay.
 	(function () {
 		var canvas = null, request = null, hinted = false;
-		var codes = ["KeyW", "KeyA", "KeyS", "KeyD", "KeyQ", "KeyE", "KeyF", "KeyT",
-			"Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9"];
+		var wakeSentinel = null, wakePending = false, wakeGen = 0;
+		var lockCodes = [
+			"KeyW", "KeyA", "KeyS", "KeyD", "KeyQ", "KeyE", "KeyF", "KeyT",
+			"KeyR", "KeyN", "KeyH", "KeyL", "KeyP", "KeyB", "KeyG", "KeyO", "KeyU",
+			"Digit0", "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9",
+			"Minus", "Equal"
+		];
+		var fnCodes = ["F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10"];
+		var ctrlCodes = lockCodes.concat(["KeyK", "NumpadAdd", "NumpadSubtract", "Numpad0", "Space"], fnCodes);
+		// Block Ctrl+J (Downloads) without blocking Ctrl+Shift+J (DevTools Console).
+		var ctrlOnlyCodes = ["KeyJ"];
 
 		function playing() {
 			return canvas && canvas.isConnected && !document.hidden && document.hasFocus()
 				&& (document.activeElement === canvas || document.activeElement === document.body);
 		}
 
-		function release() {
+		function releaseWakeLock() {
+			wakeGen++;
+			wakePending = false;
+			if (!wakeSentinel) { return; }
+			var s = wakeSentinel;
+			wakeSentinel = null;
+			try {
+				var p = s.release();
+				if (p && p.catch) { p.catch(function () {}); }
+			} catch (e) {}
+		}
+
+		function syncWakeLock() {
+			if (!playing()) {
+				releaseWakeLock();
+				return;
+			}
+			var wl = navigator.wakeLock;
+			if (!wl || typeof wl.request !== "function" || wakeSentinel || wakePending) { return; }
+			var gen = ++wakeGen;
+			wakePending = true;
+			try {
+				var p = wl.request("screen");
+				if (p && p.then) {
+					p.then(function onWake(sentinel) {
+						if (gen !== wakeGen || !playing()) {
+							if (gen === wakeGen) { wakePending = false; }
+							if (sentinel && typeof sentinel.release === "function") {
+								try {
+									var rp = sentinel.release();
+									if (rp && rp.catch) { rp.catch(function () {}); }
+								} catch (e) {}
+							}
+							return;
+						}
+						wakePending = false;
+						wakeSentinel = sentinel;
+						if (sentinel && typeof sentinel.addEventListener === "function") {
+							sentinel.addEventListener("release", function onWakeReleased() {
+								if (wakeSentinel === sentinel) { wakeSentinel = null; }
+							});
+						}
+					}, function onWakeError() {
+						if (gen === wakeGen) { wakePending = false; }
+					});
+				} else {
+					wakePending = false;
+				}
+			} catch (e) {
+				wakePending = false;
+			}
+		}
+
+		function releaseKeyboard() {
 			if (!request) { return; }
 			request = null;
 			try { navigator.keyboard.unlock(); } catch (e) {}
+		}
+
+		function release() {
+			releaseKeyboard();
+			releaseWakeLock();
 		}
 
 		function warn() {
@@ -820,8 +946,9 @@
 		}
 
 		function sync() {
+			syncWakeLock();
 			if (!playing() || document.pointerLockElement !== canvas) {
-				release();
+				releaseKeyboard();
 				return;
 			}
 			if (document.activeElement !== canvas) {
@@ -832,10 +959,10 @@
 			var available = keyboard && typeof keyboard.lock === "function";
 			var full = document.fullscreenElement;
 			if (!available || (full !== canvas && full !== document.documentElement)) {
-				release();
+				releaseKeyboard();
 				if (!hinted && !full) {
 					hinted = true;
-					setTimeout(function () {
+					setTimeout(function showSprintHint() {
 						if (!playing() || document.pointerLockElement !== canvas || document.fullscreenElement) { return; }
 						if (available && document.fullscreenEnabled) {
 							T.toast("Sprint controls", "Ctrl+W can close this tab. Press Alt+Enter for fullscreen.");
@@ -854,7 +981,7 @@
 				warn();
 			}
 			try {
-				var p = keyboard.lock(codes);
+				var p = keyboard.lock(lockCodes);
 				if (p && p.catch) { p.catch(refused); }
 			} catch (e) { refused(); }
 		}
@@ -864,12 +991,9 @@
 			sync();
 		};
 		function shortcut(e) {
-			if ((!e.ctrlKey && !e.altKey) || e.metaKey || e.isComposing || !playing()
+			if (e.metaKey || e.isComposing || !playing()
 				|| (e.target !== canvas && e.target !== document.body)) { return; }
-			if (e.ctrlKey && !e.altKey && codes.indexOf(e.code) >= 0) {
-				// Never stop propagation. SDL/GLFW needs both transitions and repeats.
-				e.preventDefault();
-			} else if (e.altKey && !e.ctrlKey && e.code === "Enter" && document.fullscreenEnabled) {
+			if (e.altKey && !e.ctrlKey && e.code === "Enter" && document.fullscreenEnabled) {
 				// Use the original gesture. A queued game frame can miss its activation.
 				e.preventDefault();
 				if (e.type !== "keydown" || e.repeat) { return; }
@@ -877,10 +1001,41 @@
 					var p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
 					if (p && p.catch) { p.catch(warn); }
 				} catch (err) { warn(); }
+			} else if (e.ctrlKey && !e.altKey && (ctrlCodes.indexOf(e.code) >= 0 || (!e.shiftKey && ctrlOnlyCodes.indexOf(e.code) >= 0))) {
+				// Never stop propagation. SDL/GLFW needs both transitions and repeats.
+				e.preventDefault();
+			} else if (e.altKey && !e.ctrlKey && (e.code === "ArrowLeft" || e.code === "ArrowRight" || e.code === "Home")) {
+				e.preventDefault();
+			} else if (fnCodes.indexOf(e.code) >= 0) {
+				// Keep F11 (fullscreen) and F12 (DevTools) free while blocking F1-F10 defaults.
+				e.preventDefault();
+			} else if (e.code === "ContextMenu" || (!e.ctrlKey && (e.code === "AltLeft" || e.code === "AltRight"))) {
+				e.preventDefault();
+			}
+		}
+		function blockZoom(e) {
+			if (e.ctrlKey && playing() && (e.target === canvas || e.target === document.body)) {
+				e.preventDefault();
+			}
+		}
+		function blockNavButton(e) {
+			if ((e.button === 1 || e.button === 3 || e.button === 4) && playing()
+				&& (e.target === canvas || e.target === document.body)) {
+				e.preventDefault();
+			}
+		}
+		function blockContextMenu(e) {
+			if (playing() && (e.target === canvas || e.target === document.body)) {
+				e.preventDefault();
 			}
 		}
 		window.addEventListener("keydown", shortcut, true);
 		window.addEventListener("keyup", shortcut, true);
+		window.addEventListener("wheel", blockZoom, { capture: true, passive: false });
+		window.addEventListener("mousedown", blockNavButton, true);
+		window.addEventListener("mouseup", blockNavButton, true);
+		window.addEventListener("auxclick", blockNavButton, true);
+		window.addEventListener("contextmenu", blockContextMenu, true);
 		window.addEventListener("blur", release);
 		window.addEventListener("focus", sync);
 		document.addEventListener("focusin", sync);

@@ -5,19 +5,46 @@ import vm from "node:vm";
 
 const source = readFileSync(new URL("../../target_teavm_263/wasm-gc/minecraft-web-shell.js", import.meta.url), "utf8");
 const entry = source.indexOf("T.setGameInput =");
-const start = source.lastIndexOf("(function () {", entry);
-const end = source.indexOf("})();", entry);
+const start = source.lastIndexOf("\n\t(function () {", entry);
+const end = source.indexOf("\n\t})();", entry);
 assert.ok(start >= 0 && entry > start && end > entry);
-const bindings = new vm.Script(source.slice(start, end + 5));
+const bindings = new vm.Script(source.slice(start + 2, end + 7));
 
-function surface() {
-    const notices = [], locks = [];
+function surface(opts = {}) {
+    const notices = [], locks = [], timers = [], wakeLog = [];
     const T = { toast: (title, text) => notices.push(text) };
     const window = new EventTarget(), document = new EventTarget();
-    const navigator = { keyboard: {
-        lock: codes => { locks.push([...codes]); return Promise.resolve(); },
-        unlock: () => locks.push(null)
-    } };
+    const wakePendingResolves = [];
+    const wakeLock = opts.noWakeLock ? undefined : {
+        request: type => {
+            wakeLog.push(["request", type]);
+            if (opts.deferWakeLock) {
+                return new Promise(resolve => {
+                    wakePendingResolves.push(() => {
+                        const sentinel = {
+                            released: false,
+                            addEventListener() {},
+                            release() { sentinel.released = true; wakeLog.push(["release", type]); return Promise.resolve(); }
+                        };
+                        resolve(sentinel);
+                    });
+                });
+            }
+            const sentinel = {
+                released: false,
+                addEventListener() {},
+                release() { sentinel.released = true; wakeLog.push(["release", type]); return Promise.resolve(); }
+            };
+            return Promise.resolve(sentinel);
+        }
+    };
+    const navigator = {
+        keyboard: {
+            lock: codes => { locks.push([...codes]); return Promise.resolve(); },
+            unlock: () => locks.push(null)
+        },
+        ...(wakeLock ? { wakeLock } : {})
+    };
     let focused = true, requests = 0, exits = 0;
     document.hasFocus = () => focused;
     document.activeElement = document.body = {};
@@ -28,12 +55,40 @@ function surface() {
         isConnected: true, hasAttribute: () => false,
         focus() { document.activeElement = canvas; document.dispatchEvent(new Event("focusin")); }
     };
-    bindings.runInNewContext({ T, window, document, navigator });
+    const fakeSetTimeout = (fn, ms) => { timers.push({ fn, ms, cleared: false }); return timers.length; };
+    const fakeClearTimeout = id => { if (timers[id - 1]) timers[id - 1].cleared = true; };
+    bindings.runInNewContext({ T, window, document, navigator, setTimeout: fakeSetTimeout, clearTimeout: fakeClearTimeout });
+    function flushTimers() {
+        while (timers.length) {
+            const t = timers.shift();
+            if (!t.cleared) t.fn();
+        }
+    }
     function key(code, flags = {}, type = "keydown") {
         const e = new Event(type, { cancelable: true });
         // Use the original DOM target when the window capture listener runs.
         Object.defineProperty(e, "target", { value: document.activeElement });
         Object.assign(e, { code, ctrlKey: true }, flags);
+        window.dispatchEvent(e);
+        return e.defaultPrevented;
+    }
+    function wheel(flags = {}) {
+        const e = new Event("wheel", { cancelable: true });
+        Object.defineProperty(e, "target", { value: document.activeElement });
+        Object.assign(e, { ctrlKey: true, deltaY: -100 }, flags);
+        window.dispatchEvent(e);
+        return e.defaultPrevented;
+    }
+    function mouse(button, type = "mousedown") {
+        const e = new Event(type, { cancelable: true });
+        Object.defineProperty(e, "target", { value: document.activeElement });
+        Object.assign(e, { button });
+        window.dispatchEvent(e);
+        return e.defaultPrevented;
+    }
+    function contextMenu() {
+        const e = new Event("contextmenu", { cancelable: true });
+        Object.defineProperty(e, "target", { value: document.activeElement });
         window.dispatchEvent(e);
         return e.defaultPrevented;
     }
@@ -49,16 +104,18 @@ function surface() {
         focused = value;
         window.dispatchEvent(new Event(value ? "focus" : "blur"));
     }
-    return { window, document, canvas, navigator, notices, locks, key, pointer, fullscreen, focus,
+    return { window, document, canvas, navigator, notices, locks, wakeLog, key, wheel, mouse, contextMenu, pointer, fullscreen, focus,
+        flushTimers, resolveWake: () => { const fn = wakePendingResolves.shift(); return fn && fn(); },
         enter: () => T.setGameInput(canvas, true), leave: () => T.setGameInput(canvas, false),
         requests: () => requests, exits: () => exits };
 }
 
-test("sprint keys reach the game without triggering browser defaults during play", () => {
+test("sprint and browser-shortcut keys reach the game without triggering browser defaults during play", () => {
     const s = surface();
     assert.equal(s.key("KeyD"), false);
     s.enter();
     s.pointer();
+    s.flushTimers();
     assert.equal(s.document.activeElement, s.canvas);
     assert.match(s.notices[0], /Alt\+Enter/);
     assert.equal(s.locks.length, 0);
@@ -70,16 +127,114 @@ test("sprint keys reach the game without triggering browser defaults during play
         assert.ok(s.key("KeyD", {repeat: true}, type));
     }
     assert.equal(received, 12);
+    // Expanded dangerous browser shortcuts (reload, new window, downloads, zoom, address bar, F1-F10)
+    for (const code of ["KeyR", "KeyN", "KeyH", "KeyJ", "KeyK", "KeyL", "KeyP", "KeyB", "KeyG", "KeyO", "KeyU", "Digit0", "Minus", "Equal", "Space", "F4", "F5"]) {
+        assert.equal(s.key(code), true, `Ctrl+${code} should be blocked during gameplay`);
+    }
+    // Alt navigation, F1-F10 (including Shift+F3 / Alt+F3), ContextMenu, and bare Alt menu-focus steal
+    for (const [code, flags] of [
+        ["ArrowLeft", { ctrlKey: false, altKey: true }],
+        ["ArrowRight", { ctrlKey: false, altKey: true }],
+        ["Home", { ctrlKey: false, altKey: true }],
+        ["F3", { ctrlKey: false, shiftKey: true }],
+        ["F3", { ctrlKey: false, altKey: true }],
+        ["F5", { ctrlKey: false }],
+        ["F10", { ctrlKey: false, shiftKey: true }],
+        ["ContextMenu", { ctrlKey: false }],
+        ["AltLeft", { ctrlKey: false, altKey: true }],
+        ["AltRight", { ctrlKey: false }],
+    ]) {
+        assert.equal(s.key(code, flags), true, `${code} should be blocked during gameplay`);
+    }
     assert.equal(s.key("KeyD", { ctrlKey: false }), false);
     assert.equal(s.key("KeyD", { altKey: true }), false);
     assert.equal(s.key("KeyD", { metaKey: true }), false);
     assert.equal(s.key("KeyW", { isComposing: true }), false);
-    for (const code of ["KeyC", "KeyV", "Escape", "F11"]) assert.equal(s.key(code), false);
+    // Copy/paste/cut, Escape, F11, F12, and DevTools shortcuts MUST stay unblocked
+    for (const code of ["KeyC", "KeyV", "KeyX", "Escape", "F11", "F12"]) assert.equal(s.key(code), false);
+    assert.equal(s.key("KeyI", { ctrlKey: true, shiftKey: true }), false);
+    assert.equal(s.key("KeyJ", { ctrlKey: true, shiftKey: true }), false);
+    assert.equal(s.key("KeyC", { ctrlKey: true, shiftKey: true }), false);
+    assert.equal(s.key("F11", { ctrlKey: false }), false);
+    assert.equal(s.key("F12", { ctrlKey: false }), false);
     s.document.activeElement = { tagName: "INPUT" };
     assert.equal(s.key("KeyD"), false);
+    assert.equal(s.key("F5", { ctrlKey: false }), false);
     s.document.activeElement = s.canvas;
     s.leave();
     assert.equal(s.key("KeyW"), false);
+});
+
+test("Ctrl+Wheel zoom, mouse side/middle navigation buttons, and context menu are blocked only during play", () => {
+    const s = surface();
+    assert.equal(s.wheel({ ctrlKey: true }), false);
+    assert.equal(s.mouse(3, "mousedown"), false);
+    assert.equal(s.contextMenu(), false);
+    s.enter();
+    assert.equal(s.wheel({ ctrlKey: true }), true);
+    assert.equal(s.wheel({ ctrlKey: false }), false);
+    for (const type of ["mousedown", "mouseup", "auxclick"]) {
+        assert.equal(s.mouse(1, type), true);
+        assert.equal(s.mouse(3, type), true);
+        assert.equal(s.mouse(4, type), true);
+        assert.equal(s.mouse(0, type), false);
+    }
+    assert.equal(s.contextMenu(), true);
+    s.document.activeElement = { tagName: "INPUT" };
+    assert.equal(s.wheel({ ctrlKey: true }), false);
+    assert.equal(s.mouse(3, "mouseup"), false);
+    assert.equal(s.contextMenu(), false);
+    s.document.activeElement = s.canvas;
+    s.leave();
+    assert.equal(s.wheel({ ctrlKey: true }), false);
+    assert.equal(s.mouse(4, "auxclick"), false);
+});
+
+test("Screen Wake Lock acquires during gameplay and releases on blur, hide, leave, or mid-request cancel", async () => {
+    const s = surface();
+    s.enter();
+    await Promise.resolve();
+    assert.deepEqual(s.wakeLog, [["request", "screen"]]);
+    s.focus(false);
+    assert.deepEqual(s.wakeLog, [["request", "screen"], ["release", "screen"]]);
+    s.focus(true);
+    await Promise.resolve();
+    assert.equal(s.wakeLog.filter(e => e[0] === "request").length, 2);
+    s.document.hidden = true;
+    s.document.dispatchEvent(new Event("visibilitychange"));
+    assert.equal(s.wakeLog.filter(e => e[0] === "release").length, 2);
+    s.document.hidden = false;
+    s.document.dispatchEvent(new Event("visibilitychange"));
+    await Promise.resolve();
+    s.leave();
+    assert.equal(s.wakeLog.filter(e => e[0] === "release").length, 3);
+
+    // Leaving before wakeLock.request resolves must immediately release the stale sentinel.
+    const d = surface({ deferWakeLock: true });
+    d.enter();
+    d.leave();
+    d.resolveWake();
+    await Promise.resolve();
+    assert.deepEqual(d.wakeLog, [["request", "screen"], ["release", "screen"]]);
+
+    // Rapid leave + re-enter while an older wakeLock.request is still pending:
+    // stale resolution must release itself without clearing wakePending for the newer request.
+    const r = surface({ deferWakeLock: true });
+    r.enter(); // request #1
+    r.leave();
+    r.enter(); // request #2
+    assert.equal(r.wakeLog.filter(e => e[0] === "request").length, 2);
+    r.resolveWake(); // resolves stale #1 -> releases #1, keeps #2 pending
+    await Promise.resolve();
+    assert.deepEqual(r.wakeLog, [["request", "screen"], ["request", "screen"], ["release", "screen"]]);
+    // Re-focusing while #2 is still pending must NOT issue a duplicate request #3.
+    r.focus(true);
+    assert.equal(r.wakeLog.filter(e => e[0] === "request").length, 2);
+    r.resolveWake(); // resolves live #2 -> stays active until leave
+    await Promise.resolve();
+    assert.equal(r.wakeLog.filter(e => e[0] === "release").length, 1);
+    r.leave();
+    assert.equal(r.wakeLog.filter(e => e[0] === "release").length, 2);
 });
 
 test("Alt+Enter uses the original key gesture, requires play and ignores repeats", () => {
@@ -109,8 +264,8 @@ test("fullscreen locks only gameplay keys and releases them on focus or mode cha
     s.pointer();
     assert.equal(s.locks.length, 1);
     const keys = s.locks[0];
-    for (const code of ["KeyW", "KeyD", "Digit1"]) assert.ok(keys.includes(code));
-    for (const code of ["Escape", "Tab", "F11", "ControlLeft"]) assert.ok(!keys.includes(code));
+    for (const code of ["KeyW", "KeyD", "KeyR", "Digit1"]) assert.ok(keys.includes(code));
+    for (const code of ["Escape", "Tab", "F11", "F12", "ControlLeft", "KeyC", "KeyV", "KeyI", "KeyJ"]) assert.ok(!keys.includes(code));
     s.focus(false);
     assert.equal(s.key("KeyW"), false);
     s.focus(true);
@@ -133,6 +288,7 @@ test("missing and rejected Keyboard Lock give a useful fallback, stale requests 
     s.enter();
     s.pointer();
     s.pointer();
+    s.flushTimers();
     assert.equal(s.notices.length, 1);
     assert.match(s.notices[0], /rebind Sprint/);
     const r = surface();

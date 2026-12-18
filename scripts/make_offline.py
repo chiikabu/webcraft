@@ -3693,7 +3693,10 @@ window.__minecraftBootMain = async function (__ctx) {
 						if (shell && typeof shell.bootRecovery === "function") {
 							shell.bootRecovery("mods", (prepRec.culprit ? prepRec.culprit : "A mod") + " failed to load \u2014 restarting without it...");
 						}
-						setTimeout(function () { location.reload(); }, 450);
+						setTimeout(function () {
+							if (shell && typeof shell.allowUnload === "function") { shell.allowUnload(); }
+							location.reload();
+						}, 450);
 						return;
 					}
 					if (!prepRec && shell.modBootFailure) { shell.modBootFailure("Preparing mods", enginePrepErr); }
@@ -3927,7 +3930,10 @@ window.__minecraftBootMain = async function (__ctx) {
 				} else {
 					stage(notice, null);
 				}
-				setTimeout(function () { location.reload(); }, 500);
+				setTimeout(function () {
+					if (shell && typeof shell.allowUnload === "function") { shell.allowUnload(); }
+					location.reload();
+				}, 500);
 				return true;
 			}
 			var mainResult;
@@ -4175,7 +4181,10 @@ window.__minecraftBootMain = async function (__ctx) {
 						var catchNotice = (catchRec.culprit ? catchRec.culprit + " failed to load" : "A mod failed to load")
 							+ " \u2014 restarting without broken mods...";
 						if (shell && typeof shell.bootRecovery === "function") { shell.bootRecovery("mods", catchNotice); }
-						setTimeout(function () { location.reload(); }, 500);
+						setTimeout(function () {
+							if (shell && typeof shell.allowUnload === "function") { shell.allowUnload(); }
+							location.reload();
+						}, 500);
 						console.error("[26.3-offline] modded startup failed; recovering", error);
 						return;
 					}

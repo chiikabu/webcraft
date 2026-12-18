@@ -206,6 +206,7 @@ public class WebGpuBackend implements GpuBackend {
 
 	@JSBody(params = {"why"}, script =
 		"var marked = false;\n"
+		+ "try { if (window.MinecraftWeb && window.MinecraftWeb.allowUnload) { window.MinecraftWeb.allowUnload(); } else { window.__minecraftUnloadArmed = false; } } catch (e0) {}\n"
 		+ "try { sessionStorage.setItem('minecraft-web.webgpuFailed', String(why).slice(0, 200)); marked = !!sessionStorage.getItem('minecraft-web.webgpuFailed'); } catch (e) {}\n"
 		+ "if (marked) {\n"
 		+ "  window.location.reload();\n"

@@ -449,7 +449,82 @@ test("shell extractBootErrorDetail prefers specific root cause over secondary Cl
     assert.ok(ctx.__minecraftLastConsoleError.includes("real root cause"),ctx.__minecraftLastConsoleError);
 });
 
-test("planEngineMods cleanly sets aside unsupported native renderer mods across sides, nested JiJ, and held records",()=>{
+test("minecraft-web-shell asks before closing tab by default, respects ?noconfirmclose=1, and allows intentional reloads",()=>{
+    const shellSrc=readFileSync(new URL("../../target_teavm_263/wasm-gc/minecraft-web-shell.js",import.meta.url),"utf8");
+    const makeShellEnv=(search="")=>{
+        let now=10000;
+        const listeners=new Map();
+        const noop=()=>{};
+        const doc={
+            body:{appendChild:noop,contains:()=>false},
+            documentElement:{},
+            readyState:"complete",
+            hidden:false,
+            hasFocus:()=>true,
+            querySelector:()=>null,
+            getElementById:()=>null,
+            createElement:()=>({setAttribute:noop,appendChild:noop,addEventListener:noop,classList:{add:noop,remove:noop},style:{}}),
+            addEventListener:noop,
+            removeEventListener:noop
+        };
+        const ctx=vm.createContext({
+            console:{log:noop,info:noop,warn:noop,error:noop},document:doc,URL,URLSearchParams,Map,Set,
+            Date:{now:()=>now},
+            navigator:{userAgent:"Mozilla/5.0"},location:{search,href:"https://example.test/"+search,origin:"https://example.test",protocol:"https:"},
+            history:{replaceState:noop},localStorage:makeMockStorage(),sessionStorage:makeMockStorage(),
+            innerWidth:1280,innerHeight:720,devicePixelRatio:1,
+            performance:{now:()=>0},fetch:()=>Promise.resolve({ok:true}),
+            requestAnimationFrame:()=>1,cancelAnimationFrame:noop,
+            setTimeout:()=>1,clearTimeout:noop,
+            addEventListener:(type,fn)=>{if(!listeners.has(type))listeners.set(type,[]);listeners.get(type).push(fn);},
+            removeEventListener:noop
+        });
+        ctx.window=ctx.self=ctx.globalThis=ctx;
+        new vm.Script(shellSrc).runInContext(ctx);
+        const fireUnload=()=>{
+            const ev={defaultPrevented:false,returnValue:undefined,preventDefault(){this.defaultPrevented=true;}};
+            for(const fn of listeners.get("beforeunload")||[])fn(ev);
+            return ev;
+        };
+        const firePageShow=()=>{
+            for(const fn of listeners.get("pageshow")||[])fn({});
+        };
+        return {ctx,fireUnload,firePageShow,advance:ms=>{now+=ms;}};
+    };
+
+    // Default: prompts even on Title Screen before entering any world.
+    const a=makeShellEnv("");
+    assert.equal(a.ctx.MinecraftWeb.isConfirmCloseEnabled(),true);
+    const ev1=a.fireUnload();
+    assert.equal(ev1.defaultPrevented,true);
+    assert.equal(ev1.returnValue,"");
+
+    // Compiled Wasm reload (WebMods.jsReloadPage sets __minecraftUnloadArmed = false right before reload):
+    // immediate reload passes without prompt; 400ms later (Title Screen after leaving a world) prompts again!
+    a.ctx.__minecraftUnloadArmed=true;
+    assert.equal(a.ctx.__minecraftUnloadArmed,true);
+    a.ctx.__minecraftUnloadArmed=false;
+    assert.equal(a.fireUnload().defaultPrevented,false,"synchronous Wasm reload bypasses beforeunload");
+    a.advance(400);
+    assert.equal(a.fireUnload().defaultPrevented,true,"after grace window, Title Screen prompts again");
+
+    // Explicit allowUnload() disarms both shell guard and __minecraftUnloadArmed (even while in-world).
+    a.ctx.__minecraftUnloadArmed=true;
+    a.ctx.MinecraftWeb.allowUnload();
+    assert.equal(a.ctx.__minecraftUnloadArmed,false);
+    assert.equal(a.fireUnload().defaultPrevented,false);
+    a.firePageShow();
+    assert.equal(a.fireUnload().defaultPrevented,true,"pageshow restores tab-close confirmation");
+
+    // Query opt-out (?noconfirmclose=1) disables confirmation cleanly.
+    const b=makeShellEnv("?noconfirmclose=1");
+    assert.equal(b.ctx.MinecraftWeb.isConfirmCloseEnabled(),false);
+    b.ctx.__minecraftUnloadArmed=true;
+    assert.equal(b.ctx.__minecraftUnloadArmed,false);
+    assert.equal(b.fireUnload().defaultPrevented,false);
+});
+
+test("planEngineMods marks truly impossible mods as red errors with reason while keeping blanket-patched mods active",()=>{
     const ctx=vm.createContext({console:{log(){},warn(){},error(){}},TextEncoder,TextDecoder,performance,setTimeout,clearTimeout,atob,btoa,URL});
     ctx.window=ctx.self=ctx.globalThis=ctx;
     new vm.Script(source).runInContext(ctx);
@@ -457,35 +532,93 @@ test("planEngineMods cleanly sets aside unsupported native renderer mods across 
     const nestedHelper=makeModJar("sodium-helper.jar",{id:"sodium-helper",name:"Sodium Helper",environment:"*",depends:{minecraft:"26.3"}});
     const sodiumJar=makeModJar("sodium-0.9.4.jar",{id:"sodium",name:"Sodium",environment:"client",depends:{minecraft:"26.3"},jars:[{file:"META-INF/jars/sodium-helper.jar"}]},[{name:"META-INF/jars/sodium-helper.jar",data:Buffer.from(nestedHelper.bytes)}]);
     const sodiumExtraJar=makeModJar("sodium-extra-0.9.7.jar",{id:"sodium-extra",name:"Sodium Extra",environment:"*",depends:{minecraft:"26.3",sodium:">=0.6.0","fabric-api":"*"}});
+    const customSodiumAddon=makeModJar("custom-sodium-addon.jar",{id:"custom-sodium-addon",name:"Custom Sodium Addon",environment:"*",depends:{minecraft:"26.3",sodium:"*"}});
     const helperUserJar=makeModJar("helper-user-1.0.jar",{id:"helper-user",name:"Helper User",environment:"*",depends:{minecraft:"26.3","sodium-helper":"*"}});
     const irisJar=makeModJar("iris-1.8.0.jar",{id:"iris",name:"Iris",environment:"client",depends:{minecraft:"26.3"}});
+    const voxyJar=makeModJar("voxy-0.2.0.jar",{id:"voxy",name:"Voxy",environment:"client",depends:{minecraft:"26.3"}});
+    const physicsJar=makeModJar("physicsmod-3.0.jar",{id:"physicsmod",name:"Physics Mod",environment:"client",depends:{minecraft:"26.3"}});
+    const axiomJar=makeModJar("axiom-4.0.jar",{id:"axiom",name:"Axiom",environment:"*",depends:{minecraft:"26.3"}});
+    const dhJar=makeModJar("distanthorizons-2.3.jar",{id:"distanthorizons",name:"Distant Horizons",environment:"*",depends:{minecraft:"26.3"}});
+    const bobbyJar=makeModJar("bobby-5.2.jar",{id:"bobby",name:"Bobby",environment:"client",depends:{minecraft:"26.3"}});
+    const vivecraftJar=makeModJar("vivecraft-1.2.jar",{id:"vivecraft",name:"Vivecraft",environment:"*",depends:{minecraft:"26.3"}});
     const zoomifyJar=makeModJar("zoomify-2.14.0.jar",{id:"zoomify",name:"Zoomify",environment:"client",depends:{minecraft:"26.3"}});
+    const depUserJar=makeModJar("dep-user-1.0.jar",{id:"dep-user",name:"Dep User",environment:"client",depends:{minecraft:"26.3",zoomify:"*"}});
 
-    const plan=ctx.EaglerJvmTranslator.planEngineMods([sodiumJar,sodiumExtraJar,helperUserJar,irisJar,zoomifyJar],{side:"client"});
+    const plan=ctx.EaglerJvmTranslator.planEngineMods([sodiumJar,sodiumExtraJar,customSodiumAddon,helperUserJar,irisJar,voxyJar,physicsJar,axiomJar,dhJar,bobbyJar,vivecraftJar,zoomifyJar],{side:"client"});
     const byId=Object.fromEntries(plan.map(r=>[r.id,r]));
-    assert.equal(byId.sodium.status,"inactive");
+    for(const impId of ["sodium","sodium-extra","custom-sodium-addon","iris","voxy","physicsmod","axiom"]){
+        assert.equal(byId[impId].status,"error",`${impId} must have error status (RED)`);
+        assert.equal(byId[impId].impossible,true,`${impId} must be tagged impossible`);
+        assert.equal(byId[impId].blocked,true);
+        assert.ok(byId[impId].reason&&byId[impId].reason.length>15,`${impId} must include clear reason`);
+    }
     assert.match(byId.sodium.reason,/OpenGL|browser renderer/i);
-    assert.equal(byId["sodium-extra"].status,"inactive");
-    assert.equal(byId["sodium-extra"].blocked,true);
-    assert.match(byId["sodium-extra"].reason,/Needs Sodium.*browser renderer/i);
+    assert.match(byId["custom-sodium-addon"].reason,/Requires Sodium.*browser/i);
+    assert.match(byId.iris.reason,/Shader Packs/i);
+    assert.match(byId.voxy.reason,/Distant Horizons|Bobby/i);
+    assert.match(byId.physicsmod.reason,/JNI|C\+\+|browser/i);
+    assert.match(byId.axiom.reason,/ImGui|JNI|browser/i);
     assert.equal(byId["helper-user"].status,"inactive","nested JiJ inside excluded Sodium must not leak");
-    assert.equal(byId.iris.status,"inactive");
-    assert.match(byId.iris.reason,/shader packs/i);
+    // Blanket-patched & compatible mods MUST stay active (including Vivecraft)!
+    assert.equal(byId.distanthorizons.status,"active","Distant Horizons has WebLodEngine blanket patch and must remain active");
+    assert.equal(byId.bobby.status,"active","Bobby has WebLodEngine blanket patch and must remain active");
+    assert.equal(byId.vivecraft.status,"active","Vivecraft must not be blocked as impossible");
+    assert.ok(!byId.vivecraft.impossible);
     assert.equal(byId.zoomify.status,"active");
 
-    // Server side: common addon depending on client-only Sodium must also be set aside and not trigger server engine or Fabric API.
-    const srvPlan=ctx.EaglerJvmTranslator.planEngineMods([sodiumJar,sodiumExtraJar],{side:"server"});
-    assert.equal(srvPlan.find(r=>r.id==="sodium-extra").status,"inactive");
-    assert.equal(ctx.EaglerJvmTranslator.engineJarsNeedServer([sodiumJar,sodiumExtraJar]),false);
-    assert.equal(ctx.EaglerJvmTranslator.engineLacksFabric([sodiumJar,sodiumExtraJar],{side:"client"}),"");
+    // Server side: common addon depending on Sodium must also be marked error and must NOT trigger server engine or Fabric API.
+    const srvPlan=ctx.EaglerJvmTranslator.planEngineMods([sodiumJar,sodiumExtraJar,customSodiumAddon],{side:"server"});
+    assert.equal(srvPlan.find(r=>r.id==="sodium-extra").status,"error");
+    assert.equal(srvPlan.find(r=>r.id==="custom-sodium-addon").status,"error");
+    assert.equal(ctx.EaglerJvmTranslator.engineJarsNeedServer([sodiumJar,sodiumExtraJar,customSodiumAddon]),false);
+    assert.equal(ctx.EaglerJvmTranslator.engineLacksFabric([sodiumJar,sodiumExtraJar,customSodiumAddon],{side:"client"}),"");
 
-    // Held records: blocked addon must stay inactive (needsRestart=false), not request reload.
+    // Held records (when user adds/drops impossible mod): must show RED (runtimeStatus="error", ok=false, errors=[reason], needsRestart=false).
     ctx.__minecraftEngineParts={wasm:"classes263m.wasm"};
     ctx.__minecraftEngineSite={mode:"none",detail:"",side:"client",files:{},asked:{},open:"",fabric:false};
-    const held=ctx.EaglerJvmTranslator.loadJarBatch([sodiumJar,sodiumExtraJar]);
-    const heldExtra=held.find(r=>r.id==="sodium-extra");
-    assert.equal(heldExtra.runtimeStatus,"inactive");
-    assert.equal(heldExtra.needsRestart,false);
+    const held=ctx.EaglerJvmTranslator.loadJarBatch([sodiumJar,sodiumExtraJar,customSodiumAddon,physicsJar]);
+    for(const h of held){
+        assert.equal(h.ok,false,`${h.id} must be ok=false`);
+        assert.equal(h.runtimeStatus,"error",`${h.id} must be runtimeStatus=error (RED)`);
+        assert.equal(h.impossible,true,`${h.id} must carry impossible=true`);
+        assert.equal(h.needsRestart,false,`${h.id} must not ask for reload`);
+        assert.ok(Array.isArray(h.errors)&&h.errors.length===1&&h.errors[0].length>15);
+    }
+
+    // Live engine mode: dragging an impossible mod while mods are running must also immediately return RED error instead of "Starts after a reload",
+    // whereas a compatible mod depending on an already-running mod must return "Starts after a reload" (NOT a false RED error).
+    const loadedRecs=ctx.EaglerJvmTranslator.engineMods({side:"client",table:{allocs:[],strings:[],classes:[]},jars:[zoomifyJar,sodiumJar]});
+    ctx.__minecraftEngineSite={mode:"engine",detail:"",side:"client",files:{"zoomify-2.14.0.jar":true},asked:{"zoomify-2.14.0.jar":true,"sodium-0.9.4.jar":true},open:"",fabric:false,engine:loadedRecs};
+    loadedRecs.load();
+    const droppedLate=ctx.EaglerJvmTranslator.loadJarBatch([physicsJar,customSodiumAddon,depUserJar]);
+    const latePhysics=droppedLate.find(r=>r.filename==="physicsmod-3.0.jar");
+    const lateAddon=droppedLate.find(r=>r.filename==="custom-sodium-addon.jar");
+    const lateDepUser=droppedLate.find(r=>r.filename==="dep-user-1.0.jar");
+    assert.equal(latePhysics.runtimeStatus,"error");
+    assert.equal(latePhysics.ok,false);
+    assert.equal(latePhysics.impossible,true);
+    assert.equal(latePhysics.needsRestart,false);
+    assert.match(latePhysics.errors[0],/JNI|C\+\+|browser/i);
+    assert.equal(lateAddon.runtimeStatus,"error","late-dropped addon requiring impossible Sodium must immediately show RED error");
+    assert.equal(lateAddon.impossible,true);
+    assert.equal(lateAddon.needsRestart,false);
+    assert.equal(lateDepUser.runtimeStatus,"restart","compatible late-dropped mod with active dep must not false-error");
+    assert.equal(lateDepUser.needsRestart,true);
+    assert.ok(!lateDepUser.impossible);
+
+    // Real runtime crash must NOT falsely blame an already-excluded impossible mod record,
+    // even when the live mod only threw a secondary NoClassDefFoundError.
+    ctx.__minecraftEngineSite.asked={"zoomify-2.14.0.jar":true,"sodium-0.9.4.jar":true};
+    const realRecs=loadedRecs.records;
+    const sodRec=realRecs.find(r=>r.id==="sodium");
+    const zooRec=realRecs.find(r=>r.id==="zoomify");
+    assert.equal(sodRec.runtimeStatus,"error");
+    assert.equal(sodRec.impossible,true);
+    assert.equal(sodRec.ok,false);
+    zooRec.errors.push("java.lang.NoClassDefFoundError: Class initialization previously failed");
+    const rec=ctx.EaglerJvmTranslator.engineRecoverFromFailure(new Error("java.lang.NoClassDefFoundError: Class initialization previously failed"),"Starting game with mods");
+    assert.equal(rec.culprit,"Zoomify","culprit attribution must ignore impossible:true records even on secondary errors");
+    assert.doesNotMatch(rec.detail,/OpenGL|browser renderer/i,"recovery detail must not pull impossible mod reason");
 });
 
 test("adopted EntityType$Builder synthesizes 1.21 build(String) shim delegating to 26.3 build(ResourceKey)",()=>{

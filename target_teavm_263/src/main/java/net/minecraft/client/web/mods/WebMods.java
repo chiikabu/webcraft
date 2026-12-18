@@ -337,6 +337,7 @@ public final class WebMods {
 		public int jvmHookSkips;
 		public int jvmHudDraws;
 		public boolean jvmNeedsNative3DRenderer;
+		public boolean jvmImpossible;
 		public String jvmRuntimeStatus = "";
 		public String jvmRuntimeReason = "";
 		public String jvmLastHookError = "";
@@ -4926,6 +4927,16 @@ public final class WebMods {
 		return mod != null && mod.canRunViaTranslator() && !isNativeLodMod(mod);
 	}
 
+	private static boolean isEngineImpossible(final @Nullable InstalledMod mod) {
+		if (mod == null) {
+			return false;
+		}
+		if (mod.jvmImpossible) {
+			return true;
+		}
+		return mod.info != null && mod.info.id != null && !mod.info.id.isEmpty() && jsIsImpossibleModId(mod.info.id);
+	}
+
 	/**
 	 * True when the Java mods in {@code states} (file to on or off; a file it does not name counts as it is
 	 * switched now) are not the ones this page started with: only a reload brings them in line.
@@ -4951,7 +4962,7 @@ public final class WebMods {
 			if (mod == null) {
 				continue;
 			}
-			if (!isEngineMod(mod)) {
+			if (!isEngineMod(mod) || isEngineImpossible(mod)) {
 				asked.remove(mod.file);
 				continue;
 			}
@@ -4992,7 +5003,7 @@ public final class WebMods {
 			if (mod == null) {
 				continue;
 			}
-			if (!isEngineMod(mod)) {
+			if (!isEngineMod(mod) || isEngineImpossible(mod)) {
 				asked.remove(mod.file);
 				continue;
 			}
@@ -5035,7 +5046,7 @@ public final class WebMods {
 		StringBuilder out = new StringBuilder();
 		int more = 0;
 		for (InstalledMod mod : mods.values()) {
-			if (mod == null || !isEngineMod(mod) || isNonWorldModding(mod)) {
+			if (mod == null || !isEngineMod(mod) || isEngineImpossible(mod) || isNonWorldModding(mod)) {
 				continue;
 			}
 			Boolean named = states == null ? null : states.get(mod.file);
@@ -5094,7 +5105,7 @@ public final class WebMods {
 
 	/** How a Java mod stands with the engine, for its row in the Mods screen; {@code on} is how the row shows it switched. */
 	public static int engineRowState(final @Nullable InstalledMod mod, final boolean on) {
-		if (mod == null || !isEngineMod(mod) || !jsEngineAvailable()) {
+		if (mod == null || !isEngineMod(mod) || isEngineImpossible(mod) || !jsEngineAvailable()) {
 			return ENGINE_ROW_NONE;
 		}
 		if (!on) {
@@ -6002,6 +6013,7 @@ public final class WebMods {
 		mod.jvmHookSkips = 0;
 		mod.jvmHudDraws = 0;
 		mod.jvmNeedsNative3DRenderer = false;
+		mod.jvmImpossible = false;
 		mod.jvmRuntimeStatus = "";
 		mod.jvmRuntimeReason = "";
 		mod.jvmLastHookError = "";
@@ -6022,6 +6034,7 @@ public final class WebMods {
 		mod.jvmHookSkips = jsJvmReportHookSkips(mod.file);
 		mod.jvmHudDraws = jsJvmReportHudDraws(mod.file);
 		mod.jvmNeedsNative3DRenderer = jsJvmReportNeedsNative3D(mod.file);
+		mod.jvmImpossible = jsJvmReportImpossible(mod.file);
 		String rStatus = jsJvmReportRuntimeStatus(mod.file);
 		String rReason = jsJvmReportRuntimeReason(mod.file);
 		String lastErr = jsJvmReportLastHookError(mod.file);
@@ -6482,6 +6495,7 @@ public final class WebMods {
 			return;
 		}
 		int dataMajor = currentPackMajor(PackType.SERVER_DATA, FALLBACK_DATA_FORMAT);
+		int dataMinor = currentPackMinor(PackType.SERVER_DATA, 0);
 		int refreshed = 0;
 		try {
 			for (InstalledMod mod : mods.values()) {
@@ -6495,7 +6509,7 @@ public final class WebMods {
 				if (jarBytes == null || jarBytes.length < 22) {
 					continue;
 				}
-				byte[] dpZip = ModJarInspector.buildDataPackZip(jarBytes, mod.info, dataMajor, true);
+				byte[] dpZip = ModJarInspector.buildDataPackZip(jarBytes, mod.info, dataMajor, dataMinor, true);
 				String dpName = dataPackFileName(mod.file);
 				if (dpZip != null) {
 					byte[] existing = mod.extractedDataPack != null ? WebSaves.readFile(DATAPACKS_DIR + "/" + dpName) : null;
@@ -6552,6 +6566,7 @@ public final class WebMods {
 	private static String extractModPacksInternal(final InstalledMod mod, final byte[] bytes, final boolean activateNow) {
 		int resourceMajor = currentPackMajor(PackType.CLIENT_RESOURCES, FALLBACK_RESOURCE_FORMAT);
 		int dataMajor = currentPackMajor(PackType.SERVER_DATA, FALLBACK_DATA_FORMAT);
+		int dataMinor = currentPackMinor(PackType.SERVER_DATA, 0);
 
 		boolean extractedAssets = false;
 		boolean extractedData = false;
@@ -6592,7 +6607,7 @@ public final class WebMods {
 				&& !isModInBootedProfile(mod.file, mod.info.id);
 			byte[] dpZip = fromMod
 				? ModJarInspector.buildPlaceholderPackZip(mod.info, true, dataMajor)
-				: ModJarInspector.buildDataPackZip(bytes, mod.info, dataMajor, sanitizeUnbaked);
+				: ModJarInspector.buildDataPackZip(bytes, mod.info, dataMajor, dataMinor, sanitizeUnbaked);
 			String dpName = dataPackFileName(mod.file);
 			if (dpZip != null) {
 				try {
@@ -6749,6 +6764,15 @@ public final class WebMods {
 		try {
 			PackFormat fmt = SharedConstants.getCurrentVersion().packVersion(type);
 			return fmt != null ? fmt.major() : fallback;
+		} catch (Throwable e) {
+			return fallback;
+		}
+	}
+
+	private static int currentPackMinor(final PackType type, final int fallback) {
+		try {
+			PackFormat fmt = SharedConstants.getCurrentVersion().packVersion(type);
+			return fmt != null ? fmt.minor() : fallback;
 		} catch (Throwable e) {
 			return fallback;
 		}
@@ -8626,10 +8650,11 @@ public final class WebMods {
 		+ "      err = res.error.trim();"
 		+ "    }"
 		+ "    var engRec = !!(res && res.engineRecord === true);"
+		+ "    var isImp = !!(res && res.impossible === true);"
 		+ "    var rStatus = (res && typeof res.runtimeStatus === 'string') ? res.runtimeStatus.trim().toLowerCase() : (res && res.needsRestart ? 'restart' : '');"
 		+ "    var rReason = (res && typeof res.runtimeReason === 'string') ? res.runtimeReason.trim() : '';"
 		+ "    if (!ok && !err) { err = 'Java mod translation failed'; }"
-		+ "    reports[fn] = { ok: ok, engineRecord: engRec, classesLoaded: cls, entrypointsRun: ep, mixinsAttached: mx, mixinsUnsupported: mxU, summary: sum, error: err, runtimeStatus: rStatus, runtimeReason: rReason };"
+		+ "    reports[fn] = { ok: ok, engineRecord: engRec, impossible: isImp, classesLoaded: cls, entrypointsRun: ep, mixinsAttached: mx, mixinsUnsupported: mxU, summary: sum, error: err, runtimeStatus: rStatus, runtimeReason: rReason };"
 		+ "  }"
 		+ "} catch (e) {"
 		+ "  var msg = (e && e.message) ? String(e.message) : String(e);"
@@ -8677,10 +8702,11 @@ public final class WebMods {
 		+ "    err = res.error.trim();"
 		+ "  }"
 		+ "  var engRec = !!(res && res.engineRecord === true);"
+		+ "  var isImp = !!(res && res.impossible === true);"
 		+ "  var rStatus = (res && typeof res.runtimeStatus === 'string') ? res.runtimeStatus.trim().toLowerCase() : (res && res.needsRestart ? 'restart' : '');"
 		+ "  var rReason = (res && typeof res.runtimeReason === 'string') ? res.runtimeReason.trim() : '';"
 		+ "  if (!ok && !err) { err = 'Java mod translation failed'; }"
-		+ "  reports[filename] = { ok: ok, engineRecord: engRec, classesLoaded: cls, entrypointsRun: ep, mixinsAttached: mx, mixinsUnsupported: mxU, summary: sum, error: err, runtimeStatus: rStatus, runtimeReason: rReason };"
+		+ "  reports[filename] = { ok: ok, engineRecord: engRec, impossible: isImp, classesLoaded: cls, entrypointsRun: ep, mixinsAttached: mx, mixinsUnsupported: mxU, summary: sum, error: err, runtimeStatus: rStatus, runtimeReason: rReason };"
 		+ "  return ok;"
 		+ "} catch (e) {"
 		+ "  var msg = (e && e.message) ? String(e.message) : String(e);"
@@ -8773,6 +8799,7 @@ public final class WebMods {
 		+ "cur.hookSkips = typeof res.hookSkips === 'number' && res.hookSkips > 0 ? (res.hookSkips | 0) : 0;"
 		+ "cur.hudDraws = typeof res.hudDraws === 'number' && res.hudDraws > 0 ? (res.hudDraws | 0) : 0;"
 		+ "cur.needsNative3DRenderer = !!(res.needsNative3DRenderer || res.missingGpuRenderer);"
+		+ "cur.impossible = !!(res.impossible === true);"
 		+ "cur.runtimeStatus = typeof res.runtimeStatus === 'string' ? res.runtimeStatus.trim().toLowerCase() : '';"
 		+ "cur.runtimeReason = typeof res.runtimeReason === 'string' ? res.runtimeReason.trim() : '';"
 		+ "cur.lastHookError = typeof res.lastHookError === 'string' ? res.lastHookError.trim() : '';"
@@ -8811,6 +8838,12 @@ public final class WebMods {
 
 	@JSBody(params = {"filename"}, script = "var r = window.__eaglerJvmReports && window.__eaglerJvmReports[filename]; return !!(r && r.needsNative3DRenderer);")
 	private static native boolean jsJvmReportNeedsNative3D(String filename);
+
+	@JSBody(params = {"filename"}, script = "var r = window.__eaglerJvmReports && window.__eaglerJvmReports[filename]; return !!(r && r.impossible);")
+	private static native boolean jsJvmReportImpossible(String filename);
+
+	@JSBody(params = {"modId"}, script = "var t = window.EaglerJvmTranslator; return !!(t && typeof t.isImpossibleModId === 'function' && t.isImpossibleModId(modId));")
+	private static native boolean jsIsImpossibleModId(String modId);
 
 	@JSBody(params = {"filename"}, script = "var r = window.__eaglerJvmReports && window.__eaglerJvmReports[filename]; return r && r.runtimeStatus ? String(r.runtimeStatus) : '';")
 	private static native String jsJvmReportRuntimeStatus(String filename);
@@ -10240,6 +10273,6 @@ public final class WebMods {
 
 	// The game's own reload: the world was saved first, so the browser's "Leave site?" prompt is switched off for it.
 	@JSBody(params = {"delayMs"},
-		script = "setTimeout(function() { try { window.__minecraftUnloadArmed = false; } catch (e) {} window.location.reload(); }, delayMs > 0 ? delayMs : 0);")
+		script = "setTimeout(function() { try { if (window.MinecraftWeb && window.MinecraftWeb.allowUnload) { window.MinecraftWeb.allowUnload(); } else { window.__minecraftUnloadArmed = false; } } catch (e) {} window.location.reload(); }, delayMs > 0 ? delayMs : 0);")
 	private static native void jsReloadPage(int delayMs);
 }

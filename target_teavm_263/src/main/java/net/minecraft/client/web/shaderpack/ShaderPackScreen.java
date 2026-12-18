@@ -34,9 +34,9 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
-import net.minecraft.client.web.WebSaves;
 import net.minecraft.client.web.mods.ModrinthClient;
 import net.minecraft.client.web.mods.ModrinthProjectScreen;
+import net.minecraft.client.web.mods.WebMods;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -725,9 +725,8 @@ public class ShaderPackScreen extends Screen {
 		if (this.packList != null && this.packList.getSelected() != null && !this.packList.getSelected().isHint) {
 			ShaderPacks.select(this.packList.getSelected().file);
 		}
-		WebSaves.flush();
 		this.updateSelectionState();
-		reloadPageSoon();
+		WebMods.reloadNow();
 	}
 
 	private void onDone() {
@@ -1053,9 +1052,6 @@ public class ShaderPackScreen extends Screen {
 
 	@JSBody(script = "return !!(typeof navigator !== 'undefined' && navigator.gpu && navigator.gpu.requestAdapter);")
 	private static native boolean hasWebGpuJs();
-
-	@JSBody(script = "setTimeout(function() { window.location.reload(); }, 150);")
-	private static native void reloadPageSoon();
 
 	private static final class StubTab implements Tab {
 		private final Component title;

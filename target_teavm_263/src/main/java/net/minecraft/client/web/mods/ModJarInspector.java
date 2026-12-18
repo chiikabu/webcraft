@@ -36,7 +36,7 @@ public final class ModJarInspector {
 	private static final int MAX_NESTED_JARS = 128;
 	private static final int MAX_HEADER_SCAN_BYTES = 4096;
 	/** Format revision stamped into extracted mod datapack {@code pack.mcmeta} for cache auto-healing. */
-	public static final int DATA_PACK_REVISION = 15;
+	public static final int DATA_PACK_REVISION = 16;
 	/** Format revision stamped into extracted mod resource-pack {@code pack.mcmeta} for cache auto-healing. */
 	public static final int ASSET_PACK_REVISION = 16;
 
@@ -454,6 +454,7 @@ public final class ModJarInspector {
 		int nestedJarCount = nestedJarCountRef[0];
 		int totalClasses = classCount + nestedStats.classCount;
 		assetCount += nestedStats.assetCount;
+		int topLevelDataCount = dataCount;
 		dataCount += nestedStats.dataCount;
 		if (nestedStats.hasMixins) {
 			hasMixins = true;
@@ -484,6 +485,20 @@ public final class ModJarInspector {
 			parseMcmodInfo(mcmodInfo, meta);
 		} else if (packMcmetaBytes != null) {
 			parsePackMcmeta(packMcmetaBytes, meta);
+		}
+
+		// When top-level data/ is empty, check vanilla pack.mcmeta overlays and (if still empty)
+		// a single primary builtin datapack under resourcepacks/<pack>/ (e.g. Tectonic) without
+		// activating optional/alternative builtin packs alongside existing data/.
+		if (topLevelDataCount == 0) {
+			int extraData = packMcmetaBytes != null ? countOverlayDataEntries(entries, "", packMcmetaBytes) : 0;
+			if (extraData == 0) {
+				String primaryBp = selectPrimaryBuiltinDataPackPrefix(entries, bytes, meta.id);
+				if (primaryBp != null) {
+					extraData = countBuiltinDataPackEntries(entries, bytes, primaryBp);
+				}
+			}
+			dataCount += extraData;
 		}
 
 		// Umbrella JiJ bundles (e.g. outer environment "*" with only a modmenu config entrypoint,
@@ -1088,7 +1103,12 @@ public final class ModJarInspector {
 	 */
 	public static byte[] buildDataPackZip(
 			final byte[] modArchive, final ModInfo info, final int dataMajor, final boolean sanitizeUnbakedMod) {
-		return buildExtractedPackZip(modArchive, info, "data/", "Mod Data", dataMajor, sanitizeUnbakedMod);
+		return buildDataPackZip(modArchive, info, dataMajor, 0, sanitizeUnbakedMod);
+	}
+
+	public static byte[] buildDataPackZip(
+			final byte[] modArchive, final ModInfo info, final int dataMajor, final int dataMinor, final boolean sanitizeUnbakedMod) {
+		return buildExtractedPackZip(modArchive, info, "data/", "Mod Data", dataMajor, dataMinor, sanitizeUnbakedMod);
 	}
 
 	/**
@@ -1222,6 +1242,17 @@ public final class ModJarInspector {
 			final String suffixLabel,
 			final int formatMajor,
 			final boolean sanitizeUnbakedMod) {
+		return buildExtractedPackZip(modArchive, info, folderPrefix, suffixLabel, formatMajor, 0, sanitizeUnbakedMod);
+	}
+
+	private static byte[] buildExtractedPackZip(
+			final byte[] modArchive,
+			final ModInfo info,
+			final String folderPrefix,
+			final String suffixLabel,
+			final int formatMajor,
+			final int formatMinor,
+			final boolean sanitizeUnbakedMod) {
 		if (modArchive == null || !isZipMagic(modArchive)) {
 			return null;
 		}
@@ -1240,7 +1271,7 @@ public final class ModJarInspector {
 		Map<String, byte[]> outEntries = new LinkedHashMap<>();
 		for (Map.Entry<String, LazyZipEntry> e : entries.entrySet()) {
 			String path = e.getKey();
-			if (path.startsWith(folderPrefix) && path.length() > folderPrefix.length()) {
+			if (path.startsWith(folderPrefix) && path.length() > folderPrefix.length() && !path.endsWith("/")) {
 				byte[] data = readLazyEntry(modArchive, e.getValue());
 				if (data != null) {
 					if (isJsonLikePath(path)) {
@@ -1248,6 +1279,21 @@ public final class ModJarInspector {
 					}
 					outEntries.put(path, data);
 				}
+			}
+		}
+		// Apply matching vanilla pack.mcmeta "overlays" (e.g., Geophilic's MC 26.3 f26-3 & biomes_26_3
+		// overlays) on top of base data/ entries before upgrading or sanitizing.
+		byte[] existingMeta = readLazyEntry(modArchive, entries.get("pack.mcmeta"));
+		if (existingMeta != null) {
+			applyMatchingDataOverlays(modArchive, entries, "", existingMeta, formatMajor, formatMinor, outEntries);
+		}
+		// Only when top-level data/ (and top-level overlays) are empty, extract a single primary
+		// Fabric/Quilt builtin datapack (e.g., Tectonic's resourcepacks/tectonic/data/...) without
+		// force-enabling optional/alternative builtin packs alongside existing data/.
+		if (outEntries.isEmpty()) {
+			String primaryBp = selectPrimaryBuiltinDataPackPrefix(entries, modArchive, info != null ? info.id : null);
+			if (primaryBp != null) {
+				extractBuiltinDataPackEntries(modArchive, entries, primaryBp, formatMajor, formatMinor, outEntries);
 			}
 		}
 		int[] nestedPackCount = new int[]{0};
@@ -1258,7 +1304,7 @@ public final class ModJarInspector {
 				if (nestedPackCount[0] <= MAX_NESTED_JARS) {
 					byte[] nestedBytes = readLazyEntry(modArchive, e.getValue());
 					if (nestedBytes != null) {
-						collectNestedPackEntries(nestedBytes, folderPrefix, outEntries, nestedPackCount, 1);
+						collectNestedPackEntries(nestedBytes, folderPrefix, formatMajor, formatMinor, outEntries, nestedPackCount, 1);
 					}
 				}
 			}
@@ -1290,7 +1336,6 @@ public final class ModJarInspector {
 
 		// Preserve existing pack.mcmeta only when it already declares 26.3 min_format & max_format;
 		// otherwise synthesize a valid 26.3 pack.mcmeta so Minecraft accepts the pack without errors.
-		byte[] existingMeta = readLazyEntry(modArchive, entries.get("pack.mcmeta"));
 		String existingDesc = null;
 		boolean keepExistingMeta = false;
 		Map<?, ?> parsedExistingMeta = null;
@@ -1301,7 +1346,7 @@ public final class ModJarInspector {
 				parsedExistingMeta = root;
 				Object packObj = root.get("pack");
 				if (packObj instanceof Map<?, ?> pack) {
-					if (packFormatRangeCovers(pack.get("min_format"), pack.get("max_format"), formatMajor)) {
+					if (packFormatRangeCovers(pack.get("min_format"), pack.get("max_format"), formatMajor, formatMinor)) {
 						keepExistingMeta = true;
 					}
 					existingDesc = extractPackDescription(pack.get("description"));
@@ -1313,7 +1358,12 @@ public final class ModJarInspector {
 			if (isDataPack && parsedExistingMeta != null) {
 				Map<String, Object> stamped = new LinkedHashMap<>();
 				for (Map.Entry<?, ?> me : parsedExistingMeta.entrySet()) {
-					stamped.put(String.valueOf(me.getKey()), me.getValue());
+					String key = String.valueOf(me.getKey());
+					// Matching vanilla overlays are already flattened into data/ above.
+					if ("overlays".equals(key)) {
+						continue;
+					}
+					stamped.put(key, me.getValue());
 				}
 				stamped.put("mcweb_dp_rev", DATA_PACK_REVISION);
 				outEntries.put("pack.mcmeta", writeJson(stamped).getBytes(StandardCharsets.UTF_8));
@@ -1364,6 +1414,273 @@ public final class ModJarInspector {
 			return null;
 		}
 		return rel;
+	}
+
+	/**
+	 * Maps a Fabric/Quilt builtin data-pack entry ({@code resourcepacks/<pack>/data/<ns>/...})
+	 * to its canonical data-pack path ({@code data/<ns>/...}). Returns {@code null} for
+	 * non-data entries (such as {@code pack.mcmeta}, {@code assets/...}, or directories).
+	 */
+	private static String extractBuiltinResourcePackDataPath(final String path) {
+		if (path == null || !path.startsWith("resourcepacks/") || path.endsWith("/")) {
+			return null;
+		}
+		int afterPrefix = "resourcepacks/".length();
+		int nextSlash = path.indexOf('/', afterPrefix);
+		if (nextSlash <= afterPrefix) {
+			return null;
+		}
+		String rel = path.substring(nextSlash + 1);
+		if (!rel.startsWith("data/") || rel.length() <= "data/".length()) {
+			return null;
+		}
+		int nsEnd = rel.indexOf('/', "data/".length());
+		if (nsEnd <= "data/".length() || nsEnd + 1 >= rel.length()) {
+			return null;
+		}
+		return rel;
+	}
+
+	private static List<String> findBuiltinResourcePackPrefixes(final Map<String, LazyZipEntry> entries) {
+		Set<String> prefixes = new LinkedHashSet<>();
+		int afterPrefix = "resourcepacks/".length();
+		for (String path : entries.keySet()) {
+			if (path == null || !path.startsWith("resourcepacks/")) {
+				continue;
+			}
+			int nextSlash = path.indexOf('/', afterPrefix);
+			if (nextSlash > afterPrefix) {
+				prefixes.add(path.substring(0, nextSlash + 1));
+			}
+		}
+		return prefixes.isEmpty() ? Collections.emptyList() : new ArrayList<>(prefixes);
+	}
+
+	private static String sanitizeOverlayDirectory(final Object dirObj) {
+		if (!(dirObj instanceof String raw)) {
+			return null;
+		}
+		String dir = raw.trim();
+		while (dir.startsWith("/")) {
+			dir = dir.substring(1);
+		}
+		while (dir.endsWith("/")) {
+			dir = dir.substring(0, dir.length() - 1);
+		}
+		if (dir.isEmpty() || dir.indexOf('\\') >= 0 || dir.contains("..")) {
+			return null;
+		}
+		return dir;
+	}
+
+	private static String normalizePackSegment(final String raw) {
+		if (raw == null) {
+			return "";
+		}
+		return raw.trim().toLowerCase(Locale.ROOT).replace('_', '-');
+	}
+
+	private static int countBuiltinDataPackEntries(
+			final Map<String, LazyZipEntry> entries,
+			final byte[] archiveBytes,
+			final String bpPrefix) {
+		int count = 0;
+		String bpDataPrefix = bpPrefix + "data/";
+		for (String path : entries.keySet()) {
+			if (path.startsWith(bpDataPrefix) && path.length() > bpDataPrefix.length() && !path.endsWith("/")) {
+				if (extractBuiltinResourcePackDataPath(path) != null) {
+					count++;
+				}
+			}
+		}
+		if (count == 0) {
+			LazyZipEntry bpMeta = entries.get(bpPrefix + "pack.mcmeta");
+			if (bpMeta != null) {
+				byte[] bpMetaBytes = readLazyEntry(archiveBytes, bpMeta);
+				if (bpMetaBytes != null) {
+					count += countOverlayDataEntries(entries, bpPrefix, bpMetaBytes);
+				}
+			}
+		}
+		return count;
+	}
+
+	/**
+	 * Selects a single primary builtin datapack under {@code resourcepacks/<pack>/} only when it
+	 * either matches the mod's own ID (e.g. {@code resourcepacks/tectonic/} for {@code tectonic})
+	 * or is the sole builtin datapack in the archive. Avoids merging mutually exclusive or optional
+	 * preset packs into the default world datapack.
+	 */
+	private static String selectPrimaryBuiltinDataPackPrefix(
+			final Map<String, LazyZipEntry> entries,
+			final byte[] archiveBytes,
+			final String modId) {
+		List<String> prefixes = findBuiltinResourcePackPrefixes(entries);
+		if (prefixes.isEmpty()) {
+			return null;
+		}
+		List<String> dataPacks = new ArrayList<>();
+		for (String bpPrefix : prefixes) {
+			if (countBuiltinDataPackEntries(entries, archiveBytes, bpPrefix) > 0) {
+				dataPacks.add(bpPrefix);
+			}
+		}
+		if (dataPacks.isEmpty()) {
+			return null;
+		}
+		String normModId = normalizePackSegment(modId);
+		if (!normModId.isEmpty()) {
+			for (String bpPrefix : dataPacks) {
+				String packName = bpPrefix.substring("resourcepacks/".length(), bpPrefix.length() - 1);
+				if (normModId.equals(normalizePackSegment(packName))) {
+					return bpPrefix;
+				}
+			}
+		}
+		return dataPacks.size() == 1 ? dataPacks.get(0) : null;
+	}
+
+	private static void extractBuiltinDataPackEntries(
+			final byte[] archiveBytes,
+			final Map<String, LazyZipEntry> entries,
+			final String bpPrefix,
+			final int formatMajor,
+			final int formatMinor,
+			final Map<String, byte[]> outEntries) {
+		String bpDataPrefix = bpPrefix + "data/";
+		for (Map.Entry<String, LazyZipEntry> e : entries.entrySet()) {
+			String rawPath = e.getKey();
+			if (rawPath.startsWith(bpDataPrefix) && rawPath.length() > bpDataPrefix.length() && !rawPath.endsWith("/")) {
+				String mappedPath = extractBuiltinResourcePackDataPath(rawPath);
+				if (mappedPath != null) {
+					byte[] data = readLazyEntry(archiveBytes, e.getValue());
+					if (data != null) {
+						if (isJsonLikePath(mappedPath)) {
+							data = normalizeStrictJsonBytes(data);
+						}
+						outEntries.put(mappedPath, data);
+					}
+				}
+			}
+		}
+		LazyZipEntry bpMetaEntry = entries.get(bpPrefix + "pack.mcmeta");
+		if (bpMetaEntry != null) {
+			byte[] bpMetaBytes = readLazyEntry(archiveBytes, bpMetaEntry);
+			if (bpMetaBytes != null) {
+				applyMatchingDataOverlays(archiveBytes, entries, bpPrefix, bpMetaBytes, formatMajor, formatMinor, outEntries);
+			}
+		}
+	}
+
+	private static boolean overlayEntryMatchesFormat(final Map<?, ?> entry, final int targetMajor, final int targetMinor) {
+		Object minFmt = entry.get("min_format");
+		Object maxFmt = entry.get("max_format");
+		if (minFmt != null || maxFmt != null) {
+			return packFormatRangeCovers(minFmt, maxFmt, targetMajor, targetMinor);
+		}
+		Object formats = entry.get("formats");
+		if (formats instanceof Number n) {
+			return n.intValue() == targetMajor;
+		}
+		if (formats instanceof List<?> list && list.size() >= 2
+				&& list.get(0) instanceof Number minN && list.get(1) instanceof Number maxN) {
+			return minN.intValue() <= targetMajor && targetMajor <= maxN.intValue();
+		}
+		if (formats instanceof Map<?, ?> m) {
+			Object minObj = m.get("min_inclusive");
+			Object maxObj = m.get("max_inclusive");
+			if (minObj instanceof Number minN && maxObj instanceof Number maxN) {
+				return minN.intValue() <= targetMajor && targetMajor <= maxN.intValue();
+			}
+		}
+		return false;
+	}
+
+	private static List<String> parseVanillaOverlayDirs(
+			final byte[] packMcmetaBytes,
+			final int targetMajor,
+			final int targetMinor,
+			final boolean matchAllFormats) {
+		if (packMcmetaBytes == null) {
+			return Collections.emptyList();
+		}
+		Object parsed = parseJson(new String(packMcmetaBytes, StandardCharsets.UTF_8));
+		if (!(parsed instanceof Map<?, ?> root)) {
+			return Collections.emptyList();
+		}
+		// Only read vanilla "overlays" (never loader-conditional "fabric:overlays" / "neoforge:overlays").
+		Object overlaysObj = root.get("overlays");
+		if (!(overlaysObj instanceof Map<?, ?> overlays)) {
+			return Collections.emptyList();
+		}
+		Object entriesObj = overlays.get("entries");
+		if (!(entriesObj instanceof List<?> list) || list.isEmpty()) {
+			return Collections.emptyList();
+		}
+		List<String> dirs = new ArrayList<>();
+		for (Object item : list) {
+			if (!(item instanceof Map<?, ?> entry)) {
+				continue;
+			}
+			String dir = sanitizeOverlayDirectory(entry.get("directory"));
+			if (dir == null) {
+				continue;
+			}
+			if (matchAllFormats || overlayEntryMatchesFormat(entry, targetMajor, targetMinor)) {
+				dirs.add(dir);
+			}
+		}
+		return dirs;
+	}
+
+	private static int countOverlayDataEntries(
+			final Map<String, LazyZipEntry> entries,
+			final String packPrefix,
+			final byte[] packMcmetaBytes) {
+		List<String> dirs = parseVanillaOverlayDirs(packMcmetaBytes, 0, 0, true);
+		if (dirs.isEmpty()) {
+			return 0;
+		}
+		int count = 0;
+		for (String dir : dirs) {
+			String dataPrefix = packPrefix + dir + "/data/";
+			for (String path : entries.keySet()) {
+				if (path.startsWith(dataPrefix) && path.length() > dataPrefix.length() && !path.endsWith("/")) {
+					count++;
+				}
+			}
+		}
+		return count;
+	}
+
+	private static void applyMatchingDataOverlays(
+			final byte[] modArchive,
+			final Map<String, LazyZipEntry> entries,
+			final String packPrefix,
+			final byte[] packMcmetaBytes,
+			final int formatMajor,
+			final int formatMinor,
+			final Map<String, byte[]> outEntries) {
+		List<String> matchingDirs = parseVanillaOverlayDirs(packMcmetaBytes, formatMajor, formatMinor, false);
+		if (matchingDirs.isEmpty()) {
+			return;
+		}
+		for (String dir : matchingDirs) {
+			String dataPrefix = packPrefix + dir + "/data/";
+			for (Map.Entry<String, LazyZipEntry> e : entries.entrySet()) {
+				String rawPath = e.getKey();
+				if (rawPath.startsWith(dataPrefix) && rawPath.length() > dataPrefix.length() && !rawPath.endsWith("/")) {
+					String targetPath = "data/" + rawPath.substring(dataPrefix.length());
+					byte[] data = readLazyEntry(modArchive, e.getValue());
+					if (data != null) {
+						if (isJsonLikePath(targetPath)) {
+							data = normalizeStrictJsonBytes(data);
+						}
+						outEntries.put(targetPath, data);
+					}
+				}
+			}
+		}
 	}
 
 	private static Set<String> buildAssetKnownPaths(final Map<String, LazyZipEntry> entries) {
@@ -1793,9 +2110,21 @@ public final class ModJarInspector {
 	}
 
 	private static boolean packFormatRangeCovers(final Object minFmt, final Object maxFmt, final int targetMajor) {
+		return packFormatRangeCovers(minFmt, maxFmt, targetMajor, 0);
+	}
+
+	private static boolean packFormatRangeCovers(
+			final Object minFmt, final Object maxFmt, final int targetMajor, final int targetMinor) {
 		int minMajor = parsePackFormatMajor(minFmt);
 		int maxMajor = parsePackFormatMajor(maxFmt);
-		return minMajor >= 0 && maxMajor >= 0 && minMajor <= targetMajor && targetMajor <= maxMajor;
+		if (minMajor < 0 || maxMajor < 0) {
+			return false;
+		}
+		int minMinor = parsePackFormatMinor(minFmt, 0);
+		int maxMinor = parsePackFormatMinor(maxFmt, Integer.MAX_VALUE);
+		boolean aboveMin = targetMajor > minMajor || (targetMajor == minMajor && targetMinor >= minMinor);
+		boolean belowMax = targetMajor < maxMajor || (targetMajor == maxMajor && targetMinor <= maxMinor);
+		return aboveMin && belowMax;
 	}
 
 	private static int parsePackFormatMajor(final Object val) {
@@ -1806,6 +2135,13 @@ public final class ModJarInspector {
 			return n.intValue();
 		}
 		return -1;
+	}
+
+	private static int parsePackFormatMinor(final Object val, final int defaultMinor) {
+		if (val instanceof List<?> list && list.size() >= 2 && list.get(1) instanceof Number n) {
+			return n.intValue();
+		}
+		return defaultMinor;
 	}
 
 	private static String extractPackDescription(final Object descObj) {
@@ -7460,11 +7796,13 @@ public final class ModJarInspector {
 		if (tomlEntry == null) {
 			tomlEntry = nestedIndex.get("META-INF/mods.toml");
 		}
+		String tomlModId = "";
 		if (tomlEntry != null) {
 			byte[] tBytes = readLazyEntry(jarBytes, tomlEntry);
 			if (tBytes != null) {
 				ParsedMeta tomlMeta = new ParsedMeta("", "");
 				parseModsToml(tBytes, tomlMeta);
+				tomlModId = tomlMeta.id;
 				addNormalizedProvide(stats.embeddedIds, tomlMeta.id);
 			}
 		}
@@ -7480,6 +7818,7 @@ public final class ModJarInspector {
 				collectNestedServerEntrypoints(quiltMeta, stats);
 			}
 		}
+		int localDataCount = 0;
 		for (Map.Entry<String, LazyZipEntry> entry : nestedIndex.entrySet()) {
 			String p = entry.getKey();
 			String pLower = p.toLowerCase(Locale.ROOT);
@@ -7489,7 +7828,7 @@ public final class ModJarInspector {
 					|| extractBuiltinResourcePackAssetPath(p) != null) {
 				stats.assetCount++;
 			} else if (p.startsWith("data/") && p.length() > "data/".length()) {
-				stats.dataCount++;
+				localDataCount++;
 			} else if (depth < 3 && isNestedJarPath(pLower)) {
 				nestedCountRef[0]++;
 				if (nestedCountRef[0] <= MAX_NESTED_JARS) {
@@ -7504,6 +7843,25 @@ public final class ModJarInspector {
 				stats.hasMixins = true;
 			}
 		}
+		if (localDataCount == 0) {
+			LazyZipEntry nestedMeta = nestedIndex.get("pack.mcmeta");
+			if (nestedMeta != null) {
+				byte[] metaBytes = readLazyEntry(jarBytes, nestedMeta);
+				if (metaBytes != null) {
+					localDataCount += countOverlayDataEntries(nestedIndex, "", metaBytes);
+				}
+			}
+		}
+		if (localDataCount == 0) {
+			String nestedModId = fabricMeta != null && !fabricMeta.id.isEmpty()
+				? fabricMeta.id
+				: (quiltMeta != null && !quiltMeta.id.isEmpty() ? quiltMeta.id : tomlModId);
+			String primaryBp = selectPrimaryBuiltinDataPackPrefix(nestedIndex, jarBytes, nestedModId);
+			if (primaryBp != null) {
+				localDataCount += countBuiltinDataPackEntries(nestedIndex, jarBytes, primaryBp);
+			}
+		}
+		stats.dataCount += localDataCount;
 	}
 
 	/** Canonical dependency alias matching {@code minecraft-web-modrinth.js} topological sort. */
@@ -7913,9 +8271,51 @@ public final class ModJarInspector {
 		}
 	}
 
+	private static String resolveNestedModId(final byte[] jarBytes, final Map<String, LazyZipEntry> nestedEntries) {
+		LazyZipEntry fabricEntry = nestedEntries.get("fabric.mod.json");
+		if (fabricEntry != null) {
+			byte[] b = readLazyEntry(jarBytes, fabricEntry);
+			if (b != null) {
+				ParsedMeta m = new ParsedMeta("", "");
+				parseFabricJson(b, m);
+				if (!m.id.isEmpty()) {
+					return m.id;
+				}
+			}
+		}
+		LazyZipEntry quiltEntry = nestedEntries.get("quilt.mod.json");
+		if (quiltEntry != null) {
+			byte[] b = readLazyEntry(jarBytes, quiltEntry);
+			if (b != null) {
+				ParsedMeta m = new ParsedMeta("", "");
+				parseQuiltJson(b, m);
+				if (!m.id.isEmpty()) {
+					return m.id;
+				}
+			}
+		}
+		LazyZipEntry tomlEntry = nestedEntries.get("META-INF/neoforge.mods.toml");
+		if (tomlEntry == null) {
+			tomlEntry = nestedEntries.get("META-INF/mods.toml");
+		}
+		if (tomlEntry != null) {
+			byte[] b = readLazyEntry(jarBytes, tomlEntry);
+			if (b != null) {
+				ParsedMeta m = new ParsedMeta("", "");
+				parseModsToml(b, m);
+				if (!m.id.isEmpty()) {
+					return m.id;
+				}
+			}
+		}
+		return "";
+	}
+
 	private static void collectNestedPackEntries(
 			final byte[] jarBytes,
 			final String folderPrefix,
+			final int formatMajor,
+			final int formatMinor,
 			final Map<String, byte[]> outEntries,
 			final int[] nestedCountRef,
 			final int depth) {
@@ -7926,26 +8326,46 @@ public final class ModJarInspector {
 		if (nestedEntries == null || nestedEntries.isEmpty()) {
 			return;
 		}
+		Map<String, byte[]> localEntries = new LinkedHashMap<>();
 		for (Map.Entry<String, LazyZipEntry> e : nestedEntries.entrySet()) {
 			String p = e.getKey();
-			if (p.startsWith(folderPrefix) && p.length() > folderPrefix.length()) {
-				if (!outEntries.containsKey(p)) {
-					byte[] data = readLazyEntry(jarBytes, e.getValue());
-					if (data != null) {
-						if (isJsonLikePath(p)) {
-							data = normalizeStrictJsonBytes(data);
-						}
-						outEntries.put(p, data);
+			if (p.startsWith(folderPrefix) && p.length() > folderPrefix.length() && !p.endsWith("/")) {
+				byte[] data = readLazyEntry(jarBytes, e.getValue());
+				if (data != null) {
+					if (isJsonLikePath(p)) {
+						data = normalizeStrictJsonBytes(data);
 					}
+					localEntries.put(p, data);
 				}
-			} else if (depth < 2) {
-				String pLower = p.toLowerCase(Locale.ROOT);
+			}
+		}
+		if ("data/".equals(folderPrefix)) {
+			LazyZipEntry nestedMeta = nestedEntries.get("pack.mcmeta");
+			if (nestedMeta != null) {
+				byte[] metaBytes = readLazyEntry(jarBytes, nestedMeta);
+				if (metaBytes != null) {
+					applyMatchingDataOverlays(jarBytes, nestedEntries, "", metaBytes, formatMajor, formatMinor, localEntries);
+				}
+			}
+			if (localEntries.isEmpty()) {
+				String primaryBp = selectPrimaryBuiltinDataPackPrefix(nestedEntries, jarBytes, resolveNestedModId(jarBytes, nestedEntries));
+				if (primaryBp != null) {
+					extractBuiltinDataPackEntries(jarBytes, nestedEntries, primaryBp, formatMajor, formatMinor, localEntries);
+				}
+			}
+		}
+		for (Map.Entry<String, byte[]> le : localEntries.entrySet()) {
+			outEntries.putIfAbsent(le.getKey(), le.getValue());
+		}
+		if (depth < 2) {
+			for (Map.Entry<String, LazyZipEntry> e : nestedEntries.entrySet()) {
+				String pLower = e.getKey().toLowerCase(Locale.ROOT);
 				if (isNestedJarPath(pLower)) {
 					nestedCountRef[0]++;
 					if (nestedCountRef[0] <= MAX_NESTED_JARS) {
 						byte[] subJar = readLazyEntry(jarBytes, e.getValue());
 						if (subJar != null) {
-							collectNestedPackEntries(subJar, folderPrefix, outEntries, nestedCountRef, depth + 1);
+							collectNestedPackEntries(subJar, folderPrefix, formatMajor, formatMinor, outEntries, nestedCountRef, depth + 1);
 						}
 					}
 				}

@@ -407,6 +407,13 @@
 			clearCacheStore("minecraft-offline-cache")
 		]).then(function () {
 			try {
+				if (window.MinecraftWeb && typeof window.MinecraftWeb.allowUnload === "function") {
+					window.MinecraftWeb.allowUnload();
+				} else {
+					window.__minecraftUnloadArmed = false;
+				}
+			} catch (e0) {}
+			try {
 				var u = new URL(location.href);
 				u.searchParams.set("updated", state.latestVersion || String(Date.now()));
 				location.replace(u.href);

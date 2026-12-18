@@ -532,26 +532,66 @@ public class WebMain {
 	// blocking the main thread. The browser still controls vsynced frames.
 	@JSBody(params = {"gl", "resume"}, script = """
 		if (!gl.fenceSync || !gl.clientWaitSync || !gl.deleteSync) { return null; }
-		var oldest = null, latest = null, waiting = null, delay = 0;
-		function poll() {
-			if (gl.clientWaitSync(waiting, 0, 0) === gl.TIMEOUT_EXPIRED) {
-				// Outside rAF the browser can defer flushing commands until
-				// the next composite. Submit once and yield between checks.
-				if (!delay && gl.flush) { gl.flush(); }
-				delay = Math.min(12, delay + 4);
-				window.setTimeout(poll, document.hidden ? 50 : delay);
-				return;
-			}
+		var oldest = null, latest = null, waiting = null, delay = 0, pollTimer = 0, waitStart = 0;
+		function finishWait() {
 			delay = 0;
-			gl.deleteSync(waiting);
-			waiting = null;
+			waitStart = 0;
+			if (waiting) {
+				try { gl.deleteSync(waiting); } catch (e) {}
+				waiting = null;
+			}
 			resume();
 		}
+		function poll() {
+			pollTimer = 0;
+			if (!waiting || (gl.isContextLost && gl.isContextLost())) {
+				finishWait();
+				return;
+			}
+			var waitStatus;
+			try {
+				waitStatus = gl.clientWaitSync(waiting, 0, 0);
+			} catch (e) {
+				finishWait();
+				return;
+			}
+			if (waitStatus === gl.TIMEOUT_EXPIRED) {
+				// Bound fence polling so a stalled WebGL2 driver or context hiccup can never freeze the frame loop.
+				if (waitStart && (Date.now() - waitStart) >= 250) {
+					finishWait();
+					return;
+				}
+				// Outside rAF the browser can defer flushing commands until
+				// the next composite. Submit once and yield between checks.
+				if (!delay && gl.flush) { try { gl.flush(); } catch (e) {} }
+				delay = Math.min(12, delay + 4);
+				pollTimer = window.setTimeout(poll, document.hidden ? 50 : delay);
+				return;
+			}
+			finishWait();
+		}
 		return function() {
+			if (pollTimer) {
+				window.clearTimeout(pollTimer);
+				pollTimer = 0;
+			}
+			if (waiting) {
+				try { gl.deleteSync(waiting); } catch (e) {}
+				waiting = null;
+			}
 			waiting = oldest;
 			oldest = latest;
-			latest = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-			if (waiting) { poll(); } else { resume(); }
+			latest = null;
+			if (!(gl.isContextLost && gl.isContextLost())) {
+				try { latest = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); } catch (e) { latest = null; }
+			}
+			if (waiting) {
+				delay = 0;
+				waitStart = Date.now();
+				poll();
+			} else {
+				resume();
+			}
 		};
 		""")
 	private static native JSObject createGlPacer(JSObject gl, FrameCallback resume);
@@ -789,6 +829,7 @@ public class WebMain {
 		+ " }, false);"
 		+ " canvas.addEventListener('webglcontextrestored', function () {"
 		+ "   console.warn('[26.3-web] WebGL2 context restored; reloading to rebuild GPU resources');"
+		+ "   try { if (!(window.MinecraftWeb && window.MinecraftWeb.inWorld)) { if (window.MinecraftWeb && window.MinecraftWeb.allowUnload) { window.MinecraftWeb.allowUnload(); } else { window.__minecraftUnloadArmed = false; } } } catch (e0) {}"
 		+ "   try { window.location.reload(); } catch (e) {}"
 		+ " }, false);")
 	private static native void installGlContextLossGuard(HTMLCanvasElement canvas);
