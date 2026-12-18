@@ -1,6 +1,6 @@
 # AGENTS.md — Webcraft Engineering & Release Rules
 
-This document defines the versioning, auto-update, changelog, and build invariants that future changes and AI agents must follow so updates never break existing hosted or offline builds.
+This document defines the versioning, auto-update, changelog, build, PR, and mod-engine invariants that contributors and AI agents must follow so changes never break hosted or offline builds.
 
 ---
 
@@ -13,14 +13,14 @@ Webcraft uses a strict SemVer-compatible scheme tied to the Minecraft release:
 ```
 
 - **`mc_major.mc_minor`**: Matches the target Minecraft version (currently `26.3`).
-- **`release`**: Monotonic integer starting at `1` (`26.3.1`, `26.3.2`, ...). Increment on every user-facing release, fix, or update. Reset to `1` only when porting to a new Minecraft version.
+- **`release`**: Monotonic integer starting at `1` (`26.3.1`, `26.3.2`, ...). Increment only when cutting a published Webcraft release. Reset to `1` only when porting to a new Minecraft version.
 - **`-prerelease`** (optional): `-beta.N` or `-rc.N`. Sorts strictly lower than the same numeric release without suffix (e.g. `26.3.2-rc.1 < 26.3.2`).
 
 ### Source of Truth — Do NOT Confuse the Three Version Files
 
-| File | Purpose | Touch when shipping a Webcraft update? |
+| File | Purpose | Touch when shipping? |
 |---|---|---|
-| `webcraft-version.json` (repo root) | **Webcraft app version, updater feed, and release changelog.** | **YES — update this every release.** |
+| `webcraft-version.json` (repo root) | **Webcraft app version, updater feed, and release changelog.** | **Only when publishing a release build** to `chiikabu.moe/minecraft/download` (not on intermediate PRs, or live users get premature update prompts). |
 | `port_version.json` (repo root) | Build-system metadata matching the Mojang client JAR (`"version": "26.3"`). | **NO** (only change on MC version ports). |
 | `site/version.json` (generated) | Vanilla Minecraft `version.json` extracted from the MC JAR by `stage_site.py`. | **NEVER** overwrite or collide with it. |
 
@@ -54,27 +54,17 @@ To ensure older deployed builds and offline HTML files can ALWAYS parse future u
 
 Every entry in `webcraft-version.json -> releases[].changes` is shown directly to players in the update popup. Write like a terse human engineer writing patch notes:
 
-### Rules
 - **3 to 8 bullets per release** (1–2 for hotfixes).
 - **1 sentence / fragment per bullet**, ideally **6–16 words** (hard cap ~110 characters).
 - **Start with a concrete verb**: `Fixed`, `Added`, `Reduced`, `Optimized`, `Removed`, `Updated`, `Changed`.
 - **State the concrete change and observable result**, not vague marketing prose.
-- **No filler, no hype, no AI-slop adjectives.** Never use words/phrases like:
-  - *"seamlessly"*, *"robust"*, *"comprehensive"*, *"cutting-edge"*, *"elevate"*, *"leverage"*, *"streamlined experience"*, *"delve"*, *"holistic"*, *"under-the-hood enhancements"*, *"various improvements and bug fixes"*.
+- **No filler, no hype, no AI-slop adjectives** (*"seamlessly"*, *"robust"*, *"comprehensive"*, *"cutting-edge"*, *"elevate"*, *"leverage"*, *"streamlined"*, *"holistic"*, *"under-the-hood enhancements"*, *"various improvements and bug fixes"*).
 - **No markdown formatting** (`**bold**`, backticks, headings) inside JSON change strings — they render as plain text list items.
 
-### Examples
-
-Good:
-- `Fixed subtitles not showing in offline HTML builds`
-- `Reduced cold startup time by deferring entity models past the title screen`
-- `Fixed Mixin @ModifyExpressionValue targeting bridged MC methods`
-- `Cut offline warm-boot RAM by loading structure NBT lazily from IndexedDB`
-
-Bad (DO NOT WRITE):
-- `Comprehensively overhauled and seamlessly elevated the subtitle subsystem for a more robust user experience`
-- `Various performance optimizations and stability improvements under the hood`
-- `Leveraged cutting-edge caching paradigms to streamline boot workflows`
+Examples:
+- Good: `Fixed subtitles not showing in offline HTML builds`
+- Good: `Reduced cold startup time by deferring entity models past the title screen`
+- Bad: `Comprehensively overhauled and seamlessly elevated the subtitle subsystem for a more robust user experience`
 
 ---
 
@@ -82,26 +72,69 @@ Bad (DO NOT WRITE):
 
 1. **Mojang source patches (`patches/`)**:
    - Never commit decompiled Mojang `.java` files, `.jar` files, `.wasm` binaries, `site/`, `dist/`, or generated offline `.html` files.
-   - Any edit to a patch-generated file under `port263/java/` or a TeaVM twin under `target_teavm_263/src/main/java/net/minecraft/` or `com/mojang/` must be composed into `patches/**/*.json`, updated in `patches/manifest.json`, and proven with:
-     ```bash
-     python3 scripts/verify_patches_composition.py
-     ```
-   - New TeaVM twins of previously unpatched MC classes must use `"isolated": true` in `patches/manifest.json`, be listed in `.gitignore`, AND have both `.class` and `$*.class` excluded from `flippedJar` in `gradle/game263/flipped-jar-excludes.txt` (otherwise `flippedJar` shadows the twin at TeaVM link time). `game263/build.gradle.kts` passes this file to `scripts/fabric_bake/FlipClassVersions.java` after declaring it as a task input.
+   - Any edit to a patch-generated file under `port263/java/` or a TeaVM twin under `target_teavm_263/src/main/java/net/minecraft/` or `com/mojang/` must be composed into `patches/**/*.json`, updated in `patches/manifest.json`, and proven with `python3 scripts/verify_patches_composition.py`.
+   - New TeaVM twins of previously unpatched MC classes must use `"isolated": true` in `patches/manifest.json`, be listed in `.gitignore`, AND have both `.class` and `$*.class` excluded from `flippedJar` in `gradle/game263/flipped-jar-excludes.txt` (otherwise `flippedJar` shadows the twin at TeaVM link time).
 2. **TeaVM `@JSBody` strict ES5**:
-   - Every `@JSBody` script in Java must be strict ES5: use `var` and `function() {}` only.
+   - Every `@JSBody` script in Java must be strict ES5 (`var` and `function() {}` only).
    - Forbidden in `@JSBody`: `const`, `let`, `=>`, `Object.assign`, template literals, `.innerHTML`, `</script`, `<!--`, `]]>`.
+   - Enforced by `scripts/java_es5_audit.py`.
 3. **HTML/XML safety in `target_teavm_263/wasm-gc/*.js` and `scripts/make_offline.py`**:
    - Never emit raw `</script`, `<!--`, or `]]>` in JS strings or comments.
    - Never use `.innerHTML` for UI modals or overlays; build DOM elements with `document.createElement` and `textContent`.
    - Keep `scripts/make_offline.py` needle checks (`_check_index_html()`) and `PACKED_SCRIPTS` in sync with `target_teavm_263/wasm-gc/index.html` and `scripts/stage_site.py`.
-4. **Fast iteration**:
-   - Run `python scripts/dev_check.py` for the JAR-free checks. GitHub Actions runs `python3 scripts/dev_check.py --ci`.
-   - See [Build architecture](docs/BUILD_ARCHITECTURE.md) for the Gradle and Python modules, which steps to rerun, and when to use `--fast`, `--daemon` and `--source-workers`.
-5. **Full local verification before commit / release**:
+4. **Browser unload guard & gameplay QoL**:
+   - Call `window.MinecraftWeb.allowUnload()` immediately before intentional `location.reload()` / `location.replace()` calls (inside timer callbacks, not ahead of async delays).
+   - Never disarm the unload guard or reload out from under an active singleplayer world without flushing/disconnecting via `WebMods.reloadNow()`.
+   - Gameplay shortcut blocking must keep DevTools (`F12`, `Ctrl+Shift+I/J/C`), `F11`, `Esc`, `Tab`, and `Ctrl+C/V/X` usable.
+5. **Offline HTML (`file://`) & WebGL2**:
+   - Offline single-file HTML runs outside a secure context (`navigator.gpu` and `crypto.subtle` are unavailable), so it always runs on WebGL2. Keep WebGL2 pacing, context-loss recovery, and local storage paths resilient on `file://`.
+
+---
+
+## 5. Mod Engine, Modrinth & Datapack Invariants
+
+1. **Impossible mods policy (keep translator & Modrinth in sync)**:
+   - `ENGINE_IMPOSSIBLE_MODS` in `target_teavm_263/wasm-gc/minecraft-web-jvm-translator.js` and `IMPOSSIBLE_MODS_BY_SLUG` / `IMPOSSIBLE_MODS_BY_ID` in `target_teavm_263/wasm-gc/minecraft-web-modrinth.js` must stay synchronized.
+   - Only list **truly impossible** browser mods: native desktop OpenGL/Vulkan renderer replacements (Sodium, Iris, VulkanMod, Nvidium, Voxy, Canvas, Embeddium, Rubidium, OptiFabric, etc. and their hard addons), OS-thread GLFW hooks (Ixeris), or native desktop C++/JNI binaries (Physics Mod, Axiom, MCEF, WebDisplays).
+   - **Never** block mods that have blanket Webcraft patches or work in the browser — notably `distanthorizons`, `bobby`, `vivecraft`, shader packs, and normal Fabric mods.
+   - Modrinth search must hide impossible mods (auto-advancing filtered pages) and reject them — plus any mod requiring or bundling them via JiJ — **before downloading JARs**. Resource/shader packs must exclude unusable transitive mods cleanly without failing the root pack.
+   - Locally dropped impossible mods must appear RED with their reason in the Mods screen, must not trigger reload prompts, and must never steal crash culprit attribution from running mods.
+2. **Datapack extraction (`ModJarInspector.java`)**:
+   - Apply vanilla `pack.mcmeta` `"overlays"` using full `(major, minor)` pack format bounds, and strip `"overlays"` from the flattened extracted `pack.mcmeta`.
+   - **Never** blindly merge loader-conditional `"fabric:overlays"` or `"neoforge:overlays"`.
+   - Only auto-extract a single primary builtin datapack under `resourcepacks/<pack>/data/` when top-level `data/` is empty and `<pack>` either matches the mod ID or is the sole builtin datapack — never merge optional or multi-preset builtin packs alongside existing `data/`.
+   - Bump `DATA_PACK_REVISION` or `ASSET_PACK_REVISION` whenever extraction output changes so stale cached zips in IndexedDB auto-regenerate.
+
+---
+
+## 6. Git, Pull Requests & Windows PowerShell Rules
+
+1. **PR text hygiene (no mangled backticks or control characters)**:
+   - On Windows PowerShell, **never** pass markdown with backticks inside double-quoted here-strings (`@" ... "@`) or double-quoted strings — PowerShell treats backtick (`` ` ``) as an escape character (`` `a `` -> BEL/`^G`, `` `b `` -> BS, `` `f `` -> FF, `` `n `` -> LF, `` `r `` -> CR, `` `v `` -> VT, `` `0 `` -> NUL truncation) and strips every backtick.
+   - Always write PR descriptions using a **single-quoted here-string (`@' ... '@`)** piped to `gh pr create --body-file -` (or `gh pr edit <n> --body-file -`), or a UTF-8 file without BOM via `--body-file`.
+   - Enforced automatically on every PR by `.github/workflows/pr-hygiene.yml` (`scripts/check_pr_text.py`).
+2. **Branch & worktree hygiene**:
+   - Never push experimental work directly to `main`. Develop in a clean feature branch/worktree branched from `main`, open a PR, wait for all CI checks (`verify` and `pr-metadata`) to pass, and squash-merge with `--delete-branch`.
+   - Keep `main` as the **only** remote branch on GitHub and clean up temporary local worktrees/branches after merging.
+3. **Windows PowerShell 5.1 shell notes**:
+   - Do not chain commands with `&&` or `||`; use `;` and check `$LASTEXITCODE`.
+   - Write source files as UTF-8 **without BOM** (`Set-Content -Encoding UTF8` in PowerShell 5.1 writes a UTF-8 BOM that breaks `javac` and parsers).
+
+---
+
+## 7. Verification & Testing
+
+1. **Fast offline gate (run before every PR)**:
+   ```bash
+   python scripts/dev_check.py
+   ```
+   GitHub Actions runs `python3 scripts/dev_check.py --ci` on every push and PR. Keep `scripts/test_*.py` and `scripts/mod_engine/*.test.mjs` updated when adding invariants or fixing regressions.
+2. **Build architecture**:
+   - See [Build architecture](docs/BUILD_ARCHITECTURE.md) for Gradle/Python build modules, which steps to rerun, and `--fast`, `--daemon`, and `--source-workers`.
+3. **Full local verification before cutting a release**:
    - `python3 scripts/verify_patches_composition.py`
    - `python3 scripts/jvm_translator_selfcheck.py`
    - `python3 scripts/webgpu_selfcheck.py`
-   - `python3 scripts/wasm_simd/simd_kernels_selfcheck.py` (on Windows, add `--clang <path-to-zig-or-wasm-clang>` if system Clang lacks the `wasm32` target).
-   - Run `python3 scripts/java_es5_audit.py --compile` on a bootstrapped checkout, then verify the link and test the staged and offline builds in a browser.
-   - `node --check` on all edited `.js` files and `python3 -m py_compile` on all edited `.py` files.
+   - `python3 scripts/wasm_simd/simd_kernels_selfcheck.py` (on Windows, add `--clang <path-to-zig-or-wasm-clang>` if system Clang lacks `wasm32`).
+   - `python3 scripts/java_es5_audit.py --compile` on a bootstrapped checkout, then link and smoke-test both staged and offline HTML builds in a browser.
    - Validate `webcraft-version.json` parses cleanly and its `version` matches the top entry in `releases[]`.
