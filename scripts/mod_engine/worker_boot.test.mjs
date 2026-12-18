@@ -270,6 +270,294 @@ test("translator prepareMixinCache includes incremental v6 per-target reuse with
     assert.ok(source.includes("function analyzeStaticTargets()"));
     assert.ok(source.includes("function collectMixinInterfaceClasses()"));
     assert.ok(source.includes("function isWebUiTakeoverMixin(parsedMx)"));
-    assert.ok(source.includes("function engineRecoverFromFailure(error,stage)"));
+    assert.ok(source.includes("function engineRecoverFromFailure(error,stage,opts)"));
     assert.ok(source.includes('if(name.indexOf("$md$")>=0)'));
+});
+
+function buildTinyZip(entries) {
+    const crcTable=new Uint32Array(256);
+    for (let i=0;i<256;i++) {
+        let c=i;
+        for (let b=0;b<8;b++) c=(c>>>1)^(c&1?0xedb88320:0);
+        crcTable[i]=c>>>0;
+    }
+    const crc32=buf=>{
+        let crc=0xffffffff;
+        for (let i=0;i<buf.length;i++) crc=(crc>>>8)^crcTable[(crc^buf[i])&0xff];
+        return (crc^0xffffffff)>>>0;
+    };
+    const local=[],central=[];
+    let off=0;
+    for (const e of entries) {
+        const name=Buffer.from(e.name,"utf8");
+        const raw=Buffer.from(e.data,"utf8");
+        const crc=crc32(raw);
+        const lh=Buffer.alloc(30);
+        lh.writeUInt32LE(0x04034b50,0);lh.writeUInt16LE(20,4);lh.writeUInt16LE(0,8);
+        lh.writeUInt32LE(crc,14);lh.writeUInt32LE(raw.length,18);lh.writeUInt32LE(raw.length,22);
+        lh.writeUInt16LE(name.length,26);
+        local.push(lh,name,raw);
+        const ch=Buffer.alloc(46);
+        ch.writeUInt32LE(0x02014b50,0);ch.writeUInt16LE(20,4);ch.writeUInt16LE(20,6);ch.writeUInt16LE(0,10);
+        ch.writeUInt32LE(crc,16);ch.writeUInt32LE(raw.length,20);ch.writeUInt32LE(raw.length,24);
+        ch.writeUInt16LE(name.length,28);ch.writeUInt32LE(off,42);
+        central.push(ch,name);
+        off+=30+name.length+raw.length;
+    }
+    const cd=Buffer.concat(central);
+    const eocd=Buffer.alloc(22);
+    eocd.writeUInt32LE(0x06054b50,0);eocd.writeUInt16LE(entries.length,8);eocd.writeUInt16LE(entries.length,10);
+    eocd.writeUInt32LE(cd.length,12);eocd.writeUInt32LE(off,16);
+    return new Uint8Array(Buffer.concat([...local,cd,eocd]));
+}
+
+function makeMockStorage() {
+    const m=new Map();
+    return {
+        getItem:k=>m.has(k)?m.get(k):null,
+        setItem:(k,v)=>{m.set(k,String(v));},
+        removeItem:k=>{m.delete(k);}
+    };
+}
+
+test("engineRecoverFromFailure clears stale held session on in-place vanilla fallback and preserves root cause over secondary init errors",()=>{
+    const ss=makeMockStorage(),ls=makeMockStorage(),issues=[];
+    const ctx=vm.createContext({
+        console:{log(){},warn(){},error(){}},TextEncoder,TextDecoder,performance,setTimeout,clearTimeout,atob,btoa,URL,
+        sessionStorage:ss,localStorage:ls,
+        MinecraftWeb:{modFailure:i=>issues.push(i)}
+    });
+    ctx.window=ctx.self=ctx.globalThis=ctx;
+    new vm.Script(source).runInContext(ctx);
+    ctx.__minecraftEngineParts={wasm:"classes263m.wasm"};
+
+    // 1. In-place vanilla fallback must clear stale held session (never poison next reload) and avoid duplicate reports.
+    ss.setItem("minecraft.webmods.session",JSON.stringify({held:"stale previous error"}));
+    ctx.__minecraftEngineSite={mode:"engine",detail:"",side:"client",files:{},asked:{"broken.jar":true},open:"",fabric:false};
+    ctx.__minecraftLastModError="java.lang.IllegalStateException: Config not yet available";
+    const secondaryErr={__cls:"java/lang/NoClassDefFoundError",detailMessage:"Class initialization previously failed"};
+    const rec=ctx.EaglerJvmTranslator.engineRecoverFromFailure(secondaryErr,"Starting game with mods");
+    assert.equal(rec.action,"vanilla");
+    assert.equal(rec.persisted,false);
+    assert.equal(ss.getItem("minecraft.webmods.session"),null);
+    assert.ok(rec.detail.includes("IllegalStateException: Config not yet available"),rec.detail);
+    assert.ok(!rec.detail.includes("Class initialization previously failed"),rec.detail);
+    assert.equal(issues.length,1,"engineAbandon must not duplicate modFailure report");
+
+    // 2. Secondary exception from mod beta must still disable originating culprit alpha (not beta), and skip Mixin left-out warnings.
+    issues.length=0;
+    const modA={id:"alpha",file:"alpha.jar",version:"1.0",json:{name:"Alpha Mod"}};
+    const modB={id:"beta",file:"beta.jar",version:"1.0",json:{name:"Beta Mod"}};
+    const byId=new Map([["alpha",modA],["beta",modB]]);
+    ctx.__minecraftLastModError=null;
+    ctx.__minecraftLastModCulprit={modId:"alpha",userModId:"alpha",frames:["com.alpha.Init.<clinit>"],detail:"java.lang.NoSuchMethodError: net/foo/Bar.baz()V",ts:Date.now()};
+    ctx.__minecraftEngineSite={
+        mode:"engine",detail:"",side:"client",files:{},asked:{"alpha.jar":true,"beta.jar":true},open:"",fabric:false,
+        engine:{
+            runtime:{_modLoader:{byId,mods:[modA,modB]}},
+            records:[
+                {filename:"alpha.jar",id:"alpha",name:"Alpha Mod",version:"1.0",errors:["Mixin a.json:Foo left out: optional","java.lang.NoSuchMethodError: net/foo/Bar.baz()V"]},
+                {filename:"beta.jar",id:"beta",name:"Beta Mod",version:"1.0",errors:[]}
+            ]
+        }
+    };
+    const secFromBeta={__cls:"java/lang/NoClassDefFoundError",detailMessage:"Class initialization previously failed",_culpritModId:"beta"};
+    const rec2=ctx.EaglerJvmTranslator.engineRecoverFromFailure(secFromBeta,"Starting game with mods");
+    assert.equal(rec2.action,"reload");
+    assert.equal(rec2.culprit,"Alpha Mod");
+    assert.equal(rec2.filename,"alpha.jar");
+    assert.ok(rec2.detail.includes("NoSuchMethodError: net/foo/Bar.baz()V"),rec2.detail);
+    assert.ok(!rec2.detail.includes("Mixin a.json"),rec2.detail);
+
+    // 3. Console fallback must scrub auth tokens before storing in detail/failedMods/sessionStorage.
+    issues.length=0;
+    ctx.__minecraftLastModError=null;
+    ctx.__minecraftLastModCulprit=null;
+    ctx.__minecraftLastConsoleError="java.lang.IllegalStateException: bearer secret_tok_1234567890 failed";
+    ctx.__minecraftEngineSite={mode:"engine",detail:"",side:"client",files:{},asked:{"broken.jar":true},open:"",fabric:false};
+    const rec3=ctx.EaglerJvmTranslator.engineRecoverFromFailure(secondaryErr,"Starting game with mods",{persistHeld:true});
+    assert.equal(rec3.action,"vanilla");
+    assert.equal(rec3.persisted,true);
+    assert.ok(!rec3.detail.includes("secret_tok_1234567890"),rec3.detail);
+    const saved=JSON.parse(ss.getItem("minecraft.webmods.session"));
+    assert.ok(saved&&typeof saved.held==="string"&&!saved.held.includes("secret_tok_1234567890"),saved&&saved.held);
+
+    // 4. Offline persistHeld when both storages fail returns persisted=false and preserves engineTries.
+    const brokenStorage={getItem(){return null;},setItem(){throw new Error("quota");},removeItem(){}};
+    const ctxFail=vm.createContext({
+        console:{log(){},warn(){},error(){}},TextEncoder,TextDecoder,performance,setTimeout,clearTimeout,atob,btoa,URL,
+        sessionStorage:brokenStorage,localStorage:{
+            getItem:k=>k==="minecraft.webmods.engineTries"?"2":null,
+            setItem(){throw new Error("quota");},
+            removeItem(k){if(k==="minecraft.webmods.engineTries")triesCleared=true;}
+        },
+        MinecraftWeb:{modFailure(){}}
+    });
+    let triesCleared=false;
+    ctxFail.window=ctxFail.self=ctxFail.globalThis=ctxFail;
+    new vm.Script(source).runInContext(ctxFail);
+    ctxFail.__minecraftEngineParts={wasm:"classes263m.wasm"};
+    ctxFail.__minecraftEngineSite={mode:"engine",detail:"",side:"client",files:{},asked:{"broken.jar":true},open:"",fabric:false};
+    const recFail=ctxFail.EaglerJvmTranslator.engineRecoverFromFailure(new Error("fatal"),"Starting game with mods",{persistHeld:true});
+    assert.equal(recFail.action,"vanilla");
+    assert.equal(recFail.persisted,false);
+    assert.equal(triesCleared,false,"engineTries must not reset when held session could not be persisted");
+});
+
+test("shell extractBootErrorDetail prefers specific root cause over secondary Class initialization previously failed",()=>{
+    const shellSrc=readFileSync(new URL("../../target_teavm_263/wasm-gc/minecraft-web-shell.js",import.meta.url),"utf8");
+    const reported=[];
+    const noop=()=>{};
+    const doc={
+        documentElement:{style:{setProperty:noop}},
+        body:{appendChild:noop},
+        getElementById:()=>null,
+        querySelector:()=>null,
+        createElement:()=>({style:{},classList:{add:noop,remove:noop,contains:()=>false},setAttribute:noop,appendChild:noop,addEventListener:noop}),
+        addEventListener:noop
+    };
+    const ctx=vm.createContext({
+        console:{log:noop,info:noop,warn:noop,error:noop},document:doc,URL,URLSearchParams,Map,Set,
+        navigator:{userAgent:"Mozilla/5.0"},location:{search:"",href:"https://example.test/",origin:"https://example.test",protocol:"https:"},
+        history:{replaceState:noop},localStorage:makeMockStorage(),sessionStorage:makeMockStorage(),
+        innerWidth:1280,innerHeight:720,devicePixelRatio:1,
+        performance:{now:()=>0},fetch:()=>Promise.resolve({ok:true}),
+        requestAnimationFrame:()=>1,cancelAnimationFrame:noop,
+        setTimeout:()=>1,clearTimeout:noop,addEventListener:noop,removeEventListener:noop
+    });
+    ctx.window=ctx.self=ctx.globalThis=ctx;
+    new vm.Script(shellSrc).runInContext(ctx);
+    ctx.MinecraftWeb.modFailure=issue=>reported.push(issue);
+
+    ctx.__minecraftLastModError="java.lang.UnsupportedOperationException: sun.misc.Unsafe.putFloat raw address access is disabled";
+    ctx.MinecraftWeb.modBootFailure("Starting game with mods",{__cls:"java/lang/NoClassDefFoundError",detailMessage:"Class initialization previously failed"});
+    assert.equal(reported.length,1);
+    assert.ok(reported[0].detail.includes("UnsupportedOperationException"),reported[0].detail);
+    assert.ok(!reported[0].detail.includes("Class initialization previously failed"),reported[0].detail);
+
+    // Fallback when only secondary error is present (including plain JS Error with stack trace).
+    reported.length=0;
+    ctx.__minecraftLastModError=null;
+    ctx.__minecraftLastConsoleError=null;
+    ctx.MinecraftWeb.modBootFailure("Starting game with mods",new Error("Class initialization previously failed"));
+    assert.equal(reported.length,1);
+    assert.ok(reported[0].detail.includes("Class initialization previously failed"),reported[0].detail);
+
+    // Prefixed console secondary error must not overwrite an existing root cause.
+    ctx.console.error("java.lang.IllegalStateException: real root cause");
+    ctx.console.error("[mods] beta","java.lang.NoClassDefFoundError: Could not initialize class pkg.Box");
+    assert.ok(ctx.__minecraftLastConsoleError.includes("real root cause"),ctx.__minecraftLastConsoleError);
+});
+
+test("planEngineMods cleanly sets aside unsupported native renderer mods across sides, nested JiJ, and held records",()=>{
+    const ctx=vm.createContext({console:{log(){},warn(){},error(){}},TextEncoder,TextDecoder,performance,setTimeout,clearTimeout,atob,btoa,URL});
+    ctx.window=ctx.self=ctx.globalThis=ctx;
+    new vm.Script(source).runInContext(ctx);
+    const makeModJar=(filename,fmj,extra=[])=>({filename,bytes:buildTinyZip([{name:"fabric.mod.json",data:JSON.stringify(Object.assign({schemaVersion:1,version:"1.0.0"},fmj))},...extra])});
+    const nestedHelper=makeModJar("sodium-helper.jar",{id:"sodium-helper",name:"Sodium Helper",environment:"*",depends:{minecraft:"26.3"}});
+    const sodiumJar=makeModJar("sodium-0.9.4.jar",{id:"sodium",name:"Sodium",environment:"client",depends:{minecraft:"26.3"},jars:[{file:"META-INF/jars/sodium-helper.jar"}]},[{name:"META-INF/jars/sodium-helper.jar",data:Buffer.from(nestedHelper.bytes)}]);
+    const sodiumExtraJar=makeModJar("sodium-extra-0.9.7.jar",{id:"sodium-extra",name:"Sodium Extra",environment:"*",depends:{minecraft:"26.3",sodium:">=0.6.0","fabric-api":"*"}});
+    const helperUserJar=makeModJar("helper-user-1.0.jar",{id:"helper-user",name:"Helper User",environment:"*",depends:{minecraft:"26.3","sodium-helper":"*"}});
+    const irisJar=makeModJar("iris-1.8.0.jar",{id:"iris",name:"Iris",environment:"client",depends:{minecraft:"26.3"}});
+    const zoomifyJar=makeModJar("zoomify-2.14.0.jar",{id:"zoomify",name:"Zoomify",environment:"client",depends:{minecraft:"26.3"}});
+
+    const plan=ctx.EaglerJvmTranslator.planEngineMods([sodiumJar,sodiumExtraJar,helperUserJar,irisJar,zoomifyJar],{side:"client"});
+    const byId=Object.fromEntries(plan.map(r=>[r.id,r]));
+    assert.equal(byId.sodium.status,"inactive");
+    assert.match(byId.sodium.reason,/OpenGL|browser renderer/i);
+    assert.equal(byId["sodium-extra"].status,"inactive");
+    assert.equal(byId["sodium-extra"].blocked,true);
+    assert.match(byId["sodium-extra"].reason,/Needs Sodium.*browser renderer/i);
+    assert.equal(byId["helper-user"].status,"inactive","nested JiJ inside excluded Sodium must not leak");
+    assert.equal(byId.iris.status,"inactive");
+    assert.match(byId.iris.reason,/shader packs/i);
+    assert.equal(byId.zoomify.status,"active");
+
+    // Server side: common addon depending on client-only Sodium must also be set aside and not trigger server engine or Fabric API.
+    const srvPlan=ctx.EaglerJvmTranslator.planEngineMods([sodiumJar,sodiumExtraJar],{side:"server"});
+    assert.equal(srvPlan.find(r=>r.id==="sodium-extra").status,"inactive");
+    assert.equal(ctx.EaglerJvmTranslator.engineJarsNeedServer([sodiumJar,sodiumExtraJar]),false);
+    assert.equal(ctx.EaglerJvmTranslator.engineLacksFabric([sodiumJar,sodiumExtraJar],{side:"client"}),"");
+
+    // Held records: blocked addon must stay inactive (needsRestart=false), not request reload.
+    ctx.__minecraftEngineParts={wasm:"classes263m.wasm"};
+    ctx.__minecraftEngineSite={mode:"none",detail:"",side:"client",files:{},asked:{},open:"",fabric:false};
+    const held=ctx.EaglerJvmTranslator.loadJarBatch([sodiumJar,sodiumExtraJar]);
+    const heldExtra=held.find(r=>r.id==="sodium-extra");
+    assert.equal(heldExtra.runtimeStatus,"inactive");
+    assert.equal(heldExtra.needsRestart,false);
+});
+
+test("adopted EntityType$Builder synthesizes 1.21 build(String) shim delegating to 26.3 build(ResourceKey)",()=>{
+    const ctx=vm.createContext({console:{log(){},warn(){},error(){}},TextEncoder,TextDecoder,performance,setTimeout,clearTimeout,atob,btoa,URL});
+    ctx.window=ctx.self=ctx.globalThis=ctx;
+    new vm.Script(source).runInContext(ctx);
+    const ETB="net/minecraft/world/entity/EntityType$Builder";
+    const ID="net/minecraft/resources/Identifier";
+    const RK="net/minecraft/resources/ResourceKey";
+    const REG="net/minecraft/core/registries/Registries";
+    const bNew="(Lnet/minecraft/resources/ResourceKey;)Lnet/minecraft/world/entity/EntityType;";
+    const bOld="(Ljava/lang/String;)Lnet/minecraft/world/entity/EntityType;";
+    const table={
+        allocs:[],
+        strings:[
+            ETB,"build",bNew,
+            ID,"tryParse","(Ljava/lang/String;)Lnet/minecraft/resources/Identifier;","withDefaultNamespace",
+            RK,"create","(Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/resources/Identifier;)Lnet/minecraft/resources/ResourceKey;",
+            REG,"ENTITY_TYPE","Lnet/minecraft/resources/ResourceKey;"
+        ],
+        classes:[
+            [0,-1,1,0,[],[1,2,1,1],[]],
+            [3,-1,17,0,[],[4,5,9,1,6,5,9,1],[]],
+            [7,-1,1,0,[],[8,9,9,1],[]],
+            [10,-1,1,0,[],[],[11,12,25,1]]
+        ]
+    };
+    const r=ctx.EaglerJvmTranslator.createRuntime({engine:{table,keepStandIns:true,classBytes:()=>null,ported:{}}});
+    const received=[];
+    const regKeyObj={__cls:RK,__e:{reg:"entity_type"},kind:"ENTITY_TYPE"};
+    const builtEntity={__cls:"net/minecraft/world/entity/EntityType",__e:{built:true}};
+    const builderRef={builder:true};
+    const builderObj={__cls:ETB,__e:builderRef};
+    const eng={
+        x_thread:()=>({}),
+        c_0:i=>({cls:i}),
+        x_initializeClass(){},
+        x_js:e=>e&&e._js||e,
+        x_text:s=>String(s),
+        t__L_0:()=>regKeyObj,
+        t_L_L_0(_slot,self,rk){received.push({self,rk});return builtEntity;},
+        t_S_L_0(slot,_self,str){
+            if (slot===0) return str==="bad space!"?null:{__cls:ID,__e:{id:str},id:str};
+            return {__cls:ID,__e:{id:"minecraft:"+str},id:"minecraft:"+str};
+        },
+        t_LL_L_0(_slot,_self,reg,id){return {__cls:RK,__e:{reg,id},reg,id};}
+    };
+    r._engine.attach(eng);
+    // Register the shim's target classes and invoke old 1.21 build(String) with plain String, wrapped java/lang/String, null, and invalid strings.
+    const res1=r.invokeVirtual(builderObj,"build",bOld,["cave_dweller:cave_dweller"]);
+    assert.equal(res1,builtEntity);
+    const wrappedJavaStr={__cls:"java/lang/String",__value:"modname:mob"};
+    const resWrapped=r.invokeVirtual(builderObj,"build",bOld,[wrappedJavaStr]);
+    assert.equal(resWrapped,builtEntity);
+    const res2=r.invokeVirtual(builderObj,"build",bOld,[null]);
+    assert.equal(res2,builtEntity);
+    const res3=r.invokeVirtual(builderObj,"build",bOld,["bad space!"]);
+    assert.equal(res3,builtEntity);
+    assert.equal(received.length,4);
+    assert.equal(received[0].self,builderRef);
+    assert.equal(received[0].rk.id.id,"cave_dweller:cave_dweller");
+    assert.equal(received[1].rk.id.id,"modname:mob");
+    assert.equal(received[2].rk.id.id,"minecraft:entity");
+    assert.equal(received[3].rk.id.id,"minecraft:entity");
+
+    // Reflection must also discover the synthesized build(String) overload.
+    const etbClsObj=r.getClassObject(ETB);
+    const strClsObj=r.getClassObject("java/lang/String");
+    const paramsArr=r._newObjectArray("java/lang/Class",1);
+    paramsArr[0]=strClsObj;
+    const refM=r.invokeVirtual(etbClsObj,"getMethod","(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;",["build",paramsArr]);
+    assert.ok(refM!=null,"Class.getMethod('build', String.class) must succeed");
+    const refDecl=r.invokeVirtual(etbClsObj,"getDeclaredMethod","(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;",["build",paramsArr]);
+    assert.ok(refDecl!=null,"Class.getDeclaredMethod('build', String.class) must succeed");
 });

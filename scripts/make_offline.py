@@ -3913,12 +3913,15 @@ window.__minecraftBootMain = async function (__ctx) {
 				var rec = null;
 				try {
 					if (window.EaglerJvmTranslator && typeof window.EaglerJvmTranslator.engineRecoverFromFailure === "function") {
-						rec = window.EaglerJvmTranslator.engineRecoverFromFailure(err, "Starting game with mods");
+						rec = window.EaglerJvmTranslator.engineRecoverFromFailure(err, "Starting game with mods", { persistHeld: true });
 					}
 				} catch (_re) {}
 				if (!rec && shell.modBootFailure) { shell.modBootFailure("Starting game with mods", err); }
-				var notice = (rec && rec.culprit ? rec.culprit + " failed to load" : "A mod failed to load")
-					+ (rec && rec.isolated ? " \u2014 restarting without it..." : " \u2014 restarting without broken mods...");
+				if (!rec || (rec.action !== "reload" && rec.persisted !== true)) {
+					return false;
+				}
+				var notice = (rec.culprit ? rec.culprit + " failed to load" : "A mod failed to load")
+					+ (rec.isolated ? " \u2014 restarting without it..." : " \u2014 restarting without broken mods...");
 				if (shell && typeof shell.bootRecovery === "function") {
 					shell.bootRecovery("mods", notice);
 				} else {
@@ -4166,9 +4169,9 @@ window.__minecraftBootMain = async function (__ctx) {
 			if (startingMods) {
 				try {
 					var catchRec = window.EaglerJvmTranslator && typeof window.EaglerJvmTranslator.engineRecoverFromFailure === "function"
-						? window.EaglerJvmTranslator.engineRecoverFromFailure(error, "Starting game with mods")
+						? window.EaglerJvmTranslator.engineRecoverFromFailure(error, "Starting game with mods", { persistHeld: true })
 						: null;
-					if (catchRec) {
+					if (catchRec && (catchRec.action === "reload" || catchRec.persisted === true)) {
 						var catchNotice = (catchRec.culprit ? catchRec.culprit + " failed to load" : "A mod failed to load")
 							+ " \u2014 restarting without broken mods...";
 						if (shell && typeof shell.bootRecovery === "function") { shell.bootRecovery("mods", catchNotice); }

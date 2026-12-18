@@ -6614,9 +6614,38 @@
 
 		session.emitProg("Resolving dependencies for " + rootTitle + "...", 0, 1, 0, 0);
 
+		function formatLoaderLabel(loaders) {
+			var nice = { fabric: "Fabric", quilt: "Quilt", forge: "Forge", neoforge: "NeoForge", datapack: "Datapack", iris: "Iris", optifine: "OptiFine" };
+			var out = [];
+			if (!Array.isArray(loaders)) { return ""; }
+			for (var i = 0; i < loaders.length; i++) {
+				var k = String(loaders[i] || "").trim().toLowerCase();
+				if (!k) { continue; }
+				var label = nice[k] || (k.charAt(0).toUpperCase() + k.slice(1));
+				if (out.indexOf(label) < 0) { out.push(label); }
+			}
+			return out.join("/");
+		}
+
+		function validateRootVersion(ver) {
+			if (!ver) { throw new Error("No downloadable version found for " + rootTitle); }
+			var strictRootMod = (rootType === "mod" && (preferredLoader === "fabric" || preferredLoader === "quilt"));
+			if (!strictRootMod) { return ver; }
+			var vLoaders = Array.isArray(ver.loaders) ? ver.loaders : [];
+			if (vLoaders.length && loaderCompatibilityRank(vLoaders, preferredLoader) < 0) {
+				throw new Error(rootTitle + (ver.versionNumber ? " (" + ver.versionNumber + ")" : "") + " only supports " + formatLoaderLabel(vLoaders) + " (Webcraft requires Fabric or Quilt)");
+			}
+			var vGvs = Array.isArray(ver.gameVersions) ? ver.gameVersions : [];
+			if (vGvs.length && !vGvs.some(isCompatMcVersion)) {
+				var latestVerMc = pickLatestMcVersion(vGvs);
+				throw new Error(rootTitle + (ver.versionNumber ? " (" + ver.versionNumber + ")" : "") + " is built for Minecraft " + (latestVerMc || vGvs[0]) + " (Webcraft runs 26.3 with 1.21.x compat)");
+			}
+			return ver;
+		}
+
 		function loadRootVersion() {
 			if (rootVersionId) {
-				return getVersion(rootVersionId);
+				return getVersion(rootVersionId).then(validateRootVersion);
 			}
 			var targetId = rootProjectId || rootSlug;
 			if (!targetId) {
@@ -6628,10 +6657,67 @@
 				}
 				return list;
 			}).then(function (list) {
-				if (!list.length) { throw new Error("No downloadable files found for " + rootTitle); }
-				var picked = pickMatchingDepVersion(list, session.defaultMcVersions, preferredLoader);
-				if (!picked) { throw new Error("No compatible " + (preferredLoader || "downloadable") + " version found for " + rootTitle); }
-				return picked;
+				if (!list.length) {
+					if (rootType === "mod" && (preferredLoader === "fabric" || preferredLoader === "quilt")) {
+						return session.fetchProjectMeta(targetId).then(function (meta) {
+							var loaders = meta && Array.isArray(meta.loaders) ? meta.loaders : [];
+							var hasCompatLoader = loaders.some(function (l) {
+								var lc = String(l || "").toLowerCase();
+								return lc === "fabric" || lc === "quilt";
+							});
+							if (loaders.length && !hasCompatLoader) {
+								throw new Error(rootTitle + " only supports " + formatLoaderLabel(loaders) + " (Webcraft requires Fabric or Quilt)");
+							}
+							throw new Error("No Fabric or Quilt files found for " + rootTitle);
+						});
+					}
+					throw new Error("No downloadable files found for " + rootTitle);
+				}
+				var strictRootMc = (rootType === "mod" && (preferredLoader === "fabric" || preferredLoader === "quilt"));
+				var picked = pickMatchingDepVersion(list, session.defaultMcVersions, preferredLoader, strictRootMc ? { strictMc: true } : null);
+				if (!picked && strictRootMc && preferredLoader === "fabric") {
+					return getVersions(targetId, { loader: "quilt", maxResults: 120 }).then(function (qList) {
+						var combined = list.concat(Array.isArray(qList) ? qList : []);
+						var qPicked = pickMatchingDepVersion(combined, session.defaultMcVersions, preferredLoader, { strictMc: true });
+						if (qPicked) { return validateRootVersion(qPicked); }
+						var allGvs = [];
+						for (var gi = 0; gi < combined.length; gi++) {
+							var gvs = combined[gi] && Array.isArray(combined[gi].gameVersions) ? combined[gi].gameVersions : [];
+							for (var gj = 0; gj < gvs.length; gj++) { allGvs.push(gvs[gj]); }
+						}
+						var latestMc = pickLatestMcVersion(allGvs);
+						if (latestMc) {
+							throw new Error(rootTitle + " only has Fabric/Quilt builds up to Minecraft " + latestMc + " (Webcraft runs 26.3 with 1.21.x compat)");
+						}
+						throw new Error("No compatible " + preferredLoader + " version found for " + rootTitle);
+					}, function () {
+						var allGvs = [];
+						for (var gi = 0; gi < list.length; gi++) {
+							var gvs = list[gi] && Array.isArray(list[gi].gameVersions) ? list[gi].gameVersions : [];
+							for (var gj = 0; gj < gvs.length; gj++) { allGvs.push(gvs[gj]); }
+						}
+						var latestMc = pickLatestMcVersion(allGvs);
+						if (latestMc) {
+							throw new Error(rootTitle + " only has Fabric/Quilt builds up to Minecraft " + latestMc + " (Webcraft runs 26.3 with 1.21.x compat)");
+						}
+						throw new Error("No compatible " + preferredLoader + " version found for " + rootTitle);
+					});
+				}
+				if (!picked) {
+					if (strictRootMc) {
+						var allGvs2 = [];
+						for (var g2 = 0; g2 < list.length; g2++) {
+							var gvs2 = list[g2] && Array.isArray(list[g2].gameVersions) ? list[g2].gameVersions : [];
+							for (var g3 = 0; g3 < gvs2.length; g3++) { allGvs2.push(gvs2[g3]); }
+						}
+						var latestMc2 = pickLatestMcVersion(allGvs2);
+						if (latestMc2) {
+							throw new Error(rootTitle + " only has Fabric/Quilt builds up to Minecraft " + latestMc2 + " (Webcraft runs 26.3 with 1.21.x compat)");
+						}
+					}
+					throw new Error("No compatible " + (preferredLoader || "downloadable") + " version found for " + rootTitle);
+				}
+				return validateRootVersion(picked);
 			});
 		}
 

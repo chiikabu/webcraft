@@ -313,19 +313,32 @@
 		return !t || t === "Error" || t === "JavaError" || t === "Exception" || t === "Throwable"
 			|| t === "(could not fetch message)" || t === "[object Object]" || t === "undefined" || t === "null";
 	}
+	function isSecondaryInitErrText(s) {
+		if (!s) return false;
+		var t = String(s).trim();
+		if (/(?:\[caused by |Caused by:)/i.test(t) && !/caused by[:\s]+(?:java\.lang\.NoClassDefFoundError:\s*)?(?:Class initialization previously failed|Could not initialize class\b)/i.test(t)) {
+			return false;
+		}
+		return /Class initialization previously failed/i.test(t)
+			|| /NoClassDefFoundError:\s*Could not initialize class\b/i.test(t);
+	}
 	function extractBootErrorDetail(error) {
 		var parts = [];
+		var secondaryParts = [];
+		function pushUniq(arr, s) {
+			for (var i = 0; i < arr.length; i++) {
+				if (arr[i].indexOf(s) >= 0 || s.indexOf(arr[i]) >= 0) {
+					if (s.length > arr[i].length) arr[i] = s;
+					return;
+				}
+			}
+			arr.push(s);
+		}
 		function add(v) {
 			if (!v) return;
 			var s = String(v).trim();
 			if (isGenericErrText(s)) return;
-			for (var i = 0; i < parts.length; i++) {
-				if (parts[i].indexOf(s) >= 0 || s.indexOf(parts[i]) >= 0) {
-					if (s.length > parts[i].length) parts[i] = s;
-					return;
-				}
-			}
-			parts.push(s);
+			pushUniq(isSecondaryInitErrText(s) ? secondaryParts : parts, s);
 		}
 		if (typeof error === "string") {
 			add(error);
@@ -352,7 +365,7 @@
 		if (window.__minecraftLastConsoleError) add(window.__minecraftLastConsoleError);
 		// If we only have a bare Java exception class (e.g. "java.lang.AssertionError") with no message or location,
 		// also append top JS/JVM stack frames so the error is always actionable.
-		var needsMoreDetail = parts.length === 0 || (parts.length === 1 && /^[a-z0-9_$.]+$/i.test(parts[0]));
+		var needsMoreDetail = (parts.length === 0 && secondaryParts.length === 0) || (parts.length === 1 && /^[a-z0-9_$.]+$/i.test(parts[0]));
 		if (needsMoreDetail && error && typeof error === "object" && error.stack) {
 			var lines = String(error.stack).split(/\r?\n/);
 			for (var li = 0; li < lines.length && parts.length < 3; li++) {
@@ -360,10 +373,11 @@
 				if (!isGenericErrText(ln)) add(ln);
 			}
 		}
-		if (parts.length === 0 && error && typeof error === "object" && error.name && !isGenericErrText(error.name)) {
+		if (parts.length === 0 && secondaryParts.length === 0 && error && typeof error === "object" && error.name && !isGenericErrText(error.name)) {
 			add(error.name);
 		}
-		return parts.length > 0 ? parts.slice(0, 3).join(" | ") : "Unhandled Java exception during mod startup (open browser console F12 for full stack)";
+		var chosen = parts.length > 0 ? parts : secondaryParts;
+		return chosen.length > 0 ? chosen.slice(0, 3).join(" | ") : "Unhandled Java exception during mod startup (open browser console F12 for full stack)";
 	}
 	try {
 		if (typeof console !== "undefined" && typeof console.error === "function" && !console.__mcwebErrHook) {
@@ -379,7 +393,9 @@
 							return "";
 						}).join(" ").trim();
 						if (joined && /(?:Caused by:|ReportedException:|AssertionError|NoSuchMethodError|NoClassDefFoundError|LinkageError|VerifyError|IllegalStateException|NullPointerException|ClassCastException|java\.lang\.(?:Error|Exception|RuntimeException))/i.test(joined)) {
-							window.__minecraftLastConsoleError = joined.slice(0, 600);
+							if (!isSecondaryInitErrText(joined) || !window.__minecraftLastConsoleError) {
+								window.__minecraftLastConsoleError = joined.slice(0, 600);
+							}
 						}
 					} catch (_ce) {}
 					return origConsoleErr.apply(console, arguments);

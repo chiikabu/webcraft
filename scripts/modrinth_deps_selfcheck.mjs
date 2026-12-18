@@ -96,9 +96,10 @@ function version(p, number, gameVersions, fmj, deps, loaders) {
 	return v;
 }
 const json = (o, status) => new Response(JSON.stringify(o), { status: status || 200, headers: { "content-type": "application/json" } });
+let jarDownloadCount = 0;
 function mockFetch(url) {
 	const u = new URL(url);
-	if (files.has(url)) return new Response(files.get(url), { status: 200, headers: { "content-type": "application/java-archive" } });
+	if (files.has(url)) { jarDownloadCount++; return new Response(files.get(url), { status: 200, headers: { "content-type": "application/java-archive" } }); }
 	if (u.hostname !== "api.modrinth.com") return json({ error: "host" }, 404);
 	const parts = u.pathname.split("/").filter(Boolean).map(decodeURIComponent); // v2, project, x, version
 	if (parts[1] === "search") {
@@ -236,6 +237,23 @@ version(FRESH_RP, "1.9.2", ["26.3"], { id: "fresh_rp" }, [
 	{ project_id: FORGE_ONLY.id, version_id: null, dependency_type: "required" },
 ], ["minecraft"]);
 
+// I: Forge-only root mod (like DontCry / The One Who Watches / The Mimicer) must fail with a clear loader message.
+const DONTCRY = project("dontcry", { title: "DontCry (Horror)", loaders: ["forge"] });
+const dontcryForgeVer = version(DONTCRY, "1.0.0-forge", ["1.20.1"], { id: "dontcry" }, [], ["forge"]);
+
+// J: 1.20.1-only Fabric root mod (like The Man from the Fog / goat_man) must be rejected BEFORE download.
+const MAN_FOG = project("the-man-from-the-fog-fabric", { title: "The Man from the Fog", loaders: ["fabric"] });
+const manFogVer = version(MAN_FOG, "1.1.1", ["1.20.1"], { id: "man_from_the_fog", depends: { minecraft: "1.20.1" } }, [], ["fabric"]);
+
+// K: 1.21.1 Fabric root mod still installs cleanly via 1.21.x compatibility.
+const COMPAT_121 = project("compat-121-mod", { title: "Compat 1.21 Mod", loaders: ["fabric"] });
+version(COMPAT_121, "2.0.0+1.21.1", ["1.21.1"], { id: "compat121", depends: { minecraft: ">=1.21 <1.22" } }, [], ["fabric"]);
+
+// L: Project with old Fabric 1.20.1 and modern Quilt 26.3 must select Quilt 26.3 instead of failing at 1.20.1.
+const QUILT_FALLBACK = project("quilt-263-mod", { title: "Quilt 26.3 Mod", loaders: ["fabric", "quilt"] });
+version(QUILT_FALLBACK, "1.0.0-fabric-1.20.1", ["1.20.1"], { id: "quilt263" }, [], ["fabric"]);
+version(QUILT_FALLBACK, "2.0.0-quilt-26.3", ["26.3"], { id: "quilt263" }, [], ["quilt"]);
+
 // ---- run ----------------------------------------------------------------------------------------
 const api = loadApi();
 
@@ -277,6 +295,46 @@ const h = {
 check(has(h, "fresh-rp", "1.9.2"), "H: resource pack root version resolves cleanly", h.text);
 check(has(h, "entity-model-features", "2.0.0-fabric"), "H: resource pack mod dependency selects Fabric build, not Forge", h.text);
 check(!has(h, "entity-model-features", "2.0.0-forge") && !has(h, "optiforge-only"), "H: resource pack skips Forge/Forge-only mod dependencies", h.text);
+
+const dlBeforeReject = jarDownloadCount;
+let forgeOnlyErr = "";
+try {
+	await plan(api, DONTCRY);
+} catch (err) {
+	forgeOnlyErr = String(err && err.message ? err.message : err);
+}
+check(/only supports Forge.*Fabric or Quilt/i.test(forgeOnlyErr), "I: Forge-only root mod reports clear loader error instead of generic missing files", forgeOnlyErr);
+
+let forgeExplicitErr = "";
+try {
+	await api.resolveInstallPlan({ projectId: DONTCRY.id, slug: DONTCRY.slug, title: DONTCRY.title, projectType: "mod", versionId: dontcryForgeVer.id, loader: "fabric", installed: [] });
+} catch (err) {
+	forgeExplicitErr = String(err && err.message ? err.message : err);
+}
+check(/only supports Forge.*Fabric or Quilt/i.test(forgeExplicitErr), "I2: explicit Forge versionId is also rejected before download", forgeExplicitErr);
+
+let oldMcErr = "";
+try {
+	await plan(api, MAN_FOG);
+} catch (err) {
+	oldMcErr = String(err && err.message ? err.message : err);
+}
+check(/only has Fabric\/Quilt builds up to Minecraft 1\.20\.1/i.test(oldMcErr), "J: 1.20.1-only Fabric root mod is rejected before download with clear MC version message", oldMcErr);
+
+let oldMcExplicitErr = "";
+try {
+	await api.resolveInstallPlan({ projectId: MAN_FOG.id, slug: MAN_FOG.slug, title: MAN_FOG.title, projectType: "mod", versionId: manFogVer.id, loader: "fabric", installed: [] });
+} catch (err) {
+	oldMcExplicitErr = String(err && err.message ? err.message : err);
+}
+check(/built for Minecraft 1\.20\.1/i.test(oldMcExplicitErr), "J2: explicit 1.20.1 Fabric versionId is also rejected before download", oldMcExplicitErr);
+check(jarDownloadCount === dlBeforeReject, "I/J: rejected Forge-only and 1.20.1-only mods trigger zero jar downloads", "downloads=" + (jarDownloadCount - dlBeforeReject));
+
+const k = await plan(api, COMPAT_121);
+check(has(k, "compat-121-mod", "2.0.0+1.21.1"), "K: 1.21.1 Fabric root mod still installs cleanly via 1.21.x compat", k.text);
+
+const l = await plan(api, QUILT_FALLBACK);
+check(has(l, "quilt-263-mod", "2.0.0-quilt-26.3"), "L: Quilt 26.3 fallback wins when Fabric only has 1.20.1", l.text);
 
 // F: Fabric version predicates, checked directly against the resolver's matcher.
 {

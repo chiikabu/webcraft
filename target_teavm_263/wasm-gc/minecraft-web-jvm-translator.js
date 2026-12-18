@@ -55403,6 +55403,11 @@ if(err.stack)scanStack(String(err.stack));}
 if(frames.length===0)scanStack(String(new Error().stack||""));
 const chosen=frames.length>0?frames:allFrames.slice(0,2);
 return{frames:chosen,modId:userModId||anyModId||null,userModId};}
+function isSecondaryInitError(s){
+if(!s)return false;
+const t=String(s);
+if(/(?:\[caused by |Caused by:)/i.test(t)&&!/caused by[:\s]+(?:java\.lang\.NoClassDefFoundError:\s*)?(?:Class initialization previously failed|Could not initialize class\b)/i.test(t))return false;
+return /Class initialization previously failed/i.test(t)||/NoClassDefFoundError:\s*Could not initialize class\b/i.test(t);}
 // The first line of a Java exception, plus up to three causes ("caused by"), plus the throwing Java frame.
 function formatErrorShort(err){
 if(!err)return"Unknown error";
@@ -74782,10 +74787,11 @@ if(j&&typeof j==="object"){
 if(stInfo.frames.length>0&&(!_IA(j._jvmFrames)||!j._jvmFrames.length))j._jvmFrames=stInfo.frames.slice(0,3);
 if(stInfo.modId&&!j._culpritModId)j._culpritModId=stInfo.modId;}
 const full=formatErrorShort(j);
-if(full)globalScope.__minecraftLastModError=full;
+const secondary=isSecondaryInitError(full);
+if(full&&(!secondary||!globalScope.__minecraftLastModError))globalScope.__minecraftLastModError=full;
 if(stInfo.userModId||stInfo.modId||stInfo.frames.length>0){
 const prevC=globalScope.__minecraftLastModCulprit;
-if(!prevC||stInfo.userModId||!prevC.userModId){
+if(!prevC||(!secondary&&(stInfo.userModId||!prevC.userModId||isSecondaryInitError(prevC.detail)))){
 globalScope.__minecraftLastModCulprit={modId:stInfo.modId,userModId:stInfo.userModId,frames:stInfo.frames.slice(0,3),detail:full,ts:Date.now()};}}
 }catch(_m){}
 let e;
@@ -75281,6 +75287,22 @@ here.set(c.name+".of"+of1,compiledFn(function(r,s){return r.invokeStatic(c.name,
 if(c.methodDefs["tryOf"+of2]===undefined){
 c.methodDefs["tryOf"+of2]={name:"tryOf",descriptor:of2,accessFlags:ACC_PUBLIC|ACC_STATIC,code:null};
 here.set(c.name+".tryOf"+of2,compiledFn(function(r,ns,p){return r.invokeStatic(c.name,"tryBuild",of2,[ns,p]);}));}}
+if(c.name==="net/minecraft/world/entity/EntityType$Builder"){
+const bDesc="(Ljava/lang/String;)Lnet/minecraft/world/entity/EntityType;",bKey="build"+bDesc;
+const bNew="(Lnet/minecraft/resources/ResourceKey;)Lnet/minecraft/world/entity/EntityType;";
+if(c.methodDefs[bKey]===undefined&&keysOf(ci).has("build"+bNew)){
+const bMd={name:"build",descriptor:bDesc,accessFlags:ACC_PUBLIC,code:null};
+c.methodDefs[bKey]=bMd;
+if(c.parsed&&_IA(c.parsed.methods))c.parsed.methods.push(bMd);
+here.set(c.name+"."+bKey,compiledFn(function(r,self,idStr){
+if(self==null)throw r.makeException(_NPE,null);
+const raw=idStr==null?"":String(r.asJsString(idStr)).trim();
+let ident=null;
+if(raw)ident=r.invokeStatic("net/minecraft/resources/Identifier","tryParse","(Ljava/lang/String;)Lnet/minecraft/resources/Identifier;",[raw]);
+if(ident==null)ident=r.invokeStatic("net/minecraft/resources/Identifier","withDefaultNamespace","(Ljava/lang/String;)Lnet/minecraft/resources/Identifier;",["entity"]);
+const regKey=r.getStatic("net/minecraft/core/registries/Registries","ENTITY_TYPE","Lnet/minecraft/resources/ResourceKey;");
+const rk=r.invokeStatic("net/minecraft/resources/ResourceKey","create","(Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/resources/Identifier;)Lnet/minecraft/resources/ResourceKey;",[regKey,ident]);
+return r.invokeVirtual(self,"build",bNew,[rk]);}));}}
 if(c.name==="net/minecraft/client/KeyMapping"){
 const kmCatCache=new Map();
 const resolveKmCat=function(r,catStr){
@@ -78266,6 +78288,12 @@ const ENGINE_LOADER="0.20.0";
 const ENGINE_PROVIDED={minecraft:1,java:1,fabricloader:1,"fabric-loader":1,mixinextras:1,"com_github_llamalad7_mixinextras":1};
 const ENGINE_GAME_VERSION="26.3";
 const ENGINE_COMPAT_VERSIONS=["26.3","26.2","26.1.2","26.1.1","26.1","1.21.11","1.21.10","1.21.9","1.21.8","1.21.7","1.21.6","1.21.5","1.21.4","1.21.3","1.21.2","1.21.1","1.21"];
+const ENGINE_UNSUPPORTED_RENDERER_MODS=new Map([
+["sodium","Sodium replaces Minecraft's native OpenGL renderer and cannot run in Webcraft's browser renderer"],
+["iris","Iris requires native desktop OpenGL shaders; use Webcraft's built-in shader packs instead"],
+["indium","Indium is a Sodium renderer bridge and cannot run in Webcraft's browser renderer"],
+["vulkanmod","VulkanMod replaces Minecraft's renderer with desktop Vulkan and cannot run in a browser"],
+["nvidium","Nvidium requires native NVIDIA mesh-shader extensions and cannot run in a browser"]]);
 const ENGINE_FABRIC_API_RE=/^fabric(?:-api(?:-base)?|-[a-z0-9-]+-v\d+)?$/;
 const ENGINE_CLIENT_ONLY_IDS=new Set([
 "xaerominimap","xaerominimapfair","xaeroworldmap","xaerosminimap","xaerosworldmap",
@@ -78473,10 +78501,18 @@ return e==="*"||e===side||e==="dedicated_server"&&side==="server"||e!=="client"&
 function choose(roots){
 let out=new Set();
 for(let round=0;;round++){
+elsewhere.clear();
 const best=new Map(),all=[],queue=roots.slice();
 for(let i=0;i<queue.length;i++){
 const m=queue[i];
 if(ENGINE_PROVIDED[m.id]===1||typeof m.aside==="string")continue;
+const lowId=String(m.id||"").trim().toLowerCase();
+const unsup=ENGINE_UNSUPPORTED_RENDERER_MODS.get(lowId);
+if(unsup){
+m.aside=unsup;
+m.blocked=true;
+aside.set(m.id,m);
+continue;}
 if(!loads(m)){
 // Made for the other side only: it is there for the mods that need it, on its own side.
 elsewhere.add(m.id);
@@ -78878,7 +78914,7 @@ const m=of.get(i),file=String(jars[i].filename||jars[i].name||"mod_"+i+".jar");
 if(!m){out.push({filename:file,id:file.replace(/\.jar$/i,""),name:file,version:"unknown",status:"error",reason:foreign.has(file)?"Made for "+(foreign.get(file).startsWith("neo")?"NeoForge":"Forge"):"Not a Fabric mod",needs:[]});continue;}
 const set=typeof m.aside==="string",here=set||loads(m);
 out.push({filename:file,id:m.id,name:m.json.name?String(m.json.name):m.id,version:m.version,status:set?"inactive":here?"active":"elsewhere",
-reason:set?m.aside:here?"":"Runs on the "+(side==="server"?"client":"server")+" only",needs:m.needs||[]});}
+reason:set?m.aside:here?"":"Runs on the "+(side==="server"?"client":"server")+" only",needs:m.needs||[],blocked:!!m.blocked});}
 return out;}
 /** Whether these files ask for Fabric API without bringing it: a mod that would run names a part of it among what
     it depends on, or its classes use classes of Fabric API that none of the files has. Gives the first such mod and
@@ -78887,7 +78923,7 @@ function lacksFabric(jars,options){
 const of=pick(jars,options);
 if(byId.has("fabric-api")||byId.has("fabric"))return "";
 const part=/^fabric(?:-api(?:-base)?|-[a-z0-9-]+-v\d+)?$/;
-for(const m of aside.values())if(_IA(m.needs)){const id=m.needs.find(function(id){return part.test(id);});if(id!==undefined)return m.id+" depends on "+id;}
+for(const m of aside.values())if(!m.blocked&&_IA(m.needs)){const id=m.needs.find(function(id){return part.test(id);});if(id!==undefined)return m.id+" depends on "+id;}
 if(mods.length===0)return "";
 const there=new Set(),P="net/fabricmc/fabric/",pat=[];
 for(let i=0;i<P.length;i++)pat.push(P.charCodeAt(i));
@@ -78994,9 +79030,17 @@ runtimeStatus:"restart",runtimeReason:ENGINE_RESTART,errors:[ENGINE_RESTART],sum
 function able(best){
 const label=function(id){const m=aside.get(id);return m&&m.json.name?String(m.json.name):id;};
 let list=best.filter(function(m){
+const lowId=String(m.id||"").trim().toLowerCase();
+const unsup=ENGINE_UNSUPPORTED_RENDERER_MODS.get(lowId);
+if(unsup){
+m.aside=unsup;
+m.blocked=true;
+aside.set(m.id,m);
+return false;}
 const d=m.json.depends&&typeof m.json.depends==="object"?m.json.depends:{};
 if(engineMinecraftFits(d.minecraft,m.id))return true;
 m.aside="Made for Minecraft "+(_IA(d.minecraft)?d.minecraft.join(" or "):String(d.minecraft))+"; this is "+ENGINE_GAME_VERSION;
+m.blocked=true;
 aside.set(m.id,m);
 return false;});
 for(let round=0;round<64;round++){
@@ -79009,10 +79053,20 @@ has.add("fabric-resource-loader-v0");has.add("fabric-rendering-v1");has.add("fab
 const keep=[];
 for(const m of list){
 const d=m.json.depends&&typeof m.json.depends==="object"?_OK(m.json.depends):[];
-let miss=null;
-for(let i=0;i<d.length;i++)if(!has.has(d[i])){if(miss===null)miss=d[i];(m.needs||(m.needs=[])).push(d[i]);}
+let miss=null,blockedMiss=null;
+for(let i=0;i<d.length;i++)if(!has.has(d[i])){
+if(miss===null)miss=d[i];
+const am=aside.get(d[i]);
+if(blockedMiss===null&&am&&am.blocked)blockedMiss=d[i];
+(m.needs||(m.needs=[])).push(d[i]);}
 if(miss===null){keep.push(m);continue;}
-m.aside=aside.has(miss)?"Needs "+label(miss)+", which this version does not use":"Needs "+miss+", which is not installed";
+const primary=blockedMiss!==null?blockedMiss:miss;
+if(blockedMiss!==null)m.blocked=true;
+m.aside=aside.has(primary)
+?(ENGINE_UNSUPPORTED_RENDERER_MODS.has(String(primary).trim().toLowerCase())
+?"Needs "+label(primary)+", which cannot run in Webcraft's browser renderer"
+:"Needs "+label(primary)+", which this version does not use")
+:"Needs "+primary+", which is not installed";
 aside.set(m.id,m);}
 if(keep.length===list.length)return keep;
 list=keep;}
@@ -79783,10 +79837,14 @@ function writeEngineSession(g,obj){
 if(!obj||typeof obj!=="object")return false;
 const text=JSON.stringify(_OA({},obj,{_ts:Date.now()}));
 let ok=false;
-try{g.sessionStorage.setItem(ENGINE_SESSION_KEY,text);ok=true;}catch(_e){}
+try{g.sessionStorage.setItem(ENGINE_SESSION_KEY,text);ok=true;try{g.localStorage.removeItem(ENGINE_SESSION_KEY+".fb");}catch(_e3){}}catch(_e){}
 if(!ok)try{g.localStorage.setItem(ENGINE_SESSION_KEY+".fb",text);ok=true;}catch(_e2){}
 return ok;}
-function identifyModFailureCulprit(site,error,detail){
+function clearEngineSession(g){
+let ssOk=false;
+try{g.sessionStorage.removeItem(ENGINE_SESSION_KEY);ssOk=true;}catch(_e){}
+if(!ssOk)try{g.localStorage.removeItem(ENGINE_SESSION_KEY+".fb");}catch(_e2){}}
+function identifyModFailureCulprit(site,error,detail,preferLastCulprit){
 const out={filename:null,id:null,name:null,version:""};
 if(!site)return out;
 const askedFiles=_OK(site.asked||{});
@@ -79800,11 +79858,15 @@ while(top&&top.parent)top=top.parent;
 if(!top||top.file==="fabric-api.jar")return null;
 if(askedFiles.length>0&&!site.asked[top.file])return null;
 return{filename:top.file,id:top.id||modId,name:(top.json&&top.json.name)||top.id||top.file,version:top.version||""};};
+const lastC=globalScope.__minecraftLastModCulprit;
+const lastCFresh=!!(lastC&&(!lastC.ts||(Date.now()-lastC.ts)<30000));
+if(preferLastCulprit&&lastCFresh&&!isSecondaryInitError(lastC.detail)){
+const r=resolveModObj(lastC.userModId||lastC.modId);
+if(r)return r;}
 if(error&&typeof error==="object"&&error._culpritModId){
 const r=resolveModObj(error._culpritModId);
 if(r)return r;}
-const lastC=globalScope.__minecraftLastModCulprit;
-if(lastC&&(!lastC.ts||(Date.now()-lastC.ts)<30000)){
+if(lastCFresh){
 const r=resolveModObj(lastC.userModId||lastC.modId);
 if(r)return r;}
 const recs=site.engine&&site.engine.records;
@@ -79833,14 +79895,36 @@ for(let i=0;i<recs.length;i++){
 if(recs[i]&&recs[i].filename===onlyFile){name=recs[i].name||name;id=recs[i].id||id;ver=recs[i].version||"";break;}}}
 return{filename:onlyFile,id,name,version:ver};}
 return out;}
-function engineRecoverFromFailure(error,stage){
+function engineRecoverFromFailure(error,stage,opts){
 const g=globalScope,site=engineSiteNow()||{mode:"failed",detail:"",side:"client",files:{},asked:{},open:"",fabric:false};
 const stageStr=String(stage||"Starting game with mods");
-let detail=formatErrorShort(error);
+const rawDetail=formatErrorShort(error);
+const rawIsSecondary=isSecondaryInitError(rawDetail);
+let detail=rawDetail;
 const lastErr=g.__minecraftLastModError?String(g.__minecraftLastModError):"";
-if(lastErr&&(!detail||detail.length<lastErr.length||/^java\.lang\.[A-Za-z0-9_$.]+$/.test(detail))){
+if(lastErr&&!isSecondaryInitError(lastErr)&&(!detail||rawIsSecondary||detail.length<lastErr.length||/^java\.lang\.[A-Za-z0-9_$.]+$/.test(detail))){
 detail=lastErr;}
-const culprit=identifyModFailureCulprit(site,error,detail);
+const culprit=identifyModFailureCulprit(site,error,detail,rawIsSecondary);
+const pickRecordError=function(rec){
+if(!rec||!_IA(rec.errors))return"";
+for(let j=0;j<rec.errors.length;j++){
+const eTxt=String(rec.errors[j]||"").trim();
+if(eTxt&&!isSecondaryInitError(eTxt)&&!/^Mixin\s+.*left out:/i.test(eTxt))return eTxt;}
+return"";};
+if(isSecondaryInitError(detail)&&site.engine&&_IA(site.engine.records)){
+let picked="";
+if(culprit.filename){
+for(let i=0;i<site.engine.records.length;i++){
+const rec=site.engine.records[i];
+if(rec&&rec.filename===culprit.filename){picked=pickRecordError(rec);break;}}}
+if(!picked){
+for(let i=0;i<site.engine.records.length;i++){
+picked=pickRecordError(site.engine.records[i]);
+if(picked)break;}}
+if(picked)detail=picked;}
+if(isSecondaryInitError(detail)&&g.__minecraftLastConsoleError&&!isSecondaryInitError(g.__minecraftLastConsoleError)){
+detail=scrubAuthText(String(g.__minecraftLastConsoleError)).slice(0,600);}
+detail=scrubAuthText(String(detail||"Unknown error")).slice(0,1024);
 const failedMods=_OA({},site.failedMods||{});
 const askedFiles=_OK(site.asked||{});
 if(culprit.filename){
@@ -79856,23 +79940,28 @@ if(culprit.filename){
 reportModIssue(site.side,{id:culprit.id,name:culprit.name,version:culprit.version},stageStr,detail);
 }else{
 reportModIssue(site.side,null,stageStr,detail);}
-engineTries(0);
 if(culprit.filename&&remaining.length>0&&recoverTries<2){
 const nextSet=_OA({},site.set||{});
 for(let i=0;i<askedFiles.length;i++)nextSet[askedFiles[i]]=true;
 for(const fn in failedMods)nextSet[fn]=false;
 const saved=writeEngineSession(g,{set:nextSet,failedMods,recoverTries:recoverTries+1,open:site.open||""});
-if(saved)return{action:"reload",isolated:true,culprit:culprit.name,filename:culprit.filename,detail,failedMods};}
-const heldMsg=culprit.name?(culprit.name+" failed to start: "+detail):detail;
-engineAbandon(site,error,stageStr);
+if(saved){engineTries(0);return{action:"reload",isolated:true,persisted:true,culprit:culprit.name,filename:culprit.filename,detail,failedMods};}}
+const heldMsg=scrubAuthText(culprit.name?(culprit.name+" failed to start: "+detail):detail).slice(0,1024);
+engineAbandon(site,error,stageStr,true);
 site.detail=heldMsg;
 site.failedMods=failedMods;
-writeEngineSession(g,{held:heldMsg,failedMods,recoverTries:recoverTries+1,open:site.open||""});
-return{action:"vanilla",isolated:false,culprit:culprit.name||null,filename:culprit.filename||null,detail:heldMsg,failedMods};}
+let persisted=false;
+if(opts&&opts.persistHeld===true){
+persisted=writeEngineSession(g,{held:heldMsg,failedMods,recoverTries:recoverTries+1,open:site.open||""});
+if(persisted)engineTries(0);
+}else{
+engineTries(0);
+clearEngineSession(g);}
+return{action:"vanilla",isolated:false,persisted,culprit:culprit.name||null,filename:culprit.filename||null,detail:heldMsg,failedMods};}
 /** Gives up an engine with mods that did not start, so that the page can go on with the plain one. */
-function engineAbandon(site,x,stage){
+function engineAbandon(site,x,stage,quiet){
 const detailStr=formatErrorShort(x);
-if(site.mode!=="failed"){
+if(!quiet&&site.mode!=="failed"){
 const c=identifyModFailureCulprit(site,x,detailStr);
 reportModIssue(site.side,c.filename?{id:c.id,name:c.name,version:c.version}:null,stage,detailStr);}
 site.mode="failed";
@@ -79903,6 +79992,7 @@ const sizes=parts.sizes=o.parts&&o.parts.sizes||{};
 g.__minecraftEngineParts=parts;
 const site={mode:"none",detail:"",side,files:{},asked:{},open:"",fabric:false};
 g.__minecraftEngineSite=site;
+if(!worker){g.__minecraftLastModError=null;g.__minecraftLastModCulprit=null;}
 engineHeldByFile.clear();
 const t0=Date.now(),say=function(text){if(typeof console!=="undefined"&&console.log)console.log("[mods] "+side+" "+(Date.now()-t0)+" ms: "+text);};
 // What this page load alone was asked to do: a choice of mods, and a world to go on with.
@@ -80021,7 +80111,7 @@ say("started with "+(L?L.mods.length:0)+" mod(s), "+put+" config file(s)"+(L&&L.
 for(const r of records)if(r.errors&&r.errors.length&&typeof console!=="undefined"&&console.warn)console.warn("[mods] "+r.id+": "+r.errors.slice(0,6).join(" | "));
 return tv;});
 }).catch(function(x){
-engineAbandon(site,x,"Starting mod engine");
+engineAbandon(site,x,"Starting mod engine",!worker);
 if(typeof console!=="undefined"&&console.error)console.error("[mods] The game could not start with mods: "+site.detail,x&&x.stack||"");
 throw x;});};
 return prep.then(function(p){
@@ -80070,7 +80160,7 @@ runtimeStatus:"error",runtimeReason:errTxt,errors:[errTxt],summary:errTxt};
 engineHeldByFile.set(j.filename,rf);
 if(p.id)engineHeldByFile.set(p.id,rf);
 return rf;}
-const fixed=p.status==="error"||p.status==="inactive"&&!(p.needs&&p.needs.length);
+const fixed=p.status==="error"||p.status==="inactive"&&(p.blocked||!(p.needs&&p.needs.length));
 const isFailedAll=!fixed&&site.mode==="failed"&&(!failedMap||!_OK(failedMap).length);
 const r={ok:fixed&&p.status==="inactive",engineRecord:true,held:true,id:p.id,name:p.name,version:p.version,filename:j.filename,classesLoaded:0,methodsCompiled:0,entrypointsRun:[],
 mixinsAttached:0,mixinsUnsupported:0,unsupportedTargets:[],needsRestart:!fixed&&!isFailedAll,setAside:fixed&&p.status==="inactive",
