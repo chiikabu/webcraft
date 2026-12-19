@@ -89,7 +89,7 @@
         {
           "path": "target_teavm_263/src/main/java/com/mojang/blaze3d/audio/Channel.java",
           "edits": "twins/com/mojang/blaze3d/audio/Channel.json",
-          "sha256": "52b2ad4904c91d28b45a25c3d3fa1bb9f88cf6c2b8511818614b9aa7998cb7de"
+          "sha256": "cbc2d1fa1c3277a77ab99fb30683556febbcacc9add18dc6393c631f55b29308"
         }
       ]
     },
@@ -109,7 +109,7 @@
         {
           "path": "target_teavm_263/src/main/java/com/mojang/blaze3d/audio/Library.java",
           "edits": "twins/com/mojang/blaze3d/audio/Library.json",
-          "sha256": "9896ed0b03883b2e1190e25c63ec945e8c5511d276f66a9df77681f83ec40381"
+          "sha256": "b266789dcc2010921a4bbf5c40868b7c1dff705d371387d483be09a0b30360f7"
         }
       ]
     },
@@ -346,7 +346,7 @@
         {
           "path": "target_teavm_263/src/main/java/com/mojang/renderpearl/backend/opengl/GlCommandEncoder.java",
           "edits": "twins/com/mojang/renderpearl/backend/opengl/GlCommandEncoder.json",
-          "sha256": "5a0459df0d4397e4fa7255ff13c99744842e98d9136f5f0fa9d15f274876219d"
+          "sha256": "fa4fc692c6f2d298078449c36a09d794bc0a93078f0c914561586db8f469a278"
         }
       ]
     },
@@ -1283,7 +1283,7 @@
         {
           "path": "target_teavm_263/src/main/java/net/minecraft/client/renderer/GameRenderer.java",
           "edits": "twins/net/minecraft/client/renderer/GameRenderer.json",
-          "sha256": "4679701ed785eccc0538ac54f7c1ec4bdb56f578b5aaf1bbc2b14038ca693f33"
+          "sha256": "fc712dfa4ded51118dcfee3d6303c2c68f4b95e148ea98ab5cf94827ec501fe0"
         }
       ]
     },
@@ -1298,7 +1298,7 @@
         {
           "path": "target_teavm_263/src/main/java/net/minecraft/client/renderer/LevelRenderer.java",
           "edits": "twins/net/minecraft/client/renderer/LevelRenderer.json",
-          "sha256": "0d5f600b5ce6f1a06edac37f98bb83d1e4579184c6c1a1ae6ed5d56279855c9c"
+          "sha256": "48e5ed285081daa0f4e4e3f2170f5ea0edf4a75fe3275a502e26a0afce017c4d"
         }
       ]
     },
@@ -1574,7 +1574,7 @@
         {
           "path": "target_teavm_263/src/main/java/net/minecraft/client/renderer/extract/LevelExtractor.java",
           "edits": "twins/net/minecraft/client/renderer/extract/LevelExtractor.json",
-          "sha256": "291222f529d4f26cd18ca8c667a3685454d5cc357613fd5531115d9e45b5ebc1"
+          "sha256": "7455f0f789cdd18d36dac8a997c39776a795aeed87edaff16157e062fa6c0406"
         }
       ]
     },
@@ -2770,7 +2770,7 @@
         {
           "path": "target_teavm_263/src/main/java/net/minecraft/world/level/NaturalSpawner.java",
           "edits": "twins/net/minecraft/world/level/NaturalSpawner.json",
-          "sha256": "076166e979bd83136ee2ae46768dad8bbd2609a38ea2e51f4cfeb7ab8c2c19f2"
+          "sha256": "1ea7fcb902c72f1b2b725472d1d4e5b6c7689a705bbd90bb1593d09d459b4ea7"
         }
       ]
     },

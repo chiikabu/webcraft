@@ -943,6 +943,37 @@ public final class ShaderPacks {
 		}
 	}
 
+	/** Returns the active shader pack's {@code clouds} setting ({@code "off"}, {@code "fast"}, {@code "fancy"}, or {@code null}). */
+	public static String cloudsSetting() {
+		ShaderPackBackend rt = runtime;
+		return rt != null && !rt.broken() ? rt.cloudsSetting() : null;
+	}
+
+	/** True when the active shader pack disables vanilla clouds ({@code clouds=off} or disabled {@code gbuffers_clouds}). */
+	public static boolean isCloudsDisabled() {
+		ShaderPackBackend rt = runtime;
+		return rt != null && !rt.broken() && rt.isCloudsDisabled();
+	}
+
+	/** Routes the next vertex-backed cloud draw into {@code gbuffers_clouds} with {@code STAGE_CLOUDS} on both WebGL2 and WebGPU. */
+	public static void beginCloudDraw() {
+		ShaderPackBackend rt = runtime;
+		if (rt != null) {
+			rt.setCloudDrawState(true);
+			rebind = true;
+			dirtyPass = true;
+		}
+	}
+
+	/** Restores normal entity/world pipeline routing after a shader-pack cloud draw finishes. */
+	public static void endCloudDraw() {
+		ShaderPackBackend rt = runtime;
+		if (rt != null) {
+			rt.setCloudDrawState(false);
+			rebind = true;
+		}
+	}
+
 	/**
 	 * True when the active WebGPU shader pack expects per-instance chunk section transforms on
 	 * vertex buffer slot 1 ({@code SOLID_TERRAIN_MULTIDRAW} / {@code TRANSLUCENT_TERRAIN_MULTIDRAW}).

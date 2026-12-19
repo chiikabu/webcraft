@@ -438,6 +438,8 @@ public final class ShaderPack {
 		public Boolean shadowFrustumCulling;
 		public Boolean particlesBeforeDeferred;
 		public Boolean separateHardwareSamplers;
+		/** Pack clouds override from shaders.properties: {@code "off"}, {@code "fast"}, {@code "fancy"}, or {@code null}. */
+		public String clouds;
 		public final Map<String, String> consts = new HashMap<>();
 		// Active GLSL consts cannot be overwritten by block comments.
 		final Set<String> fromActiveCode = new HashSet<>();

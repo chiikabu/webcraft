@@ -207,11 +207,17 @@ public final class Web263ServerLoad {
 	}
 
 	public static boolean spawnThisTick(final long gameTime) {
-		return level == 0 || (gameTime & ((1 << level) - 1)) == 0L;
+		if (level <= 1) {
+			return true;
+		}
+		return (gameTime & (level >= 3 ? 3L : 1L)) == 0L;
 	}
 
 	public static int scaleMobCap(final int cap) {
-		return level >= 2 ? cap / 2 : level == 1 ? cap * 3 / 4 : cap;
+		if (cap <= 0) {
+			return 0;
+		}
+		return level >= 3 ? Math.max(1, cap * 2 / 3) : level == 2 ? Math.max(1, cap * 3 / 4) : cap;
 	}
 
 	public static double smoothedMs() {

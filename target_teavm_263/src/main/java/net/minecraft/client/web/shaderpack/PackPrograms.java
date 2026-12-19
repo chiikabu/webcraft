@@ -147,6 +147,7 @@ public final class PackPrograms {
 	public final Map<String, String> optionMacros = new LinkedHashMap<>();
 	public PackOptions packOptions;
 	public final Set<String> disabledPrograms = new LinkedHashSet<>();
+	public boolean cloudsDisabled;
 	public boolean terrainMultiDraw;
 	public boolean webgpuMode;
 	public boolean webgpuInstancedTerrain;
@@ -663,6 +664,13 @@ public final class PackPrograms {
 				case "separateHardwareSamplers":
 					this.directives.separateHardwareSamplers = v.equals("true");
 					break;
+				case "clouds": {
+					String lv = v.toLowerCase(Locale.ROOT);
+					if (lv.equals("off") || lv.equals("fast") || lv.equals("fancy")) {
+						this.directives.clouds = lv;
+					}
+					break;
+				}
 				default:
 					break;
 			}
@@ -676,6 +684,16 @@ public final class PackPrograms {
 				}
 			}
 		}
+		if (!this.folder.isEmpty()) {
+			String dimClouds = this.properties.get("clouds." + this.folder);
+			if (dimClouds != null) {
+				String lv = dimClouds.trim().toLowerCase(Locale.ROOT);
+				if (lv.equals("off") || lv.equals("fast") || lv.equals("fancy")) {
+					this.directives.clouds = lv;
+				}
+			}
+		}
+		this.cloudsDisabled = "off".equals(this.directives.clouds) || this.disabledPrograms.contains("gbuffers_clouds");
 	}
 
 	private void applyPropertyShadowOverrides() {

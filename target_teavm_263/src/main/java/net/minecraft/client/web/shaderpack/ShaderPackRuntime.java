@@ -622,6 +622,9 @@ public final class ShaderPackRuntime implements ShaderPackBackend {
 
 	private boolean worldFrame;
 	private boolean worldRan;
+	private boolean cloudDrawActive;
+	private String cloudsSetting;
+	private boolean cloudsDisabled;
 	private boolean prepareRanThisFrame;
 	private boolean sceneTargetPrepared;
 	private boolean skyBasicRanThisFrame;
@@ -1261,6 +1264,8 @@ public final class ShaderPackRuntime implements ShaderPackBackend {
 	private boolean initSharedResources(final PackPrograms programs, final Map<String, byte[]> customTextureImages,
 		final Map<String, Integer> customTextureFlags, final ImageDecoder decoder) {
 		this.buildPrograms = programs;
+		this.cloudsSetting = programs != null && programs.directives != null ? programs.directives.clouds : null;
+		this.cloudsDisabled = programs != null && programs.cloudsDisabled;
 		this.maxDrawBuffers = Math.min(8, Math.max(4, GlApi.glGetInteger(34852))); // GL_MAX_DRAW_BUFFERS
 		maxTexUnits = Math.min(32, Math.max(16, GlApi.glGetInteger(34930))); // GL_MAX_TEXTURE_IMAGE_UNITS
 		try {
@@ -1518,7 +1523,8 @@ public final class ShaderPackRuntime implements ShaderPackBackend {
 		}
 		if (key.equals("gbuffers_entities_translucent") || key.equals("gbuffers_spidereyes")
 			|| key.equals("gbuffers_armor_glint") || key.equals("gbuffers_block")
-			|| key.equals("gbuffers_beaconbeam") || key.equals("gbuffers_entities_glowing")) {
+			|| key.equals("gbuffers_beaconbeam") || key.equals("gbuffers_entities_glowing")
+			|| key.equals("gbuffers_clouds")) {
 			return this.worldGroupsByName.get("gbuffers_entities");
 		}
 		return null;
@@ -1602,7 +1608,7 @@ public final class ShaderPackRuntime implements ShaderPackBackend {
 	}
 
 	private static float classifyAlphaTestRef(final String loc, final String vsPath) {
-		if (loc.contains("solid") || loc.contains("eyes") || loc.contains("glint") || loc.contains("beacon_beam")
+		if (loc.contains("solid") || loc.contains("eyes") || loc.contains("beacon_beam")
 			|| vsPath.equals("core/sky") || vsPath.equals("core/stars") || vsPath.equals("core/position_color")
 			|| vsPath.equals("core/position_tex") || vsPath.equals("core/position_tex_color")) {
 			return 0.0F;
@@ -4139,6 +4145,7 @@ public final class ShaderPackRuntime implements ShaderPackBackend {
 		this.worldFrame = false;
 		this.lodDrawActive = false;
 		this.lodGrainSampler = false;
+		this.cloudDrawActive = false;
 		ShaderPacks.atlasSampler = 0;
 		uniforms.setRenderStage(ShaderUniforms.STAGE_NONE);
 		boolean mid = this.midDeferred && this.width == w && this.height == h;
@@ -4421,6 +4428,7 @@ public final class ShaderPackRuntime implements ShaderPackBackend {
 		this.worldFrame = false;
 		this.lodDrawActive = false;
 		this.lodGrainSampler = false;
+		this.cloudDrawActive = false;
 		ShaderPacks.atlasSampler = 0;
 		int bound = GlStateManager.getFrameBuffer(DRAW_FRAMEBUFFER);
 		if (this.isOurWorldFbo(bound)) {
@@ -4563,24 +4571,34 @@ public final class ShaderPackRuntime implements ShaderPackBackend {
 		} else {
 			WorldPipelineBinding binding = this.worldPipelineBindings.get(pipeline);
 			if (binding != null) {
-				want = this.entityVariant(binding.group, binding.layout, binding.layoutKey);
-				frontend = binding.frontend;
-				stage = binding.renderStage;
-				defaultBlend = binding.defaultBlend;
-				if (binding.celestial) {
-					String passLbl = ShaderPacks.currentPassLabel;
-					if ("Moon".equals(passLbl)) {
-						stage = ShaderUniforms.STAGE_MOON;
-					} else if ("End flash".equals(passLbl)) {
-						stage = ShaderUniforms.STAGE_SKY;
-					} else {
-						stage = ShaderUniforms.STAGE_SUN;
+				if (this.cloudDrawActive) {
+					WorldProgramGroup cloudGroup = this.resolveWorldGroup("gbuffers_clouds");
+					want = cloudGroup != null ? this.entityVariant(cloudGroup, binding.layout, binding.layoutKey) : null;
+					frontend = binding.frontend;
+					stage = ShaderUniforms.STAGE_CLOUDS;
+					defaultBlend = ALPHA_BLEND_FACTORS;
+					alphaRef = 0.01F;
+					keepVanillaSampler = true;
+				} else {
+					want = this.entityVariant(binding.group, binding.layout, binding.layoutKey);
+					frontend = binding.frontend;
+					stage = binding.renderStage;
+					defaultBlend = binding.defaultBlend;
+					if (binding.celestial) {
+						String passLbl = ShaderPacks.currentPassLabel;
+						if ("Moon".equals(passLbl)) {
+							stage = ShaderUniforms.STAGE_MOON;
+						} else if ("End flash".equals(passLbl)) {
+							stage = ShaderUniforms.STAGE_SKY;
+						} else {
+							stage = ShaderUniforms.STAGE_SUN;
+						}
 					}
-				}
-				alphaRef = binding.alphaTestRef;
-				keepVanillaSampler = binding.keepVanillaSampler;
-				if (want != null && (stage == ShaderUniforms.STAGE_SKY || stage == ShaderUniforms.STAGE_SUNSET)) {
-					this.skyBasicRanThisFrame = true;
+					alphaRef = binding.alphaTestRef;
+					keepVanillaSampler = binding.keepVanillaSampler;
+					if (want != null && (stage == ShaderUniforms.STAGE_SKY || stage == ShaderUniforms.STAGE_SUNSET)) {
+						this.skyBasicRanThisFrame = true;
+					}
 				}
 			}
 		}
@@ -4712,8 +4730,12 @@ public final class ShaderPackRuntime implements ShaderPackBackend {
 		for (int i = 0, n = smps.length; i < n; i++) {
 			int[] smp = smps[i];
 			if (smp[1] == K_ATLAS) {
-				if (keepVanillaSampler || (this.lodDrawActive && this.lodGrainSampler)) {
-					if (this.lodDrawActive && this.lodGrainSampler && smp[0] >= 0) {
+				if (this.cloudDrawActive && smp[0] >= 0) {
+					switchedUnit |= this.bindWorldUnit(smp[0], this.whiteTex, this.samplerNearest, false);
+					ShaderPacks.atlasSampler = 0;
+				} else if (keepVanillaSampler || (this.lodDrawActive && this.lodGrainSampler)) {
+					if (smp[0] >= 0 && ((this.lodDrawActive && this.lodGrainSampler)
+						|| (smp[0] < 32 && this.shadowSampByUnit[smp[0]] == this.samplerAtlas))) {
 						GlApi.glBindSampler(smp[0], 0);
 						if (smp[0] < 32) {
 							this.shadowSampByUnit[smp[0]] = 0;
@@ -5135,6 +5157,21 @@ public final class ShaderPackRuntime implements ShaderPackBackend {
 	public void setLodDrawState(final boolean active, final boolean grainSampler) {
 		this.lodDrawActive = active;
 		this.lodGrainSampler = active && grainSampler;
+	}
+
+	@Override
+	public void setCloudDrawState(final boolean active) {
+		this.cloudDrawActive = active;
+	}
+
+	@Override
+	public String cloudsSetting() {
+		return this.cloudsSetting;
+	}
+
+	@Override
+	public boolean isCloudsDisabled() {
+		return this.cloudsDisabled;
 	}
 
 	private void bindShadow(final com.mojang.renderpearl.backend.opengl.GlRenderPipeline pipeline) {

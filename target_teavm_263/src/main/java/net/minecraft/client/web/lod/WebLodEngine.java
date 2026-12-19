@@ -3023,12 +3023,14 @@ public final class WebLodEngine {
 		refreshRegionStates(null, camCx, camCz, vanillaRd, lodDist, lowEnd, false, 0);
 	}
 
-	private static int macroEnterDist(final boolean lowEnd) {
-		return lowEnd ? MACRO_REGION_ENTER_LOW_END : MACRO_REGION_ENTER_DESKTOP;
+	static int macroEnterDist(final boolean lowEnd, final int vanillaRd) {
+		int base = lowEnd ? MACRO_REGION_ENTER_LOW_END : MACRO_REGION_ENTER_DESKTOP;
+		return Math.max(base, macroExitDist(lowEnd, vanillaRd) + 8);
 	}
 
-	private static int macroExitDist(final boolean lowEnd) {
-		return lowEnd ? MACRO_REGION_EXIT_LOW_END : MACRO_REGION_EXIT_DESKTOP;
+	static int macroExitDist(final boolean lowEnd, final int vanillaRd) {
+		int base = lowEnd ? MACRO_REGION_EXIT_LOW_END : MACRO_REGION_EXIT_DESKTOP;
+		return Math.max(base, Math.max(0, vanillaRd) + WebLodMesher.MACRO_REGION_CHUNKS + 4);
 	}
 
 	static int macroTileDistanceChunks(final int mx, final int mz, final int camCx, final int camCz) {
@@ -3167,7 +3169,7 @@ public final class WebLodEngine {
 			return;
 		}
 		if (lastCamChunkX != Integer.MIN_VALUE
-			&& macroTileDistanceChunks(mx, mz, lastCamChunkX, lastCamChunkZ) > macroEnterDist(isLowEndDevice())
+			&& macroTileDistanceChunks(mx, mz, lastCamChunkX, lastCamChunkZ) > macroEnterDist(isLowEndDevice(), Math.max(0, lastVanillaRd))
 			&& !macroTileHasAnyChild4x4(mx, mz)) {
 			compactMacroTileProceduralChunks(mx, mz);
 			WebLodMesher.LodRegionMesh macro = new WebLodMesher.LodRegionMesh(mx, mz, true);
@@ -3228,12 +3230,54 @@ public final class WebLodEngine {
 		addDirtyRegion(reg);
 	}
 
+	private static void splitMacroTileIntoChildren(final WebLodMesher.LodRegionMesh macro) {
+		final int mx = macro.regionX;
+		final int mz = macro.regionZ;
+		removeRegionFromLists(macro);
+		macro.close();
+		final int rx0 = mx << 2;
+		final int rz0 = mz << 2;
+		for (int dz = 0; dz < 4; dz++) {
+			for (int dx = 0; dx < 4; dx++) {
+				int rx = rx0 + dx;
+				int rz = rz0 + dz;
+				if (subRegionHasCachedChunk(rx, rz)) {
+					long rKey = ChunkPos.pack(rx, rz);
+					if (!regionMeshes.containsKey(rKey)) {
+						WebLodMesher.LodRegionMesh child = new WebLodMesher.LodRegionMesh(rx, rz);
+						regionMeshes.put(rKey, child);
+						addDirtyRegion(child);
+					}
+				}
+			}
+		}
+	}
+
 	private static void refreshNearVanillaMasks(
 		final ClientLevel level,
 		final int camCx,
 		final int camCz,
 		final int vanillaRd
 	) {
+		// Split any 16x16 macro-region that overlaps the near-vanilla zone so L4 macro geometry
+		// can never linger inside vanilla render distance at high RD or after rapid movement.
+		if (macroRegionMeshes != null && !macroRegionMeshes.isEmpty()) {
+			final int macroNear = vanillaRd + WebLodMesher.MACRO_REGION_CHUNKS;
+			final int minMx = (camCx - macroNear) >> WebLodMesher.MACRO_REGION_SHIFT;
+			final int maxMx = (camCx + macroNear) >> WebLodMesher.MACRO_REGION_SHIFT;
+			final int minMz = (camCz - macroNear) >> WebLodMesher.MACRO_REGION_SHIFT;
+			final int maxMz = (camCz + macroNear) >> WebLodMesher.MACRO_REGION_SHIFT;
+			for (int mz = minMz; mz <= maxMz; mz++) {
+				for (int mx = minMx; mx <= maxMx; mx++) {
+					long mKey = ChunkPos.pack(mx, mz);
+					WebLodMesher.LodRegionMesh macro = macroRegionMeshes.get(mKey);
+					if (macro != null && macroTileDistanceChunks(mx, mz, camCx, camCz) <= vanillaRd + 2) {
+						macroRegionMeshes.remove(mKey);
+						splitMacroTileIntoChildren(macro);
+					}
+				}
+			}
+		}
 		if (regionMeshes == null || regionMeshes.isEmpty()) {
 			return;
 		}
@@ -3271,8 +3315,8 @@ public final class WebLodEngine {
 	) {
 		final ViewArea viewArea = level != null ? WebLodMesher.resolveViewArea() : null;
 		final int evictDistChunks = lodDist + (lowEnd ? 8 : 16);
-		final int enterMacro = macroEnterDist(lowEnd);
-		final int exitMacro = macroExitDist(lowEnd);
+		final int enterMacro = macroEnterDist(lowEnd, vanillaRd);
+		final int exitMacro = macroExitDist(lowEnd, vanillaRd);
 		final boolean atlasReady = atlasUvCache != null && atlasUvCache.isReady();
 		final int atlasVer = atlasReady ? atlasUvCache.atlasVersion : 0;
 
@@ -3370,28 +3414,8 @@ public final class WebLodEngine {
 					continue;
 				}
 				if (distChunks < exitMacro) {
-					final int mx = macro.regionX;
-					final int mz = macro.regionZ;
-					removeRegionFromLists(macro);
-					macro.close();
 					mit.remove();
-					// Split back into 4x4 regions only for sub-tiles that contain cached chunks
-					final int rx0 = mx << 2;
-					final int rz0 = mz << 2;
-					for (int dz = 0; dz < 4; dz++) {
-						for (int dx = 0; dx < 4; dx++) {
-							int rx = rx0 + dx;
-							int rz = rz0 + dz;
-							if (subRegionHasCachedChunk(rx, rz)) {
-								long rKey = ChunkPos.pack(rx, rz);
-								if (!regionMeshes.containsKey(rKey)) {
-									WebLodMesher.LodRegionMesh child = new WebLodMesher.LodRegionMesh(rx, rz);
-									regionMeshes.put(rKey, child);
-									addDirtyRegion(child);
-								}
-							}
-						}
-					}
+					splitMacroTileIntoChildren(macro);
 					continue;
 				}
 				boolean shaderStale = (macro.builtShaderTagged != shaderTagged)
@@ -3637,7 +3661,7 @@ public final class WebLodEngine {
 				break;
 			}
 			if (reg.isMacroL4) {
-				mesher.rebuildMacroRegionL4(reg, worldMinY, chunkCache, nowMillis);
+				mesher.rebuildMacroRegionL4(reg, camCx, camCz, vanillaRd, level, viewArea, worldMinY, chunkCache, nowMillis);
 			} else {
 				int dist = farBuildDistScratch[i];
 				int mip = WebLodMesher.desiredMipForDistance(dist, reg.builtMipLevel, lowEnd);

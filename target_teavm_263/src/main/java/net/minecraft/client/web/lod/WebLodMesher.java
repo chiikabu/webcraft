@@ -300,6 +300,20 @@ final class WebLodMesher {
 				&& isSectionCompiledInViewArea(viewArea, wx, centerSurfSecY << 4, wz)) {
 				return true;
 			}
+			// Fallback scan across remaining non-empty sections in [minSecY, topSecY - 2]:
+			// prevents floating LOD geometry when a tall block/tree raises topSecY while only lower
+			// terrain/cliff/cave sections are currently compiled in ViewArea.
+			for (int secY = topSecY - 2; secY >= minSecY; secY--) {
+				if (secY == centerSurfSecY) {
+					continue;
+				}
+				int secIdx = secY - minSecY;
+				if (secIdx >= 0 && secIdx < chunk.getSectionsCount() && !chunk.getSection(secIdx).hasOnlyAir()) {
+					if (isSectionCompiledInViewArea(viewArea, wx, secY << 4, wz)) {
+						return true;
+					}
+				}
+			}
 		} catch (Throwable ignored) {
 		}
 		return false;
@@ -375,10 +389,10 @@ final class WebLodMesher {
 				int distSq = dx * dx + dzSq;
 				if (distSq <= waterRadiusSq) {
 					LevelChunk chunk = level.getChunkSource().getChunkNow(cx, cz);
-					if (chunk != null && !chunk.isEmpty() && isVanillaChunkCompiled(level, viewArea, cx, cz, chunk)) {
+					if (chunk != null && (chunk.isEmpty() || distSq <= 2 || isVanillaChunkCompiled(level, viewArea, cx, cz, chunk))) {
 						int bit = 1 << ((lz << REGION_SHIFT) | lx);
 						waterMask |= bit;
-						if (distSq < skipRadiusSq) {
+						if (distSq < skipRadiusSq || distSq <= 2) {
 							vanillaMask |= bit;
 						}
 					}
@@ -514,10 +528,25 @@ final class WebLodMesher {
 		final Long2ObjectOpenHashMap<WebLodChunkData> chunkCache,
 		final long nowMillis
 	) {
+		rebuildMacroRegionL4(macroRegion, 0, 0, 0, null, null, worldMinY, chunkCache, nowMillis);
+	}
+
+	void rebuildMacroRegionL4(
+		final LodRegionMesh macroRegion,
+		final int camCx,
+		final int camCz,
+		final int vanillaRd,
+		final @Nullable ClientLevel level,
+		final @Nullable ViewArea preResolvedViewArea,
+		final int worldMinY,
+		final Long2ObjectOpenHashMap<WebLodChunkData> chunkCache,
+		final long nowMillis
+	) {
 		final boolean shaderTagged = ShaderBlockIds.active;
 		final int shaderBlockVer = ShaderBlockIds.version;
 		final int waterBlockBits = shaderTagged ? ShaderBlockIds.waterBits() : 0;
-		rebuildMacroRegionL4Internal(macroRegion, worldMinY, chunkCache, nowMillis, shaderTagged, shaderBlockVer, waterBlockBits);
+		rebuildMacroRegionL4Internal(macroRegion, camCx, camCz, vanillaRd, level, preResolvedViewArea,
+			worldMinY, chunkCache, nowMillis, shaderTagged, shaderBlockVer, waterBlockBits);
 	}
 
 	/** Package-private overload allowing headless tests to verify Macro-L4 shader UV2 tagging. */
@@ -530,11 +559,17 @@ final class WebLodMesher {
 		final int shaderBlockVer,
 		final int waterBlockBits
 	) {
-		rebuildMacroRegionL4Internal(macroRegion, worldMinY, chunkCache, nowMillis, shaderTagged, shaderBlockVer, waterBlockBits);
+		rebuildMacroRegionL4Internal(macroRegion, 0, 0, 0, null, null,
+			worldMinY, chunkCache, nowMillis, shaderTagged, shaderBlockVer, waterBlockBits);
 	}
 
 	private void rebuildMacroRegionL4Internal(
 		final LodRegionMesh macroRegion,
+		final int camCx,
+		final int camCz,
+		final int vanillaRd,
+		final @Nullable ClientLevel level,
+		final @Nullable ViewArea preResolvedViewArea,
 		final int worldMinY,
 		final Long2ObjectOpenHashMap<WebLodChunkData> chunkCache,
 		final long nowMillis,
@@ -549,6 +584,25 @@ final class WebLodMesher {
 		final int dim = MACRO_REGION_CHUNKS; // 16
 		final int pad = dim + 2;             // 18
 		final int cellSize = 16;
+
+		// O(1) AABB check: only inspect vanilla skip masks if this 16x16 macro tile overlaps vanilla RD.
+		final int waterRadius = Math.max(1, vanillaRd);
+		final int waterRadiusSq = waterRadius * waterRadius;
+		final int skipRadius = Math.max(1, vanillaRd - 1);
+		final int skipRadiusSq = skipRadius * skipRadius;
+		final boolean checkVanillaOverlap;
+		if (level != null && vanillaRd > 0) {
+			final int minDx = camCx < baseCx ? (baseCx - camCx)
+				: (camCx > baseCx + dim - 1 ? (camCx - (baseCx + dim - 1)) : 0);
+			final int minDz = camCz < baseCz ? (baseCz - camCz)
+				: (camCz > baseCz + dim - 1 ? (camCz - (baseCz + dim - 1)) : 0);
+			checkVanillaOverlap = (minDx * minDx + minDz * minDz) <= waterRadiusSq;
+		} else {
+			checkVanillaOverlap = false;
+		}
+		final ViewArea viewArea = checkVanillaOverlap
+			? (preResolvedViewArea != null ? preResolvedViewArea : resolveViewArea())
+			: null;
 
 		macroRegion.builtMipLevel = 4;
 		macroRegion.builtVanillaMask = 0;
@@ -576,21 +630,50 @@ final class WebLodMesher {
 		short minWaterY = Short.MAX_VALUE;
 		short maxWaterY = Short.MIN_VALUE;
 		boolean anyExposedDryCell = false;
+		int maskedSolidCount = 0;
+		int maskedWaterCount = 0;
 
 		for (int gz = 0; gz < dim; gz++) {
 			final int cz = baseCz + gz;
+			final int dz = cz - camCz;
+			final int dzSq = dz * dz;
 			final int dstRow = gz * dim;
 			final int padRow = (gz + 1) * pad + 1;
 			for (int gx = 0; gx < dim; gx++) {
 				final int cx = baseCx + gx;
+				final int dIdx = dstRow + gx;
+				final int pIdx = padRow + gx;
+				boolean skipSolid = false;
+				boolean skipWater = false;
+				if (checkVanillaOverlap) {
+					int dx = cx - camCx;
+					int distSq = dx * dx + dzSq;
+					if (distSq <= waterRadiusSq) {
+						LevelChunk vChunk = level.getChunkSource().getChunkNow(cx, cz);
+						if (vChunk != null && (vChunk.isEmpty() || distSq <= 2 || isVanillaChunkCompiled(level, viewArea, cx, cz, vChunk))) {
+							skipWater = true;
+							maskedWaterCount++;
+							if (distSq < skipRadiusSq || distSq <= 2) {
+								skipSolid = true;
+								maskedSolidCount++;
+							}
+						}
+					}
+				}
+				if (skipSolid) {
+					this.padSolidY[pIdx] = VANILLA_SKIP_Y;
+					this.padWaterY[pIdx] = WATER_SKIP_Y;
+					continue;
+				}
 				final WebLodChunkData chunk = chunkCache.get(ChunkPos.pack(cx, cz));
 				if (chunk == null || !chunk.hasAnyData) {
 					continue;
 				}
-				final int dIdx = dstRow + gx;
-				final int pIdx = padRow + gx;
 				final short sy = chunk.l4SolidY();
-				final short wy = chunk.l4WaterY();
+				final short wy = skipWater ? EMPTY_Y : chunk.l4WaterY();
+				if (skipWater) {
+					this.padWaterY[pIdx] = WATER_SKIP_Y;
+				}
 				final short l4Bot = (sy != EMPTY_Y && chunk.hasOverhangs) ? chunk.l4SolidBottomY() : EMPTY_Y;
 
 				if (sy != EMPTY_Y) {
@@ -642,6 +725,9 @@ final class WebLodMesher {
 				}
 			}
 		}
+
+		macroRegion.builtVanillaMask = maskedSolidCount;
+		macroRegion.builtWaterMask = maskedWaterCount;
 
 		if (!anySolid && !anyWater) {
 			macroRegion.setEmpty();

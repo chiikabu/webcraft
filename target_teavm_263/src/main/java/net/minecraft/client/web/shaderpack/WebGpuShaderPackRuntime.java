@@ -947,6 +947,9 @@ public final class WebGpuShaderPackRuntime implements ShaderPackBackend, WebGpuP
 	private boolean prepassLogged;
 	private boolean lodDrawActive;
 	private boolean lodGrainSampler;
+	private boolean cloudDrawActive;
+	private String cloudsSetting;
+	private boolean cloudsDisabled;
 	private int worldGroupsGen;
 	private boolean shadowMode;
 	private boolean shadowClearPending;
@@ -1091,6 +1094,8 @@ public final class WebGpuShaderPackRuntime implements ShaderPackBackend, WebGpuP
 		}
 		this.buildPrograms = programs;
 		this.instancedTerrain = programs.webgpuInstancedTerrain;
+		this.cloudsSetting = programs != null && programs.directives != null ? programs.directives.clouds : null;
+		this.cloudsDisabled = programs != null && programs.cloudsDisabled;
 
 		this.ringCpuBuf = MemoryUtil.memAlloc(RING_BYTES);
 		this.ringCpuAddr = MemoryUtil.memAddress(this.ringCpuBuf);
@@ -3297,6 +3302,7 @@ public final class WebGpuShaderPackRuntime implements ShaderPackBackend, WebGpuP
 		this.prepassDone = false;
 		this.lodDrawActive = false;
 		this.lodGrainSampler = false;
+		this.cloudDrawActive = false;
 		this.hookStateVersion++;
 		this.resetActivePassTracking();
 	}
@@ -3309,6 +3315,24 @@ public final class WebGpuShaderPackRuntime implements ShaderPackBackend, WebGpuP
 			this.lodGrainSampler = wantGrain;
 			this.hookStateVersion++;
 		}
+	}
+
+	@Override
+	public void setCloudDrawState(final boolean active) {
+		if (this.cloudDrawActive != active) {
+			this.cloudDrawActive = active;
+			this.hookStateVersion++;
+		}
+	}
+
+	@Override
+	public String cloudsSetting() {
+		return this.cloudsSetting;
+	}
+
+	@Override
+	public boolean isCloudsDisabled() {
+		return this.cloudsDisabled;
 	}
 
 	@Override
@@ -3743,31 +3767,39 @@ public final class WebGpuShaderPackRuntime implements ShaderPackBackend, WebGpuP
 		}
 
 		WgpuPass want;
-		switch (route.roleKind) {
-			case VanillaRoute.ROLE_SOLID:
-				want = this.terrainSolidPass;
-				break;
-			case VanillaRoute.ROLE_CUTOUT:
-				want = this.terrainCutoutPass;
-				break;
-			case VanillaRoute.ROLE_TRANSLUCENT:
-				want = this.waterPass != null ? this.waterPass : this.terrainPass;
-				break;
-			case VanillaRoute.ROLE_WORLD_GROUP: {
-				WorldProgramGroup g;
-				if (route.cachedGroupGen == this.worldGroupsGen) {
-					g = route.cachedGroup;
-				} else {
-					g = this.resolveWorldGroup(route.role);
-					route.cachedGroup = g;
-					route.cachedGroupGen = this.worldGroupsGen;
-				}
-				want = g != null ? g.pass : null;
-				break;
+		if (this.cloudDrawActive) {
+			if (this.cloudsDisabled) {
+				return -1;
 			}
-			default:
-				want = null;
-				break;
+			WorldProgramGroup cg = this.resolveWorldGroup("gbuffers_clouds");
+			want = cg != null ? cg.pass : null;
+		} else {
+			switch (route.roleKind) {
+				case VanillaRoute.ROLE_SOLID:
+					want = this.terrainSolidPass;
+					break;
+				case VanillaRoute.ROLE_CUTOUT:
+					want = this.terrainCutoutPass;
+					break;
+				case VanillaRoute.ROLE_TRANSLUCENT:
+					want = this.waterPass != null ? this.waterPass : this.terrainPass;
+					break;
+				case VanillaRoute.ROLE_WORLD_GROUP: {
+					WorldProgramGroup g;
+					if (route.cachedGroupGen == this.worldGroupsGen) {
+						g = route.cachedGroup;
+					} else {
+						g = this.resolveWorldGroup(route.role);
+						route.cachedGroup = g;
+						route.cachedGroupGen = this.worldGroupsGen;
+					}
+					want = g != null ? g.pass : null;
+					break;
+				}
+				default:
+					want = null;
+					break;
+			}
 		}
 		if (want == null) {
 			this.restoreVanillaPassIfNeeded(renderPass);
@@ -3840,9 +3872,9 @@ public final class WebGpuShaderPackRuntime implements ShaderPackBackend, WebGpuP
 		} else {
 			PipelineVariant pv = this.getOrCompileWorldVariant(run, route, this.scratchFormats, colorCount,
 				"depth32float", route.depthWrite, route.depthCompare, route.depthBias, route.depthSlope,
-				route.cullEnabled, route.translucent || route.blendEnabled);
+				route.cullEnabled, this.cloudDrawActive || route.translucent || route.blendEnabled);
 			if (pv == null || pv.pipeHandle <= 0) {
-				if (route.celestial && pv != null && pv.pipeHandle == 0) {
+				if ((route.celestial || this.cloudDrawActive) && pv != null && pv.pipeHandle == 0) {
 					return -1;
 				}
 				// Async pipeline still compiling in Dawn: let vanilla draw cleanly until ready
@@ -3865,8 +3897,8 @@ public final class WebGpuShaderPackRuntime implements ShaderPackBackend, WebGpuP
 			this.worldMainDepthView, "depth32float", false, 0.0F, this.worldWidth, this.worldHeight, true);
 
 		// Update per-draw uniforms and pack dynamic UBO slice
-		int stage = route.renderStage;
-		if (route.celestial) {
+		int stage = this.cloudDrawActive ? ShaderUniforms.STAGE_CLOUDS : route.renderStage;
+		if (!this.cloudDrawActive && route.celestial) {
 			String passLabel = WebGpuPackBridge.renderPassLabel(renderPass);
 			if ("Moon".equals(passLabel)) {
 				stage = ShaderUniforms.STAGE_MOON;
@@ -3878,7 +3910,7 @@ public final class WebGpuShaderPackRuntime implements ShaderPackBackend, WebGpuP
 		}
 		this.worldUniforms.setRenderStage(stage);
 		if (!want.hasCustomAlphaTest) {
-			this.worldUniforms.setAlphaTestRef(route.alphaTestRef);
+			this.worldUniforms.setAlphaTestRef(this.cloudDrawActive ? 0.01F : route.alphaTestRef);
 		}
 		if (route.sky) {
 			this.skyBasicRanThisFrame = true;
@@ -4251,7 +4283,7 @@ public final class WebGpuShaderPackRuntime implements ShaderPackBackend, WebGpuP
 		}
 		if (loc.contains("glint")) {
 			return new VanillaRoute("gbuffers_armor_glint", false, false, true, false, false,
-				ShaderUniforms.STAGE_ENTITIES, 0.0F, true, layoutJson, blend, blendFactors, cull,
+				ShaderUniforms.STAGE_ENTITIES, 0.1F, true, layoutJson, blend, blendFactors, cull,
 				depthWrite, depthCompare, depthBias, depthSlope, true);
 		}
 		if (loc.contains("beacon_beam")) {
@@ -4323,7 +4355,8 @@ public final class WebGpuShaderPackRuntime implements ShaderPackBackend, WebGpuP
 		}
 		if ("gbuffers_entities_translucent".equals(key) || "gbuffers_spidereyes".equals(key)
 			|| "gbuffers_armor_glint".equals(key) || "gbuffers_block".equals(key)
-			|| "gbuffers_beaconbeam".equals(key) || "gbuffers_entities_glowing".equals(key)) {
+			|| "gbuffers_beaconbeam".equals(key) || "gbuffers_entities_glowing".equals(key)
+			|| "gbuffers_clouds".equals(key)) {
 			return this.worldGroupsByName.get("gbuffers_entities");
 		}
 		return null;
@@ -4726,7 +4759,7 @@ public final class WebGpuShaderPackRuntime implements ShaderPackBackend, WebGpuP
 
 		switch (s.semanticKind) {
 			case K_ATLAS:
-				return vanillaTexHandles != null && vanillaTexHandles.length > 0 && vanillaTexHandles[0] > 0
+				return (!this.cloudDrawActive && vanillaTexHandles != null && vanillaTexHandles.length > 0 && vanillaTexHandles[0] > 0)
 					? vanillaTexHandles[0] : this.whiteView;
 			case K_OVERLAY:
 				return this.whiteView;

@@ -136,6 +136,20 @@ interface ShaderPackBackend {
 	default void setLodDrawState(final boolean active, final boolean grainSampler) {
 	}
 
+	/** Toggles vertex-backed cloud draw routing to {@code gbuffers_clouds} ({@code STAGE_CLOUDS}). */
+	default void setCloudDrawState(final boolean active) {
+	}
+
+	/** Returns the shader pack's {@code clouds} directive ({@code "off"}, {@code "fast"}, {@code "fancy"}, or {@code null}). */
+	default String cloudsSetting() {
+		return null;
+	}
+
+	/** True when the active shader pack disables vanilla clouds ({@code clouds=off} or {@code program.gbuffers_clouds.enabled=false}). */
+	default boolean isCloudsDisabled() {
+		return false;
+	}
+
 	/** True when this backend compiles primary terrain/water shaders for slot-1 instanced chunk sections. */
 	default boolean isWebGpuInstancedTerrainActive() {
 		return false;

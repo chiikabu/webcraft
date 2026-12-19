@@ -30,8 +30,8 @@ public final class WebAudio {
 	private static boolean audioAvailable;
 	private static boolean contextTried;
 
-	private static final long DEFAULT_CACHE_BYTES = 32L * 1024L * 1024L;
-	private static final long LOW_RAM_CACHE_BYTES = 12L * 1024L * 1024L;
+	private static final long DEFAULT_CACHE_BYTES = 48L * 1024L * 1024L;
+	private static final long LOW_RAM_CACHE_BYTES = 16L * 1024L * 1024L;
 
 	private static LruByteCache<String, AudioBuffer> decoded =
 		new LruByteCache<>(defaultCacheCapBytes(), WebAudio::pcmBytes);
@@ -202,6 +202,13 @@ public final class WebAudio {
 		return ctx;
 	}
 
+	public static void resumeIfSuspended() {
+		AudioContext context = ctx;
+		if (context != null) {
+			resumeContextIfNeeded(context);
+		}
+	}
+
 	public static void load(String soundKey, Consumer<@Nullable AudioBuffer> done) {
 		ensureArmed();
 		// Use the raw object path so installObjectShim serves arraybuffer directly without creating unrevoked Blob URLs.
@@ -365,19 +372,44 @@ public final class WebAudio {
 		+ "} catch (e) { cb(null); }")
 	private static native void fetchAndDecode(AudioContext ctx, String url, DecodedCallback cb);
 
+	@JSBody(params = { "ctx" }, script = "try {"
+		+ "if (ctx && ctx.state && ctx.state !== 'running' && typeof ctx.resume === 'function') {"
+		+ "  var p = ctx.resume();"
+		+ "  if (p && typeof p.catch === 'function') { p.catch(function() {}); }"
+		+ "}"
+		+ "} catch (e) {}")
+	private static native void resumeContextIfNeeded(AudioContext ctx);
+
 	@JSBody(params = { "ensure" }, script = "var ctx = null;"
 		+ "var tried = false;"
-		+ "var detached = false;"
+		+ "var attached = false;"
+		+ "var stateHooked = false;"
+		+ "function attach() {"
+		+ "  if (attached) { return; }"
+		+ "  attached = true;"
+		+ "  document.addEventListener('mousedown', f, true);"
+		+ "  document.addEventListener('keydown', f, true);"
+		+ "  document.addEventListener('touchstart', f, true);"
+		+ "  document.addEventListener('pointerdown', f, true);"
+		+ "}"
 		+ "function detach() {"
-		+ "  if (detached) { return; }"
-		+ "  detached = true;"
+		+ "  if (!attached) { return; }"
+		+ "  attached = false;"
 		+ "  document.removeEventListener('mousedown', f, true);"
 		+ "  document.removeEventListener('keydown', f, true);"
 		+ "  document.removeEventListener('touchstart', f, true);"
 		+ "  document.removeEventListener('pointerdown', f, true);"
 		+ "}"
+		+ "function hookState(c) {"
+		+ "  if (stateHooked || !c || typeof c.addEventListener !== 'function') { return; }"
+		+ "  stateHooked = true;"
+		+ "  c.addEventListener('statechange', function() {"
+		+ "    if (c.state === 'running') { detach(); }"
+		+ "    else if (c.state === 'suspended' || c.state === 'interrupted') { attach(); }"
+		+ "  });"
+		+ "}"
 		+ "function f() {"
-		+ "  if (!tried) { tried = true; ctx = ensure(); }"
+		+ "  if (!tried) { tried = true; ctx = ensure(); hookState(ctx); }"
 		+ "  if (!ctx) { detach(); return; }"
 		+ "  if (ctx.state === 'running') { detach(); return; }"
 		+ "  try {"
@@ -387,10 +419,7 @@ public final class WebAudio {
 		+ "    }"
 		+ "  } catch (e) {}"
 		+ "}"
-		+ "document.addEventListener('mousedown', f, true);"
-		+ "document.addEventListener('keydown', f, true);"
-		+ "document.addEventListener('touchstart', f, true);"
-		+ "document.addEventListener('pointerdown', f, true);")
+		+ "attach();")
 	private static native void armGesture(ContextSupplier ensure);
 
 	@JSBody(params = { "fn" }, script = "window.__minecraftAudio = function() { return JSON.parse(fn()); };")
