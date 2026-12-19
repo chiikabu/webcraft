@@ -36,7 +36,7 @@ public final class ModJarInspector {
 	private static final int MAX_NESTED_JARS = 128;
 	private static final int MAX_HEADER_SCAN_BYTES = 4096;
 	/** Format revision stamped into extracted mod datapack {@code pack.mcmeta} for cache auto-healing. */
-	public static final int DATA_PACK_REVISION = 17;
+	public static final int DATA_PACK_REVISION = 18;
 	/** Format revision stamped into extracted mod resource-pack {@code pack.mcmeta} for cache auto-healing. */
 	public static final int ASSET_PACK_REVISION = 17;
 
@@ -5468,8 +5468,108 @@ public final class ModJarInspector {
 		return changed;
 	}
 
+	private static String singularizeLegacyDataPath(final String path) {
+		if (path == null || !path.startsWith("data/")) {
+			return null;
+		}
+		int nsEnd = path.indexOf('/', 5);
+		if (nsEnd <= 5 || nsEnd + 1 >= path.length()) {
+			return null;
+		}
+		int catEnd = path.indexOf('/', nsEnd + 1);
+		if (catEnd <= nsEnd + 1) {
+			return null;
+		}
+		String cat = path.substring(nsEnd + 1, catEnd);
+		String singularCat = switch (cat) {
+			case "recipes" -> "recipe";
+			case "loot_tables" -> "loot_table";
+			case "advancements" -> "advancement";
+			case "structures" -> "structure";
+			case "functions" -> "function";
+			case "predicates" -> "predicate";
+			case "item_modifiers" -> "item_modifier";
+			default -> null;
+		};
+		if (singularCat != null) {
+			return path.substring(0, nsEnd + 1) + singularCat + path.substring(catEnd);
+		}
+		if ("tags".equals(cat)) {
+			int tagCatEnd = path.indexOf('/', catEnd + 1);
+			if (tagCatEnd <= catEnd + 1) {
+				return null;
+			}
+			String tagCat = path.substring(catEnd + 1, tagCatEnd);
+			String singularTagCat = switch (tagCat) {
+				case "blocks" -> "block";
+				case "items" -> "item";
+				case "entity_types" -> "entity_type";
+				case "fluids" -> "fluid";
+				case "game_events" -> "game_event";
+				default -> null;
+			};
+			if (singularTagCat != null) {
+				return path.substring(0, catEnd + 1) + singularTagCat + path.substring(tagCatEnd);
+			}
+		}
+		return null;
+	}
+
+	@SuppressWarnings("unchecked")
+	private static boolean upgradeLegacyRecipeMap(final Map<String, Object> root) {
+		if (root == null) {
+			return false;
+		}
+		Object resultObj = root.get("result");
+		if (resultObj instanceof Map<?, ?> rawResult) {
+			Map<String, Object> resultMap = (Map<String, Object>) rawResult;
+			if (!resultMap.containsKey("id") && resultMap.get("item") instanceof String itemId && !itemId.isEmpty()) {
+				resultMap.remove("item");
+				resultMap.put("id", itemId);
+				return true;
+			}
+			return false;
+		}
+		if (resultObj instanceof String resultStr && !resultStr.isEmpty()) {
+			Map<String, Object> resultMap = new LinkedHashMap<>();
+			resultMap.put("id", resultStr);
+			if ("stonecutting".equals(stripMinecraftPrefix(asString(root.get("type"))))) {
+				Object countObj = root.get("count");
+				if (countObj instanceof Long || countObj instanceof Integer) {
+					root.remove("count");
+					resultMap.put("count", countObj);
+				}
+			}
+			root.put("result", resultMap);
+			return true;
+		}
+		return false;
+	}
+
 	@SuppressWarnings("unchecked")
 	private static void upgradeLegacyDataEntries(final Map<String, byte[]> entries) {
+		// Pass 1: singularize 1.20.x plural datapack directories before JSON schema upgrades.
+		// Only move plural -> singular when the singular target path does not already exist.
+		List<String> pluralPaths = null;
+		for (String path : entries.keySet()) {
+			if (singularizeLegacyDataPath(path) != null) {
+				if (pluralPaths == null) {
+					pluralPaths = new ArrayList<>();
+				}
+				pluralPaths.add(path);
+			}
+		}
+		if (pluralPaths != null) {
+			for (String oldPath : pluralPaths) {
+				String newPath = singularizeLegacyDataPath(oldPath);
+				byte[] val = entries.remove(oldPath);
+				if (val != null && newPath != null && !entries.containsKey(newPath)) {
+					entries.put(newPath, val);
+				}
+			}
+		}
+
+		// Pass 2: upgrade legacy JSON schemas.
 		for (Map.Entry<String, byte[]> e : entries.entrySet()) {
 			String path = e.getKey();
 			if (!path.startsWith("data/") || !path.endsWith(".json")) {
@@ -5528,6 +5628,11 @@ public final class ModJarInspector {
 							e.setValue(writeJson(doc).getBytes(StandardCharsets.UTF_8));
 						}
 					}
+				}
+			} else if ("recipe".equals(cat) && containsAsciiBytes(raw, "\"result\"")) {
+				Object doc = parseJson(new String(raw, StandardCharsets.UTF_8));
+				if (doc instanceof Map<?, ?> rawRoot && upgradeLegacyRecipeMap((Map<String, Object>) rawRoot)) {
+					e.setValue(writeJson(rawRoot).getBytes(StandardCharsets.UTF_8));
 				}
 			}
 		}

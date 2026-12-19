@@ -1,0 +1,540 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import vm from "node:vm";
+import zlib from "node:zlib";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const repo = path.resolve(here, "..", "..");
+const translatorSource = fs.readFileSync(
+    path.join(repo, "target_teavm_263/wasm-gc/minecraft-web-jvm-translator.js"),
+    "utf8",
+);
+const bridgeSource = fs.readFileSync(
+    path.join(repo, "target_teavm_263/wasm-gc/minecraft-web-jvm-bridge.js"),
+    "utf8",
+);
+
+function makeCtx(withBridge = false) {
+    const ctx = vm.createContext({
+        console: { log() {}, info() {}, warn() {}, error() {}, debug() {} },
+        TextEncoder, TextDecoder, performance, setTimeout, clearTimeout,
+        atob: s => Buffer.from(s, "base64").toString("binary"),
+        btoa: s => Buffer.from(s, "binary").toString("base64"),
+        URL,
+    });
+    ctx.window = ctx.self = ctx.globalThis = ctx;
+    new vm.Script(translatorSource).runInContext(ctx);
+    if (withBridge) {
+        new vm.Script(bridgeSource).runInContext(ctx);
+    }
+    return ctx;
+}
+
+function makeZip(entries) {
+    const locals = [];
+    const centrals = [];
+    let offset = 0;
+    for (const [name, content] of Object.entries(entries)) {
+        const nb = Buffer.from(name, "utf8");
+        const data = Buffer.isBuffer(content) ? content : Buffer.from(String(content), "utf8");
+        const crc = zlib.crc32(data) >>> 0;
+        const lh = Buffer.alloc(30 + nb.length);
+        lh.writeUInt32LE(0x04034b50, 0);
+        lh.writeUInt16LE(20, 4);
+        lh.writeUInt16LE(0, 6);
+        lh.writeUInt16LE(0, 8);
+        lh.writeUInt32LE(crc, 14);
+        lh.writeUInt32LE(data.length, 18);
+        lh.writeUInt32LE(data.length, 22);
+        lh.writeUInt16LE(nb.length, 26);
+        nb.copy(lh, 30);
+        locals.push(lh, data);
+
+        const ch = Buffer.alloc(46 + nb.length);
+        ch.writeUInt32LE(0x02014b50, 0);
+        ch.writeUInt16LE(20, 4);
+        ch.writeUInt16LE(20, 6);
+        ch.writeUInt16LE(0, 8);
+        ch.writeUInt16LE(0, 10);
+        ch.writeUInt32LE(crc, 16);
+        ch.writeUInt32LE(data.length, 20);
+        ch.writeUInt32LE(data.length, 24);
+        ch.writeUInt16LE(nb.length, 28);
+        ch.writeUInt32LE(offset, 42);
+        nb.copy(ch, 46);
+        centrals.push(ch);
+        offset += lh.length + data.length;
+    }
+    const cdSize = centrals.reduce((n, b) => n + b.length, 0);
+    const eocd = Buffer.alloc(22);
+    eocd.writeUInt32LE(0x06054b50, 0);
+    eocd.writeUInt16LE(centrals.length, 8);
+    eocd.writeUInt16LE(centrals.length, 10);
+    eocd.writeUInt32LE(cdSize, 12);
+    eocd.writeUInt32LE(offset, 16);
+    return new Uint8Array(Buffer.concat([...locals, ...centrals, eocd]));
+}
+
+function makeSimpleClassBytes(internalName, superName, utf8Extras = []) {
+    const utf8 = [internalName, superName, ...utf8Extras];
+    const cpParts = [];
+    for (const s of utf8) {
+        const b = Buffer.from(s, "utf8");
+        const hdr = Buffer.alloc(3);
+        hdr[0] = 1;
+        hdr.writeUInt16BE(b.length, 1);
+        cpParts.push(hdr, b);
+    }
+    // Class info for self (#utf8.length+1) and super (#utf8.length+2)
+    const selfClsIdx = utf8.length + 1;
+    const superClsIdx = utf8.length + 2;
+    const c1 = Buffer.from([7, 0, 1]);
+    const c2 = Buffer.from([7, 0, 2]);
+    cpParts.push(c1, c2);
+    const cpCount = utf8.length + 3;
+    const hdr = Buffer.alloc(10);
+    hdr.writeUInt32BE(0xcafebabe, 0);
+    hdr.writeUInt16BE(0, 4);
+    hdr.writeUInt16BE(61, 6);
+    hdr.writeUInt16BE(cpCount, 8);
+    const tail = Buffer.alloc(14);
+    tail.writeUInt16BE(0x0021, 0);
+    tail.writeUInt16BE(selfClsIdx, 2);
+    tail.writeUInt16BE(superClsIdx, 4);
+    return new Uint8Array(Buffer.concat([hdr, ...cpParts, tail]));
+}
+
+test("loadIntermediaryPack parses C/M/F/S/G sections and remaps 1.20 Intermediary + Forge SRG bytecode", () => {
+    const ctx = makeCtx(false);
+    const T = ctx.EaglerJvmTranslator;
+    const packText = [
+        "C",
+        "class_1308\t~world/entity/Mob",
+        "class_2960\t~resources/Identifier",
+        "M",
+        "5959\tregisterGoals",
+        "F",
+        "6134\tgoalSelector",
+        "S",
+        "8099\tregisterGoals",
+        "G",
+        "21345\tgoalSelector",
+    ].join("\n") + "\n";
+    const gz = new Uint8Array(zlib.gzipSync(Buffer.from(packText, "utf8")));
+    assert.equal(T.loadIntermediaryPack(gz), true);
+
+    assert.equal(
+        T.remapCompatUtf8("Lnet/minecraft/class_1308;method_5959()V", true, false),
+        "Lnet/minecraft/world/entity/Mob;registerGoals()V",
+    );
+    assert.equal(
+        T.remapCompatUtf8("field_6134", true, false),
+        "goalSelector",
+    );
+    assert.equal(
+        T.remapCompatUtf8("m_8099_", false, true),
+        "registerGoals",
+    );
+    assert.equal(
+        T.remapCompatUtf8("f_21345_", false, true),
+        "goalSelector",
+    );
+    assert.equal(
+        T.remapCompatUtf8("net/minecraft/resources/ResourceLocation", false, true),
+        "net/minecraft/resources/Identifier",
+    );
+    assert.equal(
+        T.remapCompatUtf8("net/fabricmc/fabric/api/client/rendering/v1/EntityModelLayerRegistry$TexturedModelDataProvider", true, false),
+        "net/fabricmc/fabric/api/client/rendering/v1/ModelLayerRegistry$TexturedLayerDefinitionProvider",
+    );
+    assert.equal(T.remapCompatUtf8("createModelData", true, false), "createLayerDefinition");
+    assert.equal(
+        T.remapCompatUtf8("net/fabricmc/fabric/api/loot/v2/LootTableEvents", true, false),
+        "net/fabricmc/fabric/api/loot/v3/LootTableEvents",
+    );
+
+    const forgeCls = makeSimpleClassBytes("com/example/SpiderEntity", "net/minecraft/world/entity/monster/Monster", [
+        "m_8099_",
+        "f_21345_",
+        "Lnet/minecraft/resources/ResourceLocation;",
+    ]);
+    const remapped = T.remap262ClassBytes(forgeCls, false, true);
+    const parsed = T.parseClass(remapped);
+    assert.equal(parsed.name, "com/example/SpiderEntity");
+    const utf8Strings = [];
+    const cpCount = (remapped[8] << 8) | remapped[9];
+    for (let i = 1, pos = 10; i < cpCount; i++) {
+        const tag = remapped[pos];
+        if (tag === 1) {
+            const len = (remapped[pos + 1] << 8) | remapped[pos + 2];
+            utf8Strings.push(Buffer.from(remapped.subarray(pos + 3, pos + 3 + len)).toString("utf8"));
+            pos += 3 + len;
+        } else if (tag === 7 || tag === 8 || tag === 16 || tag === 19 || tag === 20) pos += 3;
+        else if (tag === 15) pos += 4;
+        else if (tag === 5 || tag === 6) { pos += 9; i++; }
+        else pos += 5;
+    }
+    assert.ok(utf8Strings.includes("registerGoals"), "SRG method m_8099_ must remap to registerGoals");
+    assert.ok(utf8Strings.includes("goalSelector"), "SRG field f_21345_ must remap to goalSelector");
+    assert.ok(utf8Strings.includes("Lnet/minecraft/resources/Identifier;"), "ResourceLocation must remap to Identifier");
+});
+
+test("engineVersionFits supports Forge Maven ranges and planEngineMods accepts 1.20.1 Fabric + Forge mods", () => {
+    const ctx = makeCtx(false);
+    const T = ctx.EaglerJvmTranslator;
+    assert.equal(T.engineVersionFits("1.20.1", "[1.20.1,1.21)"), true);
+    assert.equal(T.engineVersionFits("1.20.1", "[1.20.1]"), true);
+    assert.equal(T.engineVersionFits("1.20.1", "(1.20.1,1.21)"), false);
+    assert.equal(T.engineVersionFits("1.20.1", "[1.19,1.20)"), false);
+    assert.equal(T.engineVersionFits("1.20.1", ">=1.20.1 <1.21"), true);
+
+    const fabric120Jar = makeZip({
+        "fabric.mod.json": JSON.stringify({
+            schemaVersion: 1,
+            id: "cool_fabric_120",
+            version: "1.0.0",
+            name: "Cool Fabric 1.20",
+            depends: { minecraft: "~1.20.1", "fabric-api": "*" },
+        }),
+    });
+    const forge120Jar = makeZip({
+        "META-INF/mods.toml": [
+            'modLoader="javafml"',
+            'loaderVersion="[47,)"',
+            'license="MIT"',
+            "[[mods]]",
+            'modId="arachnid_test"',
+            'version="1.2.0"',
+            'displayName="Arachnid Test"',
+            "[[dependencies.arachnid_test]]",
+            'modId="forge"',
+            "mandatory=true",
+            'versionRange="[47,)"',
+            "[[dependencies.arachnid_test]]",
+            'modId="minecraft"',
+            "mandatory=true",
+            'versionRange="[1.20.1,1.21)"',
+        ].join("\n"),
+    });
+    const old116Jar = makeZip({
+        "fabric.mod.json": JSON.stringify({
+            schemaVersion: 1,
+            id: "ancient_mod",
+            version: "1.0.0",
+            depends: { minecraft: "1.16.5" },
+        }),
+    });
+    const fakeFapi = makeZip({
+        "fabric.mod.json": JSON.stringify({
+            schemaVersion: 1,
+            id: "fabric-api",
+            version: "0.169.0+26.3",
+            depends: { minecraft: "26.3" },
+        }),
+    });
+
+    assert.ok(T.engineLacksFabric([{ filename: "arachnid.jar", bytes: forge120Jar }], { side: "client" }).length > 0);
+    const plan = T.planEngineMods([
+        { filename: "cool_fabric_120.jar", bytes: fabric120Jar },
+        { filename: "arachnid.jar", bytes: forge120Jar },
+        { filename: "ancient.jar", bytes: old116Jar },
+        { filename: "fabric-api.jar", bytes: fakeFapi, bundled: true },
+    ], { side: "client" });
+
+    assert.equal(plan[0].status, "active");
+    assert.equal(plan[1].status, "active");
+    assert.equal(plan[1].id, "arachnid_test");
+    assert.equal(plan[2].status, "inactive");
+    assert.equal(plan[2].blocked, true);
+});
+
+test("adopted 1.20 CompoundTag, Identifier, Entity, and GuiGraphicsExtractor shims delegate cleanly to 26.3", () => {
+    const ctx = makeCtx(false);
+    const T = ctx.EaglerJvmTranslator;
+    const CT = "net/minecraft/nbt/CompoundTag";
+    const ID = "net/minecraft/resources/Identifier";
+    const ENT = "net/minecraft/world/entity/Entity";
+    const GG = "net/minecraft/client/gui/GuiGraphicsExtractor";
+    const RP = "net/minecraft/client/renderer/RenderPipelines";
+    const RP_DESC = "Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;";
+    const BLIT_NEW = "(" + RP_DESC + "Lnet/minecraft/resources/Identifier;IIFFIIII)V";
+
+    const table = {
+        allocs: [],
+        strings: [
+            CT, "getIntOr", "(Ljava/lang/String;I)I", "getStringOr", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+            "getBooleanOr", "(Ljava/lang/String;Z)Z", "contains", "(Ljava/lang/String;)Z",
+            ID, "<init>", "(Ljava/lang/String;Ljava/lang/String;)V", "tryParse", "(Ljava/lang/String;)Lnet/minecraft/resources/Identifier;",
+            ENT, "hurtOrSimulate", "(Lnet/minecraft/world/damagesource/DamageSource;F)Z", "level", "()Lnet/minecraft/world/level/Level;",
+            GG, "blit", BLIT_NEW,
+            RP, "GUI_TEXTURED", RP_DESC,
+        ],
+        classes: [
+            [0, -1, 1, 0, [], [1, 2, 1, 1, 3, 4, 1, 1, 5, 6, 1, 1, 7, 8, 1, 1], []],
+            [9, -1, 17, 0, [], [10, 11, 2, 1, 12, 13, 9, 1], []],
+            [14, -1, 1, 0, [], [15, 16, 1, 1, 17, 18, 1, 1], []],
+            [19, -1, 1, 0, [], [20, 21, 1, 1], []],
+            [22, -1, 1, 0, [], [], [23, 24, 25, 1]],
+        ],
+    };
+    const r = T.createRuntime({ engine: { table, keepStandIns: true, classBytes: () => null, ported: {} } });
+    const calls = [];
+    const pipeObj = { __cls: "com/mojang/renderpearl/api/pipeline/RenderPipeline", __e: { pipe: "gui_tex" } };
+    const lvlObj = { __cls: "net/minecraft/world/level/Level", __e: { lvl: true } };
+    r._engine.attach({
+        x_thread: () => ({}),
+        c_0: i => ({ cls: i }),
+        x_initializeClass() {},
+        x_js: e => e && e._js || e,
+        x_text: s => String(s),
+        t_SI_I_0(slot, _self, k, def) {
+            calls.push([slot === 0 ? "getIntOr" : "getBooleanOr", k, def]);
+            return slot === 0 ? 42 : 1;
+        },
+        t_SS_S_0(_slot, _self, k, def) { calls.push(["getStringOr", k, def]); return "spider"; },
+        t_S_I_0(_slot, _self, k) { return k === "ok" ? 1 : 0; },
+        t_SS_V_0(_slot, _self, ns, p) { calls.push(["id_init", ns, p]); },
+        t_S_L_0(_slot, _self, s) { return s === "bad!" ? null : { __cls: ID, __e: { s } }; },
+        t_LF_I_0(_slot, _self, _src, dmg) { calls.push(["hurtOrSimulate", dmg]); return 1; },
+        t__L_0(slot) { return slot === 0 ? lvlObj : pipeObj; },
+        t_LLIIFFIIII_V_0(_slot, _self, pipe, id, x, y, u, v, w, h, tw, th) {
+            calls.push(["blit", pipe, x, y, u, v, w, h, tw, th]);
+        },
+    });
+
+    const tag = { __cls: CT, __e: {} };
+    assert.equal(r.invokeVirtual(tag, "getInt", "(Ljava/lang/String;)I", ["hp"]), 42);
+    assert.equal(r.invokeVirtual(tag, "getString", "(Ljava/lang/String;)Ljava/lang/String;", ["name"]), "spider");
+    assert.equal(r.invokeVirtual(tag, "getBoolean", "(Ljava/lang/String;)Z", ["hostile"]), 1);
+
+    const idInst = { __cls: ID, __e: {} };
+    r.invokeSpecial(idInst, ID, "<init>", "(Ljava/lang/String;)V", ["arachnid:wolf_spider"]);
+    assert.equal(r.invokeStatic(ID, "isValidResourceLocation", "(Ljava/lang/String;)Z", ["arachnid:wolf_spider"]), 1);
+    assert.equal(r.invokeStatic(ID, "isValidResourceLocation", "(Ljava/lang/String;)Z", ["bad!"]), 0);
+
+    const ent = { __cls: ENT, __e: {} };
+    assert.equal(r.invokeVirtual(ent, "hurt", "(Lnet/minecraft/world/damagesource/DamageSource;F)Z", [null, 5.5]), 1);
+    assert.equal(r.invokeVirtual(ent, "getCommandSenderWorld", "()Lnet/minecraft/world/level/Level;", []), lvlObj);
+
+    const gg = { __cls: GG, __e: {} };
+    const texId = { __cls: ID, __e: { tex: true } };
+    r.invokeVirtual(gg, "blit", "(Lnet/minecraft/resources/Identifier;IIIIII)V", [texId, 10, 20, 0, 0, 16, 16]);
+
+    assert.deepEqual(calls.find(c => c[0] === "id_init"), ["id_init", "arachnid", "wolf_spider"]);
+    assert.deepEqual(calls.find(c => c[0] === "hurtOrSimulate"), ["hurtOrSimulate", 5.5]);
+    const blitCall = calls.find(c => c[0] === "blit");
+    assert.ok(blitCall, "1.20 7-arg GuiGraphics.blit must forward to 26.3 RenderPipelines.GUI_TEXTURED blit");
+    assert.deepEqual(blitCall.slice(2), [10, 20, 0, 0, 16, 16, 256, 256]);
+});
+
+test("1.20 EntityRenderer & EntityModel subclasses auto-bridge to 26.3 EntityRenderState", () => {
+    const ctx = makeCtx(true);
+    const T = ctx.EaglerJvmTranslator;
+    const mod = T.engineMods({ side: "client", table: { allocs: [], strings: [], classes: [] }, jars: [] });
+    const rt = mod.runtime;
+
+    const LRS = "net/minecraft/client/renderer/entity/state/LivingEntityRenderState";
+    const ERS = "net/minecraft/client/renderer/entity/state/EntityRenderState";
+    const ID = "net/minecraft/resources/Identifier";
+
+    rt.registerNativeClass(LRS, {
+        engine: true,
+        fields: { walkAnimationPos: 0, walkAnimationSpeed: 0, ageInTicks: 0, yRot: 0, xRot: 0 },
+        methods: { "<init>()V": function () {} },
+    });
+    rt.registerNativeClass("net/minecraft/client/renderer/entity/LivingEntityRenderer", {
+        engine: true,
+        methods: {
+            "extractRenderState(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;F)V": function () {},
+        },
+    });
+    rt.registerNativeClass("net/minecraft/client/renderer/entity/MobRenderer", {
+        engine: true,
+        superName: "net/minecraft/client/renderer/entity/LivingEntityRenderer",
+    });
+
+    const texObj = { __cls: ID, _ns: "arachnid", _path: "textures/entity/spider.png" };
+    let gotEntityForTex = null;
+    const rendererCls = rt.defineClass({
+        name: "com/example/LegacySpiderRenderer",
+        superName: "net/minecraft/client/renderer/entity/MobRenderer",
+        interfaces: [],
+        accessFlags: 1,
+        fields: [],
+        methods: [{
+            name: "getTextureLocation",
+            descriptor: "(Lcom/example/SpiderEntity;)Lnet/minecraft/resources/Identifier;",
+            accessFlags: 1,
+            code: null,
+        }],
+        cp: [],
+        bootstrapMethods: [],
+        annotations: [],
+    }, false);
+    rendererCls.methods["getTextureLocation(Lcom/example/SpiderEntity;)Lnet/minecraft/resources/Identifier;"] = function (ent) {
+        gotEntityForTex = ent;
+        return texObj;
+    };
+
+    const renderer = { __cls: "com/example/LegacySpiderRenderer" };
+    const state = rt.invokeVirtual(renderer, "createRenderState", "()L" + LRS + ";", []);
+    assert.equal(state.__cls, LRS);
+    const spiderEnt = { __cls: "com/example/SpiderEntity", id: 7 };
+    rt.invokeVirtual(renderer, "extractRenderState", "(Lnet/minecraft/world/entity/LivingEntity;L" + LRS + ";F)V", [spiderEnt, state, 0.5]);
+    const outTex = rt.invokeVirtual(renderer, "getTextureLocation", "(L" + LRS + ";)L" + ID + ";", [state]);
+    assert.equal(outTex, texObj);
+    assert.equal(gotEntityForTex, spiderEnt);
+
+    let animArgs = null;
+    const modelCls = rt.defineClass({
+        name: "com/example/LegacySpiderModel",
+        superName: "net/minecraft/client/model/HierarchicalModel",
+        interfaces: [],
+        accessFlags: 1,
+        fields: [],
+        methods: [{
+            name: "setupAnim",
+            descriptor: "(Lcom/example/SpiderEntity;FFFFF)V",
+            accessFlags: 1,
+            code: null,
+        }],
+        cp: [],
+        bootstrapMethods: [],
+        annotations: [],
+    }, false);
+    modelCls.methods["setupAnim(Lcom/example/SpiderEntity;FFFFF)V"] = function (ent, pos, spd, age, yaw, pitch) {
+        animArgs = [ent, pos, spd, age, yaw, pitch];
+    };
+
+    state.walkAnimationPos = 3.5;
+    state.walkAnimationSpeed = 0.8;
+    state.ageInTicks = 120.25;
+    state.yRot = 15.0;
+    state.xRot = -7.5;
+    const model = { __cls: "com/example/LegacySpiderModel" };
+    rt.invokeVirtual(model, "setupAnim", "(L" + ERS + ";)V", [state]);
+    assert.deepEqual(animArgs, [spiderEnt, 3.5, 0.8, 120.25, 15.0, -7.5]);
+});
+
+test("Forge bridge wires DeferredRegister, attributes, renderers, and layer definitions into WASM-GC engine", () => {
+    const ctx = makeCtx(true);
+    const T = ctx.EaglerJvmTranslator;
+    const B = ctx.EaglerJvmBridge;
+    const mod = T.engineMods({ side: "client", table: { allocs: [], strings: [], classes: [] }, jars: [] });
+    const rt = mod.runtime;
+
+    const regCalls = [];
+    const attrCalls = [];
+    const renCalls = [];
+    const layerCalls = [];
+
+    const ID = "net/minecraft/resources/Identifier";
+    const RK = "net/minecraft/resources/ResourceKey";
+    const REG = "net/minecraft/core/Registry";
+    const BIR = "net/minecraft/core/registries/BuiltInRegistries";
+    const REGS = "net/minecraft/core/registries/Registries";
+    const realEntityReg = { __cls: REG, __e: { reg: "entity_type" } };
+    const realEntityKey = { __cls: RK, __e: { regKey: "entity_type" } };
+
+    rt.registerNativeClass(ID, {
+        engine: true,
+        staticMethods: {
+            "fromNamespaceAndPath(Ljava/lang/String;Ljava/lang/String;)Lnet/minecraft/resources/Identifier;": (ns, p) => ({
+                __cls: ID, __e: { ns, p }, _ns: ns, _path: p, toString: () => ns + ":" + p,
+            }),
+        },
+    });
+    rt.registerNativeClass(RK, {
+        engine: true,
+        staticMethods: {
+            "create(Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/resources/Identifier;)Lnet/minecraft/resources/ResourceKey;": (rk, id) => ({
+                __cls: RK, __e: { rk, id }, _registry: rk, _id: id,
+            }),
+        },
+    });
+    rt.registerNativeClass(REGS, { engine: true, staticFields: { ENTITY_TYPE: realEntityKey } });
+    rt.registerNativeClass(BIR, { engine: true, staticFields: { ENTITY_TYPE: realEntityReg } });
+    rt.registerNativeClass(REG, {
+        engine: true,
+        staticMethods: {
+            "register(Lnet/minecraft/core/Registry;Lnet/minecraft/resources/Identifier;Ljava/lang/Object;)Ljava/lang/Object;": (reg, id, val) => {
+                regCalls.push({ reg, id: id._ns + ":" + id._path, val });
+                return val;
+            },
+        },
+    });
+    rt.registerNativeClass("net/fabricmc/fabric/api/object/builder/v1/entity/FabricDefaultAttributeRegistry", {
+        engine: true,
+        staticMethods: {
+            "register(Lnet/minecraft/world/entity/EntityType;Lnet/minecraft/world/entity/ai/attributes/AttributeSupplier;)V": (et, sup) => {
+                attrCalls.push({ et, sup });
+            },
+        },
+    });
+    rt.registerNativeClass("net/fabricmc/fabric/api/client/rendering/v1/EntityRendererRegistry", {
+        engine: true,
+        staticMethods: {
+            "register(Lnet/minecraft/world/entity/EntityType;Lnet/minecraft/client/renderer/entity/EntityRendererProvider;)V": (et, prov) => {
+                renCalls.push({ et, prov });
+            },
+        },
+    });
+    rt.registerNativeClass("net/fabricmc/fabric/api/client/rendering/v1/ModelLayerRegistry", {
+        engine: true,
+        staticMethods: {
+            "registerModelLayer(Lnet/minecraft/client/model/geom/ModelLayerLocation;Lnet/fabricmc/fabric/api/client/rendering/v1/ModelLayerRegistry$TexturedLayerDefinitionProvider;)V": (loc, prov) => {
+                layerCalls.push({ loc, def: prov.__jsCallable() });
+            },
+        },
+    });
+
+    // Verify 1.20 compat shims survive engine.owns() filtering and populate staticFields
+    assert.ok(rt.nativeClasses.has("net/minecraft/world/item/SwordItem"), "SwordItem compat shim must be registered in engine mode");
+    assert.ok(rt.nativeClasses.has("net/minecraft/client/model/HierarchicalModel"), "HierarchicalModel compat shim must be registered in engine mode");
+    assert.ok(rt.nativeClasses.has("net/fabricmc/fabric/api/object/builder/v1/block/FabricBlockSettings"), "FabricBlockSettings compat shim must be registered in engine mode");
+    assert.ok(rt.getStatic("net/fabricmc/fabric/api/client/rendering/v1/HudRenderCallback", "EVENT"), "HudRenderCallback.EVENT must be populated in engine mode");
+    assert.ok(rt.getStatic("net/minecraft/world/item/Tiers", "DIAMOND"), "Tiers.DIAMOND must be populated in engine mode");
+    assert.ok(rt.getStatic("net/minecraft/world/level/material/Material", "STONE"), "Material.STONE must be populated in engine mode");
+    assert.ok(rt.getStatic("net/fabricmc/fabric/api/blockrenderlayer/v1/BlockRenderLayerMap", "INSTANCE"), "BlockRenderLayerMap.INSTANCE must be populated in engine mode");
+
+    rt.__bridgeCtx._ensureForgeLoaderShims();
+    const bus = B.createModEventBus("arachnid");
+    const fgRegs = rt.getStatic("net/minecraftforge/registries/ForgeRegistries", "ENTITY_TYPES");
+    const dr = rt.invokeStatic("net/minecraftforge/registries/DeferredRegister", "create", "(Lnet/minecraftforge/registries/IForgeRegistry;Ljava/lang/String;)Lnet/minecraftforge/registries/DeferredRegister;", [fgRegs, "arachnid"]);
+    let seenPendingRk = null;
+    const spiderType = { __cls: "net/minecraft/world/entity/EntityType", name: "wolf_spider" };
+    const holder = dr.register("wolf_spider", {
+        __cls: "java/util/function/Supplier",
+        __samName: "get",
+        __jsCallable: () => { seenPendingRk = rt._pendingRegKey; return spiderType; },
+    });
+    dr.register(bus);
+
+    assert.equal(regCalls.length, 1);
+    assert.equal(regCalls[0].id, "arachnid:wolf_spider");
+    assert.equal(regCalls[0].val, spiderType);
+    assert.ok(seenPendingRk && seenPendingRk._id && seenPendingRk._id._ns === "arachnid" && seenPendingRk._id._path === "wolf_spider");
+    assert.equal(holder.get(), spiderType);
+
+    const attrEv = rt.__bridgeCtx.makeObj("net/minecraftforge/event/entity/EntityAttributeCreationEvent", {});
+    const fakeAttrs = { __cls: "net/minecraft/world/entity/ai/attributes/AttributeSupplier" };
+    attrEv.put(spiderType, fakeAttrs);
+    assert.equal(attrCalls.length, 1);
+    assert.equal(attrCalls[0].et, spiderType);
+
+    const renEv = rt.__bridgeCtx.makeObj("net/minecraftforge/client/event/EntityRenderersEvent$RegisterRenderers", {});
+    const fakeProv = { __cls: "net/minecraft/client/renderer/entity/EntityRendererProvider" };
+    renEv.registerEntityRenderer(spiderType, fakeProv);
+    assert.equal(renCalls.length, 1);
+    assert.equal(renCalls[0].prov, fakeProv);
+
+    const layerEv = rt.__bridgeCtx.makeObj("net/minecraftforge/client/event/EntityRenderersEvent$RegisterLayerDefinitions", {});
+    const fakeLoc = { __cls: "net/minecraft/client/model/geom/ModelLayerLocation" };
+    const fakeLayerDef = { __cls: "net/minecraft/client/model/geom/builders/LayerDefinition" };
+    layerEv.registerLayerDefinition(fakeLoc, { __cls: "java/util/function/Supplier", __samName: "get", __jsCallable: () => fakeLayerDef });
+    assert.equal(layerCalls.length, 1);
+    assert.equal(layerCalls[0].def, fakeLayerDef);
+});

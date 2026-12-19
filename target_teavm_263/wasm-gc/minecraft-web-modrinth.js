@@ -3277,8 +3277,13 @@
 		return s === "1.21" || s.indexOf("1.21.") === 0 || s.indexOf("1.21-") === 0;
 	}
 
+	function is120xVersion(v) {
+		var s = String(v || "");
+		return s === "1.20" || s.indexOf("1.20.") === 0 || s.indexOf("1.20-") === 0;
+	}
+
 	function isCompatMcVersion(v) {
-		return is26xVersion(v) || is121xVersion(v);
+		return is26xVersion(v) || is121xVersion(v) || is120xVersion(v);
 	}
 
 	function parseMcVersionKey(raw) {
@@ -3428,6 +3433,8 @@
 				facets.push(["versions:26.3", "versions:26.3.0", "versions:26.3.1", "versions:26.3.2", "versions:26.2", "versions:26.1.2", "versions:26.1.1", "versions:26.1"]);
 			} else if (mcVersion === "1.21.x" || mcVersion === "1.21") {
 				facets.push(["versions:1.21.11", "versions:1.21.10", "versions:1.21.8", "versions:1.21.7", "versions:1.21.6", "versions:1.21.5", "versions:1.21.4", "versions:1.21.3", "versions:1.21.1", "versions:1.21"]);
+			} else if (mcVersion === "1.20.x" || mcVersion === "1.20") {
+				facets.push(["versions:1.20.6", "versions:1.20.5", "versions:1.20.4", "versions:1.20.3", "versions:1.20.2", "versions:1.20.1", "versions:1.20"]);
 			} else {
 				facets.push(["versions:" + mcVersion]);
 			}
@@ -5741,16 +5748,24 @@
 
 	function loaderCompatibilityRank(loaders, preferredLoader) {
 		if (!preferredLoader) { return 0; }
-		if (!Array.isArray(loaders) || !loaders.length) { return 2; }
+		if (!Array.isArray(loaders) || !loaders.length) { return 4; }
 		var pref = String(preferredLoader).toLowerCase();
 		var hasQuilt = false;
+		var hasForge = false;
+		var hasNeoForge = false;
 		for (var i = 0; i < loaders.length; i++) {
 			var l = String(loaders[i] || "").toLowerCase();
 			if (l === pref) { return 0; }
-			if (pref === "fabric" && l === "quilt") { hasQuilt = true; }
+			if (pref === "fabric") {
+				if (l === "quilt") { hasQuilt = true; }
+				else if (l === "forge") { hasForge = true; }
+				else if (l === "neoforge") { hasNeoForge = true; }
+			}
 		}
 		if (hasQuilt) { return 1; }
-		return -1; // Incompatible loader (e.g. forge/neoforge-only when targeting fabric)
+		if (hasForge) { return 2; }
+		if (hasNeoForge) { return 3; }
+		return -1; // Incompatible loader
 	}
 
 	// Fabric Loader's version semantics (SemanticVersion and VersionPredicate), so a dependency file can
@@ -5868,6 +5883,7 @@
 		if (!versions || !versions.length) { return null; }
 		var strictMc = !!(pickOpts && pickOpts.strictMc);
 		var force263 = !!(pickOpts && pickOpts.force263);
+		var fabricOnly = !!(pickOpts && pickOpts.fabricOnly);
 		var wantRange = pickOpts ? pickOpts.range : undefined;
 		var parentSet = Object.create(null);
 		var parentHas263 = force263;
@@ -5917,8 +5933,15 @@
 			}
 			return false;
 		}
+		function has120x(v) {
+			if (!v.gameVersions) { return false; }
+			for (var k = 0; k < v.gameVersions.length; k++) {
+				if (is120xVersion(v.gameVersions[k])) { return true; }
+			}
+			return false;
+		}
 		function hasCompatMc(v) {
-			return has26x(v) || has121x(v);
+			return has26x(v) || has121x(v) || has120x(v);
 		}
 		// A file whose version number names another 26.x game version ("5.4.4+26.4" tagged 26.3 on
 		// Modrinth) is built against that game's API; one that names 26.3, or no game version, wins.
@@ -5947,6 +5970,7 @@
 			if (!v || !v.fileUrl) { continue; }
 			var lRank = loaderCompatibilityRank(v.loaders, preferredLoader);
 			if (lRank < 0) { continue; }
+			if (fabricOnly && lRank !== 0) { continue; }
 			var mcRank;
 			if (parentHas263) {
 				if (hasExact263(v)) { mcRank = 0; }
@@ -5954,24 +5978,27 @@
 				else if (hasOverlap(v)) { mcRank = 2; }
 				else if (has26x(v)) { mcRank = 3; }
 				else if (has121x(v)) { mcRank = 4; }
-				else { mcRank = 5; }
+				else if (has120x(v)) { mcRank = 5; }
+				else { mcRank = 6; }
 			} else {
 				if (hasOverlap(v)) { mcRank = 0; }
 				else if (hasExact263(v)) { mcRank = 1; }
 				else if (has263Family(v)) { mcRank = 2; }
 				else if (has26x(v)) { mcRank = 3; }
 				else if (has121x(v)) { mcRank = 4; }
-				else { mcRank = 5; }
+				else if (has120x(v)) { mcRank = 5; }
+				else { mcRank = 6; }
 			}
-			// The game always runs 26.3: Fabric API must stay on 26.3; regular mods allow 26.x and 1.21.x compat.
+			// The game always runs 26.3: Fabric API (and QSL) must stay on 26.3; regular mods allow 26.x, 1.21.x, and 1.20.x compat.
 			if (force263 && !has263Family(v)) { continue; }
 			if (strictMc && !hasCompatMc(v)) { continue; }
 			var rangeHit = fabricVersionMatches(wantRange, v.versionNumber);
 			// A file whose version cannot be read is not ranked below an older one that can.
 			var rangeRank = rangeHit === false ? 1 : 0;
-			// Prefer exact loader (fabric over quilt), then the parent's version range, then MC version match,
-			// then release > beta > alpha, then newest index
-			var score = (lRank * 1000000) + (rangeRank * 100000) + (mcRank * 10000) + (namedGameRank(v) * 5000) + (channelRank(v) * 1000) + vi;
+			// Prefer Fabric/Quilt over Forge/NeoForge, then parent's version range, then MC version match,
+			// then game-version tag match, then Fabric over Quilt within same MC tier, then release > beta > alpha, then newest index.
+			var lGroup = lRank <= 1 ? 0 : lRank;
+			var score = (lGroup * 1000000) + (rangeRank * 200000) + (mcRank * 20000) + (namedGameRank(v) * 10000) + (lRank * 5000) + (channelRank(v) * 1000) + vi;
 			if (score < bestScore) {
 				bestScore = score;
 				best = v;
@@ -5997,7 +6024,7 @@
 		var preferredLoader = String((opts && opts.loader) || "fabric");
 		var defaultMcVersions = (opts && Array.isArray(opts.mcVersions) && opts.mcVersions.length)
 			? opts.mcVersions
-			: ["26.3", "26.3.2", "26.3.1", "26.3.0", "26.2", "26.1.2", "26.1.1", "26.1", "1.21.11", "1.21.10", "1.21.8", "1.21.7", "1.21.6", "1.21.5", "1.21.4", "1.21.3", "1.21.1", "1.21"];
+			: ["26.3", "26.3.2", "26.3.1", "26.3.0", "26.2", "26.1.2", "26.1.1", "26.1", "1.21.11", "1.21.10", "1.21.8", "1.21.7", "1.21.6", "1.21.5", "1.21.4", "1.21.3", "1.21.1", "1.21", "1.20.6", "1.20.4", "1.20.2", "1.20.1", "1.20"];
 		var maxDepth = Math.max(1, Math.min(16, (opts && (opts.maxDepth | 0)) || 8));
 		var maxDeps = Math.max(1, Math.min(64, (opts && (opts.maxDeps | 0)) || 32));
 		var inspectJars = (opts && opts.inspectJars !== undefined) ? !!opts.inspectJars : true;
@@ -6080,8 +6107,10 @@
 			return false;
 		}
 
-		function fetchCompatibleVersions(pid, loader) {
-			var cKey = pid + "|" + (loader || "");
+		function fetchCompatibleVersions(pid, loader, fetchOpts) {
+			var noFallback = !!(fetchOpts && fetchOpts.noLoaderFallback);
+			var allowForgeFallback = (rootProjectType === "mod") && !noFallback;
+			var cKey = pid + "|" + (loader || "") + (noFallback ? "|strict" : "");
 			if (versionsCache[cKey]) { return Promise.resolve(versionsCache[cKey]); }
 			if (!loader) {
 				return getVersions(pid, { maxResults: 120 }).then(function (list) {
@@ -6094,11 +6123,27 @@
 					versionsCache[cKey] = list;
 					return list;
 				}
-				// Quilt fallback when targeting Fabric and no explicit Fabric tag exists
-				if (loader === "fabric") {
+				// Quilt -> Forge -> NeoForge fallback when targeting Fabric and no preferred loader build exists
+				if (loader === "fabric" && !noFallback) {
 					return getVersions(pid, { loader: "quilt", maxResults: 120 }).then(function (qList) {
-						versionsCache[cKey] = qList || [];
-						return versionsCache[cKey];
+						if (qList && qList.length > 0) {
+							versionsCache[cKey] = qList;
+							return qList;
+						}
+						if (!allowForgeFallback) {
+							versionsCache[cKey] = [];
+							return [];
+						}
+						return getVersions(pid, { loader: "forge", maxResults: 120 }).then(function (fList) {
+							if (fList && fList.length > 0) {
+								versionsCache[cKey] = fList;
+								return fList;
+							}
+							return getVersions(pid, { loader: "neoforge", maxResults: 120 }).then(function (nfList) {
+								versionsCache[cKey] = nfList || [];
+								return versionsCache[cKey];
+							}, function () { return []; });
+						}, function () { return []; });
 					}, function () { return []; });
 				}
 				versionsCache[cKey] = [];
@@ -6486,16 +6531,22 @@
 						return null;
 					}
 
-					// Validate exactVer loader compatibility; if incompatible (e.g. Forge version_id), fall back to Fabric/Quilt versions
+					// Validate exactVer loader compatibility; if incompatible (e.g. non-Fabric fabric-api or unsupported loader)
+					// or pinned to an older MC line when the parent runs on 26.3, check available versions to pick the best build.
 					var isFabricApiDep = (meta.slug === "fabric-api" || pid === "P7dR8mSH");
+					var isQslDep = (meta.slug === "qsl" || meta.slug === "qfapi" || pid === "qvIfYCYJ");
+					var isPinnedCoreApi = isFabricApiDep || isQslDep;
+					var parentHas263Pin = parentNode.version && Array.isArray(parentNode.version.gameVersions) && parentNode.version.gameVersions.some(is263FamilyVersion);
 					var chosenExact = null;
 					if (exactVer) {
+						var evLoaderRank = loaderCompatibilityRank(exactVer.loaders, depLoader);
 						var evLoaderOk = (meta.projectType !== "mod" || !depLoader)
-							|| loaderCompatibilityRank(exactVer.loaders, depLoader) >= 0;
-						// A pin to a file for an older Minecraft line falls back to the project's 26.x / 1.21.x files;
-						// Fabric API must always target 26.3 to match the running game engine.
+							|| (isFabricApiDep ? (evLoaderRank === 0) : (evLoaderRank === 0 || (evLoaderRank >= 0 && !parentHas263Pin)));
+						var evHas263 = Array.isArray(exactVer.gameVersions) && exactVer.gameVersions.some(is263FamilyVersion);
+						// A pin to a file for an older Minecraft line falls back to pickMatchingDepVersion so a 26.3 build
+						// wins when available (and 1.21.x/1.20.x still works as fallback). Fabric API (and QSL) stay on 26.3.
 						var evMcOk = meta.projectType !== "mod"
-							|| (isFabricApiDep ? (Array.isArray(exactVer.gameVersions) && exactVer.gameVersions.some(is263FamilyVersion)) : versionSupportsCompat(exactVer));
+							|| (isPinnedCoreApi ? evHas263 : (parentHas263Pin ? evHas263 : versionSupportsCompat(exactVer)));
 						if (evLoaderOk && evMcOk) {
 							chosenExact = exactVer;
 						}
@@ -6503,13 +6554,13 @@
 
 					var verSelectPromise = chosenExact
 						? Promise.resolve(chosenExact)
-						: fetchCompatibleVersions(pid, depLoader).then(function (vlist) {
+						: fetchCompatibleVersions(pid, depLoader, isFabricApiDep ? { noLoaderFallback: true } : null).then(function (vlist) {
 							var parentGvs = (parentNode.version && Array.isArray(parentNode.version.gameVersions) && parentNode.version.gameVersions.length)
 								? parentNode.version.gameVersions
 								: defaultMcVersions;
 							var apiRange = (!isFabricApiDep && parentNode.modMeta && parentNode.modMeta.rawDepends) ? lookupRawDependRange(parentNode.modMeta.rawDepends, meta) : undefined;
 							var picked = pickMatchingDepVersion(vlist, parentGvs, depLoader,
-								{ strictMc: meta.projectType === "mod", force263: isFabricApiDep, range: apiRange });
+								{ strictMc: meta.projectType === "mod", force263: isPinnedCoreApi, fabricOnly: isFabricApiDep, range: apiRange });
 							if (!picked) {
 								pushUniqStr(warnings, "No compatible " + (depLoader || "file") + " version for Minecraft 26.3 found for dependency " + (meta.title || pid));
 								return null;
@@ -6751,8 +6802,12 @@
 			// Candidates come from curated ids, slug guesses and search. A file is only accepted once its own
 			// fabric.mod.json / quilt.mod.json shows it provides the mod id: a search hit whose name merely
 			// starts with the id (an add-on) is a different mod and would pull its own wrong dependencies.
-			function tryCandidate(cands, ci, onExhausted) {
-				if (ci >= cands.length) { return onExhausted ? onExhausted() : giveUp(); }
+			function tryCandidate(cands, ci, onExhausted, fallbackCand) {
+				if (ci >= cands.length) {
+					if (onExhausted) { return onExhausted(fallbackCand || null); }
+					if (fallbackCand) { return acceptCandidate(fallbackCand.meta, fallbackCand.picked, fallbackCand.mm); }
+					return giveUp();
+				}
 				var meta = cands[ci];
 				var pid = meta.id;
 				if (!allowImpossible && meta.projectType === "mod") {
@@ -6784,39 +6839,50 @@
 						return null;
 					}
 					rejected.push(meta.slug || pid);
-					return tryCandidate(cands, ci + 1, onExhausted);
+					return tryCandidate(cands, ci + 1, onExhausted, fallbackCand);
 				}
-				return fetchCompatibleVersions(pid, preferredLoader).then(function (vlist) {
-					var isFabricApiCand = (lookupKey === "fabric-api" || meta.slug === "fabric-api" || pid === "P7dR8mSH");
+				var isFabricApiCand = (lookupKey === "fabric-api" || meta.slug === "fabric-api" || pid === "P7dR8mSH");
+				var isQslCand = (lookupKey === "quilted-fabric-api" || lookupKey === "quilted_fabric_api" || meta.slug === "qsl" || meta.slug === "qfapi" || pid === "qvIfYCYJ");
+				var isPinnedCoreCand = isFabricApiCand || isQslCand;
+				return fetchCompatibleVersions(pid, preferredLoader, isFabricApiCand ? { noLoaderFallback: true } : null).then(function (vlist) {
 					var picked = pickMatchingDepVersion(vlist, parentGvs, preferredLoader, {
 						strictMc: meta.projectType === "mod",
-						force263: isFabricApiCand,
+						force263: isPinnedCoreCand,
+						fabricOnly: isFabricApiCand,
 						range: isFabricApiCand ? undefined : wantRange
 					});
 					if (!picked) {
-						rejected.push((meta.slug || pid) + " (no 26.x/1.21.x file)");
-						return tryCandidate(cands, ci + 1, onExhausted);
+						rejected.push((meta.slug || pid) + " (no 26.x/1.21.x/1.20.x file)");
+						return tryCandidate(cands, ci + 1, onExhausted, fallbackCand);
 					}
+					var rangeMismatch = !isFabricApiCand && wantRange !== undefined && fabricVersionMatches(wantRange, picked.versionNumber) === false;
 					var trusted = lookupKey === "fabric-api" || isCuratedModSlug(lookupKey, meta.slug);
 					if (!inspectJars || trusted || meta.projectType !== "mod") {
+						if (rangeMismatch) {
+							return tryCandidate(cands, ci + 1, onExhausted, fallbackCand || { meta: meta, picked: picked, mm: null });
+						}
 						return acceptCandidate(meta, picked, null);
 					}
 					return inspectVersionFile(meta, picked).then(function (mm) {
 						if (mm && mm.ok && !metaProvidesModId(mm, depModId)) {
 							rejected.push((meta.slug || pid) + " (is " + (mm.modId || "another mod") + ")");
-							return tryCandidate(cands, ci + 1, onExhausted);
+							return tryCandidate(cands, ci + 1, onExhausted, fallbackCand);
 						}
-						return acceptCandidate(meta, picked, mm && mm.ok ? mm : null);
+						var okMeta = mm && mm.ok ? mm : null;
+						if (rangeMismatch) {
+							return tryCandidate(cands, ci + 1, onExhausted, fallbackCand || { meta: meta, picked: picked, mm: okMeta });
+						}
+						return acceptCandidate(meta, picked, okMeta);
 					});
 				});
 			}
 
 			return resolveModIdCandidates(lookupKey, false).then(function (direct) {
-				return tryCandidate(direct || [], 0, function () {
+				return tryCandidate(direct || [], 0, function (fb) {
 					return resolveModIdCandidates(lookupKey, true).then(function (found) {
-						return tryCandidate(found || [], 0, giveUp);
+						return tryCandidate(found || [], 0, null, fb);
 					});
-				});
+				}, null);
 			}).then(function (childNode) {
 				if (!childNode) { return; }
 				return processNode(childNode);
@@ -7019,13 +7085,16 @@
 			var strictRootMod = (rootType === "mod" && (preferredLoader === "fabric" || preferredLoader === "quilt"));
 			if (!strictRootMod) { return ver; }
 			var vLoaders = Array.isArray(ver.loaders) ? ver.loaders : [];
-			if (vLoaders.length && loaderCompatibilityRank(vLoaders, preferredLoader) < 0) {
-				throw new Error(rootTitle + (ver.versionNumber ? " (" + ver.versionNumber + ")" : "") + " only supports " + formatLoaderLabel(vLoaders) + " (Webcraft requires Fabric or Quilt)");
+			var isRootFabricApi = (rootSlug === "fabric-api" || rootProjectId === "P7dR8mSH" || ver.projectId === "P7dR8mSH");
+			var vLoaderRank = loaderCompatibilityRank(vLoaders, preferredLoader);
+			if (vLoaders.length && (isRootFabricApi ? (vLoaderRank !== 0) : (vLoaderRank < 0))) {
+				throw new Error(rootTitle + (ver.versionNumber ? " (" + ver.versionNumber + ")" : "") + " only supports " + formatLoaderLabel(vLoaders) + (isRootFabricApi ? " (Fabric API requires Fabric)" : " (Webcraft supports Fabric, Quilt, Forge, or NeoForge)"));
 			}
 			var vGvs = Array.isArray(ver.gameVersions) ? ver.gameVersions : [];
-			if (vGvs.length && !vGvs.some(isCompatMcVersion)) {
+			var vMcOk = isRootFabricApi ? vGvs.some(is263FamilyVersion) : vGvs.some(isCompatMcVersion);
+			if (vGvs.length && !vMcOk) {
 				var latestVerMc = pickLatestMcVersion(vGvs);
-				throw new Error(rootTitle + (ver.versionNumber ? " (" + ver.versionNumber + ")" : "") + " is built for Minecraft " + (latestVerMc || vGvs[0]) + " (Webcraft runs 26.3 with 1.21.x compat)");
+				throw new Error(rootTitle + (ver.versionNumber ? " (" + ver.versionNumber + ")" : "") + " is built for Minecraft " + (latestVerMc || vGvs[0]) + (isRootFabricApi ? " (Fabric API requires 26.3)" : " (Webcraft runs 26.3 with 1.21.x/1.20.x compat)"));
 			}
 			return ver;
 		}
@@ -7038,7 +7107,8 @@
 			if (!targetId) {
 				return Promise.reject(new Error("Missing Modrinth projectId or versionId"));
 			}
-			return session.fetchCompatibleVersions(targetId, preferredLoader).then(function (list) {
+			var isRootFabricApi = (rootSlug === "fabric-api" || rootProjectId === "P7dR8mSH");
+			return session.fetchCompatibleVersions(targetId, preferredLoader, isRootFabricApi ? { noLoaderFallback: true } : null).then(function (list) {
 				if (!list.length && preferredLoader && rootType !== "mod") {
 					return session.fetchCompatibleVersions(targetId, "");
 				}
@@ -7050,23 +7120,25 @@
 							var loaders = meta && Array.isArray(meta.loaders) ? meta.loaders : [];
 							var hasCompatLoader = loaders.some(function (l) {
 								var lc = String(l || "").toLowerCase();
-								return lc === "fabric" || lc === "quilt";
+								return lc === "fabric" || (!isRootFabricApi && (lc === "quilt" || lc === "forge" || lc === "neoforge"));
 							});
 							if (loaders.length && !hasCompatLoader) {
-								throw new Error(rootTitle + " only supports " + formatLoaderLabel(loaders) + " (Webcraft requires Fabric or Quilt)");
+								throw new Error(rootTitle + " only supports " + formatLoaderLabel(loaders) + (isRootFabricApi ? " (Fabric API requires Fabric)" : " (Webcraft supports Fabric, Quilt, Forge, or NeoForge)"));
 							}
-							throw new Error("No Fabric or Quilt files found for " + rootTitle);
+							throw new Error("No compatible mod files found for " + rootTitle);
 						});
 					}
 					throw new Error("No downloadable files found for " + rootTitle);
 				}
 				var strictRootMc = (rootType === "mod" && (preferredLoader === "fabric" || preferredLoader === "quilt"));
-				var picked = pickMatchingDepVersion(list, session.defaultMcVersions, preferredLoader, strictRootMc ? { strictMc: true } : null);
-				if (!picked && strictRootMc && preferredLoader === "fabric") {
-					return getVersions(targetId, { loader: "quilt", maxResults: 120 }).then(function (qList) {
-						var combined = list.concat(Array.isArray(qList) ? qList : []);
-						var qPicked = pickMatchingDepVersion(combined, session.defaultMcVersions, preferredLoader, { strictMc: true });
-						if (qPicked) { return validateRootVersion(qPicked); }
+				var rootPickOpts = strictRootMc
+					? { strictMc: true, force263: isRootFabricApi, fabricOnly: isRootFabricApi }
+					: null;
+				var picked = pickMatchingDepVersion(list, session.defaultMcVersions, preferredLoader, rootPickOpts);
+				var pickedHas263 = !!(picked && Array.isArray(picked.gameVersions) && picked.gameVersions.some(is263FamilyVersion));
+				if (strictRootMc && preferredLoader === "fabric" && !isRootFabricApi && (!picked || !pickedHas263)) {
+					var combined = list.slice();
+					function failNoCompat() {
 						var allGvs = [];
 						for (var gi = 0; gi < combined.length; gi++) {
 							var gvs = combined[gi] && Array.isArray(combined[gi].gameVersions) ? combined[gi].gameVersions : [];
@@ -7074,21 +7146,36 @@
 						}
 						var latestMc = pickLatestMcVersion(allGvs);
 						if (latestMc) {
-							throw new Error(rootTitle + " only has Fabric/Quilt builds up to Minecraft " + latestMc + " (Webcraft runs 26.3 with 1.21.x compat)");
+							throw new Error(rootTitle + " only has compatible builds up to Minecraft " + latestMc + " (Webcraft runs 26.3 with 1.21.x/1.20.x compat)");
 						}
 						throw new Error("No compatible " + preferredLoader + " version found for " + rootTitle);
-					}, function () {
-						var allGvs = [];
-						for (var gi = 0; gi < list.length; gi++) {
-							var gvs = list[gi] && Array.isArray(list[gi].gameVersions) ? list[gi].gameVersions : [];
-							for (var gj = 0; gj < gvs.length; gj++) { allGvs.push(gvs[gj]); }
+					}
+					function tryFallbackLoader(fallbackLoaders, idx) {
+						if (idx >= fallbackLoaders.length) {
+							return picked ? validateRootVersion(picked) : failNoCompat();
 						}
-						var latestMc = pickLatestMcVersion(allGvs);
-						if (latestMc) {
-							throw new Error(rootTitle + " only has Fabric/Quilt builds up to Minecraft " + latestMc + " (Webcraft runs 26.3 with 1.21.x compat)");
+						// Only check Forge/NeoForge when no Fabric/Quilt compatible version exists at all.
+						var fl = fallbackLoaders[idx];
+						if (picked && (fl === "forge" || fl === "neoforge")) {
+							return validateRootVersion(picked);
 						}
-						throw new Error("No compatible " + preferredLoader + " version found for " + rootTitle);
-					});
+						return getVersions(targetId, { loader: fl, maxResults: 120 }).then(function (fList) {
+							if (Array.isArray(fList) && fList.length) {
+								combined = combined.concat(fList);
+								var fPicked = pickMatchingDepVersion(combined, session.defaultMcVersions, preferredLoader, { strictMc: true });
+								if (fPicked) {
+									picked = fPicked;
+									if (Array.isArray(picked.gameVersions) && picked.gameVersions.some(is263FamilyVersion)) {
+										return validateRootVersion(picked);
+									}
+								}
+							}
+							return tryFallbackLoader(fallbackLoaders, idx + 1);
+						}, function () {
+							return tryFallbackLoader(fallbackLoaders, idx + 1);
+						});
+					}
+					return tryFallbackLoader(["quilt", "forge", "neoforge"], 0);
 				}
 				if (!picked) {
 					if (strictRootMc) {
@@ -7099,7 +7186,7 @@
 						}
 						var latestMc2 = pickLatestMcVersion(allGvs2);
 						if (latestMc2) {
-							throw new Error(rootTitle + " only has Fabric/Quilt builds up to Minecraft " + latestMc2 + " (Webcraft runs 26.3 with 1.21.x compat)");
+							throw new Error(rootTitle + " only has Fabric/Quilt builds up to Minecraft " + latestMc2 + " (Webcraft runs 26.3 with 1.21.x/1.20.x compat)");
 						}
 					}
 					throw new Error("No compatible " + (preferredLoader || "downloadable") + " version found for " + rootTitle);

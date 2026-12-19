@@ -24,7 +24,7 @@ Task = Callable[[], None]
 # Opt in only reviewed fixtures. run_packs binds an HTTP server and writes build/.
 MOD_FIXTURES = """
 access_widener animals area_tools armor atomic_fields attachments campaign canopy
-check_table class_pack compare_terrain compatibility compiled_calls compressed_stack
+check_table class_pack compare_terrain compat_120 compatibility compiled_calls compressed_stack
 computer crafting crops decay display engine_arrays engine_download engine_enum
 engine_init engine_time entrypoints exhibit face_storage factories feature_checks
 field_slots food frame_capture gallery game_data game_input generated_blocks gson_output habitat

@@ -128,6 +128,8 @@ def prepare(args):
         if args.fabric_api:
             shutil.copyfile(args.fabric_api, args.out / "fabric-api.jar")
         try:
+            if str(HERE) not in sys.path:
+                sys.path.insert(0, str(HERE))
             import intermediary_pack
             intermediary_pack.ensure_pack(args.out / "intermediary-121.pack", REPO / "build/cache/intermediary-121.pack")
         except Exception as exc:

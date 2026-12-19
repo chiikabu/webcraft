@@ -1,4 +1,4 @@
-"""Build a compact gzipped 1.21.x Intermediary -> Mojmap 26.3 mapping pack for mod compatibility."""
+"""Build a compact gzipped 1.20.x/1.21.x Intermediary + 1.20.1 Forge SRG -> Mojmap 26.3 mapping pack."""
 from __future__ import annotations
 
 import argparse
@@ -11,7 +11,18 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-VERSIONS = ("1.21.1", "1.21.4", "1.21.8", "1.21.11")
+# Ordered oldest -> newest so newer Mojmap 1.21.11 names always win on shared IDs
+# while 1.20.x-only classes/methods/fields remain present in the table.
+VERSIONS = ("1.20.1", "1.20.2", "1.20.4", "1.20.6", "1.21.1", "1.21.4", "1.21.8", "1.21.11")
+SRG_VERSIONS = (
+    (
+        "1.20.1",
+        "https://maven.minecraftforge.net/de/oceanlabs/mcp/mcp_config/"
+        "1.20.1-20230612.114412/mcp_config-1.20.1-20230612.114412.zip",
+    ),
+)
+PACK_FORMAT_MARK = b"\nS\n"
+USER_AGENT = "Webcraft/26.3"
 PRIMS = {
     "void": "V",
     "boolean": "Z",
@@ -62,26 +73,63 @@ def _remap_263_class(name: str) -> str:
     return name
 
 
-def build_pack_bytes(versions: tuple[str, ...] = VERSIONS, timeout: int = 25) -> bytes:
+def _fetch_bytes(url: str, timeout: int) -> bytes:
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.read()
+
+
+def _parse_tsrg_srg(
+    tsrg_text: str,
+    obf_to_moj_mth: dict[tuple[str, str, str], str],
+    obf_to_moj_fld: dict[tuple[str, str], str],
+    srg_meth_map: dict[int, str],
+    srg_fld_map: dict[int, str],
+) -> None:
+    cur_c_obf: str | None = None
+    for line in tsrg_text.splitlines():
+        if not line or line.startswith("tsrg2 "):
+            continue
+        if not line.startswith("\t"):
+            cur_c_obf = line.split(" ", 1)[0]
+        elif not line.startswith("\t\t") and cur_c_obf is not None:
+            parts = line[1:].split(" ")
+            if len(parts) >= 3 and parts[1].startswith("("):
+                obf_m, obf_desc, srg_m = parts[0], parts[1], parts[2]
+                if srg_m.startswith("m_") and srg_m.endswith("_") and srg_m[2:-1].isdigit():
+                    moj_m = obf_to_moj_mth.get((cur_c_obf, obf_m, obf_desc))
+                    if moj_m and not moj_m.startswith("<"):
+                        srg_meth_map[int(srg_m[2:-1])] = moj_m
+            elif len(parts) >= 2:
+                obf_f, srg_f = parts[0], parts[1]
+                if srg_f.startswith("f_") and srg_f.endswith("_") and srg_f[2:-1].isdigit():
+                    moj_f = obf_to_moj_fld.get((cur_c_obf, obf_f))
+                    if moj_f:
+                        srg_fld_map[int(srg_f[2:-1])] = moj_f
+
+
+def build_pack_bytes(
+    versions: tuple[str, ...] = VERSIONS,
+    srg_versions: tuple[tuple[str, str], ...] = SRG_VERSIONS,
+    timeout: int = 25,
+) -> bytes:
     manifest = json.loads(
-        urllib.request.urlopen(
-            "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json",
-            timeout=timeout,
-        ).read()
+        _fetch_bytes("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json", timeout)
     )
     by_id = {v["id"]: v["url"] for v in manifest["versions"]}
+    srg_by_ver = dict(srg_versions)
 
     cls_map: dict[str, str] = {}
     meth_map: dict[int, str] = {}
     fld_map: dict[int, str] = {}
+    srg_meth_map: dict[int, str] = {}
+    srg_fld_map: dict[int, str] = {}
 
     for ver in versions:
         if ver not in by_id:
             continue
-        vmeta = json.loads(urllib.request.urlopen(by_id[ver], timeout=timeout).read())
-        pg_text = urllib.request.urlopen(
-            vmeta["downloads"]["client_mappings"]["url"], timeout=timeout
-        ).read().decode("utf-8")
+        vmeta = json.loads(_fetch_bytes(by_id[ver], timeout))
+        pg_text = _fetch_bytes(vmeta["downloads"]["client_mappings"]["url"], timeout).decode("utf-8")
         pg_lines = pg_text.splitlines()
         obf_to_moj_cls: dict[str, str] = {}
         moj_to_obf_cls: dict[str, str] = {}
@@ -127,7 +175,7 @@ def build_pack_bytes(versions: tuple[str, ...] = VERSIONS, timeout: int = 25) ->
                     obf_to_moj_fld[(cur_obf, obf_name)] = fname
 
         inter_url = f"https://maven.fabricmc.net/net/fabricmc/intermediary/{ver}/intermediary-{ver}-v2.jar"
-        zbytes = urllib.request.urlopen(inter_url, timeout=timeout).read()
+        zbytes = _fetch_bytes(inter_url, timeout)
         tiny = zipfile.ZipFile(io.BytesIO(zbytes)).read("mappings/mappings.tiny").decode("utf-8")
         cur_c_obf = None
         for line in tiny.splitlines():
@@ -154,6 +202,12 @@ def build_pack_bytes(versions: tuple[str, ...] = VERSIONS, timeout: int = 25) ->
                     if moj_f:
                         fld_map[int(inter_f[6:])] = moj_f
 
+        srg_url = srg_by_ver.get(ver)
+        if srg_url:
+            mcp_bytes = _fetch_bytes(srg_url, timeout)
+            tsrg_text = zipfile.ZipFile(io.BytesIO(mcp_bytes)).read("config/joined.tsrg").decode("utf-8")
+            _parse_tsrg_srg(tsrg_text, obf_to_moj_mth, obf_to_moj_fld, srg_meth_map, srg_fld_map)
+
     lines = ["C"]
     for k in sorted(cls_map):
         v = cls_map[k]
@@ -168,14 +222,36 @@ def build_pack_bytes(versions: tuple[str, ...] = VERSIONS, timeout: int = 25) ->
     lines.append("F")
     for k in sorted(fld_map):
         lines.append(f"{k}\t{fld_map[k]}")
+    lines.append("S")
+    for k in sorted(srg_meth_map):
+        lines.append(f"{k}\t{srg_meth_map[k]}")
+    lines.append("G")
+    for k in sorted(srg_fld_map):
+        lines.append(f"{k}\t{srg_fld_map[k]}")
     raw = ("\n".join(lines) + "\n").encode("utf-8")
     return gzip.compress(raw, compresslevel=9, mtime=0)
 
 
+def _is_current_pack(data: bytes) -> bool:
+    if len(data) <= 10000:
+        return False
+    try:
+        raw = gzip.decompress(data)
+    except Exception:
+        return False
+    return PACK_FORMAT_MARK in raw
+
+
 def ensure_pack(out_path: Path, cache_path: Path | None = None) -> Path | None:
-    if cache_path and cache_path.is_file() and cache_path.stat().st_size > 10000:
-        data = cache_path.read_bytes()
+    if cache_path and cache_path.is_file():
+        cached = cache_path.read_bytes()
+        if _is_current_pack(cached):
+            data = cached
+        else:
+            data = None
     else:
+        data = None
+    if data is None:
         data = build_pack_bytes()
         if cache_path:
             cache_path.parent.mkdir(parents=True, exist_ok=True)

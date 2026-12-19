@@ -20687,9 +20687,10 @@ return true;}
 console.error("[jvm-bridge] command error:",scrubSecretText(e&&e.message?e.message:String(e)));
 src.sendError(makeComponentLiteral(ctx,"Command error: "+scrubSecretText(e&&e.message?e.message:String(e))));}
 return true;};}
-function installModEcosystemShims(ctx){var _R=ctx.regClass,_O=ctx.makeObj,_SF=ctx.setStaticField,_ND=ctx.nativeDefs;
+function installModEcosystemShims(ctx,forgeOnly){var _R=ctx.regClass,_O=ctx.makeObj,_SF=ctx.setStaticField,_ND=ctx.nativeDefs;
 var rt=ctx.rt;
 var NOOP=NOOP_FN,RET_T=RET_THIS,RET_N=RET_NULL,RET_1=RET_TRUE,RET_0=RET_FALSE;
+var buildInteractiveConfigScreen=null;
 function fb(name,spec){
 spec=spec||{};
 spec.fallbackOnly=true;
@@ -20753,7 +20754,8 @@ if(!cfgObj){return;}
 try{
 var out=cfgValToJs(cfgObj,0);
 if(out&&typeof out==="object"){VFS.writeString(path,JSON.stringify(out,null,2),false);}}catch(eCs){logHookErrorOnce(ctx,"config.save:"+path,"",eCs);}}
-function buildInteractiveConfigScreen(ctx0,spec){
+if(!forgeOnly){
+buildInteractiveConfigScreen=function(ctx0,spec){
 var scr=_O(_MGS+"Screen",{_title:makeComponentLiteral(ctx0,spec&&spec.title?String(spec.title):"Mod Config"),_parent:(spec&&spec.parent)||null,_jsCfgScreen:true});
 var cats=(spec&&spec.categories&&spec.categories.length)?spec.categories:[{name:"General",entries:[]}];
 var activeCatIdx=0;
@@ -21895,6 +21897,7 @@ ctx.regAlias("dev/onyxstudios/cca/api/v3/component/ComponentRegistry","org/ladys
 ctx.regAlias("dev/onyxstudios/cca/api/v3/component/ComponentRegistryV3","org/ladysnake/cca/api/v3/component/ComponentRegistryV3");
 ctx.regAlias("dev/onyxstudios/cca/api/v3/component/Component","org/ladysnake/cca/api/v3/component/Component");
 ctx.regAlias("dev/onyxstudios/cca/api/v3/component/sync/AutoSyncedComponent","org/ladysnake/cca/api/v3/component/sync/AutoSyncedComponent");
+}
 var cfgSpecLibsInstalled=false;
 function ensureConfigSpecLibs(){
 if(cfgSpecLibsInstalled){return true;}
@@ -22722,7 +22725,7 @@ ctx.regAlias("net/minecraftforge/common/ForgeConfigSpec$EnumValue","net/neoforge
 ctx.regAlias("net/minecraftforge/fml/config/ModConfig$Type","net/neoforged/fml/config/ModConfig$Type");
 ctx.regLazyResolver(function(cn){
 if(typeof cn!=="string"){return false;}
-if(!ecoCoreLibsInstalled&&(cn.indexOf("dev/architectury/")===0||cn.indexOf("me/shedaniel/")===0||cn.indexOf("dev/isxander/")===0||cn.indexOf("io/wispforest/")===0||cn.indexOf("traben/entity_texture_features/")===0)){
+if(!forgeOnly&&!ecoCoreLibsInstalled&&(cn.indexOf("dev/architectury/")===0||cn.indexOf("me/shedaniel/")===0||cn.indexOf("dev/isxander/")===0||cn.indexOf("io/wispforest/")===0||cn.indexOf("traben/entity_texture_features/")===0)){
 ensureEcoCoreLibs();
 return !!(_HOP.call(_ND,cn)||_HOP.call(ctx.aliases,cn));}
 if(!cfgSpecLibsInstalled&&(cn.indexOf("com/electronwill/")===0||cn.indexOf("fuzs/forgeconfigapiport/")===0||cn.indexOf("glitchcore/util/")===0||cn.indexOf("net/neoforged/neoforge/common/ModConfigSpec")===0||cn.indexOf("net/minecraftforge/common/ForgeConfigSpec")===0||cn.indexOf("net/neoforged/fml/config/ModConfig")===0||cn.indexOf("net/minecraftforge/fml/config/ModConfig")===0)){
@@ -23380,17 +23383,26 @@ regForgeEventCls("net/neoforged/neoforge/client/event/RegisterClientCommandsEven
 getDispatcher(){return this._dispatcher||ctx.commandDispatcher;},
 getBuildContext(){return this._buildCtx||(typeof ctx._makeCommandBuildContext==="function"?ctx._makeCommandBuildContext():null);}},false);
 regForgeEventCls("net/neoforged/neoforge/client/event/RegisterKeyMappingsEvent","net/minecraftforge/client/event/RegisterKeyMappingsEvent",{
-register(km){if(km&&InputState.registeredMappings.indexOf(km)<0){InputState.registeredMappings.push(km);ctx._hookEpoch=((ctx._hookEpoch|0)+1)|0;}},
+register(km){
+if(km&&InputState.registeredMappings.indexOf(km)<0){InputState.registeredMappings.push(km);ctx._hookEpoch=((ctx._hookEpoch|0)+1)|0;}
+if(km&&rt&&rt._engine){
+try{rt.invokeStatic("net/fabricmc/fabric/api/client/keymapping/v1/KeyMappingHelper","registerKeyMapping","(Lnet/minecraft/client/KeyMapping;)Lnet/minecraft/client/KeyMapping;",[km]);}catch(eKm){logHookErrorOnce(ctx,"RegisterKeyMappingsEvent.register","",eKm);}}},
 registerCategory:NOOP},false);
 function bcmtTabIdStr(ev){
 var tk=ev&&ev._tabKey;
+if(tk&&tk.__e!==undefined&&rt&&rt._engine){
+try{var tid0=rt.invokeVirtual(tk,"identifier","()Lnet/minecraft/resources/Identifier;",[]);if(tid0!=null){return String(rt.invokeVirtual(tid0,"toString","()Ljava/lang/String;",[]));}}catch(_eTk){}}
 if(tk&&tk._id){return(tk._id._ns||"minecraft")+":"+(tk._id._path||"misc");}
 if(ev&&ev._tab&&ev._tab._id){return String(ev._tab._id);}
 return "minecraft:misc";}
 function bcmtAcceptItem(ev,itemOrStack){
 if(!ev||!itemOrStack){return;}
 var tid=bcmtTabIdStr(ev);
-if(typeof ctx._recordTabItem==="function"){ctx._recordTabItem(tid,itemOrStack,ev._tab||null);}}
+if(typeof ctx._recordTabItem==="function"){ctx._recordTabItem(tid,itemOrStack,ev._tab||null);}
+if(rt&&rt._engine){
+if(!ctx._engineForgeTabItems){ctx._engineForgeTabItems=Object.create(null);}
+if(!ctx._engineForgeTabItems[tid]){ctx._engineForgeTabItems[tid]=[];}
+ctx._engineForgeTabItems[tid].push(itemOrStack);}}
 regForgeEventCls("net/neoforged/neoforge/event/BuildCreativeModeTabContentsEvent","net/minecraftforge/event/BuildCreativeModeTabContentsEvent",{
 getTabKey(){return this._tabKey||ecoResKey("minecraft:creative_mode_tab","minecraft:misc");},
 getTab(){return this._tab||null;},
@@ -23432,7 +23444,13 @@ configurationBidirectional(t,c){prRegisterPayload("cfgS2C",t,c);prRegisterPayloa
 regForgeEventCls("net/neoforged/neoforge/network/event/RegisterPayloadHandlersEvent",null,{
 registrar(ver){return _O("net/neoforged/neoforge/network/registration/PayloadRegistrar",{_ver:toJsStr(ver||"1")});}},false);
 regForgeEventCls("net/neoforged/neoforge/event/entity/EntityAttributeCreationEvent","net/minecraftforge/event/entity/EntityAttributeCreationEvent",{
-put:NOOP},false);
+put(entityType,attrObj){
+if(!entityType||!attrObj||!(rt&&rt._engine)){return;}
+try{
+var isBuilder=attrObj.__cls==="net/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder";
+var desc=isBuilder?"(Lnet/minecraft/world/entity/EntityType;Lnet/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder;)V":"(Lnet/minecraft/world/entity/EntityType;Lnet/minecraft/world/entity/ai/attributes/AttributeSupplier;)V";
+rt.invokeStatic("net/fabricmc/fabric/api/object/builder/v1/entity/FabricDefaultAttributeRegistry","register",desc,[entityType,attrObj]);
+}catch(eAttr){logHookErrorOnce(ctx,"EntityAttributeCreationEvent.put","",eAttr);}}},false);
 regForgeEventCls("net/neoforged/neoforge/event/entity/EntityAttributeModificationEvent","net/minecraftforge/event/entity/EntityAttributeModificationEvent",{
 add:NOOP,has:RET_0,getTypes(){return makeJavaList(ctx,[]);}},false);
 regForgeEventCls("net/neoforged/neoforge/capabilities/RegisterCapabilitiesEvent",null,{
@@ -23573,7 +23591,30 @@ var extraForgeEvents=[
 ["client/event/AddGuiOverlayLayersEvent",false]];
 for(var efi=0;efi<extraForgeEvents.length;efi++){
 var efRel=extraForgeEvents[efi][0],efCan=extraForgeEvents[efi][1];
-regForgeEventCls("net/neoforged/neoforge/"+efRel,"net/minecraftforge/"+efRel,{},efCan);}
+var efMethods={};
+if(efRel==="client/event/EntityRenderersEvent$RegisterRenderers"){
+efMethods={
+registerEntityRenderer(et,prov){
+if(!et||!prov||!(rt&&rt._engine)){return;}
+try{rt.invokeStatic("net/fabricmc/fabric/api/client/rendering/v1/EntityRendererRegistry","register","(Lnet/minecraft/world/entity/EntityType;Lnet/minecraft/client/renderer/entity/EntityRendererProvider;)V",[et,prov]);}
+catch(eEr){logHookErrorOnce(ctx,"RegisterRenderers.registerEntityRenderer","",eEr);}},
+registerBlockEntityRenderer(bet,prov){
+if(!bet||!prov||!(rt&&rt._engine)){return;}
+try{rt.invokeStatic("net/fabricmc/fabric/api/client/rendering/v1/BlockEntityRendererRegistry","register","(Lnet/minecraft/world/level/block/entity/BlockEntityType;Lnet/minecraft/client/renderer/blockentity/BlockEntityRendererProvider;)V",[bet,prov]);}
+catch(eBer){logHookErrorOnce(ctx,"RegisterRenderers.registerBlockEntityRenderer","",eBer);}}};
+}else if(efRel==="client/event/EntityRenderersEvent$RegisterLayerDefinitions"){
+efMethods={
+registerLayerDefinition(loc,sup){
+if(!loc||!sup||!(rt&&rt._engine)){return;}
+try{
+var pIface="net/fabricmc/fabric/api/client/rendering/v1/ModelLayerRegistry$TexturedLayerDefinitionProvider";
+var smap=Object.create(null);
+smap["createLayerDefinition()Lnet/minecraft/client/model/geom/builders/LayerDefinition;"]=true;
+var wrap={__cls:pIface,__interfaces:[pIface],__samName:"createLayerDefinition",__samMethodMap:smap,__jsCallable:function(){
+return invokeJavaCallback(rt,sup,["get"],"()Ljava/lang/Object;",[]);}};
+rt.invokeStatic("net/fabricmc/fabric/api/client/rendering/v1/ModelLayerRegistry","registerModelLayer","(Lnet/minecraft/client/model/geom/ModelLayerLocation;L"+pIface+";)V",[loc,wrap]);
+}catch(eLd){logHookErrorOnce(ctx,"RegisterLayerDefinitions.registerLayerDefinition","",eLd);}}};}
+regForgeEventCls("net/neoforged/neoforge/"+efRel,"net/minecraftforge/"+efRel,efMethods,efCan);}
 var nfEvGetLvl=function(){return this._level||(ctx._envSide==="SERVER"?resolveTargetLiveObject(ctx,_MS+"level/ServerLevel"):(getLevelInstance(ctx)||_O(_MCM+"ClientLevel",{isClientSide:true})));};
 var nfLvlEvM={getLevel:nfEvGetLvl,hasTime:RET_1};
 ["event/tick/LevelTickEvent$Pre","event/tick/LevelTickEvent$Post","event/level/LevelEvent$Load","event/level/LevelEvent$Unload","event/level/LevelEvent$Save","event/level/ChunkEvent$Load","event/level/ChunkEvent$Unload"].forEach(function(leRel){
@@ -23738,11 +23779,12 @@ if(!vo||!vo._key){continue;}
 var cur=vo._val!==undefined?vo._val:vo._def;
 var kind=typeof cur==="boolean"?"bool":(typeof cur==="number"?((cur|0)===cur?"int":"double"):(typeof cur==="string"?"str":null));
 if(kind){(function(vObj,knd,cVal){entries.push({kind:knd,name:vObj._key,value:cVal,def:vObj._def,onSave:function(nv){vObj._val=nv;}});})(vo,kind,cur);}}}
+if(typeof buildInteractiveConfigScreen==="function"){
 var built=buildInteractiveConfigScreen(ctx,{
 title:String(mid)+" Config",parent:parent||null,
 categories:[{name:"Configuration",entries:entries}],
 onSave:function(){for(var sj=0;sj<specs.length;sj++){if(specs[sj]&&typeof specs[sj].save==="function"){specs[sj].save();}}}});
-Object.assign(this,built);
+Object.assign(this,built);}
 this.__cls="net/neoforged/neoforge/client/gui/ConfigurationScreen";}}});
 ctx.regEnum("net/neoforged/neoforge/common/ModConfigSpec$RestartType",["NONE","WORLD","GAME"],{fallbackOnly:true});
 function nfPopulateSpecOptionsList(scr,spec){
@@ -23850,7 +23892,12 @@ var ns=(rt&&rt.currentModId)?String(rt.currentModId):"minecraft";
 id=raw.indexOf(":")>=0?ecoParseId(raw):_O(_MRES+"Identifier",{_ns:ns,_path:raw});}
 else{id=keyOrStr;}
 var reg=this._reg||(this._regKey&&ctx._resolveRegistryByKey?ctx._resolveRegistryByKey(this._regKey):null);
-if(reg&&id&&_ND[_MO+"Registry"]){_ND[_MO+"Registry"].staticMethods.register(reg,id,val);}}}});
+var kindH=this._regKey?forgeRegKindOf(this._regKey):"";
+var engRegH=(rt&&rt._engine&&kindH)?engineBuiltInReg(kindH):null;
+if(engRegH&&id){
+try{rt.invokeStatic("net/minecraft/core/Registry","register","(Lnet/minecraft/core/Registry;Lnet/minecraft/resources/Identifier;Ljava/lang/Object;)Ljava/lang/Object;",[engRegH,engineRealIdent(id),val]);}
+catch(eRh){logHookErrorOnce(ctx,"RegisterHelper.engineRegister",javaToString(rt,id),eRh);}}
+else if(reg&&id&&_ND[_MO+"Registry"]){_ND[_MO+"Registry"].staticMethods.register(reg,id,val);}}}});
 ctx.regAlias("net/minecraftforge/registries/RegisterEvent$RegisterHelper","net/neoforged/neoforge/registries/RegisterEvent$RegisterHelper");
 regForgeEventCls("net/neoforged/neoforge/registries/RegisterEvent","net/minecraftforge/registries/RegisterEvent",{
 register(rk,idOrConsumer,sup){
@@ -23864,12 +23911,20 @@ if(arguments.length===2&&idOrConsumer&&typeof idOrConsumer==="object"){
 var helper=_O("net/neoforged/neoforge/registries/RegisterEvent$RegisterHelper",{_reg:reg,_regKey:targetRk});
 invokeJavaCallback(rt,idOrConsumer,"accept",_DOV,[helper]);
 return;}
-var v=sup?invokeJavaCallback(rt,sup,"get","()Ljava/lang/Object;",[]):null;
+var kind2=forgeRegKindOf(targetRk);
+var useEng2=!!(rt&&rt._engine);
+var prevPending2=rt._pendingRegKey;
+if(useEng2&&idOrConsumer){rt._pendingRegKey=engineRealResKey(kind2||targetRk,idOrConsumer);}
+var v;
+try{v=sup?invokeJavaCallback(rt,sup,"get","()Ljava/lang/Object;",[]):null;}finally{rt._pendingRegKey=prevPending2;}
 if(v===null||v===undefined){return;}
 var idStr2=idOrConsumer?javaToString(rt,idOrConsumer):"";
 if(v&&typeof v==="object"&&!v._id&&idStr2){v._id=idStr2;}
-if(reg&&_ND[_MO+"Registry"]){_ND[_MO+"Registry"].staticMethods.register(reg,idOrConsumer,v);}
-var kind2=forgeRegKindOf(targetRk);
+var engReg2=(useEng2&&kind2)?engineBuiltInReg(kind2):null;
+if(engReg2&&idOrConsumer){
+try{rt.invokeStatic("net/minecraft/core/Registry","register","(Lnet/minecraft/core/Registry;Lnet/minecraft/resources/Identifier;Ljava/lang/Object;)Ljava/lang/Object;",[engReg2,engineRealIdent(idOrConsumer),v]);}
+catch(eRe){logHookErrorOnce(ctx,"RegisterEvent.engineRegister",idStr2,eRe);}}
+else if(reg&&_ND[_MO+"Registry"]){_ND[_MO+"Registry"].staticMethods.register(reg,idOrConsumer,v);}
 if(kind2&&idStr2&&typeof ctx._enqueueDynReg==="function"){ctx._enqueueDynReg(kind2,idStr2,v);}},
 getRegistryKey(){return this._regKey||ecoResKey("minecraft:root","minecraft:item");},
 getVanillaRegistry(){return this._reg||(this._regKey&&ctx._resolveRegistryByKey?ctx._resolveRegistryByKey(this._regKey):null);},
@@ -23954,8 +24009,8 @@ if(v==null&&!this._id){return optEmptyOf(ctx);}
 if(!this._holderRef){this._holderRef=ctx.internHolderRef({_key:this.getKey(),_val:v});}
 else if(v!==undefined){this._holderRef._val=v;}
 return optOfVal(ctx,this._holderRef);},
-getId(){return this._id||null;},
-getKey(){return ecoResKey(this._regKey||"minecraft:root",this._id);},
+getId(){return(rt&&rt._engine&&this._id)?engineRealIdent(this._id):(this._id||null);},
+getKey(){return(rt&&rt._engine&&this._id)?engineRealResKey(this._regKey||"minecraft:root",this._id):ecoResKey(this._regKey||"minecraft:root",this._id);},
 unwrapKey(){return this._id?optOfVal(ctx,this.getKey()):optEmptyOf(ctx);},
 unwrap(){return rt.invokeStatic(_CM+"datafixers/util/Either","left","(Ljava/lang/Object;)Lcom/mojang/datafixers/util/Either;",[this.getKey()]);},
 kind(){var hk=_ND[_MO+"Holder$Kind"];return(hk&&hk.statics&&hk.statics.REFERENCE)||null;},
@@ -23967,7 +24022,7 @@ if(typeof x==="string"||isJavaString(x)){return toJsStr(x)===sid;}
 return false;}),
 tags(){return _O(_JU+"stream/Stream",{_arr:[]});},
 canSerializeIn:RET_1,
-getRegisteredName(){return this._id?javaToString(rt,this._id):"[unregistered]";},
+getRegisteredName(){return this._id?engineIdStr(this._id):"[unregistered]";},
 isBound:_B(function(){return this.get()!=null;}),
 isPresent:_B(function(){return this.get()!=null;}),
 asItem(){var v=this.get();return(v&&typeof v.asItem==="function")?v.asItem():v;},
@@ -23988,6 +24043,42 @@ fb("net/neoforged/neoforge/registries/DeferredBlock",{superName:"net/neoforged/n
 createBlock(id){return makeForgeHolder("net/neoforged/neoforge/registries/DeferredBlock",ecoParseId(id&&id._id?id._id:id),null,{_regKind:"block"});}}});
 fb("net/minecraftforge/registries/RegistryObject",{interfaces:[_JUF+"Supplier"],methods:forgeHolderMethods,staticMethods:{
 create(id,regOrKey){return makeForgeHolder("net/minecraftforge/registries/RegistryObject",ecoParseId(id),null,regOrKey||"minecraft:root");}}});
+function engineIdStr(idObj){
+if(!idObj){return "";}
+if(typeof idObj==="string"){return idObj;}
+if(idObj._ns!==undefined&&idObj._path!==undefined){return String(idObj._ns)+":"+String(idObj._path);}
+return javaToString(rt,idObj);}
+function engineRealIdent(idObj){
+if(!idObj||!(rt&&rt._engine)){return idObj;}
+if(idObj.__e!==undefined){return idObj;}
+var ns,p;
+if(idObj._ns!==undefined&&idObj._path!==undefined){
+ns=String(idObj._ns);p=String(idObj._path);}
+else{
+var s=javaToString(rt,idObj);
+if(!s){return idObj;}
+var sep=s.indexOf(":");
+ns=sep>=0?s.slice(0,sep):"minecraft";
+p=sep>=0?s.slice(sep+1):s;}
+try{return rt.invokeStatic("net/minecraft/resources/Identifier","fromNamespaceAndPath","(Ljava/lang/String;Ljava/lang/String;)Lnet/minecraft/resources/Identifier;",[ns,p]);}
+catch(eId){logHookErrorOnce(ctx,"engineRealIdent",ns+":"+p,eId);return idObj;}}
+function engineRealResKey(kindOrRk,idObj){
+if(!(rt&&rt._engine)){return ecoResKey(kindOrRk||"minecraft:root",idObj);}
+var knd=typeof kindOrRk==="string"?kindOrRk:forgeRegKindOf(kindOrRk);
+var field=knd&&fgRegKindToVanilla[knd];
+var realId=engineRealIdent(idObj);
+if(field&&realId&&realId.__e!==undefined){
+try{
+var regKey=rt.getStatic("net/minecraft/core/registries/Registries",field,"Lnet/minecraft/resources/ResourceKey;");
+if(regKey!=null){return rt.invokeStatic("net/minecraft/resources/ResourceKey","create","(Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/resources/Identifier;)Lnet/minecraft/resources/ResourceKey;",[regKey,realId]);}
+}catch(eRk){logHookErrorOnce(ctx,"engineRealResKey",knd,eRk);}}
+return ecoResKey(kindOrRk||"minecraft:root",idObj);}
+function engineBuiltInReg(kind){
+if(!(rt&&rt._engine)||!kind){return null;}
+var field=fgRegKindToVanilla[kind];
+if(!field){return null;}
+try{return rt.getStatic("net/minecraft/core/registries/BuiltInRegistries",field,"Lnet/minecraft/core/Registry;");}
+catch(eBr){logHookErrorOnce(ctx,"engineBuiltInReg",kind,eBr);return null;}}
 function forgeDrFlush(dr){
 if(!dr){return;}
 var list=dr._entries||[];
@@ -23995,13 +24086,23 @@ var start=dr._flushedCount|0;
 if(dr._flushed&&start>=list.length){return;}
 dr._flushed=true;
 var kind=forgeRegKindOf(dr._reg);
+var useEngine=!!(rt&&rt._engine);
+var engReg=useEngine?engineBuiltInReg(kind):null;
 var regObj=resolveBuiltInRegByKind(kind)||((dr._reg&&typeof dr._reg.getValue==="function"&&dr._reg.__cls!=="net/minecraftforge/registries/IForgeRegistry")?dr._reg:(ctx._resolveRegistryByKey&&dr._reg?ctx._resolveRegistryByKey(dr._reg):null));
 for(var i=start;i<list.length;i++){
 var h=list[i];
-var v=h.get();
-var idStr=h._id?javaToString(rt,h._id):"";
-if(v&&typeof v==="object"&&!v._id&&idStr){v._id=idStr;}
-if(regObj&&h._id&&_ND[_MO+"Registry"]){_ND[_MO+"Registry"].staticMethods.register(regObj,h._id,v);}
+var prevPending=rt._pendingRegKey;
+if(useEngine&&h&&h._id){rt._pendingRegKey=engineRealResKey(kind||dr._reg,h._id);}
+var v;
+try{v=h.get();}finally{rt._pendingRegKey=prevPending;}
+var idStr=h._id?engineIdStr(h._id):"";
+if(v&&typeof v==="object"&&!v._id&&idStr){try{v._id=idStr;}catch(_eRo){}}
+if(useEngine&&engReg&&h._id&&v!=null){
+try{
+var realId=engineRealIdent(h._id);
+rt.invokeStatic("net/minecraft/core/Registry","register","(Lnet/minecraft/core/Registry;Lnet/minecraft/resources/Identifier;Ljava/lang/Object;)Ljava/lang/Object;",[engReg,realId,v]);
+}catch(eReg){logHookErrorOnce(ctx,"DeferredRegister.engineRegister",idStr,eReg);}}
+else if(regObj&&h._id&&_ND[_MO+"Registry"]){_ND[_MO+"Registry"].staticMethods.register(regObj,h._id,v);}
 if(kind&&idStr&&typeof ctx._enqueueDynReg==="function"){ctx._enqueueDynReg(kind,idStr,v);}}
 dr._flushedCount=list.length;}
 function forgeDrRegKey(dr){
@@ -24354,10 +24455,14 @@ if(!idStr||val==null){return;}
 if(!this._byId){this._byId=new Map();}
 if(!this._byVal){this._byVal=new Map();}
 if(typeof val==="object"){
-if(!val._id){val._id=idStr;}
-if(!val._key){val._key=ecoResKey(this.getRegistryKey(),idObj);}}
+try{if(!val._id){val._id=idStr;}if(!val._key){val._key=ecoResKey(this.getRegistryKey(),idObj);}}catch(_eRo){}}
 this._byId.set(idStr,{id:idObj,val:val});
 this._byVal.set(val,idObj);
+if(rt&&rt._engine&&this._regKind){
+var engReg=engineBuiltInReg(this._regKind);
+if(engReg){
+try{rt.invokeStatic("net/minecraft/core/Registry","register","(Lnet/minecraft/core/Registry;Lnet/minecraft/resources/Identifier;Ljava/lang/Object;)Ljava/lang/Object;",[engReg,engineRealIdent(idObj),val]);return;}
+catch(eEr){logHookErrorOnce(ctx,"IForgeRegistry.register",idStr,eEr);}}}
 var van=fgRegVanillaBacking(this);
 var regStat=_ND[_MO+"Registry"]&&_ND[_MO+"Registry"].staticMethods;
 if(van&&regStat&&typeof regStat.register==="function"){
@@ -24367,6 +24472,11 @@ getValue(id){
 var idObj=fgRegNormId(id);
 var idStr=idObj?javaToString(rt,idObj):"";
 if(idStr&&this._byId&&this._byId.has(idStr)){return this._byId.get(idStr).val;}
+if(rt&&rt._engine&&this._regKind&&idObj){
+var engReg=engineBuiltInReg(this._regKind);
+if(engReg){
+try{var ev=rt.invokeInterface(engReg,"net/minecraft/core/Registry","getValue","(Lnet/minecraft/resources/Identifier;)Ljava/lang/Object;",[engineRealIdent(idObj)]);if(ev!=null){return ev;}}
+catch(eGv){logHookErrorOnce(ctx,"IForgeRegistry.getValue",idStr,eGv);}}}
 var van=fgRegVanillaBacking(this);
 if(van&&typeof van.getValue==="function"){
 var v=van.getValue(idObj);
@@ -24374,8 +24484,13 @@ if(v!=null){return v;}}
 return null;},
 getKey(v){
 if(v==null){return null;}
-if(this._byVal&&this._byVal.has(v)){return this._byVal.get(v);}
-if(v._id){return ecoParseId(v._id);}
+if(this._byVal&&this._byVal.has(v)){return(rt&&rt._engine)?engineRealIdent(this._byVal.get(v)):this._byVal.get(v);}
+if(rt&&rt._engine&&this._regKind){
+var engReg=engineBuiltInReg(this._regKind);
+if(engReg){
+try{var ek=rt.invokeInterface(engReg,"net/minecraft/core/Registry","getKey","(Ljava/lang/Object;)Lnet/minecraft/resources/Identifier;",[v]);if(ek!=null){return ek;}}
+catch(eGk){logHookErrorOnce(ctx,"IForgeRegistry.getKey",this._regKind,eGk);}}}
+if(v._id){return(rt&&rt._engine)?engineRealIdent(ecoParseId(v._id)):ecoParseId(v._id);}
 var van=fgRegVanillaBacking(this);
 if(van&&typeof van.getKey==="function"){return van.getKey(v);}
 return null;},
@@ -24383,6 +24498,11 @@ containsKey:_B(function(id){
 var idObj=fgRegNormId(id);
 var idStr=idObj?javaToString(rt,idObj):"";
 if(idStr&&this._byId&&this._byId.has(idStr)){return true;}
+if(rt&&rt._engine&&this._regKind&&idObj){
+var engReg=engineBuiltInReg(this._regKind);
+if(engReg){
+try{return!!rt.invokeInterface(engReg,"net/minecraft/core/Registry","containsKey","(Lnet/minecraft/resources/Identifier;)Z",[engineRealIdent(idObj)]);}
+catch(eCk){logHookErrorOnce(ctx,"IForgeRegistry.containsKey",idStr,eCk);}}}
 var van=fgRegVanillaBacking(this);
 return!!(van&&typeof van.containsKey==="function"&&toBool(van.containsKey(idObj)));}),
 containsValue:_B(function(v){
@@ -25144,6 +25264,7 @@ ensureForgeLoaderShims();
 return ctx._fgLazyOptEmpty||null;};
 ctx.regLazyResolver(function(cn){
 if(typeof cn!=="string"){return false;}
+if(!forgeOnly){
 if(cn==="org/jline/utils/Log"){
 _R(cn,{staticMethods:{error:NOOP,warn:NOOP,info:NOOP,debug:NOOP,trace:NOOP,isDebugEnabled:RET_0}});
 return true;}
@@ -25266,6 +25387,7 @@ return true;}
 if(cn==="com/google/gson/ExclusionStrategy"){
 _R(cn,{isInterface:true,methods:{shouldSkipField:RET_0,shouldSkipClass:RET_0}});
 return true;}
+}
 if(cn.indexOf("net/minecraftforge/")!==0&&cn.indexOf("net/neoforged/")!==0&&cn.indexOf("cpw/mods/modlauncher/")!==0){return false;}
 if(!forgeLoaderShimsInstalled){
 if(!hasForgeOrNeoForgeMod()){return false;}
@@ -25276,6 +25398,7 @@ if(forgeLoaderShimsInstalled&&typeof ctx._regDynForgeEvent==="function"){
 if(/^net\/(minecraftforge|neoforged\/(neoforge|fml))\/(?:[a-z0-9_/]+\/)?(?:event|events|registries)\/[A-Za-z0-9_/$]+Event(?:\$[A-Za-z0-9_]+)*$/.test(cn)){
 return ctx._regDynForgeEvent(cn);}}
 return false;});
+if(forgeOnly){return;}
 fb("eu/midnightdust/lib/config/MidnightConfig",{
 staticMethods:{
 init(modId,cls){
@@ -60783,6 +60906,7 @@ methods:{
 test:_B(function(stack){
 if(!stack||(typeof stack.isEmpty==="function"&&toBool(stack.isEmpty()))){return false;}
 var sid=stack._id||(stack._item&&stack._item._id)||"";
+if(sid&&typeof sid!=="string"){sid=javaToString(rt,sid);}
 if(!sid){return false;}
 if(sid.indexOf(":")<0){sid="minecraft:"+sid;}
 if(this._idSet){return!!this._idSet[sid];}
@@ -60824,6 +60948,7 @@ var hs=[],ids=[],set=Object.create(null);
 for(var j=0;j<raw.length;j++){
 var x=raw[j];
 var sid=(x&&x._val&&x._val._id)||(x&&x._id)||(x&&x._item&&x._item._id)||"";
+if(sid&&typeof sid!=="string"){sid=javaToString(rt,sid);}
 if(sid){if(sid.indexOf(":")<0){sid="minecraft:"+sid;}if(!set[sid]){set[sid]=true;ids.push(sid);hs.push(ctx._resolveItemHolderById(sid));}}}
 return hs.length?_O(_MI+"crafting/Ingredient",{_holders:hs,_ids:ids,_idSet:set}):emptyIngredient;},
 ofStacks(){return _ND[_MI+"crafting/Ingredient"].staticMethods.of.apply(null,arguments);}}});
@@ -61290,8 +61415,11 @@ ctx.setDynamicStaticFields(_M+"data/worldgen/placement/OrePlacements",function(p
 return mkRkGpu("minecraft:worldgen/placed_feature","minecraft:"+String(prop||"ore").toLowerCase());});
 _R(_M+"advancements/CriteriaTriggers",{
 staticMethods:{
-register(id,trigger){
-var sid=toJsStr(id||"");
+register(a,b){
+var isLegacyOneArg=arguments.length===1||(b===undefined&&a&&typeof a==="object"&&!isJavaString(a));
+var trigger=isLegacyOneArg?a:b;
+var rawId=isLegacyOneArg?(trigger&&typeof trigger.getId==="function"?trigger.getId():(trigger&&trigger._id?trigger._id:"")):a;
+var sid=rawId?(typeof rawId==="string"?rawId:javaToString(rt,rawId)):"";
 if(sid){
 var full=sid.indexOf(":")>=0?sid:("minecraft:"+sid);
 var reg=_ND[_MO+"registries/BuiltInRegistries"]&&_ND[_MO+"registries/BuiltInRegistries"].statics&&_ND[_MO+"registries/BuiltInRegistries"].statics.TRIGGER_TYPE;
@@ -67926,6 +68054,8 @@ postAllMods("net/neoforged/fml/event/lifecycle/FMLCommonSetupEvent");
 postAllMods("net/neoforged/neoforge/network/event/RegisterPayloadHandlersEvent");
 if(!isSrvSide){
 postAllMods("net/neoforged/neoforge/client/event/RegisterKeyMappingsEvent");
+postAllMods("net/neoforged/neoforge/client/event/EntityRenderersEvent$RegisterLayerDefinitions");
+postAllMods("net/neoforged/neoforge/client/event/EntityRenderersEvent$RegisterRenderers");
 postAllMods("net/neoforged/neoforge/client/event/RegisterClientReloadListenersEvent");
 postAllMods("net/neoforged/neoforge/client/event/AddClientReloadListenersEvent");
 postAllMods("net/neoforged/fml/event/lifecycle/FMLClientSetupEvent");}else{
@@ -67954,6 +68084,62 @@ bcmtTabs.push({rk:ctx0.makeResourceKey("minecraft:creative_mode_tab",ce[0]),tab:
 var bcmtParams=ctx0.makeObj(_MI+"CreativeModeTab$ItemDisplayParameters",{});
 for(var ti=0;ti<bcmtTabs.length;ti++){
 postAllMods("net/neoforged/neoforge/event/BuildCreativeModeTabContentsEvent",{_tabKey:bcmtTabs[ti].rk,_tab:bcmtTabs[ti].tab,_params:bcmtParams});}
+if(rt&&rt._engine&&ctx0._engineForgeTabItems){
+var tabIds=Object.keys(ctx0._engineForgeTabItems);
+for(var eti=0;eti<tabIds.length;eti++){
+(function(tabIdStr,items){
+if(!items||!items.length){return;}
+try{
+var sep=tabIdStr.indexOf(":");
+var tns=sep>=0?tabIdStr.slice(0,sep):"minecraft",tp=sep>=0?tabIdStr.slice(sep+1):tabIdStr;
+var realTid=rt.invokeStatic("net/minecraft/resources/Identifier","fromNamespaceAndPath","(Ljava/lang/String;Ljava/lang/String;)Lnet/minecraft/resources/Identifier;",[tns,tp]);
+var regKey=rt.getStatic("net/minecraft/core/registries/Registries","CREATIVE_MODE_TAB","Lnet/minecraft/resources/ResourceKey;");
+var realTk=rt.invokeStatic("net/minecraft/resources/ResourceKey","create","(Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/resources/Identifier;)Lnet/minecraft/resources/ResourceKey;",[regKey,realTid]);
+var ev=rt.invokeStatic("net/fabricmc/fabric/api/creativetab/v1/CreativeModeTabEvents","modifyOutputEvent","(Lnet/minecraft/resources/ResourceKey;)Lnet/fabricmc/fabric/api/event/Event;",[realTk]);
+if(ev){
+var modIface="net/fabricmc/fabric/api/creativetab/v1/CreativeModeTabEvents$ModifyOutput";
+var smap=Object.create(null);
+smap["modifyOutput(Lnet/fabricmc/fabric/api/creativetab/v1/FabricCreativeModeTabOutput;)V"]=true;
+var cb={__cls:modIface,__interfaces:[modIface],__samName:"modifyOutput",__samMethodMap:smap,__jsCallable:function(out){
+for(var ii=0;ii<items.length;ii++){
+var it=items[ii];if(!it){continue;}
+try{
+if(typeof it.get==="function"&&it.__e===undefined){it=it.get();}
+if(!it){continue;}
+if(it.__cls==="net/minecraft/world/item/ItemStack"){rt.invokeVirtual(out,"accept","(Lnet/minecraft/world/item/ItemStack;)V",[it]);}
+else{rt.invokeVirtual(out,"accept","(Lnet/minecraft/world/level/ItemLike;)V",[it]);}
+}catch(eAcc){logHookErrorOnce(ctx0,"ForgeTab.accept",tabIdStr,eAcc);}}}};
+rt.invokeVirtual(ev,"register","(Ljava/lang/Object;)V",[cb]);}
+}catch(eTab){logHookErrorOnce(ctx0,"ForgeTab.wire",tabIdStr,eTab);}})(tabIds[eti],ctx0._engineForgeTabItems[tabIds[eti]]);}
+ctx0._engineForgeTabItems=null;}
+if(rt&&rt._engine&&!ctx0._engineForgeTickBridged&&ctx0._forgeGameEventBus){
+ctx0._engineForgeTickBridged=true;
+var gBusTick=ctx0._forgeGameEventBus;
+var phaseDef=ctx0.nativeDefs["net/minecraftforge/event/TickEvent$Phase"];
+var phStart=(phaseDef&&phaseDef.statics&&phaseDef.statics.START)||null;
+var phEnd=(phaseDef&&phaseDef.statics&&phaseDef.statics.END)||null;
+if(!isSrvSide){
+try{
+var ctStart=rt.getStatic("net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientTickEvents","START_CLIENT_TICK","Lnet/fabricmc/fabric/api/event/Event;");
+var ctEnd=rt.getStatic("net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientTickEvents","END_CLIENT_TICK","Lnet/fabricmc/fabric/api/event/Event;");
+var stIface="net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientTickEvents$StartTick";
+var enIface="net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientTickEvents$EndTick";
+var stMap=Object.create(null);stMap["onStartTick(Lnet/minecraft/client/Minecraft;)V"]=true;
+var enMap=Object.create(null);enMap["onEndTick(Lnet/minecraft/client/Minecraft;)V"]=true;
+if(ctStart){rt.invokeVirtual(ctStart,"register","(Ljava/lang/Object;)V",[{__cls:stIface,__interfaces:[stIface],__samName:"onStartTick",__samMethodMap:stMap,__jsCallable:function(){gBusTick.post(ctx0.makeObj("net/minecraftforge/event/TickEvent$ClientTickEvent",{phase:phStart}));gBusTick.post(ctx0.makeObj("net/neoforged/neoforge/client/event/ClientTickEvent$Pre",{}));}}]);}
+if(ctEnd){rt.invokeVirtual(ctEnd,"register","(Ljava/lang/Object;)V",[{__cls:enIface,__interfaces:[enIface],__samName:"onEndTick",__samMethodMap:enMap,__jsCallable:function(){gBusTick.post(ctx0.makeObj("net/minecraftforge/event/TickEvent$ClientTickEvent",{phase:phEnd}));gBusTick.post(ctx0.makeObj("net/neoforged/neoforge/client/event/ClientTickEvent$Post",{}));}}]);}
+}catch(eCt){logHookErrorOnce(ctx0,"ForgeTickBridge.client","",eCt);}
+}else{
+try{
+var svStart=rt.getStatic("net/fabricmc/fabric/api/event/lifecycle/v1/ServerTickEvents","START_SERVER_TICK","Lnet/fabricmc/fabric/api/event/Event;");
+var svEnd=rt.getStatic("net/fabricmc/fabric/api/event/lifecycle/v1/ServerTickEvents","END_SERVER_TICK","Lnet/fabricmc/fabric/api/event/Event;");
+var ssIface="net/fabricmc/fabric/api/event/lifecycle/v1/ServerTickEvents$StartTick";
+var seIface="net/fabricmc/fabric/api/event/lifecycle/v1/ServerTickEvents$EndTick";
+var ssMap=Object.create(null);ssMap["onStartTick(Lnet/minecraft/server/MinecraftServer;)V"]=true;
+var seMap=Object.create(null);seMap["onEndTick(Lnet/minecraft/server/MinecraftServer;)V"]=true;
+if(svStart){rt.invokeVirtual(svStart,"register","(Ljava/lang/Object;)V",[{__cls:ssIface,__interfaces:[ssIface],__samName:"onStartTick",__samMethodMap:ssMap,__jsCallable:function(srv){gBusTick.post(ctx0.makeObj("net/minecraftforge/event/TickEvent$ServerTickEvent",{phase:phStart,_server:srv}));gBusTick.post(ctx0.makeObj("net/neoforged/neoforge/event/tick/ServerTickEvent$Pre",{_server:srv}));}}]);}
+if(svEnd){rt.invokeVirtual(svEnd,"register","(Ljava/lang/Object;)V",[{__cls:seIface,__interfaces:[seIface],__samName:"onEndTick",__samMethodMap:seMap,__jsCallable:function(srv){gBusTick.post(ctx0.makeObj("net/minecraftforge/event/TickEvent$ServerTickEvent",{phase:phEnd,_server:srv}));gBusTick.post(ctx0.makeObj("net/neoforged/neoforge/event/tick/ServerTickEvent$Post",{_server:srv}));}}]);}
+}catch(eSt){logHookErrorOnce(ctx0,"ForgeTickBridge.server","",eSt);}}}
 var gBusCmd=ctx0._forgeGameEventBus;
 if(gBusCmd&&typeof gBusCmd.post==="function"){
 var buildCtx=typeof ctx0._makeCommandBuildContext==="function"?ctx0._makeCommandBuildContext():null;
@@ -68135,6 +68321,7 @@ installGsonAndLoggers(ctx);
 installFabricAndBrigadier(ctx);
 if(rt._engine){
 installEngineAccount(ctx);
+installModEcosystemShims(ctx,true);
 return ctx;}
 installMinecraftBridge(ctx);
 ctx.regAlias(_RP+"textures/TextureFormat",_RP+"GpuFormat");

@@ -238,13 +238,42 @@ version(FRESH_RP, "1.9.2", ["26.3"], { id: "fresh_rp" }, [
 	{ project_id: FORGE_ONLY.id, version_id: null, dependency_type: "required" },
 ], ["minecraft"]);
 
-// I: Forge-only root mod (like DontCry / The One Who Watches / The Mimicer) must fail with a clear loader message.
+// I: Forge-only root mod (1.20.1) resolves via Forge fallback rank; truly unsupported loader (liteloader) still rejects.
 const DONTCRY = project("dontcry", { title: "DontCry (Horror)", loaders: ["forge"] });
 const dontcryForgeVer = version(DONTCRY, "1.0.0-forge", ["1.20.1"], { id: "dontcry" }, [], ["forge"]);
+const LITE_ONLY = project("lite-only-mod", { title: "Lite Only Mod", loaders: ["liteloader"] });
+const liteOnlyVer = version(LITE_ONLY, "1.0.0-lite", ["1.12.2"], { id: "liteonly" }, [], ["liteloader"]);
 
-// J: 1.20.1-only Fabric root mod (like The Man from the Fog / goat_man) must be rejected BEFORE download.
+// J: 1.20.1-only Fabric root mod resolves cleanly via 1.20.x compat; pre-1.20 (1.16.5) still rejects before download.
 const MAN_FOG = project("the-man-from-the-fog-fabric", { title: "The Man from the Fog", loaders: ["fabric"] });
 const manFogVer = version(MAN_FOG, "1.1.1", ["1.20.1"], { id: "man_from_the_fog", depends: { minecraft: "1.20.1" } }, [], ["fabric"]);
+const OLD_116 = project("ancient-116-mod", { title: "Ancient 1.16 Mod", loaders: ["fabric"] });
+const old116Ver = version(OLD_116, "1.0.0+1.16.5", ["1.16.5"], { id: "ancient116", depends: { minecraft: "1.16.5" } }, [], ["fabric"]);
+
+// N: 1.20.x compat + Fabric API 26.3 pinning + mcRank ordering + Forge fallback preference
+const fapi120 = version(FAPI, "0.92.2+1.20.1", ["1.20.1"], { id: "fabric-api" }, [], ["fabric"]);
+const fapi120Forge = version(FAPI, "0.92.2+1.20.1-forge", ["1.20.1"], { id: "fabric-api" }, [], ["forge"]);
+const MOD_120_FAPI = project("mod-120-fapi", { title: "Mod 1.20 + FAPI", loaders: ["fabric"] });
+version(MOD_120_FAPI, "1.2.0+1.20.1", ["1.20.1"], { id: "mod120fapi", depends: { minecraft: "1.20.1", "fabric-api": "*" } },
+	[{ project_id: FAPI.id, version_id: fapi120.id, dependency_type: "required" }], ["fabric"]);
+
+const RANK_ALL = project("rank-all-mc", { title: "Rank All MC", loaders: ["fabric"] });
+version(RANK_ALL, "1.0.0+1.20.1", ["1.20.1"], { id: "rankall" }, [], ["fabric"]);
+version(RANK_ALL, "1.0.0+1.21.1", ["1.21.1"], { id: "rankall" }, [], ["fabric"]);
+version(RANK_ALL, "1.0.0+26.3", ["26.3"], { id: "rankall" }, [], ["fabric"]);
+
+const RANK_121_120 = project("rank-121-120", { title: "Rank 1.21 vs 1.20", loaders: ["fabric"] });
+version(RANK_121_120, "1.0.0+1.20.1", ["1.20.1"], { id: "rank121120" }, [], ["fabric"]);
+version(RANK_121_120, "1.0.0+1.21.1", ["1.21.1"], { id: "rank121120" }, [], ["fabric"]);
+
+const FABRIC_BEATS_FORGE = project("fabric-beats-forge", { title: "Fabric Beats Forge", loaders: ["fabric", "forge"] });
+version(FABRIC_BEATS_FORGE, "2.0.0+26.3-forge", ["26.3"], { id: "fabbeatsforge" }, [], ["forge"]);
+version(FABRIC_BEATS_FORGE, "1.0.0+1.20.1-fabric", ["1.20.1"], { id: "fabbeatsforge" }, [], ["fabric"]);
+
+const FORGE_120_DEP = project("forge-120-dep", { title: "Forge 1.20 Dep", loaders: ["forge"] });
+version(FORGE_120_DEP, "1.0.0+1.20.1-forge", ["1.20.1"], { id: "forge120dep" }, [], ["forge"]);
+const NEOFORGE_120_ONLY = project("neoforge-120-only", { title: "NeoForge 1.20 Only", loaders: ["neoforge"] });
+version(NEOFORGE_120_ONLY, "1.0.0+1.20.4-neoforge", ["1.20.4"], { id: "neoforge120" }, [], ["neoforge"]);
 
 // K: 1.21.1 Fabric root mod still installs cleanly via 1.21.x compatibility.
 const COMPAT_121 = project("compat-121-mod", { title: "Compat 1.21 Mod", loaders: ["fabric"] });
@@ -333,39 +362,56 @@ check(has(h, "fresh-rp", "1.9.2"), "H: resource pack root version resolves clean
 check(has(h, "entity-model-features", "2.0.0-fabric"), "H: resource pack mod dependency selects Fabric build, not Forge", h.text);
 check(!has(h, "entity-model-features", "2.0.0-forge") && !has(h, "optiforge-only"), "H: resource pack skips Forge/Forge-only mod dependencies", h.text);
 
+const iPlan = await plan(api, DONTCRY);
+check(has(iPlan, "dontcry", "1.0.0-forge"), "I: Forge-only 1.20.1 root mod resolves via Forge fallback rank", iPlan.text);
+
+const i2Raw = await api.resolveInstallPlan({ projectId: DONTCRY.id, slug: DONTCRY.slug, title: DONTCRY.title, projectType: "mod", versionId: dontcryForgeVer.id, loader: "fabric", installed: [] });
+check(i2Raw.items.some((it) => it.slug === "dontcry" && it.versionNumber === "1.0.0-forge"), "I2: explicit Forge 1.20.1 versionId resolves cleanly", JSON.stringify(i2Raw.items.map((it) => it.slug + "@" + it.versionNumber)));
+
+const jPlan = await plan(api, MAN_FOG);
+check(has(jPlan, "the-man-from-the-fog-fabric", "1.1.1"), "J: 1.20.1-only Fabric root mod resolves cleanly via 1.20.x compat", jPlan.text);
+
+const j2Raw = await api.resolveInstallPlan({ projectId: MAN_FOG.id, slug: MAN_FOG.slug, title: MAN_FOG.title, projectType: "mod", versionId: manFogVer.id, loader: "fabric", installed: [] });
+check(j2Raw.items.some((it) => it.slug === "the-man-from-the-fog-fabric" && it.versionNumber === "1.1.1"), "J2: explicit 1.20.1 Fabric versionId resolves cleanly", JSON.stringify(j2Raw.items.map((it) => it.slug + "@" + it.versionNumber)));
+
 const dlBeforeReject = jarDownloadCount;
-let forgeOnlyErr = "";
-try {
-	await plan(api, DONTCRY);
-} catch (err) {
-	forgeOnlyErr = String(err && err.message ? err.message : err);
-}
-check(/only supports Forge.*Fabric or Quilt/i.test(forgeOnlyErr), "I: Forge-only root mod reports clear loader error instead of generic missing files", forgeOnlyErr);
+let liteOnlyErr = "";
+try { await plan(api, LITE_ONLY); } catch (err) { liteOnlyErr = String(err && err.message ? err.message : err); }
+check(/only supports LiteLoader/i.test(liteOnlyErr), "I3: unsupported loader (LiteLoader) is rejected before download", liteOnlyErr);
 
-let forgeExplicitErr = "";
-try {
-	await api.resolveInstallPlan({ projectId: DONTCRY.id, slug: DONTCRY.slug, title: DONTCRY.title, projectType: "mod", versionId: dontcryForgeVer.id, loader: "fabric", installed: [] });
-} catch (err) {
-	forgeExplicitErr = String(err && err.message ? err.message : err);
-}
-check(/only supports Forge.*Fabric or Quilt/i.test(forgeExplicitErr), "I2: explicit Forge versionId is also rejected before download", forgeExplicitErr);
+let old116Err = "";
+try { await plan(api, OLD_116); } catch (err) { old116Err = String(err && err.message ? err.message : err); }
+check(/up to Minecraft 1\.16\.5/i.test(old116Err), "J3: pre-1.20 (1.16.5) Fabric root mod is rejected before download", old116Err);
 
-let oldMcErr = "";
+let old116ExplicitErr = "";
 try {
-	await plan(api, MAN_FOG);
-} catch (err) {
-	oldMcErr = String(err && err.message ? err.message : err);
-}
-check(/only has Fabric\/Quilt builds up to Minecraft 1\.20\.1/i.test(oldMcErr), "J: 1.20.1-only Fabric root mod is rejected before download with clear MC version message", oldMcErr);
+	await api.resolveInstallPlan({ projectId: OLD_116.id, slug: OLD_116.slug, title: OLD_116.title, projectType: "mod", versionId: old116Ver.id, loader: "fabric", installed: [] });
+} catch (err) { old116ExplicitErr = String(err && err.message ? err.message : err); }
+check(/built for Minecraft 1\.16\.5/i.test(old116ExplicitErr), "J4: explicit 1.16.5 versionId is rejected before download", old116ExplicitErr);
+check(jarDownloadCount === dlBeforeReject, "I3/J3/J4: rejected unsupported loader and pre-1.20 mods trigger zero jar downloads", "downloads=" + (jarDownloadCount - dlBeforeReject));
 
-let oldMcExplicitErr = "";
+// N: 1.20.x compat, Fabric API 26.3 + Fabric-only pinning, mcRank ordering, Forge/NeoForge fallback preference
+const n1 = await plan(api, MOD_120_FAPI);
+check(has(n1, "mod-120-fapi", "1.2.0+1.20.1") && has(n1, "fabric-api", "0.169.0+26.3") && !has(n1, "fabric-api", "0.92.2+1.20.1"),
+	"N1: 1.20.1 Fabric mod resolves cleanly while Fabric API stays pinned to 26.3", n1.text);
+
+let fapiForgeErr = "";
 try {
-	await api.resolveInstallPlan({ projectId: MAN_FOG.id, slug: MAN_FOG.slug, title: MAN_FOG.title, projectType: "mod", versionId: manFogVer.id, loader: "fabric", installed: [] });
-} catch (err) {
-	oldMcExplicitErr = String(err && err.message ? err.message : err);
-}
-check(/built for Minecraft 1\.20\.1/i.test(oldMcExplicitErr), "J2: explicit 1.20.1 Fabric versionId is also rejected before download", oldMcExplicitErr);
-check(jarDownloadCount === dlBeforeReject, "I/J: rejected Forge-only and 1.20.1-only mods trigger zero jar downloads", "downloads=" + (jarDownloadCount - dlBeforeReject));
+	await api.resolveInstallPlan({ projectId: FAPI.id, slug: FAPI.slug, title: "Fabric API", projectType: "mod", versionId: fapi120Forge.id, loader: "fabric", installed: [] });
+} catch (err) { fapiForgeErr = String(err && err.message ? err.message : err); }
+check(/Fabric API requires Fabric/i.test(fapiForgeErr), "N1b: Fabric API remains strictly Fabric-only", fapiForgeErr);
+
+const n2a = await plan(api, RANK_ALL);
+check(has(n2a, "rank-all-mc", "1.0.0+26.3"), "N2a: 26.3 outranks 1.21.x and 1.20.x when all exist", n2a.text);
+const n2b = await plan(api, RANK_121_120);
+check(has(n2b, "rank-121-120", "1.0.0+1.21.1"), "N2b: 1.21.x outranks 1.20.x when both exist", n2b.text);
+
+const n3 = await plan(api, FABRIC_BEATS_FORGE);
+check(has(n3, "fabric-beats-forge", "1.0.0+1.20.1-fabric"), "N3a: Fabric beats Forge when both exist (even across MC versions)", n3.text);
+const n3b = await plan(api, FORGE_120_DEP);
+check(has(n3b, "forge-120-dep", "1.0.0+1.20.1-forge"), "N3b: 1.20.1 Forge-only mod resolves via fallback rank", n3b.text);
+const n3c = await plan(api, NEOFORGE_120_ONLY);
+check(has(n3c, "neoforge-120-only", "1.0.0+1.20.4-neoforge"), "N3c: 1.20.4 NeoForge-only mod resolves via fallback rank", n3c.text);
 
 const k = await plan(api, COMPAT_121);
 check(has(k, "compat-121-mod", "2.0.0+1.21.1"), "K: 1.21.1 Fabric root mod still installs cleanly via 1.21.x compat", k.text);

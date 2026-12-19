@@ -354,11 +354,122 @@ public final class ModJarInspectorTest {
             "Non-block/item model texture createair:rail/air_rail not auto-stitched into blocks.json: " + blocksAtlas);
     }
 
+    private static void testLegacy120PluralFoldersAndRecipeUpgrades() throws Exception {
+        Map<String, byte[]> jar = new LinkedHashMap<>();
+        jar.put("pack.mcmeta", utf8("{\"pack\":{\"description\":\"Legacy 1.20\",\"pack_format\":15}}"));
+        // 1.20 plural directories
+        jar.put("data/legacy/recipes/shaped_tool.json", utf8(
+            "{\"type\":\"minecraft:crafting_shaped\",\"pattern\":[\"#\"],\"key\":{\"#\":{\"item\":\"minecraft:iron_ingot\"}},"
+            + "\"result\":{\"item\":\"minecraft:iron_nugget\",\"count\":9}}"
+        ));
+        jar.put("data/legacy/recipes/smelt_ingot.json", utf8(
+            "{\"type\":\"minecraft:smelting\",\"ingredient\":{\"item\":\"minecraft:raw_iron\"},"
+            + "\"result\":\"minecraft:iron_ingot\",\"experience\":0.7,\"cookingtime\":200}"
+        ));
+        jar.put("data/legacy/recipes/cut_slabs.json", utf8(
+            "{\"type\":\"minecraft:stonecutting\",\"ingredient\":{\"item\":\"minecraft:stone\"},"
+            + "\"result\":\"minecraft:stone_slab\",\"count\":2}"
+        ));
+        jar.put("data/legacy/recipe/modern_already.json", utf8(
+            "{\"type\":\"minecraft:crafting_shapeless\",\"ingredients\":[\"minecraft:stick\"],"
+            + "\"result\":{\"id\":\"minecraft:torch\",\"count\":4}}"
+        ));
+        // Dual-version conflict: both recipes/dual.json and recipe/dual.json exist -> newer singular preserved
+        jar.put("data/legacy/recipes/dual.json", utf8(
+            "{\"type\":\"minecraft:crafting_shapeless\",\"ingredients\":[{\"item\":\"minecraft:dirt\"}],"
+            + "\"result\":{\"item\":\"minecraft:cobblestone\",\"count\":1}}"
+        ));
+        jar.put("data/legacy/recipe/dual.json", utf8(
+            "{\"type\":\"minecraft:crafting_shapeless\",\"ingredients\":[\"minecraft:stone\"],"
+            + "\"result\":{\"id\":\"minecraft:diamond\",\"count\":2}}"
+        ));
+        jar.put("data/legacy/loot_tables/chests/old.json", utf8(
+            "{\"type\":\"minecraft:chest\",\"pools\":[{\"rolls\":1,\"entries\":[{\"type\":\"minecraft:item\",\"name\":\"minecraft:apple\","
+            + "\"functions\":[{\"function\":\"minecraft:set_count\",\"count\":{\"min\":1,\"max\":2}}]}]}]}"
+        ));
+        jar.put("data/legacy/advancements/root.json", utf8(
+            "{\"criteria\":{\"tick\":{\"trigger\":\"minecraft:tick\",\"conditions\":{\"player\":[{\"condition\":\"minecraft:entity_properties\",\"entity\":\"this\",\"predicate\":{}}]}}}}"
+        ));
+        jar.put("data/legacy/structures/cabin.nbt", new byte[]{0x1F, (byte) 0x8B, 0x08, 0x00});
+        jar.put("data/legacy/functions/tick.mcfunction", utf8("say hi\n"));
+        jar.put("data/legacy/predicates/is_day.json", utf8("{\"condition\":\"minecraft:time_check\",\"value\":0}"));
+        jar.put("data/legacy/item_modifiers/double.json", utf8("{\"function\":\"minecraft:set_count\",\"count\":2}"));
+        jar.put("data/legacy/tags/blocks/mineable.json", utf8("{\"values\":[\"minecraft:stone\"]}"));
+        jar.put("data/legacy/tags/items/ingots.json", utf8("{\"values\":[\"minecraft:iron_ingot\"]}"));
+        jar.put("data/legacy/tags/entity_types/mobs.json", utf8("{\"values\":[\"minecraft:zombie\"]}"));
+        jar.put("data/legacy/tags/fluids/liquids.json", utf8("{\"values\":[\"minecraft:water\"]}"));
+        jar.put("data/legacy/tags/game_events/vibes.json", utf8("{\"values\":[\"minecraft:step\"]}"));
+
+        byte[] archive = makeZip(jar);
+        ModJarInspector.ModInfo info = ModJarInspector.inspect("legacy120.zip", archive);
+        byte[] dp = ModJarInspector.buildDataPackZip(archive, info, 121, 0, false);
+        Map<String, byte[]> out = readZip(dp);
+
+        // Singularized paths present and plural paths gone
+        check(out.containsKey("data/legacy/recipe/shaped_tool.json") && !out.containsKey("data/legacy/recipes/shaped_tool.json"),
+            "recipes/ not singularized");
+        check(out.containsKey("data/legacy/loot_table/chests/old.json") && !out.containsKey("data/legacy/loot_tables/chests/old.json"),
+            "loot_tables/ not singularized");
+        check(out.containsKey("data/legacy/advancement/root.json") && !out.containsKey("data/legacy/advancements/root.json"),
+            "advancements/ not singularized");
+        check(out.containsKey("data/legacy/structure/cabin.nbt") && !out.containsKey("data/legacy/structures/cabin.nbt"),
+            "structures/ not singularized");
+        check(out.containsKey("data/legacy/function/tick.mcfunction") && !out.containsKey("data/legacy/functions/tick.mcfunction"),
+            "functions/ not singularized");
+        check(out.containsKey("data/legacy/predicate/is_day.json") && !out.containsKey("data/legacy/predicates/is_day.json"),
+            "predicates/ not singularized");
+        check(out.containsKey("data/legacy/item_modifier/double.json") && !out.containsKey("data/legacy/item_modifiers/double.json"),
+            "item_modifiers/ not singularized");
+        check(out.containsKey("data/legacy/tags/block/mineable.json") && !out.containsKey("data/legacy/tags/blocks/mineable.json"),
+            "tags/blocks/ not singularized");
+        check(out.containsKey("data/legacy/tags/item/ingots.json") && !out.containsKey("data/legacy/tags/items/ingots.json"),
+            "tags/items/ not singularized");
+        check(out.containsKey("data/legacy/tags/entity_type/mobs.json") && !out.containsKey("data/legacy/tags/entity_types/mobs.json"),
+            "tags/entity_types/ not singularized");
+        check(out.containsKey("data/legacy/tags/fluid/liquids.json") && !out.containsKey("data/legacy/tags/fluids/liquids.json"),
+            "tags/fluids/ not singularized");
+        check(out.containsKey("data/legacy/tags/game_event/vibes.json") && !out.containsKey("data/legacy/tags/game_events/vibes.json"),
+            "tags/game_events/ not singularized");
+
+        // Dual-version conflict preserved newer singular file and dropped plural duplicate
+        check(!out.containsKey("data/legacy/recipes/dual.json"), "Dual plural duplicate not dropped");
+        String dual = str(out, "data/legacy/recipe/dual.json");
+        check(dual.contains("minecraft:diamond") && !dual.contains("cobblestone"),
+            "Dual-version singular recipe was overwritten by legacy plural recipe: " + dual);
+
+        // Recipe result schema upgrades
+        String shaped = str(out, "data/legacy/recipe/shaped_tool.json");
+        check(shaped.contains("\"id\":\"minecraft:iron_nugget\"") && shaped.contains("\"count\":9") && !shaped.contains("\"result\":{\"item\""),
+            "Crafting result.item not upgraded to result.id: " + shaped);
+
+        String smelt = str(out, "data/legacy/recipe/smelt_ingot.json");
+        check(smelt.contains("\"result\":{\"id\":\"minecraft:iron_ingot\"}"),
+            "Smelting string result not upgraded to object: " + smelt);
+
+        String cut = str(out, "data/legacy/recipe/cut_slabs.json");
+        check(cut.contains("\"result\":{\"id\":\"minecraft:stone_slab\",\"count\":2}")
+            && !cut.contains("},\"count\":2"),
+            "Stonecutting string result + count not upgraded: " + cut);
+
+        String modern = str(out, "data/legacy/recipe/modern_already.json");
+        check(modern.contains("\"result\":{\"id\":\"minecraft:torch\",\"count\":4}"),
+            "Valid 1.21+/26.3 recipe should stay untouched: " + modern);
+
+        // Verify JSON schema upgrades still ran on singularized loot_table / advancement
+        String lt = str(out, "data/legacy/loot_table/chests/old.json");
+        check(lt.contains("\"modifier\"") && lt.contains("\"type\":\"minecraft:set_count\""),
+            "Singularized loot_table did not receive legacy JSON schema upgrade: " + lt);
+        String adv = str(out, "data/legacy/advancement/root.json");
+        check(adv.contains("\"type\":\"minecraft:entity_properties\""),
+            "Singularized advancement did not receive legacy JSON schema upgrade: " + adv);
+    }
+
     public static void main(final String[] args) throws Exception {
         testIntegerPreservationAndLoaderOverlayStripping();
         testLegacyLootTableUpgrade();
         testTectonicBuiltinPackLoweringAndMaterialRulePruning();
         testAssetOverlaysNestedJarsAtlasesAndCustomModels();
+        testLegacy120PluralFoldersAndRecipeUpgrades();
         System.out.println("ALL_MOD_JAR_INSPECTOR_TESTS_PASSED");
     }
 }
@@ -369,7 +480,7 @@ class ModJarInspectorTests(unittest.TestCase):
     def test_revision_and_webmods_minor_wiring(self):
         mji = MOD_JAR_INSPECTOR.read_text(encoding="utf-8")
         wm = WEB_MODS.read_text(encoding="utf-8")
-        self.assertIn("DATA_PACK_REVISION = 17;", mji)
+        self.assertIn("DATA_PACK_REVISION = 18;", mji)
         self.assertIn("ASSET_PACK_REVISION = 17;", mji)
         self.assertIn("int resourceMinor = currentPackMinor(PackType.CLIENT_RESOURCES, 0);", wm)
         self.assertIn("buildResourcePackZip(bytes, mod.info, resourceMajor, resourceMinor, sanitizeAssets)", wm)
