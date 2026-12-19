@@ -152,11 +152,21 @@ function buildSandboxedUnsafeMethods(rt){
 const _mEx=(c,m)=>rt.makeException(c,m);
 const toOff=function(o){return typeof o==="bigint"?Number(o):Math.trunc(Number(o)||0);};
 const rawErr=function(op){return function(){throw _mEx(_UOE,"sun.misc.Unsafe."+op+" raw address access is disabled in browser sandbox");};};
+const fieldOffByKey=rt._unsafeFieldOffByKey||(rt._unsafeFieldOffByKey=new Map());
+const fieldMetaByOff=rt._unsafeFieldMetaByOff||(rt._unsafeFieldMetaByOff=new Map());
+if(rt._unsafeNextFieldOff===undefined)rt._unsafeNextFieldOff=0x10000n;
+const _bitBuf=new ArrayBuffer(8),_bitDv=new DataView(_bitBuf);
+const f2i=function(v){_bitDv.setFloat32(0,Math.fround(Number(v)||0),true);return _bitDv.getInt32(0,true);};
+const i2f=function(v){_bitDv.setInt32(0,v|0,true);return Math.fround(_bitDv.getFloat32(0,true));};
+const d2l=function(v){_bitDv.setFloat64(0,Number(v)||0,true);return _bitDv.getBigInt64(0,true);};
+const l2d=function(v){_bitDv.setBigInt64(0,_I64(typeof v==="bigint"?v:BigInt(Math.trunc(Number(v)||0))),true);return _bitDv.getFloat64(0,true);};
+const checkAuthBase=function(base,op){
+if(base&&typeof base==="object"&&base.__cls&&isAuthProtectedClassName(base.__cls,rt)){
+reportAuthBlock("unsafe",base.__cls,"Unsafe."+op);
+throw _mEx(_JL+"SecurityException","Unsafe."+op+" blocked for protected auth class: "+base.__cls);}};
 const resolveArrBuf=function(base,offset,size,op){
 if(base==null)throw _mEx(_UOE,"sun.misc.Unsafe."+op+" raw address access is disabled in browser sandbox");
-if(typeof base==="object"&&base.__cls&&isAuthProtectedClassName(base.__cls,rt)){
-reportAuthBlock("unsafe",base.__cls,"Unsafe."+op);
-throw _mEx(_JL+"SecurityException","Unsafe."+op+" blocked for protected auth class: "+base.__cls);}
+checkAuthBase(base,op);
 if(!ArrayBuffer.isView(base)){
 throw _mEx(_UOE,"sun.misc.Unsafe."+op+" only supports primitive heap arrays in browser sandbox");}
 const off=toOff(offset)-UNSAFE_ARR_BASE;
@@ -170,6 +180,104 @@ const nm=f._name||"";
 if((own&&isAuthProtectedClassName(own,rt))||(own&&nm&&isAuthProtectedMemberInHierarchy(own,nm,rt))){
 reportAuthBlock("unsafe",own+(nm?"."+nm:""),"Unsafe."+op);
 throw _mEx(_JL+"SecurityException","Unsafe."+op+" blocked for protected auth target: "+own+(nm?"."+nm:""));}};
+const registerFieldOffset=function(f,isStatic,op){
+checkAuthField(f,op);
+const own=f._owner||"",nm=f._name||"",desc=f._descriptor||"";
+if(!own||!nm)return 16n;
+const key=(isStatic?"S:":"I:")+own+"\0"+nm+"\0"+desc;
+let off=fieldOffByKey.get(key);
+if(off===undefined){
+off=rt._unsafeNextFieldOff;
+rt._unsafeNextFieldOff=off+16n;
+fieldOffByKey.set(key,off);
+fieldMetaByOff.set(Number(off),{owner:own,name:nm,desc,isStatic,isFinal:((f._accessFlags||0)&0x0010)!==0});}
+return off;};
+const lookupFieldMeta=function(base,offset,op){
+const meta=fieldMetaByOff.get(toOff(offset));
+if(!meta)return null;
+if(isAuthProtectedClassName(meta.owner,rt)||isAuthProtectedMemberInHierarchy(meta.owner,meta.name,rt)||
+(!meta.isStatic&&isAuthProtectedReceiverMember(base,meta.owner,meta.name,rt))){
+const tgt=(!meta.isStatic&&base&&base.__cls&&isAuthProtectedMemberInHierarchy(base.__cls,meta.name,rt)?base.__cls:meta.owner)+"."+meta.name;
+reportAuthBlock("unsafe",tgt,"Unsafe."+op);
+throw _mEx(_JL+"SecurityException","Unsafe."+op+" blocked for protected auth target: "+tgt);}
+return meta;};
+const readFieldVal=function(base,meta,wantDesc){
+const fd=meta.desc||wantDesc;
+const v=meta.isStatic?rt.getStatic(meta.owner,meta.name,fd):rt.getField(base,meta.owner,meta.name,fd);
+if(wantDesc==="F")return fd==="I"?i2f(v):Math.fround(Number(v)||0);
+if(wantDesc==="I")return fd==="F"?f2i(v):(Number(v)|0);
+if(wantDesc==="D")return fd==="J"?l2d(v):(Number(v)||0);
+if(wantDesc==="J")return fd==="D"?d2l(v):_I64(typeof v==="bigint"?v:BigInt(Math.trunc(Number(v)||0)));
+if(wantDesc==="B")return((Number(v)||0)<<24)>>24;
+if(wantDesc==="Z")return v?1:0;
+if(wantDesc==="S")return((Number(v)||0)<<16)>>16;
+if(wantDesc==="C")return(Number(v)||0)&0xFFFF;
+return v===undefined?null:v;};
+const writeFieldVal=function(base,meta,wantDesc,val){
+const fd=meta.desc||wantDesc;
+let out=val;
+if(wantDesc==="F")out=fd==="I"?f2i(val):Math.fround(Number(val)||0);
+else if(wantDesc==="I")out=fd==="F"?i2f(val):(val|0);
+else if(wantDesc==="D")out=fd==="J"?d2l(val):(Number(val)||0);
+else if(wantDesc==="J")out=fd==="D"?l2d(val):_I64(typeof val==="bigint"?val:BigInt(Math.trunc(Number(val)||0)));
+else if(wantDesc==="B")out=(val<<24)>>24;
+else if(wantDesc==="Z")out=val?1:0;
+else if(wantDesc==="S")out=(val<<16)>>16;
+else if(wantDesc==="C")out=val&0xFFFF;
+else out=val===undefined?null:val;
+if(meta.isStatic){
+rt.putStatic(meta.owner,meta.name,fd,out);
+if(meta.isFinal)rt._invalidateCaches(false);
+}else{
+rt.putField(base,meta.owner,meta.name,fd,out);}};
+const getPrim=function(b,o,sz,desc,op,readArr){
+if(b==null)throw _mEx(_UOE,"sun.misc.Unsafe."+op+" raw address access is disabled in browser sandbox");
+checkAuthBase(b,op);
+if(ArrayBuffer.isView(b)){const v=resolveArrBuf(b,o,sz,op);return readArr(v.dv,v.off);}
+const meta=lookupFieldMeta(b,o,op);
+if(meta)return readFieldVal(b,meta,desc);
+throw _mEx(_UOE,"sun.misc.Unsafe."+op+" only supports primitive heap arrays or registered field offsets in browser sandbox");};
+const putPrim=function(b,o,x,sz,desc,op,writeArr){
+if(b==null)throw _mEx(_UOE,"sun.misc.Unsafe."+op+" raw address access is disabled in browser sandbox");
+checkAuthBase(b,op);
+if(ArrayBuffer.isView(b)){const v=resolveArrBuf(b,o,sz,op);writeArr(v.dv,v.off,x);return;}
+const meta=lookupFieldMeta(b,o,op);
+if(meta){writeFieldVal(b,meta,desc,x);return;}
+throw _mEx(_UOE,"sun.misc.Unsafe."+op+" only supports primitive heap arrays or registered field offsets in browser sandbox");};
+const resolveObjArrIdx=function(b,o,op){
+const off=toOff(o)-UNSAFE_ARR_BASE;
+if(!Number.isFinite(off)||!Number.isInteger(off)||off<0||(off&3)!==0||(off>>2)>=b.length){
+throw _mEx(_JL+"ArrayIndexOutOfBoundsException","Unsafe."+op+" out of bounds: off="+off+" len="+b.length);}
+return off>>2;};
+const getObjFn=function(b,o){
+if(b==null)return null;
+checkAuthBase(b,"getObject");
+const meta=lookupFieldMeta(b,o,"getObject");
+if(meta)return readFieldVal(b,meta,_LO);
+if(_IA(b)){const idx=resolveObjArrIdx(b,o,"getObject");const v=b[idx];return v===undefined?null:v;}
+return null;};
+const putObjFn=function(b,o,x){
+if(b==null)return;
+checkAuthBase(b,"putObject");
+const meta=lookupFieldMeta(b,o,"putObject");
+if(meta){writeFieldVal(b,meta,_LO,x);return;}
+if(_IA(b)){const idx=resolveObjArrIdx(b,o,"putObject");b[idx]=x===undefined?null:x;}};
+const getByteFn=function(b,o){return getPrim(b,o,1,"B","getByte",function(dv,off){return dv.getInt8(off);});};
+const putByteFn=function(b,o,x){putPrim(b,o,x,1,"B","putByte",function(dv,off,v){dv.setInt8(off,(v<<24)>>24);});};
+const getBoolFn=function(b,o){return getPrim(b,o,1,"Z","getBoolean",function(dv,off){return dv.getUint8(off)!==0?1:0;});};
+const putBoolFn=function(b,o,x){putPrim(b,o,x,1,"Z","putBoolean",function(dv,off,v){dv.setUint8(off,v?1:0);});};
+const getShortFn=function(b,o){return getPrim(b,o,2,"S","getShort",function(dv,off){return dv.getInt16(off,_HOST_LE);});};
+const putShortFn=function(b,o,x){putPrim(b,o,x,2,"S","putShort",function(dv,off,v){dv.setInt16(off,(v<<16)>>16,_HOST_LE);});};
+const getCharFn=function(b,o){return getPrim(b,o,2,"C","getChar",function(dv,off){return dv.getUint16(off,_HOST_LE);});};
+const putCharFn=function(b,o,x){putPrim(b,o,x,2,"C","putChar",function(dv,off,v){dv.setUint16(off,v&0xFFFF,_HOST_LE);});};
+const getIntFn=function(b,o){return getPrim(b,o,4,"I","getInt",function(dv,off){return dv.getInt32(off,_HOST_LE);});};
+const putIntFn=function(b,o,x){putPrim(b,o,x,4,"I","putInt",function(dv,off,v){dv.setInt32(off,v|0,_HOST_LE);});};
+const getLongFn=function(b,o){return getPrim(b,o,8,"J","getLong",function(dv,off){return dv.getBigInt64(off,_HOST_LE);});};
+const putLongFn=function(b,o,x){putPrim(b,o,x,8,"J","putLong",function(dv,off,v){dv.setBigInt64(off,_I64(typeof v==="bigint"?v:BigInt(Math.trunc(Number(v)||0))),_HOST_LE);});};
+const getFloatFn=function(b,o){return getPrim(b,o,4,"F","getFloat",function(dv,off){return Math.fround(dv.getFloat32(off,_HOST_LE));});};
+const putFloatFn=function(b,o,x){putPrim(b,o,x,4,"F","putFloat",function(dv,off,v){dv.setFloat32(off,Math.fround(Number(v)),_HOST_LE);});};
+const getDoubleFn=function(b,o){return getPrim(b,o,8,"D","getDouble",function(dv,off){return dv.getFloat64(off,_HOST_LE);});};
+const putDoubleFn=function(b,o,x){putPrim(b,o,x,8,"D","putDouble",function(dv,off,v){dv.setFloat64(off,Number(v),_HOST_LE);});};
 const copyMem=function(srcBase,srcOff,dstBase,dstOff,bytes){
 if(arguments.length===3)throw _mEx(_UOE,"sun.misc.Unsafe.copyMemory raw address access is disabled in browser sandbox");
 const n=toOff(bytes);
@@ -202,22 +310,40 @@ return withBare({
 "arrayIndexScale(Ljava/lang/Class;)I":arrIdxScale,
 "addressSize()I"(){return 8;},
 "pageSize()I"(){return 4096;},
-"getByte(Ljava/lang/Object;J)B"(b,o){const v=resolveArrBuf(b,o,1,"getByte");return v.dv.getInt8(v.off);},
-"putByte(Ljava/lang/Object;JB)V"(b,o,x){const v=resolveArrBuf(b,o,1,"putByte");v.dv.setInt8(v.off,(x<<24)>>24);},
-"getBoolean(Ljava/lang/Object;J)Z"(b,o){const v=resolveArrBuf(b,o,1,"getBoolean");return v.dv.getUint8(v.off)!==0?1:0;},
-"putBoolean(Ljava/lang/Object;JZ)V"(b,o,x){const v=resolveArrBuf(b,o,1,"putBoolean");v.dv.setUint8(v.off,x?1:0);},
-"getShort(Ljava/lang/Object;J)S"(b,o){const v=resolveArrBuf(b,o,2,"getShort");return v.dv.getInt16(v.off,_HOST_LE);},
-"putShort(Ljava/lang/Object;JS)V"(b,o,x){const v=resolveArrBuf(b,o,2,"putShort");v.dv.setInt16(v.off,(x<<16)>>16,_HOST_LE);},
-"getChar(Ljava/lang/Object;J)C"(b,o){const v=resolveArrBuf(b,o,2,"getChar");return v.dv.getUint16(v.off,_HOST_LE);},
-"putChar(Ljava/lang/Object;JC)V"(b,o,x){const v=resolveArrBuf(b,o,2,"putChar");v.dv.setUint16(v.off,x&0xFFFF,_HOST_LE);},
-"getInt(Ljava/lang/Object;J)I"(b,o){const v=resolveArrBuf(b,o,4,"getInt");return v.dv.getInt32(v.off,_HOST_LE);},
-"putInt(Ljava/lang/Object;JI)V"(b,o,x){const v=resolveArrBuf(b,o,4,"putInt");v.dv.setInt32(v.off,x|0,_HOST_LE);},
-"getLong(Ljava/lang/Object;J)J"(b,o){const v=resolveArrBuf(b,o,8,"getLong");return v.dv.getBigInt64(v.off,_HOST_LE);},
-"putLong(Ljava/lang/Object;JJ)V"(b,o,x){const v=resolveArrBuf(b,o,8,"putLong");v.dv.setBigInt64(v.off,_I64(typeof x==="bigint"?x:BigInt(Math.trunc(Number(x)||0))),_HOST_LE);},
-"getFloat(Ljava/lang/Object;J)F"(b,o){const v=resolveArrBuf(b,o,4,"getFloat");return Math.fround(v.dv.getFloat32(v.off,_HOST_LE));},
-"putFloat(Ljava/lang/Object;JF)V"(b,o,x){const v=resolveArrBuf(b,o,4,"putFloat");v.dv.setFloat32(v.off,Math.fround(Number(x)),_HOST_LE);},
-"getDouble(Ljava/lang/Object;J)D"(b,o){const v=resolveArrBuf(b,o,8,"getDouble");return v.dv.getFloat64(v.off,_HOST_LE);},
-"putDouble(Ljava/lang/Object;JD)V"(b,o,x){const v=resolveArrBuf(b,o,8,"putDouble");v.dv.setFloat64(v.off,Number(x),_HOST_LE);},
+"getByte(Ljava/lang/Object;J)B":getByteFn,
+"putByte(Ljava/lang/Object;JB)V":putByteFn,
+"getByteVolatile(Ljava/lang/Object;J)B":getByteFn,
+"putByteVolatile(Ljava/lang/Object;JB)V":putByteFn,
+"getBoolean(Ljava/lang/Object;J)Z":getBoolFn,
+"putBoolean(Ljava/lang/Object;JZ)V":putBoolFn,
+"getBooleanVolatile(Ljava/lang/Object;J)Z":getBoolFn,
+"putBooleanVolatile(Ljava/lang/Object;JZ)V":putBoolFn,
+"getShort(Ljava/lang/Object;J)S":getShortFn,
+"putShort(Ljava/lang/Object;JS)V":putShortFn,
+"getShortVolatile(Ljava/lang/Object;J)S":getShortFn,
+"putShortVolatile(Ljava/lang/Object;JS)V":putShortFn,
+"getChar(Ljava/lang/Object;J)C":getCharFn,
+"putChar(Ljava/lang/Object;JC)V":putCharFn,
+"getCharVolatile(Ljava/lang/Object;J)C":getCharFn,
+"putCharVolatile(Ljava/lang/Object;JC)V":putCharFn,
+"getInt(Ljava/lang/Object;J)I":getIntFn,
+"putInt(Ljava/lang/Object;JI)V":putIntFn,
+"getIntVolatile(Ljava/lang/Object;J)I":getIntFn,
+"putIntVolatile(Ljava/lang/Object;JI)V":putIntFn,
+"putOrderedInt(Ljava/lang/Object;JI)V":putIntFn,
+"getLong(Ljava/lang/Object;J)J":getLongFn,
+"putLong(Ljava/lang/Object;JJ)V":putLongFn,
+"getLongVolatile(Ljava/lang/Object;J)J":getLongFn,
+"putLongVolatile(Ljava/lang/Object;JJ)V":putLongFn,
+"putOrderedLong(Ljava/lang/Object;JJ)V":putLongFn,
+"getFloat(Ljava/lang/Object;J)F":getFloatFn,
+"putFloat(Ljava/lang/Object;JF)V":putFloatFn,
+"getFloatVolatile(Ljava/lang/Object;J)F":getFloatFn,
+"putFloatVolatile(Ljava/lang/Object;JF)V":putFloatFn,
+"getDouble(Ljava/lang/Object;J)D":getDoubleFn,
+"putDouble(Ljava/lang/Object;JD)V":putDoubleFn,
+"getDoubleVolatile(Ljava/lang/Object;J)D":getDoubleFn,
+"putDoubleVolatile(Ljava/lang/Object;JD)V":putDoubleFn,
 "getByte(J)B":rawErr("getByte"),"putByte(JB)V":rawErr("putByte"),
 "getShort(J)S":rawErr("getShort"),"putShort(JS)V":rawErr("putShort"),
 "getChar(J)C":rawErr("getChar"),"putChar(JC)V":rawErr("putChar"),
@@ -231,8 +357,8 @@ copyMemory:copyMem,
 "setMemory(Ljava/lang/Object;JJB)V":setMem,
 "setMemory(JJB)V":rawErr("setMemory"),
 setMemory:setMem,
-"objectFieldOffset(Ljava/lang/reflect/Field;)J"(f){checkAuthField(f,"objectFieldOffset");return 16n;},
-"staticFieldOffset(Ljava/lang/reflect/Field;)J"(f){checkAuthField(f,"staticFieldOffset");return 16n;},
+"objectFieldOffset(Ljava/lang/reflect/Field;)J"(f){return registerFieldOffset(f,false,"objectFieldOffset");},
+"staticFieldOffset(Ljava/lang/reflect/Field;)J"(f){return registerFieldOffset(f,true,"staticFieldOffset");},
 "staticFieldBase(Ljava/lang/reflect/Field;)Ljava/lang/Object;"(f){checkAuthField(f,"staticFieldBase");return f;},
 "allocateInstance(Ljava/lang/Class;)Ljava/lang/Object;"(cls){
 if(!cls)throw _mEx(_NPE,"cls");
@@ -241,15 +367,48 @@ if(isAuthProtectedClassName(cn,rt)){
 reportAuthBlock("unsafe",cn,"Unsafe.allocateInstance");
 throw _mEx(_JL+"SecurityException","Unsafe.allocateInstance blocked for protected auth class: "+cn);}
 return rt.newInstance(cn);},
-"getObject(Ljava/lang/Object;J)Ljava/lang/Object;"(b){
-if(b&&typeof b==="object"&&b.__cls&&isAuthProtectedClassName(b.__cls,rt)){
-reportAuthBlock("unsafe",b.__cls,"Unsafe.getObject");
-throw _mEx(_JL+"SecurityException","Unsafe.getObject blocked for protected auth class: "+b.__cls);}
-return null;},
-"putObject(Ljava/lang/Object;JLjava/lang/Object;)V"(b){
-if(b&&typeof b==="object"&&b.__cls&&isAuthProtectedClassName(b.__cls,rt)){
-reportAuthBlock("unsafe",b.__cls,"Unsafe.putObject");
-throw _mEx(_JL+"SecurityException","Unsafe.putObject blocked for protected auth class: "+b.__cls);}},
+"getObject(Ljava/lang/Object;J)Ljava/lang/Object;":getObjFn,
+"putObject(Ljava/lang/Object;JLjava/lang/Object;)V":putObjFn,
+"getObjectVolatile(Ljava/lang/Object;J)Ljava/lang/Object;":getObjFn,
+"putObjectVolatile(Ljava/lang/Object;JLjava/lang/Object;)V":putObjFn,
+"putOrderedObject(Ljava/lang/Object;JLjava/lang/Object;)V":putObjFn,
+"compareAndSwapInt(Ljava/lang/Object;JII)Z"(b,o,exp,upd){
+const cur=getIntFn(b,o)|0;
+if(cur!==(exp|0))return 0;
+putIntFn(b,o,upd|0);
+return 1;},
+"compareAndSwapLong(Ljava/lang/Object;JJJ)Z"(b,o,exp,upd){
+const cur=getLongFn(b,o);
+const e=_I64(typeof exp==="bigint"?exp:BigInt(Math.trunc(Number(exp)||0)));
+if(cur!==e)return 0;
+putLongFn(b,o,upd);
+return 1;},
+"compareAndSwapObject(Ljava/lang/Object;JLjava/lang/Object;Ljava/lang/Object;)Z"(b,o,exp,upd){
+const cur=getObjFn(b,o);
+if(cur!==(exp===undefined?null:exp))return 0;
+putObjFn(b,o,upd);
+return 1;},
+"getAndAddInt(Ljava/lang/Object;JI)I"(b,o,delta){
+const cur=getIntFn(b,o)|0;
+putIntFn(b,o,(cur+(delta|0))|0);
+return cur;},
+"getAndSetInt(Ljava/lang/Object;JI)I"(b,o,nv){
+const cur=getIntFn(b,o)|0;
+putIntFn(b,o,nv|0);
+return cur;},
+"getAndAddLong(Ljava/lang/Object;JJ)J"(b,o,delta){
+const cur=getLongFn(b,o);
+const d=_I64(typeof delta==="bigint"?delta:BigInt(Math.trunc(Number(delta)||0)));
+putLongFn(b,o,_I64(cur+d));
+return cur;},
+"getAndSetLong(Ljava/lang/Object;JJ)J"(b,o,nv){
+const cur=getLongFn(b,o);
+putLongFn(b,o,nv);
+return cur;},
+"getAndSetObject(Ljava/lang/Object;JLjava/lang/Object;)Ljava/lang/Object;"(b,o,nv){
+const cur=getObjFn(b,o);
+putObjFn(b,o,nv);
+return cur;},
 "invokeCleaner(Ljava/nio/ByteBuffer;)V":_NOOP,
 "ensureClassInitialized(Ljava/lang/Class;)V"(cls){if(cls){const c=rt._resolveClassNoInit(classObjInternalName(cls));if(c)rt._ensureInitialized(c);}},
 "loadFence()V":_NOOP,"storeFence()V":_NOOP,"fullFence()V":_NOOP});}
@@ -5878,7 +6037,20 @@ const op=insns[i].op;
 if(op>=0xAC&&op<=0xB1){hasReturn=true;break;}
 if(op===0xBF)hasAthrow=true;}
 return!hasReturn&&hasAthrow;}
-function synthesizeMixinAccessorOrInvoker(rt,cls,method){
+function hasMissingMdAccessorTarget(rt,cls,method){
+if(!method||!method.code||!method.code.bytes||!cls||!cls.cp)return false;
+const b=method.code.bytes,cp=cls.cp,starts=insnStarts(b);
+if(!starts)return false;
+for(let i=0;i+1<starts.length;i++){
+const p=starts[i];
+if(b[p]!==0xB8||p+2>=b.length)continue;
+const ref=cp[(b[p+1]<<8)|b[p+2]];
+if(!ref||(ref.tag!==10&&ref.tag!==11)||!ref.name||ref.name.indexOf("$md$")<0)continue;
+const tCls=rt._resolveClassNoInit(ref.owner);
+if(!tCls||tCls.isStub)return false;
+return!rt._lookupMethodHierarchy(tCls,ref.name,ref.descriptor,false);}
+return false;}
+function synthesizeMixinAccessorOrInvoker(rt,cls,method,allowTransformed){
 if(!method||!_IA(method.annotations)||!method.annotations.length)return null;
 let accAnn=null,invAnn=null;
 for(let i=0;i<method.annotations.length;i++){
@@ -5888,7 +6060,7 @@ const an=a.internalName||"";
 if(an==="org/spongepowered/asm/mixin/gen/Accessor"||a.type==="Lorg/spongepowered/asm/mixin/gen/Accessor;"){accAnn=a;break;}
 if(an==="org/spongepowered/asm/mixin/gen/Invoker"||a.type==="Lorg/spongepowered/asm/mixin/gen/Invoker;"){invAnn=a;break;}}
 if(!accAnn&&!invAnn)return null;
-if(!isMixinPlaceholderMethod(method))return null;
+if(!allowTransformed&&!isMixinPlaceholderMethod(method))return null;
 const targets=rt._getMixinTargets(cls);
 if(!targets||!targets.length)return null;
 const rawTgt=targets[0];
@@ -52190,7 +52362,8 @@ const trimEx=_IA(origCode.exceptionTable)?origCode.exceptionTable.filter(e=>e.en
 const synthCode={maxStack:origCode.maxStack,maxLocals:origCode.maxLocals,bytes:trimmed,exceptionTable:trimEx};
 const synthMethod=_OA({},method,{code:synthCode});
 return compileJvmMethod(this,cls,synthMethod);}}
-const synthAcc=synthesizeMixinAccessorOrInvoker(this,cls,method);
+const synthAcc=synthesizeMixinAccessorOrInvoker(this,cls,method,false)
+||(hasMissingMdAccessorTarget(this,cls,method)?synthesizeMixinAccessorOrInvoker(this,cls,method,true):null);
 if(synthAcc)return synthAcc;}
 const fn=compileJvmMethod(this,cls,method);
 if((method.accessFlags&0x0020)!==0&&fn&&fn.__isCompiled){
@@ -52585,18 +52758,60 @@ if(skelLoose!==null){
 const looseHit=this._getCompiledOrNativeMethod(skelLoose,name,desc,canonDesc,baseKey,false);
 if(looseHit)return storeMethodLookupCache(startCls,cacheKey,searchInterfaces,cacheEpoch,looseHit);}
 if(name.indexOf("$md$")>=0){
-const mdMatch=/^(.*\$md\$)[0-9a-f]{4,8}(\$\d+)$/.exec(name);
+const mdMatch=/^(.*\$md\$)[0-9a-f]+(\$\d+)?$/.exec(name);
 if(mdMatch){
-const mdPfx=mdMatch[1],mdSfx=mdMatch[2]+desc;
-let mc2=startCls,md2=0;
-while(mc2&&md2++<32){
+const mdPfx=mdMatch[1],mdIdx=mdMatch[2]||"";
+const descMatches=function(rtSelf,candDesc){
+if(candDesc===desc||candDesc===canonDesc)return true;
+if(candDesc&&candDesc.indexOf("L")>=0&&rtSelf.canonicalizeDescriptor(candDesc)===canonDesc)return true;
+return false;};
+const scanMdInCls=function(rtSelf,mc2,exactIdx){
+const matchKey=function(mName,mDesc){
+if(!mName||!mName.startsWith(mdPfx))return false;
+if(!descMatches(rtSelf,mDesc))return false;
+if(exactIdx&&mdIdx)return mName.endsWith(mdIdx);
+return true;};
 const mDefs=mc2.methodDefs;
 if(mDefs){
 for(const dk in mDefs){
-if(dk.startsWith(mdPfx)&&dk.endsWith(mdSfx)){
-const mdHit=this._getCompiledOrNativeMethod(mc2,mDefs[dk].name,desc,canonDesc,dk,false);
-if(mdHit)return storeMethodLookupCache(startCls,cacheKey,searchInterfaces,cacheEpoch,mdHit);}}}
-mc2=mc2.superName?this._resolveClassNoInit(mc2.superName):null;}}}
+const mdObj=mDefs[dk];
+if(mdObj&&matchKey(mdObj.name,mdObj.descriptor)){
+const mdHit=rtSelf._getCompiledOrNativeMethod(mc2,mdObj.name,mdObj.descriptor,canonDesc,dk,false);
+if(mdHit)return mdHit;}}}
+const sM=mc2.staticMethods;
+if(sM){
+for(const sk in sM){
+const lp=sk.indexOf("(");
+if(lp>0&&matchKey(sk.slice(0,lp),sk.slice(lp))){
+return{fn:sM[sk],owner:mc2,accessFlags:ACC_PUBLIC|ACC_STATIC,isAbstract:false};}}}
+const ms=mc2.methods;
+if(ms){
+for(const mk in ms){
+const lp=mk.indexOf("(");
+if(lp>0&&matchKey(mk.slice(0,lp),mk.slice(lp))){
+return{fn:ms[mk],owner:mc2,isAbstract:!!(ms[mk]&&ms[mk].__abstractMethodTrap)};}}}
+return null;};
+for(let pass=0;pass<2;pass++){
+const exactIdx=pass===0;
+if(!exactIdx&&!mdIdx)break;
+let mc2=startCls,md2=0;
+while(mc2&&md2++<32){
+const mdHit=scanMdInCls(this,mc2,exactIdx);
+if(mdHit)return storeMethodLookupCache(startCls,cacheKey,searchInterfaces,cacheEpoch,mdHit);
+mc2=mc2.superName?this._resolveClassNoInit(mc2.superName):null;}
+if(searchInterfaces){
+const q2=[],vis2=new Set();
+let c2=startCls,d2=0;
+while(c2&&d2++<32){
+if(c2.interfaces)for(let i=0;i<c2.interfaces.length;i++)q2.push(c2.interfaces[i]);
+c2=c2.superName?this._resolveClassNoInit(c2.superName):null;}
+for(let qi=0;qi<q2.length&&qi<256;qi++){
+const ic2=this._resolveClassNoInit(q2[qi]);
+if(!ic2||vis2.has(ic2.name))continue;
+vis2.add(ic2.name);
+const mdHit=scanMdInCls(this,ic2,exactIdx);
+if(mdHit)return storeMethodLookupCache(startCls,cacheKey,searchInterfaces,cacheEpoch,mdHit);
+if(ic2.interfaces)for(let i=0;i<ic2.interfaces.length;i++)q2.push(ic2.interfaces[i]);}}}}}
 return null;},
 _callFound(found,receiver,args,desc){
 const fn=found.fn;
@@ -77461,7 +77676,7 @@ return{name:"web$made",descriptor:"()V",accessFlags:0x1001,annotations:[],code:{
 /** o: {configs:[{name,mod,level}], side, say(text,error), mixinCache?:{key,hit,save}} */
 function createEngineMixins(rt,o){
 const EM=rt._engine,WM=MIXIN_NS+"WebMixin",HN=MIXIN_NS+"JsHost",pack=getMixinPack();
-const targets=new Set(),dropped=[],busy=[],early=new Set(),times=Object.create(null);
+const targets=new Set(),dropped=[],busy=[],early=new Set(),failedTargets=new Set(),times=Object.create(null);
 const modOf=new Map();
 const mc=o.mixinCache&&typeof o.mixinCache==="object"?o.mixinCache:null;
 const cachedMap=new Map(),extrasMap=new Map(),rawBytesCache=new Map(),signedBytesCache=new Map(),incHitExtrasByCfg=new Map();
@@ -77707,16 +77922,18 @@ if(!mxBytesRaw)return null;
 const mxBytes=remap262ClassBytes(mxBytesRaw,INTERMEDIARY_CLASSES.size>0);
 const parsedMx=parseClass(mxBytes);
 if(isWebUiTakeoverMixin(parsedMx))continue;
-const hasAccOrInv=function(pm){
+const hasStaticAccOrInv=function(pm){
 if(!pm||!_IA(pm.methods))return false;
 for(let mi=0;mi<pm.methods.length;mi++){
-const an=pm.methods[mi]&&pm.methods[mi].annotations;
+const mdm=pm.methods[mi];
+if(!mdm||((mdm.accessFlags||0)&ACC_STATIC)===0||mdm.name==="<clinit>")continue;
+const an=mdm.annotations;
 if(!_IA(an))continue;
 for(let ai=0;ai<an.length;ai++){
 const t=an[ai]&&(an[ai].internalName||an[ai].type||"");
 if(t.indexOf("org/spongepowered/asm/mixin/gen/Accessor")>=0||t.indexOf("org/spongepowered/asm/mixin/gen/Invoker")>=0)return true;}}
 return false;};
-const isMxIface=!!(parsedMx&&(parsedMx.accessFlags&ACC_INTERFACE)!==0&&hasAccOrInv(parsedMx));
+const isMxIface=!!(parsedMx&&(parsedMx.accessFlags&ACC_INTERFACE)!==0&&hasStaticAccOrInv(parsedMx));
 const mxInternal=rel.slice(0,-6);
 const anns=parsedMx&&parsedMx.annotations;
 let foundTgt=false;
@@ -77769,14 +77986,29 @@ if(!mxBytesRaw)continue;
 const mxBytes=remap262ClassBytes(mxBytesRaw,INTERMEDIARY_CLASSES.size>0);
 const parsedMx=parseClass(mxBytes);
 if(parsedMx&&(parsedMx.accessFlags&ACC_INTERFACE)!==0&&_IA(parsedMx.methods)){
-let isAcc=false;
-for(let mi=0;mi<parsedMx.methods.length&&!isAcc;mi++){
-const an=parsedMx.methods[mi]&&parsedMx.methods[mi].annotations;
+let hasStaticAcc=false;
+for(let mi=0;mi<parsedMx.methods.length&&!hasStaticAcc;mi++){
+const mdm=parsedMx.methods[mi];
+if(!mdm||((mdm.accessFlags||0)&ACC_STATIC)===0||mdm.name==="<clinit>")continue;
+const an=mdm.annotations;
 if(!_IA(an))continue;
 for(let ai=0;ai<an.length;ai++){
 const t=an[ai]&&(an[ai].internalName||an[ai].type||"");
-if(t.indexOf("org/spongepowered/asm/mixin/gen/Accessor")>=0||t.indexOf("org/spongepowered/asm/mixin/gen/Invoker")>=0){isAcc=true;break;}}}
-if(isAcc)out.push([cn,mxBytes]);}}
+if(t.indexOf("org/spongepowered/asm/mixin/gen/Accessor")>=0||t.indexOf("org/spongepowered/asm/mixin/gen/Invoker")>=0){hasStaticAcc=true;break;}}}
+if(!hasStaticAcc)continue;
+const ifaceTargets=[];
+let hitsAuth=false;
+if(_IA(parsedMx.annotations))for(const ann of parsedMx.annotations){
+if(!ann||(ann.type!=="Lorg/spongepowered/asm/mixin/Mixin;"&&ann.internalName!=="org/spongepowered/asm/mixin/Mixin")||!ann.values)continue;
+const addT=function(tn){
+if(!tn)return;
+const norm=String(tn).replace(/\./g,"/");
+if(rt.isAuthProtectedClass(norm))hitsAuth=true;
+else if(ifaceTargets.indexOf(norm)<0)ifaceTargets.push(norm);};
+if(_IA(ann.values.value))for(const v of ann.values.value)addT(v&&(v.className||v));
+if(_IA(ann.values.targets))for(const t of ann.values.targets)addT(t);}
+if(hitsAuth)continue;
+out.push([cn,mxBytes,ifaceTargets,true]);}}
 }catch(_eIf){}}
 return out;}
 function flushCache(){
@@ -77896,7 +78128,7 @@ edits:hitRec[1]||null,base:hitRec[2]?(hitRec[2] instanceof Uint8Array?hitRec[2]:
 const hasSessionSynth=function(hitRec){
 if(!hitRec||!hitRec[0])return false;
 const b=hitRec[0] instanceof Uint8Array?hitRec[0]:new Uint8Array(hitRec[0]);
-return bytesContainAscii(b,"org/spongepowered/asm/synthetic/")||bytesContainAscii(b,"$Args$")||bytesContainAscii(b,"$mixinextras$");};
+return bytesContainAscii(b,"org/spongepowered/asm/synthetic/")||bytesContainAscii(b,"$Args$")||bytesContainAscii(b,"$mixinextras$")||bytesContainAscii(b,"$md$");};
 for(const[tCls,tSig]of incSigByTarget){
 const hitRec=incMap.get(tCls+"\n"+tSig);
 if(hitRec===undefined||hasSessionSynth(hitRec))continue;
@@ -77944,7 +78176,13 @@ EM.options.generate=generate;
 for(const n of targets)if(EM.isTable(n)&&!rt.isAuthProtectedClass(n))rt._resolveClassNoInit(n);
 const mxIfaces=collectMixinInterfaceClasses();
 for(let ii=0;ii<mxIfaces.length;ii++){
-const icn=mxIfaces[ii][0],iraw=mxIfaces[ii][1];
+const icn=mxIfaces[ii][0],iraw=mxIfaces[ii][1],itgts=mxIfaces[ii][2],iStatic=mxIfaces[ii][3];
+if(iStatic&&_IA(itgts)){
+for(let ti=0;ti<itgts.length;ti++){
+const tn=itgts[ti];
+if(!EM.isTable(tn)&&targets.has(tn)&&!rt.isAuthProtectedClass(tn)&&rt._classExists(tn)){
+try{rt._resolveClassNoInit(tn);}catch(_eT){}}}}
+if(_IA(itgts)&&itgts.length>0&&itgts.every(function(tn){return early.has(tn)||failedTargets.has(tn);}))continue;
 if(!cachedMap.has(icn))transform(icn,iraw);}
 EM.restoreCallers();
 collectExtras();
@@ -77991,6 +78229,7 @@ if(!inArm)scheduleSaveCache(false);}
 applied++;
 return outU8;
 }catch(x){
+if(targets.has(n))failedTargets.add(n);
 dropped.push({target:n.replace(/\//g,"."),mixin:null,config:null,modId:null,reason:reasonOf(x)});
 o.say("Mixins of "+n+" failed",x);
 return raw;
@@ -79894,8 +80133,8 @@ if(jarHashes.some(function(h){return!h;}))return{cache:null,digests:pd};
 const spec="mcweb-mxcache-v1|"+side+"|"+pd[0]+"|"+pd[1]+"|"+pd[2]+"|"+sorted.map(function(j,i){return j.filename+":"+j.bytes.length+":"+jarHashes[i];}).join(",");
 const keyHex=await sha256Hex(new TextEncoder().encode(spec));
 if(!keyHex)return{cache:null,digests:pd};
-const key="v5:"+side+":"+keyHex;
-const incKey="v6:"+side+":"+pd[0]+":"+pd[1]+":"+pd[2];
+const key="v7:"+side+":"+keyHex;
+const incKey="v8:"+side+":"+pd[0]+":"+pd[1]+":"+pd[2];
 const both=await Promise.all([readMixinCache(key),readMixinCache(incKey)]);
 const jarMap=Object.create(null);
 for(let i=0;i<sorted.length;i++)jarMap[sorted[i].filename]=jarHashes[i];
