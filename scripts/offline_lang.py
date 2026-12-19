@@ -557,6 +557,10 @@ function decodeUutf4Sync(text, mode, mod) {
 			var c = text.charCodeAt(end - 1);
 			if (c >= 0xD800 && c <= 0xDBFF) { end--; }
 		}
+		if (inSlice.buffer !== ex.memory.buffer) {
+			mem = new Uint8Array(ex.memory.buffer);
+			inSlice = mem.subarray(inOff, inOff + 65536);
+		}
 		var res = te.encodeInto(text.slice(pos, end), inSlice);
 		pos += res.read;
 		var w = ex.u4_feed(inOff, res.written, outPtr);

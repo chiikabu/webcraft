@@ -2789,9 +2789,16 @@ window.__minecraftBootMain = async function (__ctx) {
 
 			var compiledLoaderMod = null;
 			function getLoaderModPromise() {
-				if (window.__minecraftLoaderModulePromise) { return window.__minecraftLoaderModulePromise; }
+				if (window.__minecraftLoaderModulePromise) {
+					return Promise.resolve(window.__minecraftLoaderModulePromise).then(function (m) {
+						if (m instanceof WebAssembly.Module) { compiledLoaderMod = m; }
+						return m;
+					});
+				}
 				if (!sfxLoaderB64) { return null; }
-				var lb = window.__minecraftDecodeBase64 ? window.__minecraftDecodeBase64(sfxLoaderB64) : b64(sfxLoaderB64);
+				var lb = (sfxLoaderB64 instanceof Uint8Array)
+					? sfxLoaderB64
+					: (window.__minecraftDecodeBase64 ? window.__minecraftDecodeBase64(sfxLoaderB64) : b64(sfxLoaderB64));
 				var lp = (typeof WebAssembly === "object" && typeof WebAssembly.compile === "function")
 					? WebAssembly.compile(lb).then(function (m) { compiledLoaderMod = m; return m; }).catch(function () { return lb; })
 					: Promise.resolve(lb);
@@ -4014,7 +4021,15 @@ window.__minecraftBootMain = async function (__ctx) {
 			}
 			if (needLangLoaderMod()) {
 				var langModP = getLoaderModPromise();
-				if (langModP) { await langModP; }
+				if (langModP) {
+					var langMod = await langModP;
+					if (langMod instanceof WebAssembly.Module) {
+						compiledLoaderMod = langMod;
+					} else if (langMod && (langMod instanceof Uint8Array || langMod instanceof ArrayBuffer)
+						&& typeof WebAssembly === "object" && typeof WebAssembly.compile === "function") {
+						try { compiledLoaderMod = await WebAssembly.compile(langMod); } catch (_langModErr) {}
+					}
+				}
 			}
 			glProbeReady = true;
 			stage("Starting", 100);

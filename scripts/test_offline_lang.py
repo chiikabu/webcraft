@@ -241,6 +241,71 @@ assert.strictEqual(reader.decodeJsonBytes("missing_xx"), null);
                 with self.assertRaises(ValueError):
                     make_offline.object_pack("none", use_ogvp=False)
 
+    def test_loader_mod_capture_and_memory_growth_guard(self):
+        boot = make_offline._build_boot_main_js()
+        # Verify pre-populated __minecraftLoaderModulePromise still populates compiledLoaderMod.
+        self.assertIn("sfxLoaderB64 instanceof Uint8Array", boot)
+        self.assertIn(
+            "Promise.resolve(window.__minecraftLoaderModulePromise).then(function (m)",
+            boot,
+        )
+        self.assertIn("var langMod = await langModP;", boot)
+        self.assertIn("compiledLoaderMod = langMod;", boot)
+        self.assertIn("await WebAssembly.compile(langMod)", boot)
+        # Verify decodeUutf4Sync refreshes inSlice if WASM linear memory grows.
+        self.assertIn("if (inSlice.buffer !== ex.memory.buffer)", offline_lang.LANG_D01_JS_DECODER)
+
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+        # Extract getLoaderModPromise and execute both pre-populated and Uint8Array paths in Node.
+        m = re.search(
+            r"var compiledLoaderMod = null;\s*function getLoaderModPromise\(\)\s*\{.*?\n\t\t\t\}",
+            make_offline.BOOT_MAIN,
+            re.S,
+        )
+        self.assertIsNotNone(m)
+        snippet = m.group(0)
+        with tempfile.TemporaryDirectory() as td:
+            runner = Path(td) / "test_loader_mod.js"
+            runner.write_text(
+                """
+const assert = require("assert");
+(async function () {
+  // Minimal valid WASM module: magic + version
+  const tinyWasm = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
+  const preMod = await WebAssembly.compile(tinyWasm);
+
+  // Case 1: window.__minecraftLoaderModulePromise already populated
+  {
+    const window = { __minecraftLoaderModulePromise: Promise.resolve(preMod) };
+    const sfxLoaderB64 = null;
+    """
+                + snippet
+                + """
+    const got = await getLoaderModPromise();
+    assert.strictEqual(got, preMod);
+    assert.strictEqual(compiledLoaderMod, preMod);
+  }
+
+  // Case 2: sfxLoaderB64 is a Uint8Array from getLoaderInput()
+  {
+    const window = {};
+    const sfxLoaderB64 = tinyWasm;
+    """
+                + snippet
+                + """
+    const got = await getLoaderModPromise();
+    assert.ok(got instanceof WebAssembly.Module);
+    assert.strictEqual(compiledLoaderMod, got);
+  }
+})().catch((e) => { console.error(e); process.exit(1); });
+""",
+                encoding="utf-8",
+            )
+            res = subprocess.run([node, str(runner)], capture_output=True, text=True)
+            self.assertEqual(res.returncode, 0, f"{res.stdout}\n{res.stderr}")
+
 
 if __name__ == "__main__":
     unittest.main()
