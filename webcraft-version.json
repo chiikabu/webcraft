@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.47",
+  "version": "26.3.3-beta.48",
   "minecraftVersion": "26.3",
   "releaseDate": "2026-12-19",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
@@ -8,6 +8,15 @@
   "offlineHtmlUrl": "https://chiikabu.moe/minecraft/download",
   "offlineSilentHtmlUrl": "https://chiikabu.moe/minecraft/download-silent",
   "releases": [
+    {
+      "version": "26.3.3-beta.48",
+      "date": "2026-12-19",
+      "changes": [
+        "Fixed third-person black screen with Punchy Moves by implementing InvocationHandler.invokeDefault.",
+        "Fixed Edit Profile showing a blank clipped screen when mods hook screen initialization.",
+        "Restored a built-in multiplayer relay."
+      ]
+    },
     {
       "version": "26.3.3-beta.47",
       "date": "2026-12-19",
