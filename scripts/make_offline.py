@@ -1217,6 +1217,12 @@ def object_pack(sounds_mode, use_ogvp=True, zig="zig", experiments=(), staged_au
                               if name == "en_us" or name.startswith("en_")}
         languages["languages"] = {name: info for name, info in languages.get("languages", {}).items()
                                   if name == "en_us" or name.startswith("en_")}
+    else:
+        allow_langs = offline_lang.OFFLINE_POPULAR_LANGUAGES
+        languages["files"] = {name: sha for name, sha in languages.get("files", {}).items()
+                              if name in allow_langs}
+        languages["languages"] = {name: info for name, info in languages.get("languages", {}).items()
+                                  if name == "en_us" or name in allow_langs}
     keep_lang_shas = set(languages.get("files", {}).values())
     chunks, sha_map, offset = [], {}, 0
     for sha, (start, length) in served_map.items():

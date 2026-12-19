@@ -196,7 +196,7 @@ assert.strictEqual(reader.decodeJsonBytes("missing_xx"), null);
                                      capture_output=True, text=True)
                 self.assertEqual(res.returncode, 0, f"{comp}: {res.stdout}\n{res.stderr}")
 
-    def test_object_pack_preserves_langs_and_respects_english_only(self):
+    def test_object_pack_preserves_popular_langs_and_excludes_others(self):
         with tempfile.TemporaryDirectory() as td:
             site = Path(td) / "site"
             mc_obj = Path(td) / "mc_objects"
@@ -206,7 +206,20 @@ assert.strictEqual(reader.decodeJsonBytes("missing_xx"), null);
             (site / "objects_sha.json").write_text("{}", encoding="utf-8")
             (site / "sounds_index.json").write_text("{}", encoding="utf-8")
 
-            blobs = _lang_blobs(SAMPLE_LANGS)
+            popular_codes = sorted(offline_lang.OFFLINE_POPULAR_LANGUAGES)
+            excluded_codes = [
+                # Joke / conlang / archaic
+                "en_pt", "lol_us", "en_ud", "tlh_aa", "tok",
+                # English localized variants
+                "en_gb", "en_au", "en_ca", "en_nz",
+                # Majority-English-speaking countries
+                "nl_nl", "sv_se", "de_de", "no_no", "da_dk", "fi_fi", "fil_ph",
+            ]
+            all_test_langs = {
+                code: {"menu.play": f"Play {code}", "menu.shared": "Minecraft"}
+                for code in popular_codes + excluded_codes
+            }
+            blobs = _lang_blobs(all_test_langs)
             files_map = {}
             langs_meta = {"en_us": {"name": "English", "region": "US", "bidirectional": False}}
             for code, data in blobs.items():
@@ -224,17 +237,23 @@ assert.strictEqual(reader.decodeJsonBytes("missing_xx"), null);
 
             with patch.object(make_offline, "SRC", str(site)), patch.object(make_offline, "MC_OBJECTS", str(mc_obj)):
                 op = make_offline.object_pack("none", use_ogvp=False)
-                self.assertEqual(set(op["languages"]["files"].keys()), set(SAMPLE_LANGS.keys()))
-                self.assertEqual(set(op["languages"]["languages"].keys()), set(SAMPLE_LANGS.keys()) | {"en_us"})
+                expected_popular = set(popular_codes)
+                self.assertEqual(len(expected_popular), 18)
+                self.assertEqual(set(op["languages"]["files"].keys()), expected_popular)
+                self.assertEqual(set(op["languages"]["languages"].keys()), expected_popular | {"en_us"})
                 self.assertNotIn("lazy", op["languages"])
-                self.assertEqual(set(op["lang_blobs"].keys()), set(SAMPLE_LANGS.keys()))
+                self.assertEqual(set(op["lang_blobs"].keys()), expected_popular)
+                for exc in excluded_codes:
+                    self.assertNotIn(exc, op["languages"]["files"])
+                    self.assertNotIn(exc, op["languages"]["languages"])
+                    self.assertNotIn(exc, op["lang_blobs"])
 
                 op_en = make_offline.object_pack("none", use_ogvp=False, experiments=("english-only",))
-                self.assertEqual(op_en["languages"]["files"], {})
-                self.assertEqual(list(op_en["languages"]["languages"].keys()), ["en_us"])
+                self.assertNotIn("ja_jp", op_en["languages"]["files"])
+                self.assertNotIn("zh_cn", op_en["languages"]["files"])
                 self.assertEqual(op_en["lang_blobs"], {})
 
-                # Corrupt one language object and verify SHA-1 guard triggers.
+                # Corrupt one popular language object and verify SHA-1 guard triggers.
                 bad_code = "ja_jp"
                 bad_sha = files_map[bad_code]
                 (site / "objects" / bad_sha[:2] / bad_sha).write_bytes(b'{"bad":true}')

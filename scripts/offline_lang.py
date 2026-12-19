@@ -14,6 +14,29 @@ CONTAINER_STORED = b"MCSC001\x00"
 CONTAINER_DEFLATE = b"MCDC001\x00"
 CONTAINER_XZ = b"MCXC001\x00"
 
+# Curated popular non-English-majority languages for offline builds (18 + base en_us = 19 total).
+# Excludes joke/conlang/archaic packs, English localized variants, and languages of majority-English-speaking countries.
+OFFLINE_POPULAR_LANGUAGES = frozenset({
+    "ar_sa",
+    "es_es",
+    "es_mx",
+    "fr_fr",
+    "hi_in",
+    "id_id",
+    "it_it",
+    "ja_jp",
+    "ko_kr",
+    "pl_pl",
+    "pt_br",
+    "ru_ru",
+    "th_th",
+    "tr_tr",
+    "uk_ua",
+    "vi_vn",
+    "zh_cn",
+    "zh_tw",
+})
+
 
 def _uleb_encode(n: int) -> bytes:
     if n < 0:
