@@ -22710,7 +22710,11 @@ if(rt&&typeof rt==="object"){
 rt._deferInvalidate=prevDefC;
 if(!prevDefC&&typeof rt._invalidateCaches==="function"){rt._invalidateCaches();}}}
 return true;}
+if(!rt._engine){
 ctx.regAlias("fuzs/forgeconfigapiport/fabric/api/forge/v4/ForgeConfigRegistry","fuzs/forgeconfigapiport/fabric/api/v5/ConfigRegistry");
+ctx.regAlias("fuzs/forgeconfigapiport/fabric/api/neoforge/v4/NeoForgeConfigRegistry","fuzs/forgeconfigapiport/fabric/api/v5/ConfigRegistry");}
+ctx.regAlias("fuzs/forgeconfigapiport/fabric/api/neoforge/v4/NeoForgeModConfigEvents","fuzs/forgeconfigapiport/fabric/api/v5/ModConfigEvents");
+ctx.regAlias("fuzs/forgeconfigapiport/fabric/api/forge/v4/ForgeModConfigEvents","fuzs/forgeconfigapiport/fabric/api/v5/ModConfigEvents");
 ctx.regAlias("fuzs/forgeconfigapiport/forge/api/v5/NeoForgeConfigRegistry","fuzs/forgeconfigapiport/fabric/api/v5/ConfigRegistry");
 ctx.regAlias("fuzs/forgeconfigapiport/neoforge/api/v5/ForgeConfigRegistry","fuzs/forgeconfigapiport/fabric/api/v5/ConfigRegistry");
 ctx.regAlias("fuzs/forgeconfigapiport/forge/api/v5/ConfigRegistry","fuzs/forgeconfigapiport/fabric/api/v5/ConfigRegistry");

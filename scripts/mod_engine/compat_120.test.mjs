@@ -538,3 +538,152 @@ test("Forge bridge wires DeferredRegister, attributes, renderers, and layer defi
     assert.equal(layerCalls.length, 1);
     assert.equal(layerCalls[0].def, fakeLayerDef);
 });
+
+test("1.21->26.3 class/package remaps cover pack resources, cuboid transforms, ARGB, RenderType, and ForgeConfigAPIPort v4->v5", () => {
+    const ctx = makeCtx(false);
+    const T = ctx.EaglerJvmTranslator;
+    const cases = [
+        ["net/minecraft/resources/ResourceLocation", "net/minecraft/resources/Identifier"],
+        ["net/minecraft/resources/ResourceLocation$Serializer", "net/minecraft/resources/Identifier$Serializer"],
+        ["net/minecraft/server/packs/AbstractPackResources", "net/minecraft/server/packs/AbstractPackMetadataResources"],
+        ["net/minecraft/server/packs/CompositePackResources", "net/minecraft/server/packs/OverlayedPackResources"],
+        ["net/minecraft/server/packs/metadata/MetadataSectionSerializer", "net/minecraft/server/packs/metadata/MetadataSectionType"],
+        ["net/minecraft/client/renderer/block/model/ItemTransform$Deserializer", "net/minecraft/client/resources/model/cuboid/ItemTransform$Deserializer"],
+        ["net/minecraft/client/renderer/block/model/ItemTransforms$Deserializer", "net/minecraft/client/resources/model/cuboid/ItemTransforms$Deserializer"],
+        ["net/minecraft/util/FastColor$ARGB32", "net/minecraft/util/ARGB"],
+        ["net/minecraft/world/level/BlockAndTintGetter", "net/minecraft/client/renderer/block/BlockAndTintGetter"],
+        ["net/minecraft/advancements/criterion/EntityPredicate$Builder", "net/minecraft/advancements/predicates/entity/EntityPredicate$Builder"],
+        ["net/minecraft/advancements/criterion/SimpleCriterionTrigger$SimpleInstance", "net/minecraft/advancements/triggers/SimpleCriterionTrigger$SimpleInstance"],
+        ["net/minecraft/resources/HolderSetCodec", "net/minecraft/core/registries/codec/HolderSetCodec"],
+        ["net/minecraft/core/cauldron/CauldronInteraction$InteractionMap", "net/minecraft/core/cauldron/CauldronInteraction$Dispatcher"],
+        ["Lnet/minecraft/client/renderer/RenderType;", "Lnet/minecraft/client/renderer/rendertype/RenderType;"],
+        // Inner CompositeState must NOT be rewritten to rendertype/RenderType$CompositeState
+        ["Lnet/minecraft/client/renderer/RenderType$CompositeState;", "Lnet/minecraft/client/renderer/RenderType$CompositeState;"],
+        ["fuzs/forgeconfigapiport/fabric/api/neoforge/v4/NeoForgeModConfigEvents$Loading", "fuzs/forgeconfigapiport/fabric/api/v5/ModConfigEvents$Loading"],
+        ["fuzs/forgeconfigapiport/fabric/api/forge/v4/ForgeModConfigEvents$Reloading", "fuzs/forgeconfigapiport/fabric/api/v5/ModConfigEvents$Reloading"],
+    ];
+    for (const [src, want] of cases) {
+        assert.equal(T.remapCompatUtf8(src, true, false), want, `Expected ${src} -> ${want}`);
+    }
+});
+
+test("engine mode bridges NeoForgeConfigRegistry v4->v5, Identifier$Serializer, directory URLs, Pack$ResourcesSupplier, PreparableReloadListener, and BIRR", () => {
+    const ctx = makeCtx(true);
+    const T = ctx.EaglerJvmTranslator;
+    const modJar = makeZip({
+        "fabric.mod.json": JSON.stringify({ schemaVersion: 1, id: "gunpacktest", version: "1.0.0", name: "GunPack Test" }),
+        "assets/gunpacktest/custom/default_pack/gunpack.meta.json": "{\"namespace\":\"gunpacktest\"}",
+        "assets/gunpacktest/custom/default_pack/data/gun.json": "{\"ok\":true}",
+    });
+    const em = T.engineMods({
+        side: "client",
+        table: { allocs: [], classes: [], strings: [] },
+        jars: [{ filename: "gunpacktest.jar", bytes: modJar }],
+    });
+    const rt = em.runtime;
+    em.attach(new Proxy({}, {
+        get(_t, prop) {
+            if (prop === "x_fsMount" || prop === "x_initializeClass") return undefined;
+            if (prop === "x_thread" || prop === "x_peerClass" || prop === "x_classOf") return () => ({});
+            if (prop === "x_peer") return (v) => ({ _v: v });
+            return () => 0;
+        },
+    }));
+    em.load();
+
+    // 1. Directory resource URLs resolve to jar:file:///mods/... with _jarOwner for JarURLConnection.
+    const dirUrl = rt._resourceURL("assets/gunpacktest/custom/default_pack");
+    assert.ok(dirUrl && dirUrl._protocol === "jar" && dirUrl._jarOwner && dirUrl._jarOwner.file === "gunpacktest.jar");
+    const conn = rt.invokeVirtual(dirUrl, "openConnection", "()Ljava/net/URLConnection;", []);
+    const jf = rt.invokeVirtual(conn, "getJarFile", "()Ljava/util/jar/JarFile;", []);
+    const en = rt.invokeVirtual(jf, "entries", "()Ljava/util/Enumeration;", []);
+    const found = [];
+    while (rt.invokeInterface(en, "java/util/Enumeration", "hasMoreElements", "()Z", [])) {
+        const je = rt.invokeInterface(en, "java/util/Enumeration", "nextElement", "()Ljava/lang/Object;", []);
+        const nm = String(rt.invokeVirtual(je, "getName", "()Ljava/lang/String;", []));
+        if (nm.startsWith("assets/gunpacktest/custom/default_pack/")) found.push(nm);
+    }
+    assert.equal(found.length, 2);
+
+    // 2. ForgeConfigAPIPort v4 -> v5 bridge delegates to ConfigTracker.INSTANCE.registerConfig and returns ModConfig.
+    const regCalls = [];
+    const fakeModCfg = { __cls: "net/neoforged/fml/config/ModConfig" };
+    rt.registerNativeClass("net/neoforged/fml/config/IConfigSpec", { engine: true, isInterface: true, methods: { "isEmpty()Z": () => 0 } });
+    rt.registerNativeClass("net/neoforged/fml/config/ConfigTracker", {
+        engine: true,
+        staticFields: { INSTANCE: { __cls: "net/neoforged/fml/config/ConfigTracker" } },
+        methods: {
+            "registerConfig(Lnet/neoforged/fml/config/ModConfig$Type;Lnet/neoforged/fml/config/IConfigSpec;Ljava/lang/String;Ljava/lang/String;)Lnet/neoforged/fml/config/ModConfig;": (t, s, m, f) => {
+                regCalls.push({ t, s, m, f });
+                return fakeModCfg;
+            },
+        },
+    });
+    const fakeSpec = { __cls: "net/neoforged/fml/config/IConfigSpec", __interfaces: ["net/neoforged/fml/config/IConfigSpec"] };
+    const fakeType = { __cls: "net/neoforged/fml/config/ModConfig$Type", _enumName: "CLIENT" };
+    const v4Inst = rt.getStatic("fuzs/forgeconfigapiport/fabric/api/neoforge/v4/NeoForgeConfigRegistry", "INSTANCE");
+    const gotCfg = rt.invokeInterface(v4Inst, "fuzs/forgeconfigapiport/fabric/api/neoforge/v4/NeoForgeConfigRegistry", "register",
+        "(Ljava/lang/String;Lnet/neoforged/fml/config/ModConfig$Type;Lnet/neoforged/fml/config/IConfigSpec;Ljava/lang/String;)Lnet/neoforged/fml/config/ModConfig;",
+        ["gunpacktest", fakeType, fakeSpec, "gunpacktest-client.toml"]);
+    assert.equal(gotCfg, fakeModCfg);
+    assert.equal(regCalls.length, 1);
+    assert.equal(regCalls[0].m, "gunpacktest");
+    assert.equal(regCalls[0].f, "gunpacktest-client.toml");
+
+    // 3. Identifier$Serializer is registered with JsonDeserializer/JsonSerializer interfaces.
+    const idSerCls = rt.nativeClasses.get("net/minecraft/resources/Identifier$Serializer");
+    assert.ok(idSerCls && idSerCls.interfaces.includes("com/google/gson/JsonDeserializer") && idSerCls.interfaces.includes("com/google/gson/JsonSerializer"));
+
+    // 4. _onDefineClass synthesizes Pack$ResourcesSupplier openMetadata/openResources, PackResources on AbstractPackMetadataResources, and 26.3 SharedState reload.
+    const fakeSupCls = {
+        name: "test/MyPackSupplier", superName: "java/lang/Object",
+        interfaces: ["net/minecraft/server/packs/repository/Pack$ResourcesSupplier"],
+        isNative: false, isInterface: false,
+        methodDefs: {
+            "openPrimary(Lnet/minecraft/server/packs/PackLocationInfo;)Lnet/minecraft/server/packs/PackResources;": { name: "openPrimary", descriptor: "(Lnet/minecraft/server/packs/PackLocationInfo;)Lnet/minecraft/server/packs/PackResources;" },
+            "openFull(Lnet/minecraft/server/packs/PackLocationInfo;Lnet/minecraft/server/packs/repository/Pack$Metadata;)Lnet/minecraft/server/packs/PackResources;": { name: "openFull", descriptor: "(Lnet/minecraft/server/packs/PackLocationInfo;Lnet/minecraft/server/packs/repository/Pack$Metadata;)Lnet/minecraft/server/packs/PackResources;" },
+        },
+        methods: {},
+    };
+    rt._onDefineClass(fakeSupCls);
+    assert.ok(fakeSupCls.methodDefs["openMetadata(Lnet/minecraft/server/packs/PackLocationInfo;)Lnet/minecraft/server/packs/PackMetadataResources;"]);
+    assert.ok(fakeSupCls.methodDefs["openResources(Lnet/minecraft/server/packs/PackLocationInfo;Lnet/minecraft/server/packs/repository/Pack$Metadata;)Ljava/util/stream/Stream;"]);
+
+    const fakePackCls = {
+        name: "test/MyDelegatingPack", superName: "net/minecraft/server/packs/AbstractPackMetadataResources",
+        interfaces: [], isNative: false, isInterface: false,
+        methodDefs: {
+            "getNamespaces(Lnet/minecraft/server/packs/PackType;)Ljava/util/Set;": { name: "getNamespaces", descriptor: "(Lnet/minecraft/server/packs/PackType;)Ljava/util/Set;" },
+        },
+        methods: {},
+    };
+    rt._onDefineClass(fakePackCls);
+    assert.ok(fakePackCls.interfaces.includes("net/minecraft/server/packs/PackResources"));
+
+    const fakeReloadCls = {
+        name: "test/MyLegacyReloader", superName: "java/lang/Object",
+        interfaces: ["net/fabricmc/fabric/api/resource/IdentifiableResourceReloadListener"],
+        isNative: false, isInterface: false,
+        methodDefs: {
+            "reload(Lnet/minecraft/server/packs/resources/PreparableReloadListener$PreparationBarrier;Lnet/minecraft/server/packs/resources/ResourceManager;Lnet/minecraft/util/profiling/ProfilerFiller;Lnet/minecraft/util/profiling/ProfilerFiller;Ljava/util/concurrent/Executor;Ljava/util/concurrent/Executor;)Ljava/util/concurrent/CompletableFuture;": {
+                name: "reload",
+                descriptor: "(Lnet/minecraft/server/packs/resources/PreparableReloadListener$PreparationBarrier;Lnet/minecraft/server/packs/resources/ResourceManager;Lnet/minecraft/util/profiling/ProfilerFiller;Lnet/minecraft/util/profiling/ProfilerFiller;Ljava/util/concurrent/Executor;Ljava/util/concurrent/Executor;)Ljava/util/concurrent/CompletableFuture;",
+            },
+        },
+        methods: {},
+    };
+    rt._onDefineClass(fakeReloadCls);
+    assert.ok(fakeReloadCls.methodDefs["reload(Lnet/minecraft/server/packs/resources/PreparableReloadListener$SharedState;Ljava/util/concurrent/Executor;Lnet/minecraft/server/packs/resources/PreparableReloadListener$PreparationBarrier;Ljava/util/concurrent/Executor;)Ljava/util/concurrent/CompletableFuture;"]);
+
+    // 5. BuiltinItemRendererRegistry registers and retrieves custom item renderers in engine mode.
+    const birrInst = rt.getStatic("net/fabricmc/fabric/api/client/rendering/v1/BuiltinItemRendererRegistry", "INSTANCE");
+    const fakeItem = { __cls: "net/minecraft/world/item/Item" };
+    const fakeRen = { __cls: "net/fabricmc/fabric/api/client/rendering/v1/BuiltinItemRendererRegistry$DynamicItemRenderer" };
+    rt.invokeInterface(birrInst, "net/fabricmc/fabric/api/client/rendering/v1/BuiltinItemRendererRegistry", "register",
+        "(Lnet/minecraft/world/level/ItemLike;Lnet/fabricmc/fabric/api/client/rendering/v1/BuiltinItemRendererRegistry$DynamicItemRenderer;)V",
+        [fakeItem, fakeRen]);
+    const gotRen = rt.invokeInterface(birrInst, "net/fabricmc/fabric/api/client/rendering/v1/BuiltinItemRendererRegistry", "get",
+        "(Lnet/minecraft/world/level/ItemLike;)Lnet/fabricmc/fabric/api/client/rendering/v1/BuiltinItemRendererRegistry$DynamicItemRenderer;",
+        [fakeItem]);
+    assert.equal(gotRen, fakeRen);
+});

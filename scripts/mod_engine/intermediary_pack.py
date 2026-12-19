@@ -36,7 +36,28 @@ PRIMS = {
 }
 RENAME_263 = {
     "net/minecraft/resources/ResourceLocation": "net/minecraft/resources/Identifier",
+    "net/minecraft/resources/ResourceLocation$Serializer": "net/minecraft/resources/Identifier$Serializer",
     "net/minecraft/client/gui/GuiGraphics": "net/minecraft/client/gui/GuiGraphicsExtractor",
+    "net/minecraft/server/packs/AbstractPackResources": "net/minecraft/server/packs/AbstractPackMetadataResources",
+    "net/minecraft/server/packs/CompositePackResources": "net/minecraft/server/packs/OverlayedPackResources",
+    "net/minecraft/server/packs/metadata/MetadataSectionSerializer": "net/minecraft/server/packs/metadata/MetadataSectionType",
+    "net/minecraft/client/renderer/block/model/ItemTransform": "net/minecraft/client/resources/model/cuboid/ItemTransform",
+    "net/minecraft/client/renderer/block/model/ItemTransform$Deserializer": "net/minecraft/client/resources/model/cuboid/ItemTransform$Deserializer",
+    "net/minecraft/client/renderer/block/model/ItemTransforms": "net/minecraft/client/resources/model/cuboid/ItemTransforms",
+    "net/minecraft/client/renderer/block/model/ItemTransforms$Deserializer": "net/minecraft/client/resources/model/cuboid/ItemTransforms$Deserializer",
+    "net/minecraft/util/FastColor$ARGB32": "net/minecraft/util/ARGB",
+    "net/minecraft/world/level/BlockAndTintGetter": "net/minecraft/client/renderer/block/BlockAndTintGetter",
+    "net/minecraft/advancements/criterion/EntityPredicate": "net/minecraft/advancements/predicates/entity/EntityPredicate",
+    "net/minecraft/advancements/criterion/EntityPredicate$Builder": "net/minecraft/advancements/predicates/entity/EntityPredicate$Builder",
+    "net/minecraft/advancements/criterion/MinMaxBounds": "net/minecraft/advancements/predicates/MinMaxBounds",
+    "net/minecraft/advancements/criterion/MinMaxBounds$Doubles": "net/minecraft/advancements/predicates/MinMaxBounds$Doubles",
+    "net/minecraft/advancements/criterion/MinMaxBounds$Ints": "net/minecraft/advancements/predicates/MinMaxBounds$Ints",
+    "net/minecraft/advancements/criterion/NbtPredicate": "net/minecraft/advancements/predicates/NbtPredicate",
+    "net/minecraft/advancements/criterion/SimpleCriterionTrigger": "net/minecraft/advancements/triggers/SimpleCriterionTrigger",
+    "net/minecraft/advancements/criterion/SimpleCriterionTrigger$SimpleInstance": "net/minecraft/advancements/triggers/SimpleCriterionTrigger$SimpleInstance",
+    "net/minecraft/resources/HolderSetCodec": "net/minecraft/core/registries/codec/HolderSetCodec",
+    "net/minecraft/core/cauldron/CauldronInteraction$InteractionMap": "net/minecraft/core/cauldron/CauldronInteraction$Dispatcher",
+    "net/minecraft/client/renderer/RenderType": "net/minecraft/client/renderer/rendertype/RenderType",
 }
 BLAZE3D_TO_RENDERPEARL_RE = re.compile(
     r"^com/mojang/blaze3d/(?:"
