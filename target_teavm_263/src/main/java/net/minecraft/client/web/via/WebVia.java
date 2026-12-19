@@ -29,6 +29,7 @@ import com.viaversion.viaversion.platform.ViaDecodeHandler;
 import com.viaversion.viaversion.platform.ViaEncodeHandler;
 import com.viaversion.viaversion.protocol.SpecialProtocolVersion;
 import com.viaversion.viaversion.protocol.version.BaseVersionProvider;
+import com.viaversion.viaversion.protocols.v1_12_2to1_13.blockconnections.ConnectionData;
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelFuture;
@@ -45,6 +46,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.SortedSet;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
@@ -614,8 +617,29 @@ public final class WebVia implements ViaPlatform<Object>, ViaInjector, ViaPlatfo
 	}
 
 	@Override
+	public boolean isProxy() {
+		return true;
+	}
+
+	@Override
 	public ProtocolVersion getServerProtocolVersion() {
 		return ProtocolVersion.getProtocol(clientProtocol());
+	}
+
+	@Override
+	public SortedSet<ProtocolVersion> getServerProtocolVersions() {
+		ProtocolVersion client = ProtocolVersion.getProtocol(clientProtocol());
+		SortedSet<ProtocolVersion> versions = new TreeSet<>();
+		for (ProtocolVersion version : ProtocolVersion.getProtocols()) {
+			if (version.isKnown()
+				&& version.getVersionType() == VersionType.RELEASE
+				&& version.newerThanOrEqualTo(ProtocolVersion.v1_8)
+				&& version.olderThanOrEqualTo(client)) {
+				versions.add(version);
+			}
+		}
+		versions.add(client);
+		return versions;
 	}
 
 	@Override
@@ -687,8 +711,18 @@ public final class WebVia implements ViaPlatform<Object>, ViaInjector, ViaPlatfo
 			root.put("logging", logging);
 			root.put("check-for-updates", Boolean.FALSE);
 			root.put("simulate-pt", Boolean.FALSE);
+			root.put("reduce-blockstorage-memory", Boolean.TRUE);
 			this.values = root;
 			this.loadFields();
+		}
+
+		@Override
+		public boolean isServersideBlockConnections() {
+			if (!super.isServersideBlockConnections()) {
+				return false;
+			}
+			// Allow ConnectionData.init() to run during bootstrap, then guard against an uninitialized provider.
+			return !initialized || ConnectionData.blockConnectionProvider != null;
 		}
 
 		@Override
