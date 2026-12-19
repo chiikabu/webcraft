@@ -251,3 +251,369 @@ test("mixins.txt stays sorted and includes first-person hand & animation hooks",
         assert.ok(set.has(required), "missing mixins.txt entry: " + required);
     }
 });
+
+function buildInterfaceClassBytes(name, superInterfaces, methodsSpec) {
+    const cp = [];
+    const u2 = (v) => [(v >> 8) & 0xff, v & 0xff];
+    const u4 = (v) => [(v >>> 24) & 0xff, (v >>> 16) & 0xff, (v >>> 8) & 0xff, v & 0xff];
+    const utf8Map = new Map();
+    const clsMap = new Map();
+    const ntMap = new Map();
+    const addUtf8 = (s) => {
+        if (utf8Map.has(s)) return utf8Map.get(s);
+        const bytes = Array.from(Buffer.from(s, "utf8"));
+        cp.push([1, ...u2(bytes.length), ...bytes]);
+        const idx = cp.length;
+        utf8Map.set(s, idx);
+        return idx;
+    };
+    const addClass = (s) => {
+        if (clsMap.has(s)) return clsMap.get(s);
+        const nIdx = addUtf8(s);
+        cp.push([7, ...u2(nIdx)]);
+        const idx = cp.length;
+        clsMap.set(s, idx);
+        return idx;
+    };
+    const addNt = (n, d) => {
+        const k = n + "\0" + d;
+        if (ntMap.has(k)) return ntMap.get(k);
+        const ni = addUtf8(n), di = addUtf8(d);
+        cp.push([12, ...u2(ni), ...u2(di)]);
+        const idx = cp.length;
+        ntMap.set(k, idx);
+        return idx;
+    };
+    const addIfaceMethodRef = (owner, n, d) => {
+        const ci = addClass(owner), nti = addNt(n, d);
+        cp.push([11, ...u2(ci), ...u2(nti)]);
+        return cp.length;
+    };
+    const addMethodRef = (owner, n, d) => {
+        const ci = addClass(owner), nti = addNt(n, d);
+        cp.push([10, ...u2(ci), ...u2(nti)]);
+        return cp.length;
+    };
+
+    const thisIdx = addClass(name);
+    const superIdx = addClass("java/lang/Object");
+    const ifaceIdxs = superInterfaces.map(addClass);
+    const codeNameIdx = addUtf8("Code");
+
+    const methodBytes = [];
+    for (const m of methodsSpec) {
+        const nIdx = addUtf8(m.name);
+        const dIdx = addUtf8(m.desc);
+        const flags = m.flags;
+        if (m.buildCode) {
+            const code = m.buildCode({ addClass, addIfaceMethodRef, addMethodRef, u2 });
+            const attrLen = 2 + 2 + 4 + code.length + 2 + 2;
+            methodBytes.push(
+                ...u2(flags), ...u2(nIdx), ...u2(dIdx), ...u2(1),
+                ...u2(codeNameIdx), ...u4(attrLen),
+                ...u2(m.maxStack || 4), ...u2(m.maxLocals || 4),
+                ...u4(code.length), ...code,
+                ...u2(0), ...u2(0)
+            );
+        } else {
+            methodBytes.push(...u2(flags), ...u2(nIdx), ...u2(dIdx), ...u2(0));
+        }
+    }
+
+    const out = [
+        0xca, 0xfe, 0xba, 0xbe,
+        ...u2(0), ...u2(61),
+        ...u2(cp.length + 1),
+        ...cp.flat(),
+        ...u2(0x0601), // ACC_PUBLIC | ACC_INTERFACE | ACC_ABSTRACT
+        ...u2(thisIdx),
+        ...u2(superIdx),
+        ...u2(ifaceIdxs.length),
+        ...ifaceIdxs.flatMap(u2),
+        ...u2(0), // fields
+        ...u2(methodsSpec.length),
+        ...methodBytes,
+        ...u2(0), // class attrs
+    ];
+    return new Uint8Array(out);
+}
+
+test("InvocationHandler.invokeDefault executes interface default methods on Proxy instances", () => {
+    const { ctx, rt } = makeTranslatorRuntime(false);
+    // Base interface:
+    //   int tick();
+    //   default boolean fresh(int n) { return n >= this.tick(); }
+    //   default int version() { return 1; }
+    //   default void failDirect() { throw new IllegalStateException(); }
+    const baseBytes = buildInterfaceClassBytes("sample/Signals", [], [
+        { name: "tick", desc: "()I", flags: 0x0401 },
+        {
+            name: "fresh",
+            desc: "(I)Z",
+            flags: 0x0001,
+            maxStack: 3,
+            maxLocals: 2,
+            buildCode({ addIfaceMethodRef, u2 }) {
+                const tickRef = addIfaceMethodRef("sample/Signals", "tick", "()I");
+                return [
+                    0x1b,                               // iload_1 (n)
+                    0x2a,                               // aload_0 (this)
+                    0xb9, ...u2(tickRef), 0x01, 0x00,   // invokeinterface tick()I
+                    0xa1, 0x00, 0x05,                   // if_icmplt +5 -> iconst_0
+                    0x04,                               // iconst_1
+                    0xac,                               // ireturn
+                    0x03,                               // iconst_0
+                    0xac,                               // ireturn
+                ];
+            },
+        },
+        {
+            name: "version",
+            desc: "()I",
+            flags: 0x0001,
+            maxStack: 1,
+            maxLocals: 1,
+            buildCode() { return [0x04, 0xac]; }, // iconst_1; ireturn
+        },
+        {
+            name: "failDirect",
+            desc: "()V",
+            flags: 0x0001,
+            maxStack: 2,
+            maxLocals: 1,
+            buildCode({ addClass, addMethodRef, u2 }) {
+                const iseCls = addClass("java/lang/IllegalStateException");
+                const iseInit = addMethodRef("java/lang/IllegalStateException", "<init>", "()V");
+                return [
+                    0xbb, ...u2(iseCls),
+                    0x59,
+                    0xb7, ...u2(iseInit),
+                    0xbf,
+                ];
+            },
+        },
+    ]);
+    // Sub-interface overriding default version() -> 2
+    const subBytes = buildInterfaceClassBytes("sample/SubSignals", ["sample/Signals"], [
+        {
+            name: "version",
+            desc: "()I",
+            flags: 0x0001,
+            maxStack: 1,
+            maxLocals: 1,
+            buildCode() { return [0x05, 0xac]; }, // iconst_2; ireturn
+        },
+    ]);
+    rt.defineClass(ctx.EaglerJvmTranslator.parseClass(baseBytes));
+    rt.defineClass(ctx.EaglerJvmTranslator.parseClass(subBytes));
+
+    let tickVal = 10;
+    let tickCalls = 0;
+    const handlerCls = "sample/DefaultForwardingHandler";
+    rt.registerNativeClass(handlerCls, {
+        interfaces: ["java/lang/reflect/InvocationHandler"],
+        methods: {
+            "invoke(Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;"(proxy, method, args) {
+                if (rt.invokeVirtual(method, "isDefault", "()Z", [])) {
+                    return rt.invokeStatic(
+                        "java/lang/reflect/InvocationHandler",
+                        "invokeDefault",
+                        "(Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;",
+                        [proxy, method, args]
+                    );
+                }
+                const mName = rt.asJsString(rt.invokeVirtual(method, "getName", "()Ljava/lang/String;", []));
+                if (mName === "tick") {
+                    tickCalls++;
+                    return rt._boxInt(tickVal);
+                }
+                return null;
+            },
+        },
+    });
+    const handler = { __cls: handlerCls };
+    const ifaces = rt._newObjectArray("java/lang/Class", 1);
+    ifaces[0] = rt.getClassObject("sample/Signals");
+    const proxy = rt.invokeStatic(
+        "java/lang/reflect/Proxy",
+        "newProxyInstance",
+        "(Ljava/lang/ClassLoader;[Ljava/lang/Class;Ljava/lang/reflect/InvocationHandler;)Ljava/lang/Object;",
+        [null, ifaces, handler]
+    );
+
+    // Calling default boolean fresh(int) dispatches through InvocationHandler.invokeDefault,
+    // which invokes the interface default body and routes this.tick() back to the proxy handler.
+    assert.equal(rt.invokeInterface(proxy, "sample/Signals", "fresh", "(I)Z", [12]), 1);
+    assert.equal(rt.invokeInterface(proxy, "sample/Signals", "fresh", "(I)Z", [5]), 0);
+    assert.equal(tickCalls, 2);
+    assert.equal(rt.invokeInterface(proxy, "sample/Signals", "version", "()I", []), 1);
+
+    // Exceptions from default methods propagate directly (not wrapped in InvocationTargetException).
+    assert.throws(
+        () => rt.invokeInterface(proxy, "sample/Signals", "failDirect", "()V", []),
+        (e) => e && e.__cls === "java/lang/IllegalStateException"
+    );
+
+    // Sub-interface overriding default method takes precedence when proxy implements SubSignals.
+    const subIfaces = rt._newObjectArray("java/lang/Class", 1);
+    subIfaces[0] = rt.getClassObject("sample/SubSignals");
+    const subProxy = rt.invokeStatic(
+        "java/lang/reflect/Proxy",
+        "newProxyInstance",
+        "(Ljava/lang/ClassLoader;[Ljava/lang/Class;Ljava/lang/reflect/InvocationHandler;)Ljava/lang/Object;",
+        [null, subIfaces, handler]
+    );
+    assert.equal(rt.invokeInterface(subProxy, "sample/Signals", "version", "()I", []), 2);
+    assert.equal(rt.invokeInterface(subProxy, "sample/Signals", "fresh", "(I)Z", [10]), 1);
+
+    // Guard rails: non-proxy or abstract method throws IllegalArgumentException; null throws NPE.
+    const tickMethod = rt.invokeVirtual(
+        rt.getClassObject("sample/Signals"),
+        "getMethod",
+        "(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;",
+        ["tick", rt._newObjectArray("java/lang/Class", 0)]
+    );
+    const versionMethod = rt.invokeVirtual(
+        rt.getClassObject("sample/Signals"),
+        "getMethod",
+        "(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;",
+        ["version", rt._newObjectArray("java/lang/Class", 0)]
+    );
+    assert.throws(
+        () => rt.invokeStatic(
+            "java/lang/reflect/InvocationHandler",
+            "invokeDefault",
+            "(Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;",
+            [null, versionMethod, null]
+        ),
+        (e) => e && e.__cls === "java/lang/NullPointerException"
+    );
+    assert.throws(
+        () => rt.invokeStatic(
+            "java/lang/reflect/InvocationHandler",
+            "invokeDefault",
+            "(Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;",
+            [{ __cls: "java/lang/Object" }, versionMethod, null]
+        ),
+        (e) => e && e.__cls === "java/lang/IllegalArgumentException"
+    );
+    assert.throws(
+        () => rt.invokeStatic(
+            "java/lang/reflect/InvocationHandler",
+            "invokeDefault",
+            "(Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;",
+            [proxy, tickMethod, null]
+        ),
+        (e) => e && e.__cls === "java/lang/IllegalArgumentException"
+    );
+});
+
+test("narrow auth-protected ProfileScreen resolves its Screen hierarchy while keeping auth guards locked", () => {
+    const context = vm.createContext({
+        console: { log() {}, info() {}, warn() {}, error() {} },
+        TextEncoder,
+        TextDecoder,
+        performance,
+        setTimeout,
+        clearTimeout,
+        atob,
+        btoa,
+        URL
+    });
+    context.window = context.self = context;
+    vm.runInContext(translatorSrc, context);
+
+    const SCREEN = "net/minecraft/client/gui/screens/Screen";
+    const PROFILE = "net/minecraft/client/web/ProfileScreen";
+    const WIDE_AUTH = "net/minecraft/client/web/WebProfile";
+    const SUB_AUTH = "net/minecraft/client/web/WebRelayAuth";
+    const strings = [
+        SCREEN,       // 0
+        PROFILE,      // 1
+        WIDE_AUTH,    // 2
+        SUB_AUTH,     // 3
+        "init",       // 4
+        "(II)V",      // 5
+        "width",      // 6
+        "I",          // 7
+        "secret",     // 8
+        "java/lang/String" // 9
+    ];
+    const table = {
+        allocs: [],
+        strings,
+        classes: [
+            // 0: Screen (non-auth, has width field + init(II)V)
+            [0, -1, 1, 0, [], [4, 5, 1, 1], [6, 7, 1, 1]],
+            // 1: ProfileScreen (narrow auth-protected Screen subclass: flags=0, fields=[])
+            [1, 0, 1, 0, [], [4, 5, 1, 1], []],
+            // 2: WebProfile (non-narrow auth-protected class: has a field)
+            [2, -1, 1, 0, [], [], [8, 9, 26, 1]],
+            // 3: WebRelayAuth (auth-protected subclass of auth-protected class)
+            [3, 2, 1, 0, [], [], []]
+        ]
+    };
+    let inited = null;
+    const widthStore = new WeakMap();
+    const rt = context.EaglerJvmTranslator.createRuntime({
+        engine: {
+            table,
+            keepStandIns: true,
+            classBytes: (n) => {
+                if (n === PROFILE || n === WIDE_AUTH || n === SUB_AUTH) {
+                    throw new Error("must not read classBytes for auth-protected class: " + n);
+                }
+                return null;
+            },
+            ported: {}
+        }
+    });
+    const engine = {
+        x_thread: () => ({}),
+        c_0: () => null,
+        t_II_V_0(_slot, self, w, h) {
+            inited = [w, h];
+            widthStore.set(self, w);
+        },
+        t__I_0(_slot, self) {
+            return widthStore.get(self) || 0;
+        },
+        p__I_0(_slot, self, v) {
+            widthStore.set(self, v);
+        }
+    };
+    rt._engine.attach(engine);
+
+    const profileCls = rt._resolveClassNoInit(PROFILE);
+    assert.equal(profileCls.isStub, false);
+    assert.equal(profileCls.superName, SCREEN);
+    assert.equal(profileCls._eng, 1);
+    assert.equal(profileCls.instanceFieldDefs.length, 0);
+    assert.equal(rt.isAuthProtectedClass(PROFILE), true);
+
+    // Direct defineClass on auth-protected ProfileScreen must stay blocked.
+    assert.throws(
+        () => rt.defineClass({
+            name: PROFILE,
+            superName: SCREEN,
+            interfaces: [],
+            accessFlags: 1,
+            fields: [],
+            methods: [],
+            cp: []
+        }, true),
+        (e) => e && e.__cls === "java/lang/SecurityException"
+    );
+
+    // Non-narrow and auth-subclass rows must still resolve to null.
+    assert.equal(rt._engine.resolve(WIDE_AUTH), null);
+    assert.equal(rt._engine.resolve(SUB_AUTH), null);
+
+    // Wrapping a live ProfileScreen instance preserves Screen.init(II)V dispatch and width state.
+    const live = { kind: "ProfileScreen" };
+    const wrapped = rt._engine.imports.wrap(1, live);
+    assert.equal(wrapped.__cls, PROFILE);
+    rt.invokeVirtual(wrapped, "init", "(II)V", [427, 240]);
+    assert.deepEqual(inited, [427, 240]);
+    assert.equal(rt.getField(wrapped, PROFILE, "width", "I"), 427);
+});

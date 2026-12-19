@@ -13466,8 +13466,7 @@ _JL+"annotation/Retention",
 _JL+"annotation/Target",
 _JL+"annotation/Repeatable",
 _JLR+"Member",
-_JLR+"GenericDeclaration",
-_JLR+"InvocationHandler"
+_JLR+"GenericDeclaration"
 ]){
 _reg(iface,{isInterface:true,methods:{}});}
 const _aeIsAnnPres=function(c){if(!c)throw _mEx(_NPE,null);return _ii(this,_JLR+"AnnotatedElement","getAnnotation","(Ljava/lang/Class;)Ljava/lang/annotation/Annotation;",[c])!=null?1:0;};
@@ -14669,6 +14668,41 @@ for(let i=0;i<ifaces.length;i++){
 if(ifaces[i])names.push(rt.resolveClassName(classObjInternalName(ifaces[i])));}}
 const pCls=rt._getOrCreateProxyClass(names);
 return _gco(pCls.name);}}});
+const _ihInvokeDefault=function(proxy,method,args){
+if(proxy==null)throw _mEx(_NPE,"proxy is null");
+if(method==null)throw _mEx(_NPE,"method is null");
+if(!proxy.__proxyHandler)throw _mEx(_IAE,"not a proxy instance");
+const owner=method._owner?rt.resolveClassName(method._owner):null;
+const ownerCls=owner?rt._resolveClassNoInit(owner):null;
+if(!ownerCls||!ownerCls.isInterface||(((method._accessFlags||0)&(0x0001|ACC_ABSTRACT|ACC_STATIC))!==0x0001)){
+throw _mEx(_IAE,"not a default method: "+(owner||"")+"."+(method._name||""));}
+if(!_iio(proxy,owner)){
+throw _mEx(_IAE,"proxy does not implement "+owner);}
+const desc=method._descriptor||"()V";
+const pd=parseMethodDescriptor(desc);
+const argLen=args?args.length:0;
+if(argLen!==pd.params.length){
+throw _mEx(_IAE,"wrong number of arguments: expected "+pd.params.length+", got "+argLen);}
+const callArgs=unboxReflectArgs(desc,args);
+let targetIface=owner;
+const pIfaces=proxy.__proxyInterfaces;
+if(pIfaces){
+for(let i=0;i<pIfaces.length;i++){
+const pi=rt.resolveClassName(pIfaces[i]);
+if(pi&&rt._isAssignableFrom(pi,targetIface))targetIface=pi;}}
+const res=_isp(proxy,targetIface,method._name,desc,callArgs);
+if(pd.ret==="V")return null;
+let out=rt._adaptValue(res,pd.ret,_LO);
+if(typeof out==="boolean")out=out?rt._boolTrue:rt._boolFalse;
+else if(typeof out==="number")out=rt._boxDouble(out);
+else if(typeof out==="bigint")out=rt._boxLong(out);
+return out;};
+_reg(_JLR+"InvocationHandler",{
+isInterface:true,
+methods:{},
+staticMethods:{
+"invokeDefault(Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;":_ihInvokeDefault,
+invokeDefault:_ihInvokeDefault}});
 _reg(_GC+"reflect/AbstractInvocationHandler",{
 interfaces:[_JLR+"InvocationHandler"],
 methods:{
@@ -50197,6 +50231,7 @@ const assignCache=new Map();
 let assignCacheCount=0;
 const modOwned=new Map();
 const classObjects=new Map();
+let _engineNarrowAuthName=null;
 const hooks=new Map();
 const services=new Map();
 const resources=new Map();
@@ -52110,7 +52145,7 @@ if(!parsedClass||!parsedClass.name){
 throw new Error("Invalid parsed ClassFile");}
 this._applyAccessWidener(parsedClass);
 const name=parsedClass.name;
-if(isAuthProtectedClassName(name,this)){
+if(isAuthProtectedClassName(name,this)&&name!==_engineNarrowAuthName){
 reportAuthBlock("defineClass",name,this.currentModId||"runtime");
 throw this.makeException(_JL+"SecurityException","Defining protected auth class blocked: "+name);}
 if(parsedClass.superName&&isAuthHardHiddenClassName(parsedClass.superName,this)){
@@ -55138,7 +55173,16 @@ this._logHookOnce(entry.modId,hookName,err);
 this._recordHookSkip(entry.modId,hookName,formatErrorShort(err));}}
 this.currentModId=prevModId;
 return context;}};
-if(opts&&opts.engine)rt._engine=createEngineMode(rt,{nativeClasses,definedClasses,rawMapGet,classObjects},opts.engine.table,opts.engine);
+if(opts&&opts.engine){
+const defineNarrowAuth=function(parsed){
+if(!parsed||!parsed.name||!isAuthProtectedClassName(parsed.name,rt))return null;
+if(parsed.fields&&parsed.fields.length!==0)return null;
+if(parsed.methods&&parsed.methods.some(function(m){return!!m.code;}))return null;
+if(!parsed.superName||isAuthProtectedClassName(parsed.superName,rt))return null;
+const prev=_engineNarrowAuthName;
+_engineNarrowAuthName=parsed.name;
+try{return rt.defineClass(parsed,true);}finally{_engineNarrowAuthName=prev;}};
+rt._engine=createEngineMode(rt,{nativeClasses,definedClasses,rawMapGet,classObjects,defineNarrowAuth},opts.engine.table,opts.engine);}
 rt._deferInvalidate=true;
 rt._skippedPreBridgePhase3=!!(opts&&opts.skipPhase3);
 try{
@@ -75418,12 +75462,15 @@ function resolve(name){
 const ci=classNo.get(name);
 if(ci===undefined||isJdk(ci))return null;
 if(defs[ci]!==undefined)return defs[ci];
-if(rt.isAuthProtectedClass(name))return null;
-const plain=classBytes(name);
+const authNarrow=rt.isAuthProtectedClass(name);
+if(authNarrow){
+const row=CL[ci];
+if(row[3]!==0||row[6].length!==0||row[1]<0||rt.isAuthProtectedClass(ST[row[1]])||row[4].some(function(ii){return rt.isAuthProtectedClass(ST[ii]);}))return null;}
+const plain=authNarrow?null:classBytes(name);
 let raw=plain;
 if(raw&&opts.transform)raw=opts.transform(name,raw)||raw;
 if(defs[ci]!==undefined)return defs[ci];
-const edits=raw!==plain?opts.edits():null,mine=portOf(name);
+const edits=raw!==plain?opts.edits():null,mine=authNarrow?null:portOf(name);
 const parsed=raw?parseClass(raw):madeClass(ci);
 // Mixins that did not fit the port's bodies were put into the official ones.
 const base=edits!==null&&opts.base?opts.base():null,before=edits!==null?parseClass(base||plain):null;
@@ -75437,13 +75484,14 @@ backOf.set(ci,new Map(back.map(function(k){const i=k.indexOf(" ");return i<0?[k,
 // What the port changed in these methods is not there while a mod's mixin needs Mojang's own body for them.
 if(mine!==null&&typeof console!=="undefined"&&console.warn)console.warn("[mods] Mixins into "+name+" fit Mojang's bodies, not the port's, for "+back.map(function(k){const i=k.indexOf(" ");return i<0?k:k.slice(0,i);}).join(", "));}}
 const plan=edits!==null?planClass(before,parsed,edits,function(k){return aboutMethod(ci,k);}):null;
-if(opts.tweak)opts.tweak(parsed);
-if(!raw)made.push(name);
+if(!authNarrow&&opts.tweak)opts.tweak(parsed);
+if(!raw&&!authNarrow)made.push(name);
 const modId=rt.currentModId;
 rt.currentModId=null;
 let c;
-try{c=rt.defineClass(parsed,true);}finally{rt.currentModId=modId;}
-adopt(c,ci,!raw||mine!==null&&mine[3]===2?null:mine!==null?parseClass(officialBytes(name)):before||parsed);
+try{c=authNarrow?int.defineNarrowAuth(parsed):rt.defineClass(parsed,true);}finally{rt.currentModId=modId;}
+if(!c)return null;
+adopt(c,ci,authNarrow?null:(!raw||mine!==null&&mine[3]===2?null:mine!==null?parseClass(officialBytes(name)):before||parsed));
 if(plan!==null)mixed(c,plan);
 return c;}
 /** Methods that have their official body here although the port has one of its own, by class. With a lambda goes the
