@@ -1,13 +1,25 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.45",
+  "version": "26.3.3-beta.46",
   "minecraftVersion": "26.3",
-  "releaseDate": "2026-12-17",
+  "releaseDate": "2026-12-18",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
   "downloadUrl": "https://chiikabu.moe/minecraft/download",
   "offlineHtmlUrl": "https://chiikabu.moe/minecraft/download",
   "offlineSilentHtmlUrl": "https://chiikabu.moe/minecraft/download-silent",
   "releases": [
+    {
+      "version": "26.3.3-beta.46",
+      "date": "2026-12-18",
+      "changes": [
+        "Fixed ViaVersion 1.12.2-to-1.13 server join crashes by initializing block connections.",
+        "Fixed Fabric Mixin incremental cache drift and added sun.misc.Unsafe field-offset support.",
+        "Fixed datapack extraction for Terralith, Trek, Geophilic, and Tectonic plus missing mod textures.",
+        "Fixed Save and Quit clicks, F3 debug freezes, and Punchy hand animations with mods loaded.",
+        "Fixed shader clouds, Nether mob spawning, high render-distance LOD overlap, and audio voice stealing.",
+        "Added 18 popular non-English languages to offline HTML builds via a compact lazy pack."
+      ]
+    },
     {
       "version": "26.3.3-beta.45",
       "date": "2026-12-17",
