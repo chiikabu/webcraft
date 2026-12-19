@@ -5148,6 +5148,8 @@ public final class ShaderPackRuntime implements ShaderPackBackend {
 		}
 		GlStateManager._glBindFramebuffer(FRAMEBUFFER, this.shadowReturnFbo);
 		GlApi.glDrawBuffers(DRAW_BUF_0);
+		GlStateManager._disablePolygonOffset();
+		GlStateManager._polygonOffset(0.0F, 0.0F);
 		GlStateManager._disableScissorTest();
 		GlStateManager._viewport(0, 0, this.worldWidth, this.worldHeight);
 		GlStateManager._scissorBox(0, 0, this.worldWidth, this.worldHeight);
@@ -5205,7 +5207,8 @@ public final class ShaderPackRuntime implements ShaderPackBackend {
 			GlStateManager._depthFunc(LEQUAL);
 			GlStateManager._depthMask(true);
 			GlStateManager._disableCull();
-			GlStateManager._disablePolygonOffset();
+			GlStateManager._enablePolygonOffset();
+			GlStateManager._polygonOffset(1.0F, 1.0F);
 			this.worldUniforms.setRenderStage(solid ? ShaderUniforms.STAGE_TERRAIN_SOLID : ShaderUniforms.STAGE_TERRAIN_CUTOUT);
 			if (!sp.hasCustomAlphaTest) {
 				this.worldUniforms.setAlphaTestRef(solid ? 0.0F : 0.1F);
@@ -5708,6 +5711,8 @@ public final class ShaderPackRuntime implements ShaderPackBackend {
 		GlStateManager._activeTexture(TEXTURE0);
 		GlApi.glActiveTexture(TEXTURE0);
 		GlStateManager._glBindFramebuffer(FRAMEBUFFER, 0);
+		GlStateManager._disablePolygonOffset();
+		GlStateManager._polygonOffset(0.0F, 0.0F);
 		GlStateManager._depthFunc(LEQUAL);
 	}
 

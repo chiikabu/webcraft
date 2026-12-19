@@ -689,3 +689,44 @@ test("mod error reporting attributes onStart and held failures to the offending 
         assert.equal(reports[0].stage, "Mod failed to load");
     });
 });
+
+test("KeyMapping exposes defaultKey and key fields without recursion and memoizes options.keyMappings", () => {
+    const { ctx } = makeTranslatorRuntime(true);
+    const rt = ctx.EaglerJvmTranslator.getSharedRuntime();
+    const ic = rt.nativeClasses.get("com/mojang/blaze3d/platform/InputConstants");
+    assert.ok(ic);
+    const km = rt.newInstance(
+        "net/minecraft/client/KeyMapping",
+        "(Ljava/lang/String;ILjava/lang/String;)V",
+        ["key.punchy.inspect", 73, "key.categories.gameplay"]
+    );
+    const kmClsObj = rt.getClassObject("net/minecraft/client/KeyMapping");
+    const defaultKeyField = rt.invokeVirtual(
+        kmClsObj,
+        "getDeclaredField",
+        "(Ljava/lang/String;)Ljava/lang/reflect/Field;",
+        ["defaultKey"]
+    );
+    assert.ok(defaultKeyField);
+    const sdlI = rt.invokeStatic(
+        "com/mojang/blaze3d/platform/InputConstants",
+        "getKey",
+        "(Ljava/lang/String;)Lcom/mojang/blaze3d/platform/InputConstants$Key;",
+        ["key.keyboard.i"]
+    );
+    rt.invokeVirtual(defaultKeyField, "set", "(Ljava/lang/Object;Ljava/lang/Object;)V", [km, sdlI]);
+    rt.invokeVirtual(km, "setKey", "(Lcom/mojang/blaze3d/platform/InputConstants$Key;)V", [sdlI]);
+    assert.equal(rt.invokeVirtual(km, "getDefaultKey", "()Lcom/mojang/blaze3d/platform/InputConstants$Key;", []), sdlI);
+    assert.equal(rt.invokeVirtual(km, "getKey", "()Lcom/mojang/blaze3d/platform/InputConstants$Key;", []), sdlI);
+    assert.equal(rt.invokeVirtual(km, "isDefault", "()Z", []), 1);
+
+    const opts = rt.getField(
+        rt.invokeStatic("net/minecraft/client/Minecraft", "getInstance", "()Lnet/minecraft/client/Minecraft;", []),
+        "net/minecraft/client/Minecraft",
+        "options",
+        "Lnet/minecraft/client/Options;"
+    );
+    const first = rt.getField(opts, "net/minecraft/client/Options", "keyMappings", "[Lnet/minecraft/client/KeyMapping;");
+    const second = rt.getField(opts, "net/minecraft/client/Options", "keyMappings", "[Lnet/minecraft/client/KeyMapping;");
+    assert.equal(first, second);
+});

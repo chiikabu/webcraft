@@ -5055,7 +5055,7 @@ public final class WebGpuShaderPackRuntime implements ShaderPackBackend, WebGpuP
 			}
 			pass.compiledShadowDrawBuffers = anyColor ? compiled : EMPTY_INTS;
 			return this.buildPipelineDescriptorJson(label, pass, buffersJson, anyColor ? fmts : EMPTY_STRINGS,
-				anyColor ? count : 0, "depth32float", true, "less-equal", "none", false);
+				anyColor ? count : 0, "depth32float", true, "less-equal", 1, 1.0F, "none", null);
 		}
 
 		int dbLen = Math.min(pass.drawBuffers.length, this.maxColorAttachments);

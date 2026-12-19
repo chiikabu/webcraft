@@ -32293,7 +32293,7 @@ if(cache[s]){return cache[s];}
 var cat=_O(_MC+"KeyMapping$Category",{_id:makeIdentifier((m&&m[1])?m[1]:"minecraft",nm),_legacyKey:s});
 cache[s]=cat;
 return cat;},
-getDefaultKey(){return getOrCreateIcKey(this._defaultKeyType||this._keyType||"KEYBOARD",this._defaultKeyCode!==undefined?(this._defaultKeyCode|0):(this._keyCode|0));},
+getDefaultKey(){if(this._defaultKeyObj){return this._defaultKeyObj;}return getOrCreateIcKey(this._defaultKeyType||this._keyType||"KEYBOARD",this._defaultKeyCode!==undefined?(this._defaultKeyCode|0):(this._keyCode|0));},
 getTranslatedKeyMessage(){
 var kObj=kmBoundKey(this);
 return(kObj&&typeof kObj.getDisplayName==="function")?kObj.getDisplayName():makeComponentLiteral(ctx,keyDisplayStrForObj(kObj));},
@@ -32358,7 +32358,7 @@ var kc=self._keyCode!==undefined?(self._keyCode|0):0;
 var icKey=getOrCreateIcKey(self._keyType||"KEYBOARD",kc);
 self._key=icKey;return icKey;}
 function kmSetBoundKey(self,k){
-self._key=k||null;self.key=k||null;
+self._key=k||null;
 if(k&&typeof k==="object"){
 if(typeof k._type==="string"){self._keyType=k._type;}
 if(k._code!==undefined){self._keyCode=k._code|0;}}}
@@ -32408,7 +32408,16 @@ _R(_MC+"KeyMapping",{
 interfaces:[_JL+"Comparable"],
 statics:{ALL:kmAllMap,MAP:kmAllMap},
 fields:{
-name:{get(){return this._name||"key.unknown";},set(v){this._name=v!=null?toJsStr(v):"key.unknown";}}},
+name:{get(){return this._name||"key.unknown";},set(v){this._name=v!=null?toJsStr(v):"key.unknown";}},
+key:{get(){return kmBoundKey(this);},set(v){kmSetBoundKey(this,v);}},
+defaultKey:{
+get(){if(this._defaultKeyObj){return this._defaultKeyObj;}return getOrCreateIcKey(this._defaultKeyType||this._keyType||"KEYBOARD",this._defaultKeyCode!==undefined?(this._defaultKeyCode|0):(this._keyCode|0));},
+set(v){
+this._defaultKeyObj=v||null;
+if(v&&typeof v==="object"){
+if(typeof v._type==="string"){this._defaultKeyType=v._type;}
+if(v._code!==undefined){this._defaultKeyCode=v._code|0;}
+if(typeof v.getName==="function"){try{this._defaultKeyName=toJsStr(v.getName());}catch(_eDk){}}}}}},
 methods:kmMethods,
 staticMethods:{
 get(nm){return kmAllMap.get(toJsStr(nm))||null;},
@@ -34961,16 +34970,24 @@ enumerable:true,
 configurable:true,
 get(){return ctx.hideGuiLocal?1:0;},
 set(v){ctx.hideGuiLocal=toBool(v);}};
+var kmArrCache=null,kmArrCacheLen=-1,kmArrCacheLast=null;
 var keyMappingsAccessor={
 enumerable:true,
 configurable:true,
-get(){return makeObjectArray(rt,"Lnet/minecraft/client/KeyMapping;",InputState.registeredMappings.slice());},
+get(){
+var regs=InputState.registeredMappings,len=regs.length,last=len>0?regs[len-1]:null;
+if(kmArrCache&&kmArrCacheLen===len&&kmArrCacheLast===last){return kmArrCache;}
+kmArrCache=makeObjectArray(rt,"Lnet/minecraft/client/KeyMapping;",regs.slice());
+kmArrCacheLen=len;kmArrCacheLast=last;
+return kmArrCache;},
 set(v){
 var arr=unwrapArray(v);
 if(arr){
+var added=false;
 for(var ki=0;ki<arr.length;ki++){
 if(arr[ki]&&InputState.registeredMappings.indexOf(arr[ki])<0){
-InputState.registeredMappings.push(arr[ki]);}}
+InputState.registeredMappings.push(arr[ki]);added=true;}}
+if(added){kmArrCache=null;kmArrCacheLen=-1;kmArrCacheLast=null;}
 if(activeBridgeCtx){activeBridgeCtx._hookEpoch=((activeBridgeCtx._hookEpoch|0)+1)|0;}}}};
 var optFieldDefs=Object.assign({},optFieldAccessors,{
 hideGui:hideGuiAccessor,

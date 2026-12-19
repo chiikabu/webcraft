@@ -337,11 +337,12 @@ public final class GlslTranslator {
 		+ "  return float(b.r | (b.g << 8) | (b.b << 16)); }\n"
 		+ "vec4 iris_tangent() { vec3 n = iris_faceNormal();\n"
 		+ "  return vec4(abs(n.y) > 0.5 ? vec3(1.0, 0.0, 0.0) : abs(n.x) > 0.5 ? vec3(0.0, 0.0, -n.x) : vec3(n.z, 0.0, 0.0), n.y < -0.5 ? -1.0 : 1.0); }\n"
-		+ "vec3 iris_midBlock() { vec3 n = iris_faceNormal(); int c = gl_VertexID & 3;\n"
-		+ "  float yn = abs(n.y) > 0.5 ? -n.y * 0.001 : ((c == 0 || c == 3) ? -0.001 : 0.001);\n"
-		+ "  vec3 p = vec3(iris_Position.x - n.x * 0.001 + (1.0 - abs(n.x)) * 0.0001,\n"
-		+ "    iris_Position.y + yn, iris_Position.z - n.z * 0.001 + (1.0 - abs(n.z)) * 0.0001);\n"
-		+ "  return (floor(p) + 0.5 - iris_Position) * 64.0; }\n";
+		+ "vec3 iris_midBlock() { int f = (iris_UV2i.x >> 8) & 7; int c = gl_VertexID & 3;\n"
+		+ "  float u = (c < 2) ? 0.001 : -0.001; float v = (c == 0 || c == 3) ? 0.001 : -0.001;\n"
+		+ "  vec3 off = f == 1 ? vec3(u, 0.001, -v) : f == 3 ? vec3(-u, -v, 0.001)\n"
+		+ "    : f == 4 ? vec3(u, -v, -0.001) : f == 5 ? vec3(0.001, -v, u)\n"
+		+ "    : f == 6 ? vec3(-0.001, -v, -u) : vec3(u, -0.001, v);\n"
+		+ "  return (floor(iris_Position + off) + 0.5 - iris_Position) * 64.0; }\n";
 
 	private static final String IRIS_MID_TEX_COORD_DECL =
 		"vec2 iris_midTexCoord() { int c = gl_VertexID & 3;\n"

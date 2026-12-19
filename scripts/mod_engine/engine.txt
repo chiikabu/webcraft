@@ -164,7 +164,9 @@ only com/mojang/renderpearl/backend/opengl/GlPipelineRecompiler abortParallelBat
 keep com/mojang/blaze3d/webgpu/WebGpuBackend
 only com/mojang/blaze3d/webgpu/WebGpuBackend live
 keep net/minecraft/client/web/shaderpack/ShaderPacks
-only net/minecraft/client/web/shaderpack/ShaderPacks afterLevel beforeLevel beforeTranslucent beginDepthPrepass beginShadow endDepthPrepass endOpaqueTerrain endShadow endWorldPass hasShadowPass isActive isCurrentWorldProgramMultiDrawReady isLowEndGpu isSectionInShadowFrustum isShadowPass notifyShadowGeometryChanged onNoLevel shadowBackgroundCompileBudget shadowFrustumSectionBounds shadowFrustumVersion willRenderShadowThisFrame
+only net/minecraft/client/web/shaderpack/ShaderPacks afterLevel beforeLevel beforeTranslucent beginCloudDraw beginDepthPrepass beginShadow cloudsSetting endCloudDraw endDepthPrepass endOpaqueTerrain endShadow endWorldPass hasShadowPass isActive isCloudsDisabled isCurrentWorldProgramMultiDrawReady isLowEndGpu isSectionInShadowFrustum isShadowPass notifyShadowGeometryChanged onNoLevel shadowBackgroundCompileBudget shadowFrustumSectionBounds shadowFrustumVersion willRenderShadowThisFrame
+keep net/minecraft/client/web/shaderpack/ShaderCloudRenderer
+only net/minecraft/client/web/shaderpack/ShaderCloudRenderer <init> close markForRebuild prepare render
 keep net/minecraft/client/web/shaderpack/ShaderBlockIds
 only net/minecraft/client/web/shaderpack/ShaderBlockIds active bitsFor compiling current normalBits
 only net/minecraft/client/web/shaderpack/ShaderPackScreen <init>

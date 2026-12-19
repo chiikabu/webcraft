@@ -79993,16 +79993,16 @@ if(!a)continue;
 const tn=a.internalName||a.type||"";
 if(tn.indexOf("org/spongepowered/asm/mixin/Overwrite")>=0){
 if(md.name==="init"||md.name==="createPauseMenu"||md.name==="createNormalMenuOptions")return true;}
-if(tn.indexOf("org/spongepowered/asm/mixin/injection/Redirect")>=0&&a.values&&a.values.method){
-const ms=_IA(a.values.method)?a.values.method:[a.values.method];
-if(ms.some(function(s){const st=String(s||"");return st==="createPauseMenu"||st.startsWith("createPauseMenu(")||st==="createNormalMenuOptions"||st.startsWith("createNormalMenuOptions(");}))return true;}
-if(tn.indexOf("org/spongepowered/asm/mixin/injection/Inject")>=0&&a.values&&a.values.cancellable){
+if(!a.values)continue;
 const ms=_IA(a.values.method)?a.values.method:(a.values.method?[a.values.method]:[]);
-const targetsInit=ms.some(function(s){const st=String(s||"");return st==="init"||st.startsWith("init(")||st==="createPauseMenu"||st.startsWith("createPauseMenu(");});
-if(!targetsInit)continue;
 const ats=_IA(a.values.at)?a.values.at:(a.values.at?[a.values.at]:[]);
-const atHead=ats.some(function(at){const v=at&&at.values&&at.values.value;return String(v||"").toUpperCase()==="HEAD";});
-if(atHead)return true;}}}
+const targetsDesktopMenu=ms.some(function(s){const st=String(s||"");return st==="init"||st.startsWith("init(")||st==="createPauseMenu"||st.startsWith("createPauseMenu(")||st==="createNormalMenuOptions"||st.startsWith("createNormalMenuOptions(");});
+const targetsRemovedRealms=ats.some(function(at){const tg=String(at&&at.values&&at.values.target||"");return tg.indexOf("RealmsNotificationsScreen")>=0||tg.indexOf("RealmsMainScreen")>=0;});
+if(targetsRemovedRealms&&(tn.indexOf("org/spongepowered/asm/mixin/injection/Inject")>=0||tn.indexOf("org/spongepowered/asm/mixin/injection/ModifyArg")>=0||tn.indexOf("org/spongepowered/asm/mixin/injection/Redirect")>=0))return true;
+if(tn.indexOf("org/spongepowered/asm/mixin/injection/Redirect")>=0&&ms.some(function(s){const st=String(s||"");return st==="createPauseMenu"||st.startsWith("createPauseMenu(")||st==="createNormalMenuOptions"||st.startsWith("createNormalMenuOptions(");}))return true;
+if(tn.indexOf("org/spongepowered/asm/mixin/injection/Inject")>=0&&targetsDesktopMenu){
+if(String(md.descriptor||"").indexOf("net/minecraft/client/gui/layouts/LinearLayout;")>=0)return true;
+if(a.values.cancellable&&ats.some(function(at){const v=at&&at.values&&at.values.value;return String(v||"").toUpperCase()==="HEAD";}))return true;}}}
 return false;}
 function filterMixinConfigJson(cfgName,rawBytes,modObj){
 try{
@@ -80104,7 +80104,27 @@ const v=rt.invokeInterface(en,_MAP+"$Entry","getValue","()Ljava/lang/Object;",_E
 if(k&&v&&v.buffer){
 const name=k.replace(/\./g,"/");
 if(!extrasMap.has(name))extrasMap.set(name,new Uint8Array(v.buffer,v.byteOffset,v.byteLength).slice());}}
-}catch(_e){}}
+}catch(_e){}
+try{
+for(const v of cachedMap.values()){
+if(!v||!v.bytes||v.bytes.length<10)continue;
+const parsed=parseClass(v.bytes);
+if(!parsed||!_IA(parsed.cp))continue;
+for(let ci=1;ci<parsed.cp.length;ci++){
+const e=parsed.cp[ci];
+const s=typeof e==="string"?e:(e&&typeof e.value==="string"?e.value:(e&&typeof e.name==="string"?e.name:null));
+if(!s||s.indexOf("org/spongepowered/asm/synthetic/")<0)continue;
+const m=s.match(/org\/spongepowered\/asm\/synthetic\/[A-Za-z0-9_$/]+/g);
+if(!m)continue;
+for(let mi=0;mi<m.length;mi++){
+const syn=m[mi];
+if(extrasMap.has(syn))continue;
+try{
+const gb=java("generate","(Ljava/lang/String;)[B",[syn.replace(/\//g,".")]);
+if(gb!==null&&gb.buffer){
+extrasMap.set(syn,new Uint8Array(gb.buffer,gb.byteOffset,gb.byteLength).slice());}
+}catch(_eSyn){if(typeof console!=="undefined"&&console.warn)console.warn("[mods] Failed to collect synthetic mixin class "+syn+": "+formatErrorShort(_eSyn));}}}}
+}catch(_eScan){if(typeof console!=="undefined"&&console.warn)console.warn("[mods] Failed to scan transformed classes for synthetic mixin classes: "+formatErrorShort(_eScan));}}
 function jarHashOfMod(m){
 if(!mc||!mc.jarHashes)return "";
 let cur=m;
@@ -80274,7 +80294,7 @@ if(v===null)transformed.push([k,null]);
 else transformed.push([k,v.bytes,v.edits,v.base,v.restored]);}
 const extras=[];
 for(const[k,v]of extrasMap)extras.push([k,v]);
-mc.save(mc.key,{v:3,side:o.side,ts:Date.now(),targets:Array.from(targets),owned:owned.slice(),
+mc.save(mc.key,{v:4,side:o.side,ts:Date.now(),targets:Array.from(targets),owned:owned.slice(),
 dropped:dropped.slice(),launcher:launcher?Array.from(launcher):null,transformed,extras});
 if(mc.incKey&&incSigByTarget){
 const prevByKey=new Map();
@@ -80335,7 +80355,7 @@ rt._deferInvalidate=true;
 try{install();}finally{
 rt._deferInvalidate=defer;
 rt._invalidateCaches();}
-const hit=mc&&mc.hit&&mc.hit.v===3&&mc.hit.side===o.side&&_IA(mc.hit.targets)&&_IA(mc.hit.owned)&&_IA(mc.hit.transformed)?mc.hit:null;
+const hit=mc&&mc.hit&&mc.hit.v===4&&mc.hit.side===o.side&&_IA(mc.hit.targets)&&_IA(mc.hit.owned)&&_IA(mc.hit.transformed)?mc.hit:null;
 if(hit!==null){
 for(let i=0;i<hit.targets.length;i++)targets.add(hit.targets[i]);
 owned=hit.owned.slice();
@@ -80518,6 +80538,14 @@ collectExtras();
 if(extrasMap.has(n))return extrasMap.get(n);
 b=java("generate","(Ljava/lang/String;)[B",[n.replace(/\//g,".")]);
 if(b!==null)break;}}}}
+if(b===null&&n.startsWith("org/spongepowered/asm/synthetic/")){
+for(const[tCls,rec]of cachedMap){
+if(!rec||!rec.bytes||!bytesContainAscii(rec.bytes,n))continue;
+const rawOwner=classBytes(tCls.replace(/\//g,"."));
+if(rawOwner===null)continue;
+try{java("transform","(Ljava/lang/String;[B)[B",[tCls.replace(/\//g,"."),signed(rawOwner)]);}catch(_eAo){}
+b=java("generate","(Ljava/lang/String;)[B",[n.replace(/\//g,".")]);
+if(b!==null)break;}}
 if(b===null)return null;
 const u8=new Uint8Array(b.buffer,b.byteOffset,b.byteLength);
 if(mc){extrasMap.set(n,u8.slice());if(!inArm)scheduleSaveCache(false);}
