@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.48",
+  "version": "26.3.3-beta.49",
   "minecraftVersion": "26.3",
   "releaseDate": "2026-12-19",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
@@ -8,6 +8,18 @@
   "offlineHtmlUrl": "https://chiikabu.moe/minecraft/download",
   "offlineSilentHtmlUrl": "https://chiikabu.moe/minecraft/download-silent",
   "releases": [
+    {
+      "version": "26.3.3-beta.49",
+      "date": "2026-12-19",
+      "changes": [
+        "Attributed mod startup and held errors to the offending mod instead of Mod loader.",
+        "Fixed Pick Up Notifier and @ModifyArgs warm-cache crashes by persisting Sponge synthetic mixin classes.",
+        "Skipped incompatible desktop Realms and PauseScreen layout mixins from Mod Menu.",
+        "Fixed Punchy inspect keybind remapping by exposing KeyMapping defaultKey and key fields.",
+        "Fixed black screen when enabling shaders with Punchy by exposing ShaderCloudRenderer to the mod engine.",
+        "Fixed checkerboard wall shadows and pixelated player shadows with polygon offset and quad-corner midBlock."
+      ]
+    },
     {
       "version": "26.3.3-beta.48",
       "date": "2026-12-19",
