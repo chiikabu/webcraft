@@ -6565,6 +6565,7 @@ public final class WebMods {
 
 	private static String extractModPacksInternal(final InstalledMod mod, final byte[] bytes, final boolean activateNow) {
 		int resourceMajor = currentPackMajor(PackType.CLIENT_RESOURCES, FALLBACK_RESOURCE_FORMAT);
+		int resourceMinor = currentPackMinor(PackType.CLIENT_RESOURCES, 0);
 		int dataMajor = currentPackMajor(PackType.SERVER_DATA, FALLBACK_DATA_FORMAT);
 		int dataMinor = currentPackMinor(PackType.SERVER_DATA, 0);
 
@@ -6576,7 +6577,7 @@ public final class WebMods {
 			boolean sanitizeAssets = !isModInBootedProfile(mod.file, mod.info.id);
 			byte[] rpZip = fromMod
 				? ModJarInspector.buildPlaceholderPackZip(mod.info, false, resourceMajor)
-				: ModJarInspector.buildResourcePackZip(bytes, mod.info, resourceMajor, sanitizeAssets);
+				: ModJarInspector.buildResourcePackZip(bytes, mod.info, resourceMajor, resourceMinor, sanitizeAssets);
 			if (rpZip != null) {
 				String rpName = resourcePackFileName(mod.file);
 				String legacyRpName = legacyResourcePackFileName(mod.file);

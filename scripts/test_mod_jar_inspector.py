@@ -1,0 +1,416 @@
+"""Exercise ModJarInspector datapack and resource-pack extraction against JDK 17+."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+MOD_JAR_INSPECTOR = (
+    ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web/mods/ModJarInspector.java"
+)
+WEB_MODS = ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web/mods/WebMods.java"
+
+
+def _find_jdk_tools() -> tuple[str | None, str | None]:
+    exe = ".exe" if os.name == "nt" else ""
+    candidates: list[Path] = []
+    for env_key in ("JDK25_HOME", "JAVA_HOME"):
+        val = os.getenv(env_key)
+        if val:
+            candidates.append(Path(val) / "bin")
+    candidates.append(Path.home() / "Tools" / "jdk-25" / "bin")
+    candidates.append(Path.home() / "Tools" / "jdk-17" / "bin")
+    for bin_dir in candidates:
+        javac = bin_dir / f"javac{exe}"
+        java = bin_dir / f"java{exe}"
+        if javac.is_file() and java.is_file():
+            return str(javac), str(java)
+    javac_sys = shutil.which("javac")
+    java_sys = shutil.which("java")
+    if javac_sys and java_sys:
+        return javac_sys, java_sys
+    return None, None
+
+
+WEB_MOD_DYNAMIC_REGISTRY_STUB = """\
+package net.minecraft.client.web.mods;
+
+import java.util.Map;
+import java.util.Set;
+
+public final class WebModDynamicRegistry {
+    public static boolean isRegisteredIdForTagRegistry(String registry, String id) { return false; }
+    public static boolean isRegisteredBlockId(String id) { return false; }
+    public static boolean isRegisteredItemId(String id) { return false; }
+    public static boolean isRegisteredSoundId(String id) { return false; }
+    public static boolean isRegisteredFluidId(String id) { return false; }
+    public static boolean isRegisteredEntityId(String id) { return false; }
+    public static boolean isRegisteredAttributeId(String id) { return false; }
+    public static boolean isValidBlockStatePropertyValue(String blockId, String key, String val) { return true; }
+    public static boolean isKnownDataComponentType(String id) {
+        return id != null && (!id.contains(":") || id.startsWith("minecraft:"));
+    }
+    public static boolean isKnownPotion(String id) {
+        return id != null && (!id.contains(":") || id.startsWith("minecraft:"));
+    }
+    public static boolean isKnownMobEffect(String id) {
+        return id != null && (!id.contains(":") || id.startsWith("minecraft:"));
+    }
+    public static boolean isKnownContextIntProviderType(String id) {
+        return id != null && (!id.contains(":") || id.startsWith("minecraft:"));
+    }
+    public static boolean isKnownContextFloatProviderType(String id) {
+        return id != null && (!id.contains(":") || id.startsWith("minecraft:"));
+    }
+    public static boolean isKnownLootConditionType(String id) {
+        return id != null && (!id.contains(":") || id.startsWith("minecraft:"));
+    }
+    public static void buildInferredProperties(Map<String, Map<String, Set<String>>> props) {}
+}
+"""
+
+
+HARNESS_JAVA = r"""
+package net.minecraft.client.web.mods;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
+
+public final class ModJarInspectorTest {
+    private static byte[] makeZip(final Map<String, byte[]> files) throws Exception {
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        try (ZipOutputStream zos = new ZipOutputStream(baos)) {
+            for (Map.Entry<String, byte[]> e : files.entrySet()) {
+                zos.putNextEntry(new ZipEntry(e.getKey()));
+                zos.write(e.getValue());
+                zos.closeEntry();
+            }
+        }
+        return baos.toByteArray();
+    }
+
+    private static Map<String, byte[]> readZip(final byte[] zipBytes) throws Exception {
+        if (zipBytes == null) {
+            throw new AssertionError("Expected non-null zip bytes");
+        }
+        Map<String, byte[]> out = new LinkedHashMap<>();
+        try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(zipBytes))) {
+            ZipEntry ze;
+            while ((ze = zis.getNextEntry()) != null) {
+                if (!ze.isDirectory()) {
+                    out.put(ze.getName(), zis.readAllBytes());
+                }
+            }
+        }
+        return out;
+    }
+
+    private static byte[] utf8(final String s) {
+        return s.getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static String str(final Map<String, byte[]> zip, final String path) {
+        byte[] b = zip.get(path);
+        if (b == null) {
+            throw new AssertionError("Missing entry: " + path + " (have " + zip.keySet() + ")");
+        }
+        return new String(b, StandardCharsets.UTF_8);
+    }
+
+    private static byte[] minimalPng(final int width, final int height) {
+        byte[] png = new byte[24];
+        png[0] = (byte) 0x89; png[1] = 0x50; png[2] = 0x4E; png[3] = 0x47;
+        png[4] = 0x0D; png[5] = 0x0A; png[6] = 0x1A; png[7] = 0x0A;
+        png[12] = 'I'; png[13] = 'H'; png[14] = 'D'; png[15] = 'R';
+        png[16] = (byte) (width >>> 24); png[17] = (byte) (width >>> 16);
+        png[18] = (byte) (width >>> 8);  png[19] = (byte) width;
+        png[20] = (byte) (height >>> 24); png[21] = (byte) (height >>> 16);
+        png[22] = (byte) (height >>> 8);  png[23] = (byte) height;
+        return png;
+    }
+
+    private static void check(final boolean cond, final String msg) {
+        if (!cond) {
+            throw new AssertionError(msg);
+        }
+    }
+
+    private static void testIntegerPreservationAndLoaderOverlayStripping() throws Exception {
+        Map<String, byte[]> jar = new LinkedHashMap<>();
+        jar.put("fabric.mod.json", utf8("{\"schemaVersion\":1,\"id\":\"terralith\",\"version\":\"2.6.5\",\"name\":\"Terralith\"}"));
+        jar.put("net/example/Dummy.class", new byte[]{(byte) 0xCA, (byte) 0xFE, (byte) 0xBA, (byte) 0xBE});
+        jar.put("pack.mcmeta", utf8(
+            "{\"pack\":{\"min_format\":121,\"max_format\":121,\"description\":\"Terralith\"},"
+            + "\"overlays\":{\"entries\":[]},"
+            + "\"fabric:overlays\":{\"entries\":[{\"directory\":\"disable.custom_structures\",\"condition\":{\"condition\":\"terralith:config\",\"key\":\"custom_structures\",\"invert\":true}}]},"
+            + "\"neoforge:overlays\":{\"entries\":[{\"directory\":\"disable.custom_structures\",\"min_format\":1,\"max_format\":999}]}}"
+        ));
+        jar.put("data/terralith/worldgen/structure/fortified_village.json", utf8(
+            "{\"type\":\"minecraft:jigsaw\",\"biomes\":\"#terralith:has_structure/fortified_village\","
+            + "\"start_pool\":\"terralith:village/start\",\"size\":6,\"max_distance_from_center\":80,"
+            + "\"start_height\":{\"absolute\":0},\"spawn_overrides\":{}}"
+        ));
+        jar.put("data/terralith/worldgen/template_pool/village/start.json", utf8(
+            "{\"fallback\":\"minecraft:empty\",\"elements\":[{\"weight\":1,\"element\":{\"element_type\":\"minecraft:single_pool_element\",\"location\":\"terralith:village/house\",\"processors\":\"minecraft:empty\",\"projection\":\"rigid\"}}]}"
+        ));
+        jar.put("data/terralith/worldgen/structure_set/rare_village.json", utf8(
+            "{\"structures\":[{\"structure\":\"terralith:fortified_village\",\"weight\":1}],"
+            + "\"placement\":{\"type\":\"minecraft:random_spread\",\"salt\":1798451114,\"spacing\":46,\"separation\":18}}"
+        ));
+        jar.put("data/terralith/structure/village/house.nbt", new byte[]{0x1F, (byte) 0x8B, 0x08, 0x00});
+        jar.put("data/terralith/loot_table/igloo.json", utf8(
+            "{\"pools\":[{\"rolls\":1,\"entries\":[{\"type\":\"minecraft:item\",\"name\":\"minecraft:cherry_sapling\","
+            + "\"modifier\":[{\"type\":\"minecraft:set_components\",\"components\":{\"minecraft:enchantment_glint_override\":true}}]}]}]}"
+        ));
+        jar.put("disable.custom_structures/data/terralith/worldgen/structure_set/rare_village.json", utf8(
+            "{\"structures\":[],\"placement\":{\"type\":\"minecraft:random_spread\",\"salt\":1798451114,\"spacing\":46,\"separation\":18}}"
+        ));
+
+        byte[] archive = makeZip(jar);
+        ModJarInspector.ModInfo info = ModJarInspector.inspect("terralith.jar", archive);
+        byte[] dp = ModJarInspector.buildDataPackZip(archive, info, 121, 0, true);
+        Map<String, byte[]> out = readZip(dp);
+
+        String mcmeta = str(out, "pack.mcmeta");
+        check(mcmeta.contains("\"min_format\":121") && !mcmeta.contains("121.0"), "Integer min_format corrupted: " + mcmeta);
+        check(!mcmeta.contains("\"overlays\""), "Vanilla overlays not stripped: " + mcmeta);
+        check(!mcmeta.contains("fabric:overlays"), "fabric:overlays leaked: " + mcmeta);
+        check(!mcmeta.contains("neoforge:overlays"), "neoforge:overlays leaked: " + mcmeta);
+        check(mcmeta.contains("\"mcweb_dp_rev\":" + ModJarInspector.DATA_PACK_REVISION), "Missing DATA_PACK_REVISION stamp");
+
+        String ss = str(out, "data/terralith/worldgen/structure_set/rare_village.json");
+        check(ss.contains("terralith:fortified_village"), "disable.custom_structures overlay must never be merged: " + ss);
+        check(ss.contains("1798451114"), "Large integer salt corrupted: " + ss);
+        check(out.containsKey("data/terralith/structure/village/house.nbt"), "Structure NBT dropped");
+        check(out.containsKey("data/terralith/loot_table/igloo.json"), "Custom item loot table dropped");
+    }
+
+    private static void testLegacyLootTableUpgrade() throws Exception {
+        Map<String, byte[]> jar = new LinkedHashMap<>();
+        jar.put("pack.mcmeta", utf8("{\"pack\":{\"description\":\"Trek 26.3\",\"min_format\":121,\"max_format\":121}}"));
+        jar.put("data/trek/loot_table/overworld/chest.json", utf8(
+            "{\"type\":\"minecraft:chest\",\"pools\":[{\"rolls\":{\"min\":1,\"max\":3},\"conditions\":[{\"condition\":\"minecraft:random_chance\",\"chance\":0.5}],"
+            + "\"entries\":[{\"type\":\"minecraft:item\",\"name\":\"minecraft:gunpowder\",\"weight\":1,\"conditions\":[],"
+            + "\"functions\":[{\"function\":\"minecraft:set_count\",\"count\":{\"min\":2,\"max\":4}},"
+            + "{\"function\":\"minecraft:limit_count\",\"limit\":{\"min\":1,\"max\":3}}]}]}]}"
+        ));
+
+        byte[] archive = makeZip(jar);
+        ModJarInspector.ModInfo info = ModJarInspector.inspect("trek.jar", archive);
+        byte[] dp = ModJarInspector.buildDataPackZip(archive, info, 121, 0, false);
+        Map<String, byte[]> out = readZip(dp);
+
+        String lt = str(out, "data/trek/loot_table/overworld/chest.json");
+        check(!lt.contains("\"functions\""), "Legacy functions key remained: " + lt);
+        check(!lt.contains("\"function\""), "Legacy function key remained: " + lt);
+        check(!lt.contains("\"conditions\""), "Legacy conditions key remained: " + lt);
+        check(lt.contains("\"modifier\""), "Missing 26.3 modifier key: " + lt);
+        check(lt.contains("\"type\":\"minecraft:set_count\""), "Function not upgraded to type: " + lt);
+        check(lt.contains("\"type\":\"minecraft:random_chance\""), "Condition not upgraded to type: " + lt);
+        check(lt.contains("\"count\":{\"min\":2,\"max\":4,\"type\":\"minecraft:uniform\"}"), "Count uniform provider missing type: " + lt);
+        check(lt.contains("\"rolls\":{\"min\":1,\"max\":3,\"type\":\"minecraft:uniform\"}"), "Rolls uniform provider missing type: " + lt);
+        check(lt.contains("\"limit\":{\"min\":1,\"max\":3}"), "IntRange limit_count must not get uniform type: " + lt);
+    }
+
+    private static void testTectonicBuiltinPackLoweringAndMaterialRulePruning() throws Exception {
+        Map<String, byte[]> jar = new LinkedHashMap<>();
+        jar.put("fabric.mod.json", utf8("{\"schemaVersion\":1,\"id\":\"tectonic\",\"version\":\"3.1.0\",\"name\":\"Tectonic\"}"));
+        jar.put("dev/worldgen/tectonic/Tectonic.class", new byte[]{(byte) 0xCA, (byte) 0xFE, (byte) 0xBA, (byte) 0xBE});
+        jar.put("pack.mcmeta", utf8("{\"pack\":{\"min_format\":15,\"max_format\":999,\"description\":\"\"}}"));
+        jar.put("resourcepacks/tectonic/pack.mcmeta", utf8(
+            "{\"pack\":{\"min_format\":1,\"max_format\":999,\"description\":\"Tectonic\"},"
+            + "\"overlays\":{\"entries\":[{\"directory\":\"overlay.exp\",\"min_format\":121,\"max_format\":121}]}}"
+        ));
+        jar.put("resourcepacks/tectonic/data/tectonic/worldgen/density_function/__constants/ocean_depth.json", utf8(
+            "{\"type\":\"tectonic:config_constant\",\"key\":\"ocean_depth\"}"
+        ));
+        jar.put("resourcepacks/tectonic/data/tectonic/worldgen/density_function/__constants/noise/continents.json", utf8(
+            "{\"type\":\"tectonic:config_noise\",\"noise\":\"minecraft:continentalness\",\"key\":\"continents\",\"shift_x\":\"minecraft:shift_x\",\"shift_z\":\"minecraft:shift_z\"}"
+        ));
+        jar.put("resourcepacks/tectonic/data/tectonic/worldgen/density_function/offset.json", utf8(
+            "{\"type\":\"tectonic:config_clamp\",\"input\":\"tectonic:__constants/ocean_depth\",\"min\":\"tectonic:__constants/min_offset\",\"max\":\"tectonic:__constants/max_offset\"}"
+        ));
+        jar.put("resourcepacks/tectonic/overlay.exp/data/tectonic/worldgen/density_function/pillar.json", utf8(
+            "{\"type\":\"lithostitched:cellular\",\"condition\":{\"fallback_value\":256}}"
+        ));
+        jar.put("resourcepacks/tectonic/overlay.exp/data/tectonic/worldgen/density_function/shifted.json", utf8(
+            "{\"type\":\"lithostitched:shift\",\"input\":\"tectonic:pillar\",\"shift_x\":0,\"shift_z\":0}"
+        ));
+        jar.put("resourcepacks/tectonic/data/minecraft/worldgen/density_function/overworld/final_density.json", utf8(
+            "{\"type\":\"minecraft:add\",\"left\":\"tectonic:offset\",\"right\":\"tectonic:shifted\"}"
+        ));
+        jar.put("resourcepacks/tectonic/data/tectonic/worldgen/material_rule/bad_volcano.json", utf8(
+            "{\"type\":\"lithostitched:slope\",\"block\":\"minecraft:basalt\"}"
+        ));
+        jar.put("resourcepacks/tectonic/data/tectonic/worldgen/material_rule/surface.json", utf8(
+            "{\"type\":\"minecraft:sequence\",\"sequence\":[{\"type\":\"minecraft:condition\",\"if_true\":{\"type\":\"minecraft:biome\",\"biome_is\":\"minecraft:plains\"},\"then_run\":\"tectonic:bad_volcano\"}]}"
+        ));
+
+        byte[] archive = makeZip(jar);
+        ModJarInspector.ModInfo info = ModJarInspector.inspect("tectonic.jar", archive);
+        check(info.hasData(), "Tectonic builtin datapack not detected");
+        byte[] dp = ModJarInspector.buildDataPackZip(archive, info, 121, 0, true);
+        Map<String, byte[]> out = readZip(dp);
+
+        String oceanDepth = str(out, "data/tectonic/worldgen/density_function/__constants/ocean_depth.json");
+        check(oceanDepth.contains("\"type\":\"minecraft:constant\"") && oceanDepth.contains("-0.22"), "config_constant not lowered: " + oceanDepth);
+        String cont = str(out, "data/tectonic/worldgen/density_function/__constants/noise/continents.json");
+        check(cont.contains("\"type\":\"minecraft:noise\"") && cont.contains("0.13"), "config_noise not lowered: " + cont);
+        String offset = str(out, "data/tectonic/worldgen/density_function/offset.json");
+        check(offset.contains("\"type\":\"minecraft:clamp\"") && offset.contains("-0.6942"), "config_clamp not lowered: " + offset);
+        String pillar = str(out, "data/tectonic/worldgen/density_function/pillar.json");
+        check(pillar.contains("\"type\":\"minecraft:constant\"") && pillar.contains("256"), "lithostitched:cellular not lowered: " + pillar);
+        check(out.containsKey("data/minecraft/worldgen/density_function/overworld/final_density.json"), "Core overworld final_density must survive");
+        check(!out.containsKey("data/tectonic/worldgen/material_rule/bad_volcano.json"), "Unregistered lithostitched:slope material_rule should be dropped");
+        check(!out.containsKey("data/tectonic/worldgen/material_rule/surface.json"), "Material rule referencing dropped then_run should be pruned");
+    }
+
+    private static void testAssetOverlaysNestedJarsAtlasesAndCustomModels() throws Exception {
+        // Nested JiJ JAR: animated texture with bad width in .png.mcmeta + model referencing parent texture
+        Map<String, byte[]> nested = new LinkedHashMap<>();
+        nested.put("assets/createair/textures/block/fan_blade.png", minimalPng(16, 32));
+        nested.put("assets/createair/textures/block/fan_blade.png.mcmeta", utf8("{\"animation\":{\"width\":24,\"frametime\":2}}"));
+        nested.put("assets/createair/models/item/fan_item.json", utf8("{\"parent\":\"minecraft:item/generated\",\"textures\":{\"layer0\":\"createair:block/air_casing\"}}"));
+        byte[] nestedJar = makeZip(nested);
+
+        Map<String, byte[]> outer = new LinkedHashMap<>();
+        outer.put("fabric.mod.json", utf8("{\"schemaVersion\":1,\"id\":\"createair\",\"version\":\"1.0\",\"name\":\"Create Air\"}"));
+        outer.put("com/example/Mod.class", new byte[]{(byte) 0xCA, (byte) 0xFE, (byte) 0xBA, (byte) 0xBE});
+        outer.put("pack.mcmeta", utf8(
+            "{\"pack\":{\"description\":\"Create Air\",\"min_format\":[97,0],\"max_format\":[97,99]},"
+            + "\"overlays\":{\"entries\":["
+            + "{\"directory\":\"ov_old\",\"min_format\":[97,0],\"max_format\":[97,0]},"
+            + "{\"directory\":\"ov_263\",\"min_format\":[97,1],\"max_format\":[97,99]}"
+            + "]}}"
+        ));
+        outer.put("assets/createair/textures/block/air_casing.png", minimalPng(16, 16));
+        outer.put("assets/createair/textures/rail/air_rail.png", minimalPng(16, 16));
+        outer.put("assets/createair/models/block/air_rail.json", utf8(
+            "{\"parent\":\"minecraft:block/rail_flat\",\"textures\":{\"rail\":\"createair:rail/air_rail\"}}"
+        ));
+        outer.put("assets/createair/models/block/air_casing.json", utf8(
+            "{\"loader\":\"create:casing\",\"textures\":{\"particle\":\"createair:block/air_casing\"}}"
+        ));
+        outer.put("assets/createair/models/block/override_me.json", utf8(
+            "{\"parent\":\"minecraft:block/cube_all\",\"textures\":{\"all\":\"createair:block/old\"}}"
+        ));
+        outer.put("ov_old/assets/createair/models/block/override_me.json", utf8(
+            "{\"parent\":\"minecraft:block/cube_all\",\"textures\":{\"all\":\"createair:block/wrong_minor\"}}"
+        ));
+        outer.put("ov_263/assets/createair/models/block/override_me.json", utf8(
+            "{\"parent\":\"minecraft:block/cube_all\",\"textures\":{\"all\":\"createair:block/air_casing\"}}"
+        ));
+        outer.put("assets/minecraft/atlases/blocks.json", utf8(
+            "{\"sources\":["
+            + "{\"type\":\"create:custom_dir\",\"source\":\"casing\",\"prefix\":\"casing/\"},"
+            + "{\"type\":\"create:custom_single\",\"resource\":\"createair:block/air_casing\"},"
+            + "{\"type\":\"create:unknown_broken\"}"
+            + "]}"
+        ));
+        outer.put("META-INF/jars/sub.jar", nestedJar);
+
+        byte[] archive = makeZip(outer);
+        ModJarInspector.ModInfo info = ModJarInspector.inspect("createair.jar", archive);
+        byte[] rp = ModJarInspector.buildResourcePackZip(archive, info, 97, 1, true);
+        Map<String, byte[]> out = readZip(rp);
+
+        // 1. Vanilla resource overlay with minor=1 applied and stripped from pack.mcmeta
+        String mcmeta = str(out, "pack.mcmeta");
+        check(!mcmeta.contains("\"overlays\""), "Resource pack overlays not stripped: " + mcmeta);
+        check(mcmeta.contains("\"mcweb_ap_rev\":" + ModJarInspector.ASSET_PACK_REVISION), "Missing ASSET_PACK_REVISION");
+        String overridden = str(out, "assets/createair/models/block/override_me.json");
+        check(overridden.contains("createair:block/air_casing"), "MC [97,1] overlay did not win: " + overridden);
+
+        // 2. Nested JAR companion .png validated bad width in .png.mcmeta & shared knownPaths synthesized items/fan_item.json
+        String animMeta = str(out, "assets/createair/textures/block/fan_blade.png.mcmeta");
+        check(!animMeta.contains("\"width\""), "Nested JAR invalid animation width not stripped: " + animMeta);
+        check(out.containsKey("assets/createair/items/fan_item.json"), "Nested item referencing parent texture missing synthesized items/*.json");
+
+        // 3. Custom-loader block model received cube_all fallback geometry
+        String casingModel = str(out, "assets/createair/models/block/air_casing.json");
+        check(casingModel.contains("\"parent\":\"minecraft:block/cube_all\""), "Custom-loader block model missing cube_all fallback: " + casingModel);
+        check(casingModel.contains("\"all\":\"createair:block/air_casing\""), "Custom-loader block model missing all texture: " + casingModel);
+
+        // 4. Atlas lowered custom dir + custom single, dropped broken unknown, AND auto-stitched non-block/item rail texture
+        String blocksAtlas = str(out, "assets/minecraft/atlases/blocks.json");
+        check(blocksAtlas.contains("\"type\":\"minecraft:directory\"") && blocksAtlas.contains("\"source\":\"casing\""),
+            "Custom directory sprite source not lowered: " + blocksAtlas);
+        check(blocksAtlas.contains("\"type\":\"minecraft:single\"") && blocksAtlas.contains("\"resource\":\"createair:block/air_casing\""),
+            "Custom single sprite source not lowered: " + blocksAtlas);
+        check(!blocksAtlas.contains("unknown_broken"), "Broken custom sprite source not removed: " + blocksAtlas);
+        check(blocksAtlas.contains("\"resource\":\"createair:rail/air_rail\""),
+            "Non-block/item model texture createair:rail/air_rail not auto-stitched into blocks.json: " + blocksAtlas);
+    }
+
+    public static void main(final String[] args) throws Exception {
+        testIntegerPreservationAndLoaderOverlayStripping();
+        testLegacyLootTableUpgrade();
+        testTectonicBuiltinPackLoweringAndMaterialRulePruning();
+        testAssetOverlaysNestedJarsAtlasesAndCustomModels();
+        System.out.println("ALL_MOD_JAR_INSPECTOR_TESTS_PASSED");
+    }
+}
+"""
+
+
+class ModJarInspectorTests(unittest.TestCase):
+    def test_revision_and_webmods_minor_wiring(self):
+        mji = MOD_JAR_INSPECTOR.read_text(encoding="utf-8")
+        wm = WEB_MODS.read_text(encoding="utf-8")
+        self.assertIn("DATA_PACK_REVISION = 17;", mji)
+        self.assertIn("ASSET_PACK_REVISION = 17;", mji)
+        self.assertIn("int resourceMinor = currentPackMinor(PackType.CLIENT_RESOURCES, 0);", wm)
+        self.assertIn("buildResourcePackZip(bytes, mod.info, resourceMajor, resourceMinor, sanitizeAssets)", wm)
+
+    def test_mod_jar_inspector_live_jvm(self):
+        javac, java = _find_jdk_tools()
+        if not javac or not java:
+            self.skipTest("JDK 17+ required")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pkg = root / "src" / "net" / "minecraft" / "client" / "web" / "mods"
+            out = root / "out"
+            pkg.mkdir(parents=True)
+            out.mkdir(parents=True)
+            shutil.copy2(MOD_JAR_INSPECTOR, pkg / "ModJarInspector.java")
+            (pkg / "WebModDynamicRegistry.java").write_text(
+                WEB_MOD_DYNAMIC_REGISTRY_STUB, encoding="utf-8"
+            )
+            (pkg / "ModJarInspectorTest.java").write_text(HARNESS_JAVA, encoding="utf-8")
+
+            subprocess.run(
+                [
+                    javac,
+                    "-d",
+                    str(out),
+                    str(pkg / "WebModDynamicRegistry.java"),
+                    str(pkg / "ModJarInspector.java"),
+                    str(pkg / "ModJarInspectorTest.java"),
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            proc = subprocess.run(
+                [java, "-ea", "-cp", str(out), "net.minecraft.client.web.mods.ModJarInspectorTest"],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            self.assertIn("ALL_MOD_JAR_INSPECTOR_TESTS_PASSED", proc.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()
