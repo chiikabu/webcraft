@@ -1136,6 +1136,9 @@ public final class WebMods {
 		if (screen != null && virtualScreenOpen && !(screen instanceof ModsScreen.ModConfigHostScreen)) {
 			clearVirtualScreenInternal();
 		}
+		if (screen == null || screen != lastScreen) {
+			jsClearModOverlayScreen();
+		}
 		String screenName = screen == null ? "" : screen.getClass().getSimpleName();
 		String screenTitle = screen == null ? "" : screen.getTitle().getString();
 		lastScreen = screen;
@@ -1238,13 +1241,26 @@ public final class WebMods {
 		if (!installed || isModHostScreenActive()) {
 			return false;
 		}
+		Minecraft mc = Minecraft.getInstance();
+		Screen curScreen = (mc != null && mc.gui != null) ? mc.gui.screen() : null;
+		if (curScreen != null && virtualScreenOpen && !(curScreen instanceof ModsScreen.ModConfigHostScreen)) {
+			clearVirtualScreenInternal();
+		}
 		boolean handled = (hasJvmKeyHooks || hasRegisteredKeyMappings) && jsDispatchBridgeKey(key, scancode, action, modifiers);
+		if (!virtualScreenOpen && (key == 60 || key == 292 || scancode == 1073741884)) {
+			return false;
+		}
 		return handled || virtualScreenOpen;
 	}
 
 	private static boolean onMouseButton(final int sdlButton, final int action, final int modifiers) {
 		if (!installed || isModHostScreenActive()) {
 			return false;
+		}
+		Minecraft mc = Minecraft.getInstance();
+		Screen curScreen = (mc != null && mc.gui != null) ? mc.gui.screen() : null;
+		if (curScreen != null && virtualScreenOpen && !(curScreen instanceof ModsScreen.ModConfigHostScreen)) {
+			clearVirtualScreenInternal();
 		}
 		boolean handled = false;
 		if (hasJvmMouseHooks || hasJvmLeftClickHooks || hasJvmRightClickHooks) {
@@ -1254,6 +1270,9 @@ public final class WebMods {
 						: (sdlButton == 4 ? 3
 							: (sdlButton == 5 ? 4 : sdlButton))));
 			handled = jsDispatchBridgeMouseButton(glfwBtn, action, modifiers);
+		}
+		if (curScreen instanceof net.minecraft.client.gui.screens.PauseScreen) {
+			return false;
 		}
 		return handled || virtualScreenOpen;
 	}
@@ -1645,7 +1664,7 @@ public final class WebMods {
 			return false;
 		}
 		String type = action == 0 ? "up" : "down";
-		return jsDispatchModOverlayMouse(type, mouseX, mouseY, button, 0.0, 0.0);
+		return jsDispatchModOverlayMouse(type, mouseX, mouseY, button, 0.0, 0.0, modifiers, screen.getClass().getName());
 	}
 
 	private static boolean onModOverlayMouseScroll(
@@ -1658,7 +1677,7 @@ public final class WebMods {
 				|| screen instanceof ModsScreen.ModConfigHostScreen) {
 			return false;
 		}
-		return jsDispatchModOverlayMouse("wheel", mouseX, mouseY, 0, scrollX, scrollY);
+		return jsDispatchModOverlayMouse("wheel", mouseX, mouseY, 0, scrollX, scrollY, 0, screen.getClass().getName());
 	}
 
 	private static boolean onModOverlayMouseMove(
@@ -1673,7 +1692,7 @@ public final class WebMods {
 				|| screen instanceof ModsScreen.ModConfigHostScreen) {
 			return false;
 		}
-		return jsDispatchModOverlayMouse(dragging ? "drag" : "move", mouseX, mouseY, dragging ? button : -1, dx, dy);
+		return jsDispatchModOverlayMouse(dragging ? "drag" : "move", mouseX, mouseY, dragging ? button : -1, dx, dy, 0, screen.getClass().getName());
 	}
 
 	private static boolean onModOverlayKey(
@@ -1687,7 +1706,7 @@ public final class WebMods {
 			return false;
 		}
 		String type = action == 0 ? "up" : "down";
-		return jsDispatchModOverlayKey(type, key, scancode, modifiers, "", true);
+		return jsDispatchModOverlayKey(type, key, scancode, modifiers, "", true, screen.getClass().getName());
 	}
 
 	private static boolean onModOverlayChar(final Screen screen, final int codepoint) {
@@ -1696,7 +1715,7 @@ public final class WebMods {
 			return false;
 		}
 		String s = new String(Character.toChars(codepoint));
-		return jsDispatchModOverlayKey("char", 0, 0, 0, s, true);
+		return jsDispatchModOverlayKey("char", 0, 0, 0, s, true, screen.getClass().getName());
 	}
 
 	private static void resetExhaustionTracker() {
@@ -9508,19 +9527,26 @@ public final class WebMods {
 			int hoveredSlotIdx, String hoveredItemId, int hoveredItemCount, int hoveredItemDamage, int hoveredItemMaxDamage,
 			int hoveredFoodNut, float hoveredFoodSat, boolean hoveredFoodAlways, boolean hoveredConsumable);
 
-	@JSBody(params = {"type", "gx", "gy", "button", "dx", "dy"}, script = ""
+	@JSBody(script = ""
+		+ "var b = window.EaglerJvmBridge;"
+		+ "if (b && typeof b.clearOverlayScreen === 'function') { try { b.clearOverlayScreen(); } catch (e) {} }")
+	private static native void jsClearModOverlayScreen();
+
+	@JSBody(params = {"type", "gx", "gy", "button", "dx", "dy", "modifiers", "screenClass"}, script = ""
 		+ "var b = window.EaglerJvmBridge;"
 		+ "if (!b || typeof b.dispatchModOverlayMouse !== 'function') { return false; }"
-		+ "try { return !!b.dispatchModOverlayMouse(type, gx, gy, button | 0, dx, dy); }"
+		+ "try { return !!b.dispatchModOverlayMouse(type, gx, gy, button | 0, dx, dy, modifiers | 0, screenClass || ''); }"
 		+ "catch (e) { console.warn('[webmods] dispatchModOverlayMouse warn:', e); return false; }")
-	private static native boolean jsDispatchModOverlayMouse(String type, double gx, double gy, int button, double dx, double dy);
+	private static native boolean jsDispatchModOverlayMouse(
+			String type, double gx, double gy, int button, double dx, double dy, int modifiers, String screenClass);
 
-	@JSBody(params = {"type", "key", "scancode", "mods", "ch", "isSdlPrimary"}, script = ""
+	@JSBody(params = {"type", "key", "scancode", "mods", "ch", "isSdlPrimary", "screenClass"}, script = ""
 		+ "var b = window.EaglerJvmBridge;"
 		+ "if (!b || typeof b.dispatchModOverlayKey !== 'function') { return false; }"
-		+ "try { return !!b.dispatchModOverlayKey(type, key | 0, scancode | 0, mods | 0, ch || '', !!isSdlPrimary); }"
+		+ "try { return !!b.dispatchModOverlayKey(type, key | 0, scancode | 0, mods | 0, ch || '', !!isSdlPrimary, screenClass || ''); }"
 		+ "catch (e) { console.warn('[webmods] dispatchModOverlayKey warn:', e); return false; }")
-	private static native boolean jsDispatchModOverlayKey(String type, int key, int scancode, int mods, String ch, boolean isSdlPrimary);
+	private static native boolean jsDispatchModOverlayKey(
+			String type, int key, int scancode, int mods, String ch, boolean isSdlPrimary, String screenClass);
 
 	@JSBody(params = {
 			"fnGetRegisteredItemIds", "fnGetInventoryJson", "fnGetFoodPropsJson",

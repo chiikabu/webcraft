@@ -593,7 +593,9 @@ mixin net/minecraft/client/gui/Hud nextContextualInfoState
 mixin net/minecraft/client/gui/Hud onDisconnected
 mixin net/minecraft/client/gui/Hud setSubtitle
 mixin net/minecraft/client/gui/Hud setTitle
+mixin net/minecraft/client/gui/Hud tick
 mixin net/minecraft/client/gui/Hud tick()V
+mixin net/minecraft/client/gui/Hud tick(Z)V
 mixin net/minecraft/client/gui/Hud toggle
 mixin net/minecraft/client/gui/Hud willPrioritizeExperienceInfo
 mixin net/minecraft/client/gui/Hud willPrioritizeJumpInfo
@@ -1038,6 +1040,7 @@ mixin net/minecraft/client/gui/screens/inventory/HangingSignEditScreen <init>
 mixin net/minecraft/client/gui/screens/inventory/InventoryScreen <init>
 mixin net/minecraft/client/gui/screens/inventory/InventoryScreen containerTick
 mixin net/minecraft/client/gui/screens/inventory/InventoryScreen extractBackground
+mixin net/minecraft/client/gui/screens/inventory/InventoryScreen extractEntityInInventoryFollowsMouse
 mixin net/minecraft/client/gui/screens/inventory/InventoryScreen extractRenderState
 mixin net/minecraft/client/gui/screens/inventory/InventoryScreen extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V
 mixin net/minecraft/client/gui/screens/inventory/InventoryScreen getRecipeBookButtonPosition
@@ -1214,8 +1217,11 @@ mixin net/minecraft/client/main/Main main
 mixin net/minecraft/client/main/Main main([Ljava/lang/String;)V
 mixin net/minecraft/client/model/AnimationUtils animateZombieArms
 mixin net/minecraft/client/model/BabyModelTransform apply
+mixin net/minecraft/client/model/HumanoidModel poseLeftArm
+mixin net/minecraft/client/model/HumanoidModel poseRightArm
 mixin net/minecraft/client/model/HumanoidModel setupAnim
 mixin net/minecraft/client/model/HumanoidModel setupAnim(Lnet/minecraft/client/renderer/entity/state/HumanoidRenderState;)V
+mixin net/minecraft/client/model/HumanoidModel setupAttackAnimation
 mixin net/minecraft/client/model/Model <init>
 mixin net/minecraft/client/model/Model renderToBuffer
 mixin net/minecraft/client/model/Model renderToBuffer(Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/mojang/blaze3d/vertex/VertexConsumer;III)V
@@ -1257,6 +1263,8 @@ mixin net/minecraft/client/model/object/equipment/ElytraModel setupAnim(Lnet/min
 mixin net/minecraft/client/model/object/skull/SkullModel setupAnim
 mixin net/minecraft/client/model/player/PlayerCapeModel setupAnim(Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;)V
 mixin net/minecraft/client/model/player/PlayerModel <init>
+mixin net/minecraft/client/model/player/PlayerModel createArmorMeshSet
+mixin net/minecraft/client/model/player/PlayerModel createMesh
 mixin net/minecraft/client/model/player/PlayerModel setupAnim
 mixin net/minecraft/client/model/player/PlayerModel setupAnim(Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;)V
 mixin net/minecraft/client/model/player/PlayerModel translateToHand(Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;Lnet/minecraft/world/entity/HumanoidArm;Lcom/mojang/blaze3d/vertex/PoseStack;)V
@@ -1484,6 +1492,7 @@ mixin net/minecraft/client/multiplayer/MultiPlayerGameMode lambda$startDestroyBl
 mixin net/minecraft/client/multiplayer/MultiPlayerGameMode lambda$useItem$0
 mixin net/minecraft/client/multiplayer/MultiPlayerGameMode lambda$useItemOn$0(Lorg/apache/commons/lang3/mutable/MutableObject;Lnet/minecraft/client/player/LocalPlayer;Lnet/minecraft/world/InteractionHand;Lnet/minecraft/world/phys/BlockHitResult;I)Lnet/minecraft/network/protocol/Packet;
 mixin net/minecraft/client/multiplayer/MultiPlayerGameMode performUseItemOn
+mixin net/minecraft/client/multiplayer/MultiPlayerGameMode releaseUsingItem
 mixin net/minecraft/client/multiplayer/MultiPlayerGameMode sameDestroyTarget
 mixin net/minecraft/client/multiplayer/MultiPlayerGameMode startDestroyBlock
 mixin net/minecraft/client/multiplayer/MultiPlayerGameMode startDestroyBlock(Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction;)Z
@@ -1694,12 +1703,21 @@ mixin net/minecraft/client/renderer/CubeMap registerTextures
 mixin net/minecraft/client/renderer/DynamicGpuData close
 mixin net/minecraft/client/renderer/DynamicGpuData reset
 mixin net/minecraft/client/renderer/EndFlashState calculateFlashParameters
+mixin net/minecraft/client/renderer/FirstPersonHandsAndItemsRenderer applyBrushTransform
+mixin net/minecraft/client/renderer/FirstPersonHandsAndItemsRenderer applyEatTransform
+mixin net/minecraft/client/renderer/FirstPersonHandsAndItemsRenderer applyItemArmAttackTransform
+mixin net/minecraft/client/renderer/FirstPersonHandsAndItemsRenderer applyItemArmTransform
+mixin net/minecraft/client/renderer/FirstPersonHandsAndItemsRenderer renderMap
+mixin net/minecraft/client/renderer/FirstPersonHandsAndItemsRenderer renderMapHand
 mixin net/minecraft/client/renderer/FirstPersonHandsAndItemsRenderer renderOneHandedMap
 mixin net/minecraft/client/renderer/FirstPersonHandsAndItemsRenderer renderPlayerArm
+mixin net/minecraft/client/renderer/FirstPersonHandsAndItemsRenderer renderPlayerHand
+mixin net/minecraft/client/renderer/FirstPersonHandsAndItemsRenderer renderTwoHandedMap
 mixin net/minecraft/client/renderer/FirstPersonHandsAndItemsRenderer submitArmWithItem
 mixin net/minecraft/client/renderer/FirstPersonHandsAndItemsRenderer submitArmWithItem(Lnet/minecraft/client/renderer/state/level/PlayerRenderState;Lnet/minecraft/client/renderer/state/level/FirstPersonHandsAndItemsRenderState;FFLnet/minecraft/world/InteractionHand;FLnet/minecraft/world/item/ItemStack;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;I)V
 mixin net/minecraft/client/renderer/FirstPersonHandsAndItemsRenderer submitHandsWithItems
 mixin net/minecraft/client/renderer/FirstPersonHandsAndItemsRenderer submitHandsWithItems(FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/PlayerRenderState;Lnet/minecraft/client/renderer/state/level/FirstPersonHandsAndItemsRenderState;)V
+mixin net/minecraft/client/renderer/FirstPersonHandsAndItemsRenderer swingArm
 mixin net/minecraft/client/renderer/GameRenderer <init>
 mixin net/minecraft/client/renderer/GameRenderer bobHurt
 mixin net/minecraft/client/renderer/GameRenderer bobView
@@ -2028,6 +2046,7 @@ mixin net/minecraft/client/renderer/entity/LivingEntityRenderer setupRotations
 mixin net/minecraft/client/renderer/entity/LivingEntityRenderer shouldShowName(Lnet/minecraft/world/entity/LivingEntity;D)Z
 mixin net/minecraft/client/renderer/entity/LivingEntityRenderer submit
 mixin net/minecraft/client/renderer/entity/LivingEntityRenderer submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V
+mixin net/minecraft/client/renderer/entity/NautilusRenderer extractRenderState
 mixin net/minecraft/client/renderer/entity/PaintingRenderer extractRenderState(Lnet/minecraft/world/entity/decoration/painting/Painting;Lnet/minecraft/client/renderer/entity/state/PaintingRenderState;F)V
 mixin net/minecraft/client/renderer/entity/PaintingRenderer submit(Lnet/minecraft/client/renderer/entity/state/PaintingRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V
 mixin net/minecraft/client/renderer/entity/PigRenderer <init>
@@ -2040,6 +2059,7 @@ mixin net/minecraft/client/renderer/entity/ThrownItemRenderer submit
 mixin net/minecraft/client/renderer/entity/VillagerRenderer <init>
 mixin net/minecraft/client/renderer/entity/VillagerRenderer extractRenderState(Lnet/minecraft/world/entity/npc/villager/Villager;Lnet/minecraft/client/renderer/entity/state/VillagerRenderState;F)V
 mixin net/minecraft/client/renderer/entity/VillagerRenderer getTextureLocation(Lnet/minecraft/client/renderer/entity/state/VillagerRenderState;)Lnet/minecraft/resources/Identifier;
+mixin net/minecraft/client/renderer/entity/ZombieNautilusRenderer extractRenderState
 mixin net/minecraft/client/renderer/entity/layers/CapeLayer submit
 mixin net/minecraft/client/renderer/entity/layers/CapeLayer submit(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;ILnet/minecraft/client/renderer/entity/state/AvatarRenderState;FF)V
 mixin net/minecraft/client/renderer/entity/layers/CapeLayer submit*

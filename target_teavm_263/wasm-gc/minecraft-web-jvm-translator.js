@@ -12876,7 +12876,8 @@ const isStat2=!!(sm&&_HOP.call(sm,name));
 if(!(publicOnly&&isStat2&&cur.isInterface&&cur!==cls)){
 const fnRef2=cur.methods[name];
 const isAbsIface2=!!(cur.isInterface&&!isStat2&&!hasExplicitAbs&&name!=="equals"&&name!=="hashCode"&&name!=="toString"&&!(fnRef2&&fnRef2.__isDefaultMethod));
-return rt._makeReflectMethod(cur.name,{name,descriptor:prefix+_LO,accessFlags:isStat2?(0x0001|ACC_STATIC):(isAbsIface2?0x0401:0x0001),annotations:[]});}}}
+const retDesc2=(fnRef2&&(fnRef2._jvmBool?"Z":fnRef2.__jvmRetDesc))||_LO;
+return rt._makeReflectMethod(cur.name,{name,descriptor:prefix+retDesc2,accessFlags:isStat2?(0x0001|ACC_STATIC):(isAbsIface2?0x0401:0x0001),annotations:[]});}}}
 if(sm&&(!publicOnly||!cur.isInterface||cur===cls)){
 const sks=_OK(sm);
 for(let i=0;i<sks.length;i++){
@@ -12884,7 +12885,11 @@ const k=sks[i],p=k.indexOf("(");
 if(p<=0||k.slice(0,p)!==name)continue;
 const md=k.slice(p);
 if(md.startsWith(prefix)||rt.canonicalizeDescriptor(md).startsWith(canonPrefix)){
-return rt._makeReflectMethod(cur.name,{name,descriptor:md,accessFlags:0x0001|ACC_STATIC,annotations:[]});}}}}
+return rt._makeReflectMethod(cur.name,{name,descriptor:md,accessFlags:0x0001|ACC_STATIC,annotations:[]});}}
+if(_HOP.call(sm,name)){
+const sFn=sm[name];
+const sRet=(sFn&&(sFn._jvmBool?"Z":sFn.__jvmRetDesc))||_LO;
+return rt._makeReflectMethod(cur.name,{name,descriptor:prefix+sRet,accessFlags:0x0001|ACC_STATIC,annotations:[]});}}}
 if(!publicOnly)break;
 if(cur.superName&&!(cur.isInterface&&cur.superName===_OBJ))queue.push(rt._resolveClassNoInit(cur.superName));
 if(cur.interfaces){
@@ -14405,7 +14410,11 @@ ite.cause=cause;
 ite.target=cause;
 throw ite;}
 if(pd.ret==="V")return null;
-return rt._adaptValue(res,pd.ret,_LO);},
+let out=rt._adaptValue(res,pd.ret,_LO);
+if(typeof out==="boolean")out=out?rt._boolTrue:rt._boolFalse;
+else if(typeof out==="number")out=rt._boxDouble(out);
+else if(typeof out==="bigint")out=rt._boxLong(out);
+return out;},
 "equals(Ljava/lang/Object;)Z"(o){
 return(o&&o.__cls===_JLR+"Method"
 &&o._owner===this._owner&&o._name===this._name&&o._descriptor===this._descriptor)?1:0;},
@@ -49679,7 +49688,14 @@ for(const nm of["lower","floor","ceiling","higher"]){
 nmM[nm+"Key(Ljava/lang/Object;)Ljava/lang/Object;"]=function(k){return g(this._uv,NM,nm+"Key","("+O+")"+O,[k]);};
 nmM[nm+"Entry(Ljava/lang/Object;)Ljava/util/Map$Entry;"]=function(k){return ent(g(this._uv,NM,nm+"Entry","("+O+")Ljava/util/Map$Entry;",[k]));};}
 _reg(UNM,{superName:USM,interfaces:[NM,_SER],methods:nmM});
+let emptyNavMap=null,emptyNavSet=null;
+const getEmptyNavMap=()=>emptyNavMap||(emptyNavMap=mkUV(UNM,_ni(_JU+"TreeMap",_EA)));
+const getEmptyNavSet=()=>emptyNavSet||(emptyNavSet=mkUV(UNS,_ni(_JU+"TreeSet",_EA)));
 regStatics(COLS,{
+"emptySortedMap()Ljava/util/SortedMap;"(){return getEmptyNavMap();},
+"emptyNavigableMap()Ljava/util/NavigableMap;"(){return getEmptyNavMap();},
+"emptySortedSet()Ljava/util/SortedSet;"(){return getEmptyNavSet();},
+"emptyNavigableSet()Ljava/util/NavigableSet;"(){return getEmptyNavSet();},
 "unmodifiableSortedSet(Ljava/util/SortedSet;)Ljava/util/SortedSet;"(s){return view(USS,s);},
 "unmodifiableNavigableSet(Ljava/util/NavigableSet;)Ljava/util/NavigableSet;"(s){return view(UNS,s);},
 "unmodifiableSortedMap(Ljava/util/SortedMap;)Ljava/util/SortedMap;"(m){return view(USM,m);},
@@ -78419,20 +78435,29 @@ engine.answer(CIF,"newLoop("+LA+")"+L,function(r,f,listeners){return loop(f,list
 engine.answer(CIF,"setLoopListeners("+L+LA+")V",function(r,f,o,listeners){o.l=listeners;});
 engine.answer(CIF,"generateUnrolled("+LA+")"+L,nothing);
 engine.answer(AE,"scheduleUpgrade(L"+CIF+";"+LA+")V",nothing);
+engine.answer(AE,"scheduleUpgrade(L"+CIF+";)V",nothing);
 engine.answer(SI,"defineStableEventClass()Ljava/lang/invoke/MethodHandle;",nothing);
 engine.answer(SI,"createEvent(Ljava/lang/Class;L"+CIF+";)L"+AE+";",function(r,type,f){
 rt.loadClass(SI);
 const o=make(stableClass(f)),s=rt.newInstance(SI),e=rt.newInstance(SE);
 s.object=o;
+s.factory=f;
 s._idle=o.t=loop(f,rt._newObjectArray(target(f).type,0));
 rt.invokeSpecial(e,SE,"<init>","(Ljava/lang/Class;Ljava/util/function/Function;L"+SI+";"+L+")V",[type,f,s,o]);
 return e;});
 const aim=function(s,to,current){
 s.object.t=to;
 s.current=current;
+s.lazy=0;
+s.pendingListeners=null;
 s.retargets=(s.retargets+1)|0;};
-engine.answer(SI,"target("+L+")V",function(r,s,to){if(to!==s.current)aim(s,to,to);});
-engine.answer(SI,"target(Ljava/lang/invoke/MethodHandle;"+L+")V",function(r,s,handle,to){aim(s,to===null?s._idle:to,to);});}
+engine.answer(SI,"target("+L+")V",function(r,s,to){if(to!==s.current||s.lazy)aim(s,to,to);});
+engine.answer(SI,"target(Ljava/lang/invoke/MethodHandle;"+L+")V",function(r,s,handle,to){aim(s,to===null?s._idle:to,to);});
+engine.answer(SI,"targetLoop("+LA+"L"+CIF+";)V",function(r,s,listeners,f){
+const fac=f||s.factory;
+if(s.loop){s.loop.l=listeners;}else{s.loop=loop(fac,listeners);}
+aim(s,s.loop,s.loop);});
+engine.answer(SI,"install("+L+")V",function(r,s,to){if(to!==s.current||s.lazy)aim(s,to,to);});}
 /** Wires exact Fabric API registration/mutation triggers to wake dormant mixins on demand. */
 function engineFabricDormant(rt,engine){
 if(!engine||typeof engine.watchCall!=="function"||!engine.mixins||engine.mixins.dormant.length===0)return;

@@ -9381,7 +9381,11 @@ _R(_JU+"Arrays",{staticMethods:arraysStatics});
 var colStatics={};
 colStatics.emptyList=function(){return makeListObj([]);};
 colStatics.emptyMap=function(){return _O(_JU+"HashMap",{_entries:[]});};
+colStatics.emptySortedMap=function(){return _O(_JU+"TreeMap",{_entries:[]});};
+colStatics.emptyNavigableMap=function(){return _O(_JU+"TreeMap",{_entries:[]});};
 colStatics.emptySet=function(){return _O(_JU+"HashSet",{_arr:[]});};
+colStatics.emptySortedSet=function(){return _O(_JU+"TreeSet",{_arr:[]});};
+colStatics.emptyNavigableSet=function(){return _O(_JU+"TreeSet",{_arr:[]});};
 colStatics.emptyIterator=function(){return _O(_JU+"Iterator",{_arr:[],_idx:0});};
 colStatics.singletonList=function(e){return makeListObj([e]);};
 colStatics.singleton=function(e){return _O(_JU+"HashSet",{_arr:[e]});};
@@ -19415,7 +19419,7 @@ else if(hookName==="screenBeforeRender"||hookName==="screenAfterRender"){
 res=inv(scr,(ev&&ev.guiGraphics)||getGuiGraphicsInstance(ctx),(ev&&ev.mouseX!==undefined?ev.mouseX:ctx._modScreenMouseX)|0,(ev&&ev.mouseY!==undefined?ev.mouseY:ctx._modScreenMouseY)|0,(ev&&ev.tickDelta)||0);}
 else if(hookName==="screenRemove"){res=inv(scr);}
 else{res=inv(scr);}
-if(isAllow&&(res===false||res===0)&&ev){ev.cancelled=true;}});
+if(isAllow&&res!==undefined&&res!==null&&(res===false||res===0||(typeof res==="object"&&!toBool(res)))&&ev){ev.cancelled=true;}});
 if(!scr._screenUnregs){scr._screenUnregs=[];}
 scr._screenUnregs.push(unreg);});
 scr._screenEvs[key]=evObj;
@@ -28664,8 +28668,12 @@ get(){return this._currentlyEnabled||(this._currentlyEnabled=makeJavaList(ctx,[]
 set(v){this._currentlyEnabled=v;}}},
 methods:{
 isOverlayVisible:_B(function(){return!!(ctx.getGameState(false)&&ctx.getGameState(false).debugOverlay);}),
-setOverlayVisible:NOOP_FN,
-isCurrentlyEnabled(){return false;},
+setOverlayVisible(v){var st=ctx.getGameState(false);if(st){st.debugOverlay=!!toBool(v);}},
+toggleDebugOverlay(){var st=ctx.getGameState(false);if(st){st.debugOverlay=!st.debugOverlay;}},
+isCurrentlyEnabled:_B(function(id){
+var cur=this._currentlyEnabled;
+if(id!==undefined&&cur&&typeof cur.contains==="function"){return!!toBool(cur.contains(id));}
+return!!(ctx.getGameState(false)&&ctx.getGameState(false).debugOverlay);}),
 getCurrentlyEnabled(){return this._currentlyEnabled||(this._currentlyEnabled=makeJavaList(ctx,[]));},
 save:NOOP_FN}});
 var debugEntryStatusStatics=ctx.regEnum(_MGC+"debug/DebugScreenEntryStatus",["NEVER","IN_OVERLAY","ALWAYS_ON"]);
@@ -28675,7 +28683,10 @@ minecraft:{get(){return getMinecraftInstance(ctx);}},
 font:{get(){return getFontInstance(ctx);}}},
 methods:{
 showDebugScreen:_B(function(){return!!(ctx.getGameState(false)&&ctx.getGameState(false).debugOverlay);}),
-isOverlayVisible(){return this.showDebugScreen();},
+isOverlayVisible:_B(function(){return!!(ctx.getGameState(false)&&ctx.getGameState(false).debugOverlay);}),
+showProfilerChart:RET_FALSE,
+showFpsCharts:RET_FALSE,
+showNetworkCharts:RET_FALSE,
 reset:NOOP_FN}});
 _R(_MR+"fog/FogData",{
 fields:{color:{get(){return this._color||(this._color=_O(_OJ+"Vector4f",{x:0.5,y:0.65,z:0.9,w:1.0}));},set(v){this._color=v;}}},
@@ -67074,36 +67085,47 @@ baseY+=24;}catch(_eRi2){}}}}}}}}catch(eSov){
 logHookErrorOnce(ctx0,"screenOverlayRender",scrClsStr,eSov);}finally{
 ctx0.dispatchDepth--;}
 return finishNativeCmdFrame(ctx0,gg,gw,gh,false);}
-function dispatchModOverlayMouseImpl(ctx0,type,gx,gy,btn,dx,dy){
+function dispatchModOverlayMouseImpl(ctx0,type,gx,gy,btn,dx,dy,modifiers,screenClass){
 var scr=ctx0&&ctx0._overlayScreenObj;
 if(!scr){return false;}
+if(screenClass&&ctx0._overlayScreenClass&&String(screenClass)!==ctx0._overlayScreenClass){
+cleanupOverlayScreenObj(ctx0);
+return false;}
 ctx0._modScreenMouseX=gx;
 ctx0._modScreenMouseY=gy;
 if(!hasRegisteredHooks(ctx0,"screenOverlayMouse")){return false;}
 var nb=normScreenMouseBtn(btn);
-var mbe=ctx0.makeObj(_MC+"input/MouseButtonEvent",{x:gx,y:gy,button:nb.sdl,modifiers:0});
-var ev={screen:scr,screenObj:scr,mouseEvent:mbe,x:gx,y:gy,button:nb.sdl,glfwButton:nb.glfw,dx:dx||0,dy:dy||0,cancelled:false,subType:""};
+var mods=toInt(modifiers||0);
+var mbe=ctx0.makeObj(_MC+"input/MouseButtonEvent",{x:gx,y:gy,button:nb.sdl,modifiers:mods});
+var ev={screen:scr,screenObj:scr,mouseEvent:mbe,x:gx,y:gy,button:nb.sdl,glfwButton:nb.glfw,modifiers:mods,dx:dx||0,dy:dy||0,cancelled:false,subType:""};
 if(type==="down"||type==="click"){
 ev.subType="amc";fireHooks(ctx0,"screenOverlayMouse",ev);
 if(ev.cancelled){return true;}
 ev.subType="bmc";fireHooks(ctx0,"screenOverlayMouse",ev);
-ev.subType="fmc";fireHooks(ctx0,"screenOverlayMouse",ev);}else if(type==="up"){
+ev.subType="fmc";fireHooks(ctx0,"screenOverlayMouse",ev);
+return false;}else if(type==="up"){
 ev.subType="amr";fireHooks(ctx0,"screenOverlayMouse",ev);
 if(ev.cancelled){return true;}
 ev.subType="bmr";fireHooks(ctx0,"screenOverlayMouse",ev);
-ev.subType="fmr";fireHooks(ctx0,"screenOverlayMouse",ev);}else if(type==="drag"){
+ev.subType="fmr";fireHooks(ctx0,"screenOverlayMouse",ev);
+return false;}else if(type==="drag"){
 ev.subType="amd";fireHooks(ctx0,"screenOverlayMouse",ev);
 if(ev.cancelled){return true;}
 ev.subType="bmd";fireHooks(ctx0,"screenOverlayMouse",ev);
-ev.subType="fmd";fireHooks(ctx0,"screenOverlayMouse",ev);}else if(type==="wheel"){
+ev.subType="fmd";fireHooks(ctx0,"screenOverlayMouse",ev);
+return false;}else if(type==="wheel"){
 ev.subType="ams";fireHooks(ctx0,"screenOverlayMouse",ev);
 if(ev.cancelled){return true;}
 ev.subType="bms";fireHooks(ctx0,"screenOverlayMouse",ev);
-ev.subType="fms";fireHooks(ctx0,"screenOverlayMouse",ev);}
-return!!ev.cancelled;}
-function dispatchModOverlayKeyImpl(ctx0,type,keyCode,scancode,mods,ch,isSdlPrimary){
+ev.subType="fms";fireHooks(ctx0,"screenOverlayMouse",ev);
+return false;}
+return false;}
+function dispatchModOverlayKeyImpl(ctx0,type,keyCode,scancode,mods,ch,isSdlPrimary,screenClass){
 var scr=ctx0&&ctx0._overlayScreenObj;
 if(!scr){return false;}
+if(screenClass&&ctx0._overlayScreenClass&&String(screenClass)!==ctx0._overlayScreenClass){
+cleanupOverlayScreenObj(ctx0);
+return false;}
 var resolvedKey=keyCode|0;
 if(isSdlPrimary&&resolvedKey>=0&&resolvedKey<512&&SDL_TO_GLFW[resolvedKey]!==undefined){
 resolvedKey=SDL_TO_GLFW[resolvedKey]|0;}
@@ -67115,19 +67137,21 @@ if(hasRegisteredHooks(ctx0,"screenOverlayChar")){
 fireHooks(ctx0,"screenOverlayChar",evC);
 if(evC.cancelled){return true;}
 evC.subType="bct";fireHooks(ctx0,"screenOverlayChar",evC);}
+var charConsumed=false;
 if(scr._focused&&scr._focused.__cls&&ctx0.rt&&ctx0.rt.definedClasses&&ctx0.rt.definedClasses.has(scr._focused.__cls)){
 try{
 var crF=invokeModScreenMethodSafe(ctx0,scr._focused,["charTyped"],
 ["(Lnet/minecraft/client/input/CharacterEvent;)Z","(CI)Z"],[[ce],[cp&0xffff,mods|0]]);
-if(crF.called&&toBool(crF.value)){evC.cancelled=true;}}catch(_eFc){}}
+if(crF.called&&toBool(crF.value)){charConsumed=true;evC.cancelled=true;}}catch(_eFc){}}
 if(hasRegisteredHooks(ctx0,"screenOverlayChar")){
 evC.subType="fct";fireHooks(ctx0,"screenOverlayChar",evC);}
-return!!evC.cancelled;}
+return charConsumed;}
 var ke=ctx0.makeObj(_MC+"input/KeyEvent",{key:resolvedKey,scancode:scancode|0,modifiers:mods|0});
 var evK={screen:scr,screenObj:scr,keyEvent:ke,key:resolvedKey,scancode:scancode|0,modifiers:mods|0,cancelled:false,subType:""};
 var hasKeyHook=hasRegisteredHooks(ctx0,"screenOverlayKey");
 var hasModFocus=!!(scr._focused&&scr._focused.__cls&&ctx0.rt&&ctx0.rt.definedClasses&&ctx0.rt.definedClasses.has(scr._focused.__cls));
 if(!hasKeyHook&&!hasModFocus){return false;}
+var keyConsumed=false;
 if(type==="down"){
 if(hasKeyHook){
 evK.subType="akp";fireHooks(ctx0,"screenOverlayKey",evK);
@@ -67137,7 +67161,7 @@ if(hasModFocus){
 try{
 var krF=invokeModScreenMethodSafe(ctx0,scr._focused,["keyPressed"],
 ["(Lnet/minecraft/client/input/KeyEvent;)Z","(III)Z"],[[ke],[resolvedKey,scancode|0,mods|0]]);
-if(krF.called&&toBool(krF.value)){evK.cancelled=true;}}catch(_eFk){}}
+if(krF.called&&toBool(krF.value)){keyConsumed=true;evK.cancelled=true;}}catch(_eFk){}}
 if(hasKeyHook){evK.subType="fkp";fireHooks(ctx0,"screenOverlayKey",evK);}}else if(type==="up"){
 if(hasKeyHook){
 evK.subType="akr";fireHooks(ctx0,"screenOverlayKey",evK);
@@ -67147,9 +67171,9 @@ if(hasModFocus){
 try{
 var krU=invokeModScreenMethodSafe(ctx0,scr._focused,["keyReleased"],
 ["(Lnet/minecraft/client/input/KeyEvent;)Z","(III)Z"],[[ke],[resolvedKey,scancode|0,mods|0]]);
-if(krU.called&&toBool(krU.value)){evK.cancelled=true;}}catch(_eFku){}}
+if(krU.called&&toBool(krU.value)){keyConsumed=true;evK.cancelled=true;}}catch(_eFku){}}
 if(hasKeyHook){evK.subType="fkr";fireHooks(ctx0,"screenOverlayKey",evK);}}
-return!!evK.cancelled;}
+return keyConsumed;}
 function renderHudOverlayImpl(renderCtx){
 var ctx=(renderCtx&&renderCtx.rt&&renderCtx.rt.__bridgeCtx)||activeBridgeCtx;
 if(!ctx){return;}
@@ -69241,10 +69265,12 @@ renderModHudNative(guiW,guiH,tickDelta){
 return activeBridgeCtx?renderModHudNativeImpl(activeBridgeCtx,guiW,guiH,tickDelta):0;},
 renderModScreenOverlayNative(screenClass,guiW,guiH,mouseX,mouseY,tickDelta,leftPos,topPos,imageW,imageH,hoveredSlotIdx,hoveredItemId,hoveredItemCount,hoveredItemDamage,hoveredItemMaxDamage,hoveredFoodNut,hoveredFoodSat,hoveredFoodAlways,hoveredConsumable){
 return activeBridgeCtx?renderModScreenOverlayNativeImpl(activeBridgeCtx,screenClass,guiW,guiH,mouseX,mouseY,tickDelta,leftPos,topPos,imageW,imageH,hoveredSlotIdx,hoveredItemId,hoveredItemCount,hoveredItemDamage,hoveredItemMaxDamage,hoveredFoodNut,hoveredFoodSat,hoveredFoodAlways,hoveredConsumable):0;},
-dispatchModOverlayMouse(type,guiX,guiY,button,deltaX,deltaY){
-return activeBridgeCtx?dispatchModOverlayMouseImpl(activeBridgeCtx,type,toNum(guiX),toNum(guiY),toInt(button),toNum(deltaX||0),toNum(deltaY||0)):false;},
-dispatchModOverlayKey(type,glfwKey,scancode,mods,ch,isSdlPrimary){
-return activeBridgeCtx?dispatchModOverlayKeyImpl(activeBridgeCtx,type,toInt(glfwKey),toInt(scancode||0),toInt(mods||0),ch?String(ch):"",!!isSdlPrimary):false;},
+clearOverlayScreen(){
+if(activeBridgeCtx){cleanupOverlayScreenObj(activeBridgeCtx);}},
+dispatchModOverlayMouse(type,guiX,guiY,button,deltaX,deltaY,modifiers,screenClass){
+return activeBridgeCtx?dispatchModOverlayMouseImpl(activeBridgeCtx,type,toNum(guiX),toNum(guiY),toInt(button),toNum(deltaX||0),toNum(deltaY||0),toInt(modifiers||0),screenClass?String(screenClass):""):false;},
+dispatchModOverlayKey(type,glfwKey,scancode,mods,ch,isSdlPrimary,screenClass){
+return activeBridgeCtx?dispatchModOverlayKeyImpl(activeBridgeCtx,type,toInt(glfwKey),toInt(scancode||0),toInt(mods||0),ch?String(ch):"",!!isSdlPrimary,screenClass?String(screenClass):""):false;},
 renderModScreenNative(guiW,guiH,mouseX,mouseY,partialTick){
 return activeBridgeCtx?renderModScreenNativeImpl(activeBridgeCtx,guiW,guiH,mouseX,mouseY,partialTick):0;},
 resizeModScreen(w,h){
