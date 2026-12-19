@@ -1,13 +1,23 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.46",
+  "version": "26.3.3-beta.47",
   "minecraftVersion": "26.3",
-  "releaseDate": "2026-12-18",
+  "releaseDate": "2026-12-19",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
   "downloadUrl": "https://chiikabu.moe/minecraft/download",
   "offlineHtmlUrl": "https://chiikabu.moe/minecraft/download",
   "offlineSilentHtmlUrl": "https://chiikabu.moe/minecraft/download-silent",
   "releases": [
+    {
+      "version": "26.3.3-beta.47",
+      "date": "2026-12-19",
+      "changes": [
+        "Added Minecraft 1.20.x Fabric and Forge mod discovery, bytecode remapping, and runtime compatibility.",
+        "Added 1.21-to-26.3 datapack normalization and server reload listener support for modded content.",
+        "Fixed zoomed-in FOV, missing Creative tab items, and custom 3D item rendering in 1.21 mods.",
+        "Added first-person custom viewmodel, hand animation, tooltip, input, and Refit screen compatibility."
+      ]
+    },
     {
       "version": "26.3.3-beta.46",
       "date": "2026-12-18",
