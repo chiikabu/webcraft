@@ -687,3 +687,149 @@ test("engine mode bridges NeoForgeConfigRegistry v4->v5, Identifier$Serializer, 
         [fakeItem]);
     assert.equal(gotRen, fakeRen);
 });
+
+test("1.21 -> 26.3 runtime compat: comp_N pack section, SLF4J Marker, VertexConsumer/Tooltip/Screens bridges, and legacy datapack normalizer", () => {
+    const ctx = makeCtx(true);
+    const T = ctx.EaglerJvmTranslator;
+    // 1. Section K (record component comp_<N>) remaps in bytecode constant pool.
+    const packText = [
+        "C",
+        "class_2960\t~resources/Identifier",
+        "M",
+        "1\tfoo",
+        "F",
+        "2\tbar",
+        "S",
+        "3\tbaz",
+        "G",
+        "4\tqux",
+        "K",
+        "1042\ttexturePath",
+    ].join("\n") + "\n";
+    assert.equal(T.loadIntermediaryPack(new Uint8Array(zlib.gzipSync(Buffer.from(packText, "utf8")))), true);
+    assert.equal(T.remapCompatUtf8("comp_1042", true, false), "texturePath");
+    const clsBytes = makeSimpleClassBytes("test/RecordUser", "java/lang/Object", ["comp_1042", "()Lnet/minecraft/class_2960;"]);
+    const remapped = T.remap262ClassBytes(clsBytes, true, true);
+    const utf8s = [];
+    const cpCount = (remapped[8] << 8) | remapped[9];
+    for (let i = 1, pos = 10; i < cpCount; i++) {
+        const tag = remapped[pos];
+        if (tag === 1) {
+            const len = (remapped[pos + 1] << 8) | remapped[pos + 2];
+            utf8s.push(Buffer.from(remapped.subarray(pos + 3, pos + 3 + len)).toString("utf8"));
+            pos += 3 + len;
+        } else if (tag === 7 || tag === 8 || tag === 16 || tag === 19 || tag === 20) pos += 3;
+        else if (tag === 15) pos += 4;
+        else if (tag === 5 || tag === 6) { pos += 9; i++; }
+        else pos += 5;
+    }
+    assert.ok(utf8s.includes("texturePath"), "comp_1042 should remap to texturePath via section K");
+    assert.ok(utf8s.includes("()Lnet/minecraft/resources/Identifier;"));
+
+    // 2. Engine runtime + bridge checks: SLF4J Marker stripping, _onDefineClass bridges (Screens, VertexConsumer, ClientTooltipComponent).
+    const em = T.engineMods({
+        side: "client",
+        table: { allocs: [], classes: [], strings: [] },
+        jars: [],
+    });
+    const rt = em.runtime;
+    em.attach(new Proxy({}, {
+        get(_t, prop) {
+            if (prop === "x_fsMount" || prop === "x_initializeClass") return undefined;
+            if (prop === "x_thread" || prop === "x_peerClass" || prop === "x_classOf") return () => ({});
+            if (prop === "x_peer") return (v) => ({ _v: v });
+            return () => 0;
+        },
+    }));
+    em.load();
+
+    // SLF4J Marker overloads strip Marker arg and format message without leaking Marker object.
+    const logger = rt.invokeStatic("org/slf4j/LoggerFactory", "getLogger", "(Ljava/lang/String;)Lorg/slf4j/Logger;", ["test.marker"]);
+    const marker = rt.invokeStatic("org/slf4j/MarkerFactory", "getMarker", "(Ljava/lang/String;)Lorg/slf4j/Marker;", ["COMPAT"]);
+    assert.doesNotThrow(() => {
+        rt.invokeInterface(logger, "org/slf4j/Logger", "info", "(Lorg/slf4j/Marker;Ljava/lang/String;Ljava/lang/Object;)V", [marker, "loaded {}", 42]);
+    });
+
+    // Fabric API Screens 1.21 -> 26.3 static aliases (getClient/getButtons/getTextRenderer -> getMinecraft/getWidgets/getFont).
+    const fakeMc = { __cls: "net/minecraft/client/Minecraft" };
+    const fakeFont = { __cls: "net/minecraft/client/gui/Font" };
+    const fakeWidgets = { __cls: "java/util/ArrayList" };
+    const screensCls = {
+        name: "net/fabricmc/fabric/api/client/screen/v1/Screens",
+        superName: "java/lang/Object",
+        interfaces: [],
+        isNative: false,
+        isInterface: false,
+        methodDefs: {
+            "getMinecraft(Lnet/minecraft/client/gui/screens/Screen;)Lnet/minecraft/client/Minecraft;": { name: "getMinecraft", descriptor: "(Lnet/minecraft/client/gui/screens/Screen;)Lnet/minecraft/client/Minecraft;", accessFlags: 9 },
+            "getWidgets(Lnet/minecraft/client/gui/screens/Screen;)Ljava/util/List;": { name: "getWidgets", descriptor: "(Lnet/minecraft/client/gui/screens/Screen;)Ljava/util/List;", accessFlags: 9 },
+            "getFont(Lnet/minecraft/client/gui/screens/Screen;)Lnet/minecraft/client/gui/Font;": { name: "getFont", descriptor: "(Lnet/minecraft/client/gui/screens/Screen;)Lnet/minecraft/client/gui/Font;", accessFlags: 9 },
+        },
+        methods: {
+            "getMinecraft(Lnet/minecraft/client/gui/screens/Screen;)Lnet/minecraft/client/Minecraft;": () => fakeMc,
+            "getWidgets(Lnet/minecraft/client/gui/screens/Screen;)Ljava/util/List;": () => fakeWidgets,
+            "getFont(Lnet/minecraft/client/gui/screens/Screen;)Lnet/minecraft/client/gui/Font;": () => fakeFont,
+        },
+    };
+    rt.definedClasses.set(screensCls.name, screensCls);
+    rt._onDefineClass(screensCls);
+    assert.equal(rt.invokeStatic(screensCls.name, "getClient", "(Lnet/minecraft/client/gui/screens/Screen;)Lnet/minecraft/client/Minecraft;", [null]), fakeMc);
+    assert.equal(rt.invokeStatic(screensCls.name, "getButtons", "(Lnet/minecraft/client/gui/screens/Screen;)Ljava/util/List;", [null]), fakeWidgets);
+    assert.equal(rt.invokeStatic(screensCls.name, "getTextRenderer", "(Lnet/minecraft/client/gui/screens/Screen;)Lnet/minecraft/client/gui/Font;", [null]), fakeFont);
+
+    // 1.21 VertexConsumer subclass gets 26.3 setColor(I), setUv3(FF), setLineWidth(F) bridges.
+    const colorCalls = [];
+    const vcCls = {
+        name: "test/LegacyVertexConsumer",
+        superName: "java/lang/Object",
+        interfaces: ["com/mojang/blaze3d/vertex/VertexConsumer"],
+        isNative: false,
+        isInterface: false,
+        methodDefs: {
+            "setColor(IIII)Lcom/mojang/blaze3d/vertex/VertexConsumer;": { name: "setColor", descriptor: "(IIII)Lcom/mojang/blaze3d/vertex/VertexConsumer;", accessFlags: 1 },
+        },
+        methods: {
+            "setColor(IIII)Lcom/mojang/blaze3d/vertex/VertexConsumer;": function(r, g, b, a) { colorCalls.push([r, g, b, a]); return this; },
+        },
+    };
+    rt.definedClasses.set(vcCls.name, vcCls);
+    rt._onDefineClass(vcCls);
+    const vcObj = { __cls: vcCls.name };
+    assert.equal(rt.invokeVirtual(vcObj, "setColor", "(I)Lcom/mojang/blaze3d/vertex/VertexConsumer;", [0x80112233 | 0]), vcObj);
+    assert.deepEqual(colorCalls, [[0x11, 0x22, 0x33, 0x80]]);
+    assert.equal(rt.invokeVirtual(vcObj, "setUv3", "(FF)Lcom/mojang/blaze3d/vertex/VertexConsumer;", [0.5, 0.5]), vcObj);
+    assert.equal(rt.invokeVirtual(vcObj, "setLineWidth", "(F)Lcom/mojang/blaze3d/vertex/VertexConsumer;", [2.0]), vcObj);
+
+    // 1.21 ClientTooltipComponent subclass gets 26.3 getHeight(Font)I, extractImage, extractText bridges.
+    const tipCls = {
+        name: "test/LegacyTooltip",
+        superName: "java/lang/Object",
+        interfaces: ["net/minecraft/client/gui/screens/inventory/tooltip/ClientTooltipComponent"],
+        isNative: false,
+        isInterface: false,
+        methodDefs: {
+            "getHeight()I": { name: "getHeight", descriptor: "()I", accessFlags: 1 },
+            "renderImage(Lnet/minecraft/client/gui/Font;IILnet/minecraft/client/gui/GuiGraphicsExtractor;)V": { name: "renderImage", descriptor: "(Lnet/minecraft/client/gui/Font;IILnet/minecraft/client/gui/GuiGraphicsExtractor;)V", accessFlags: 1 },
+            "renderText(Lnet/minecraft/client/gui/Font;IILorg/joml/Matrix4f;Lnet/minecraft/client/renderer/MultiBufferSource$BufferSource;)V": { name: "renderText", descriptor: "(Lnet/minecraft/client/gui/Font;IILorg/joml/Matrix4f;Lnet/minecraft/client/renderer/MultiBufferSource$BufferSource;)V", accessFlags: 1 },
+        },
+        methods: {
+            "getHeight()I": () => 36,
+            "renderImage(Lnet/minecraft/client/gui/Font;IILnet/minecraft/client/gui/GuiGraphicsExtractor;)V": () => {},
+            "renderText(Lnet/minecraft/client/gui/Font;IILorg/joml/Matrix4f;Lnet/minecraft/client/renderer/MultiBufferSource$BufferSource;)V": () => {},
+        },
+    };
+    rt.definedClasses.set(tipCls.name, tipCls);
+    rt._onDefineClass(tipCls);
+    const tipObj = { __cls: tipCls.name };
+    assert.equal(rt.invokeVirtual(tipObj, "getHeight", "(Lnet/minecraft/client/gui/Font;)I", [fakeFont]), 36);
+    assert.ok(tipCls.methodDefs["extractImage(Lnet/minecraft/client/gui/Font;IIIILnet/minecraft/client/gui/GuiGraphicsExtractor;)V"]);
+    assert.ok(tipCls.methodDefs["extractText(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/gui/Font;II)V"]);
+
+    // Key 1.21 -> 26.3 shims present in translator source (first-person BIRR, AvatarRenderer, ModelPart.getAllParts, AbstractWidget, runTick bridge, legacy recipe map).
+    assert.ok(translatorSource.includes("_LEGACY_RECIPE_REF_MAP"));
+    assert.ok(translatorSource.includes('rt._lookupMethodHierarchy(rCls,"renderFirstPerson",fpDesc,true)'));
+    assert.ok(translatorSource.includes('c.name==="net/minecraft/client/renderer/entity/player/AvatarRenderer"'));
+    assert.ok(translatorSource.includes('c.name==="net/minecraft/client/model/geom/ModelPart"'));
+    assert.ok(translatorSource.includes('renderScrollingString'));
+    assert.ok(translatorSource.includes('collectDroppedInputMixins(MC_C,"(ZL"+CI+";)V",["runTick","method_1523"],true)'));
+});

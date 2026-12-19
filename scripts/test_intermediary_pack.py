@@ -48,20 +48,30 @@ class IntermediaryPackTest(unittest.TestCase):
         self.assertEqual(srg_m, {8099: "registerGoals", 9001: "canAttack"})
         self.assertEqual(srg_f, {21345: "goalSelector"})
 
-    def test_is_current_pack_requires_srg_section(self) -> None:
+    def test_is_current_pack_requires_comp_section(self) -> None:
         old_raw = ("C\n" + "class_1\t~Foo\n" * 1500).encode("utf-8")
         old_gz = gzip.compress(old_raw, mtime=0)
-        new_raw = old_raw + b"S\n8099\tregisterGoals\nG\n21345\tgoalSelector\n"
+        new_raw = old_raw + b"S\n8099\tregisterGoals\nG\n21345\tgoalSelector\nK\n123\tvalue\n"
         new_gz = gzip.compress(new_raw, mtime=0)
         # Pad raw bytes with varied keys so gzip exceeds the >10KB sanity floor
         varied = ("C\n" + "".join(f"class_{i}\t~pkg_{i % 97}/Cls{i}_{i * 7919}\n" for i in range(2500))).encode("utf-8")
-        old_big = gzip.compress(varied, mtime=0)
-        new_big = gzip.compress(varied + b"S\n8099\tregisterGoals\nG\n21345\tgoalSelector\n", mtime=0)
+        old_big = gzip.compress(varied + b"S\n8099\tregisterGoals\nG\n21345\tgoalSelector\n", mtime=0)
+        new_big = gzip.compress(varied + b"S\n8099\tregisterGoals\nG\n21345\tgoalSelector\nK\n123\tvalue\n", mtime=0)
         self.assertGreater(len(old_big), 10000)
         self.assertFalse(intermediary_pack._is_current_pack(old_big))
         self.assertTrue(intermediary_pack._is_current_pack(new_big))
         self.assertFalse(intermediary_pack._is_current_pack(old_gz))
         self.assertFalse(intermediary_pack._is_current_pack(new_gz))
+
+    def test_rename_263_includes_core_121_class_renames(self) -> None:
+        r = intermediary_pack.RENAME_263
+        self.assertEqual(r["net/minecraft/util/FastColor"], "net/minecraft/util/ARGB")
+        self.assertEqual(r["net/minecraft/util/FastColor$ARGB32"], "net/minecraft/util/ARGB")
+        self.assertEqual(r["net/minecraft/client/renderer/LightTexture"], "net/minecraft/util/LightCoordsUtil")
+        self.assertEqual(
+            r["net/minecraft/world/item/crafting/SimpleCraftingRecipeSerializer"],
+            "net/minecraft/world/item/crafting/RecipeSerializer",
+        )
 
 
 if __name__ == "__main__":

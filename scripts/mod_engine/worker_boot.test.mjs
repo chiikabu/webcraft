@@ -265,8 +265,8 @@ test("bridge Window singleton supplies getGuiScaledWidth even in _engine mode",(
     assert.ok(/w\.getGuiScaledHeight=/.test(winSection[0]));
 });
 
-test("translator prepareMixinCache includes incremental v10 per-target reuse with mixin interface pairing",()=>{
-    assert.ok(source.includes('const incKey="v10:"+side+":"+pd[0]+":"+pd[1]+":"+pd[2];'));
+test("translator prepareMixinCache includes incremental v12 per-target reuse with mixin interface pairing",()=>{
+    assert.ok(source.includes('const incKey="v12:"+side+":"+pd[0]+":"+pd[1]+":"+pd[2];'));
     assert.ok(source.includes("function analyzeStaticTargets()"));
     assert.ok(source.includes("function collectMixinInterfaceClasses()"));
     assert.ok(source.includes("function isWebUiTakeoverMixin(parsedMx)"));

@@ -21,7 +21,7 @@ SRG_VERSIONS = (
         "1.20.1-20230612.114412/mcp_config-1.20.1-20230612.114412.zip",
     ),
 )
-PACK_FORMAT_MARK = b"\nS\n"
+PACK_FORMAT_MARK = b"\nK\n"
 USER_AGENT = "Webcraft/26.3"
 PRIMS = {
     "void": "V",
@@ -45,7 +45,9 @@ RENAME_263 = {
     "net/minecraft/client/renderer/block/model/ItemTransform$Deserializer": "net/minecraft/client/resources/model/cuboid/ItemTransform$Deserializer",
     "net/minecraft/client/renderer/block/model/ItemTransforms": "net/minecraft/client/resources/model/cuboid/ItemTransforms",
     "net/minecraft/client/renderer/block/model/ItemTransforms$Deserializer": "net/minecraft/client/resources/model/cuboid/ItemTransforms$Deserializer",
+    "net/minecraft/util/FastColor": "net/minecraft/util/ARGB",
     "net/minecraft/util/FastColor$ARGB32": "net/minecraft/util/ARGB",
+    "net/minecraft/client/renderer/LightTexture": "net/minecraft/util/LightCoordsUtil",
     "net/minecraft/world/level/BlockAndTintGetter": "net/minecraft/client/renderer/block/BlockAndTintGetter",
     "net/minecraft/advancements/criterion/EntityPredicate": "net/minecraft/advancements/predicates/entity/EntityPredicate",
     "net/minecraft/advancements/criterion/EntityPredicate$Builder": "net/minecraft/advancements/predicates/entity/EntityPredicate$Builder",
@@ -58,6 +60,7 @@ RENAME_263 = {
     "net/minecraft/resources/HolderSetCodec": "net/minecraft/core/registries/codec/HolderSetCodec",
     "net/minecraft/core/cauldron/CauldronInteraction$InteractionMap": "net/minecraft/core/cauldron/CauldronInteraction$Dispatcher",
     "net/minecraft/client/renderer/RenderType": "net/minecraft/client/renderer/rendertype/RenderType",
+    "net/minecraft/world/item/crafting/SimpleCraftingRecipeSerializer": "net/minecraft/world/item/crafting/RecipeSerializer",
 }
 BLAZE3D_TO_RENDERPEARL_RE = re.compile(
     r"^com/mojang/blaze3d/(?:"
@@ -143,6 +146,7 @@ def build_pack_bytes(
     cls_map: dict[str, str] = {}
     meth_map: dict[int, str] = {}
     fld_map: dict[int, str] = {}
+    comp_map: dict[int, str] = {}
     srg_meth_map: dict[int, str] = {}
     srg_fld_map: dict[int, str] = {}
 
@@ -215,6 +219,10 @@ def build_pack_bytes(
                     moj_m = obf_to_moj_mth.get((cur_c_obf, obf_m, obf_desc))
                     if moj_m:
                         meth_map[int(inter_m[7:])] = moj_m
+                elif inter_m.startswith("comp_"):
+                    moj_m = obf_to_moj_mth.get((cur_c_obf, obf_m, obf_desc))
+                    if moj_m:
+                        comp_map[int(inter_m[5:])] = moj_m
             elif line.startswith("\tf\t"):
                 parts = line.split("\t")
                 obf_f, inter_f = parts[3], parts[4]
@@ -222,6 +230,10 @@ def build_pack_bytes(
                     moj_f = obf_to_moj_fld.get((cur_c_obf, obf_f))
                     if moj_f:
                         fld_map[int(inter_f[6:])] = moj_f
+                elif inter_f.startswith("comp_"):
+                    moj_f = obf_to_moj_fld.get((cur_c_obf, obf_f))
+                    if moj_f:
+                        comp_map.setdefault(int(inter_f[5:]), moj_f)
 
         srg_url = srg_by_ver.get(ver)
         if srg_url:
@@ -249,6 +261,9 @@ def build_pack_bytes(
     lines.append("G")
     for k in sorted(srg_fld_map):
         lines.append(f"{k}\t{srg_fld_map[k]}")
+    lines.append("K")
+    for k in sorted(comp_map):
+        lines.append(f"{k}\t{comp_map[k]}")
     raw = ("\n".join(lines) + "\n").encode("utf-8")
     return gzip.compress(raw, compresslevel=9, mtime=0)
 

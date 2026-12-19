@@ -5327,10 +5327,10 @@ close(){
 var s=streamSource(this);
 if(s!==this&&s.__cls!==undefined&&!streamPlain(s)){rt.invokeVirtual(s,"close","()V",[]);}},
 readAllBytes(){
-if(STREAM_PASS[this.__cls]!==true){return streamReadAllVirtual(this);}
-var out=[],b;
-while((b=streamReadByte(this))!==-1){out.push((b<<24)>>24);}
-return makeByteArray(rt,out);}};
+if(STREAM_PASS[this.__cls]===true){
+var s=streamSource(this);
+if(streamPlain(s)){var p0=s._pos|0;var sl=s._bytes.subarray(p0);s._pos=s._bytes.length;return makeByteArray(rt,sl);}}
+return streamReadAllVirtual(this);}};
 _R(_JI+"FilterInputStream",{superName:_JI+"InputStream",methods:filterInMethods});
 _R(_JI+"BufferedInputStream",{superName:_JI+"FilterInputStream",methods:filterInMethods});
 var dataInDv=new DataView(new ArrayBuffer(8));
@@ -5405,7 +5405,14 @@ for(var i=0;i<n;i++){out+=String.fromCharCode(a[i]);}}
 return out;}
 function ioReadAllBytesU8(ins){
 if(!ins){return new Uint8Array(0);}
+if(streamPlain(ins)){
+var p0=ins._pos|0;
+var sl=ins._bytes.subarray(p0);
+ins._pos=ins._bytes.length;
+return sl instanceof Uint8Array?sl.slice():new Uint8Array(sl);}
 var arr=unwrapArray(rt.invokeVirtual(ins,"readAllBytes","()[B",[]))||[];
+if(arr instanceof Uint8Array){return arr.slice();}
+if(arr instanceof Int8Array){return new Uint8Array(arr.buffer,arr.byteOffset,arr.byteLength).slice();}
 var u8=new Uint8Array(arr.length);
 for(var i=0;i<arr.length;i++){u8[i]=arr[i]&0xff;}
 return u8;}
@@ -6107,27 +6114,8 @@ flush:NOOP_FN,
 close:NOOP_FN}});
 function decodeStreamToUtf8(ins){
 if(!ins||typeof ins!=="object"){return "";}
-var cur=ins;
-for(var depth=0;depth<6&&cur&&!cur._bytes&&cur._in;depth++){cur=cur._in;}
-if(cur&&cur._bytes){
-var p0=cur._pos|0;
-var slice=p0>0?cur._bytes.subarray(p0):cur._bytes;
-cur._pos=cur._bytes.length;
-return VFS.decodeUtf8(slice);}
-if(typeof ins.readAllBytes==="function"){
-var b=unwrapArray(ins.readAllBytes())||new Uint8Array(0);
-var u8=new Uint8Array(b.length);
-for(var i=0;i<b.length;i++){u8[i]=b[i]&0xff;}
-return VFS.decodeUtf8(u8);}
-if(typeof ins.read==="function"){
-var chunks=[],total=0,ch;
-while(total<4194304){
-ch=ins.read();
-if(typeof ch!=="number"||ch<0){break;}
-chunks.push(ch&0xff);
-total++;}
-return chunks.length?VFS.decodeUtf8(new Uint8Array(chunks)):"";}
-return "";}
+var u8=readInputStreamAllBytes(ins);
+return u8&&u8.length?VFS.decodeUtf8(u8):"";}
 _R(_JI+"InputStreamReader",{
 superName:_JI+"Reader",
 methods:{
@@ -6697,11 +6685,28 @@ filesStatics.createFile=function(p){
 VFS.writeString(pStr(p),"",false);
 return p&&p._path?p:makePathObj(pStr(p));};
 function readInputStreamAllBytes(src){
-if(!src){return null;}
-if(src._bytes){return(src._pos>0)?src._bytes.slice(src._pos):src._bytes;}
+if(!src||typeof src!=="object"){return null;}
+if(streamPlain(src)){
+var p0=src._pos|0;
+var sl=src._bytes.subarray(p0);
+src._pos=src._bytes.length;
+return sl instanceof Uint8Array?sl.slice():new Uint8Array(sl);}
+if(src.__cls&&rt&&typeof rt.invokeVirtual==="function"){
+return ioReadAllBytesU8(src);}
+if(src._bytes&&(src._bytes instanceof Uint8Array||ArrayBuffer.isView(src._bytes))){
+var p1=src._pos|0;
+var out0=new Uint8Array(src._bytes.buffer,src._bytes.byteOffset+p1,Math.max(0,src._bytes.byteLength-p1)).slice();
+src._pos=src._bytes.byteLength;
+return out0;}
 if(typeof src.readAllBytes==="function"){
 var r0=src.readAllBytes();
-if(r0!==null&&r0!==undefined){return(r0 instanceof Uint8Array)?r0:(ArrayBuffer.isView(r0)?new Uint8Array(r0.buffer,r0.byteOffset,r0.byteLength):new Uint8Array(unwrapArray(r0)||[]));}}
+if(r0!==null&&r0!==undefined){
+var a0=unwrapArray(r0);
+if(a0 instanceof Uint8Array){return a0.slice();}
+if(a0 instanceof Int8Array){return new Uint8Array(a0.buffer,a0.byteOffset,a0.byteLength).slice();}
+var o0=new Uint8Array(a0?a0.length:0);
+if(a0){for(var i0=0;i0<a0.length;i0++){o0[i0]=a0[i0]&0xff;}}
+return o0;}}
 if(typeof src.read==="function"){
 var chunks=[],b0;
 while((b0=toInt(src.read()))>=0){chunks.push(b0&0xff);}
@@ -6751,11 +6756,11 @@ else if(inVfs){VFS.copyRaw(sp,dp);}
 else{VFS.writeBytes(dp,b,false);}
 return dst&&dst._path?dst:makePathObj(dp);};
 filesStatics.copy=function(src,dst){
-if(src&&typeof src==="object"&&src._path===undefined&&(src._bytes||typeof src.read==="function"||typeof src.readAllBytes==="function")){
-return filesStatics["copy(Ljava/io/InputStream;Ljava/nio/file/Path;[Ljava/nio/file/CopyOption;)J"](src,dst);}
-if(dst&&typeof dst==="object"&&dst._path===undefined&&typeof dst.write==="function"){
+if(src&&typeof src==="object"&&src._path===undefined&&(src._bytes||typeof src.read==="function"||typeof src.readAllBytes==="function"||(src.__cls&&rt&&rt.isInstance(src,_JI+"InputStream")))){
+return filesStatics["copy(Ljava/io/InputStream;Ljava/nio/file/Path;[Ljava/nio/file/CopyOption;)J"].apply(null,arguments);}
+if(dst&&typeof dst==="object"&&dst._path===undefined&&(typeof dst.write==="function"||(dst.__cls&&rt&&rt.isInstance(dst,_JI+"OutputStream")))){
 return filesStatics["copy(Ljava/nio/file/Path;Ljava/io/OutputStream;)J"](src,dst);}
-return filesStatics["copy(Ljava/nio/file/Path;Ljava/nio/file/Path;[Ljava/nio/file/CopyOption;)Ljava/nio/file/Path;"](src,dst);};
+return filesStatics["copy(Ljava/nio/file/Path;Ljava/nio/file/Path;[Ljava/nio/file/CopyOption;)Ljava/nio/file/Path;"].apply(null,arguments);};
 filesStatics.move=function(src,dst){
 var sp=pStr(src),dp=pStr(dst),o=ioCopyOpts(arguments,2);
 if(!VFS.exists(sp)){throw rt.makeException(_JN+"file/NoSuchFileException",sp);}
@@ -13415,9 +13420,7 @@ var a=unwrapArray(bytes);
 if(a&&typeof os.write==="function"){os.write(bytes,0,a.length);}
 if(typeof os.close==="function"){os.close();}}},
 writeFrom(ins){
-var b=null;
-if(ins&&ins._bytes){b=ins._bytes.subarray(ins._pos|0);ins._pos=ins._bytes.length;}
-else if(ins&&typeof ins.readAllBytes==="function"){b=unwrapArray(ins.readAllBytes());}
+var b=readInputStreamAllBytes(ins);
 var os=null;
 try{os=rt.invokeVirtual(this,"openStream","()Ljava/io/OutputStream;",[]);}catch(_eBs){if(typeof this.openStream==="function"){os=this.openStream();}}
 if(os&&b){
@@ -15472,18 +15475,12 @@ var b=VFS.readBytes(fileObjPath(src));
 if(b!==null){VFS.writeBytes(fileObjPath(dst),b,false);}},
 copyInputStreamToFile(src,dst){
 if(!src||!dst){return;}
-var p=fileObjPath(dst),raw=null;
-if(src._bytes){raw=(src._pos>0)?src._bytes.slice(src._pos):src._bytes;}
-else if(typeof src.readAllBytes==="function"){raw=src.readAllBytes();}
-else if(typeof src.read==="function"){
-var chunks=[],b0;
-while((b0=toInt(src.read()))>=0){chunks.push(b0&0xff);}
-raw=new Uint8Array(chunks);}
-if(raw!==null&&raw!==undefined){
-var u8=(raw instanceof Uint8Array)?raw:(ArrayBuffer.isView(raw)?new Uint8Array(raw.buffer,raw.byteOffset,raw.byteLength):new Uint8Array(unwrapArray(raw)||[]));
+var p=fileObjPath(dst),u8=readInputStreamAllBytes(src);
+if(u8!==null&&u8!==undefined){
 var par=p.slice(0,p.lastIndexOf("/"));if(par){VFS.mkdirs(par);}
 VFS.writeBytes(p,u8,false);}
-if(typeof src.close==="function"){try{src.close();}catch(_eCic){logHookErrorOnce(ctx,"FileUtils.copyInputStreamToFile","",_eCic);}}},
+if(src.__cls&&rt&&typeof rt.invokeVirtual==="function"){try{rt.invokeVirtual(src,"close","()V",[]);}catch(_eCic){logHookErrorOnce(ctx,"FileUtils.copyInputStreamToFile","",_eCic);}}
+else if(typeof src.close==="function"){try{src.close();}catch(_eCic2){logHookErrorOnce(ctx,"FileUtils.copyInputStreamToFile","",_eCic2);}}},
 sizeOfDirectory(dir){
 var total=0;
 var p=fileObjPath(dir);
@@ -16017,6 +16014,8 @@ for(var i=0;i<levels.length;i++){
 (function(lv){
 var fn=function(msg){
 var rest=Array.prototype.slice.call(arguments,1);
+if(msg&&typeof msg==="object"&&msg.__cls&&msg.__cls.indexOf("Marker")>=0){
+msg=rest.length>0?rest.shift():"";}
 emit(lv,this,msg,rest);};
 addOverloads(lm,fn,[
 lv,
@@ -16025,7 +16024,12 @@ lv+"(Ljava/lang/Object;)V",
 lv+"(Ljava/lang/String;Ljava/lang/Object;)V",
 lv+"(Ljava/lang/String;Ljava/lang/Object;Ljava/lang/Object;)V",
 lv+"(Ljava/lang/String;[Ljava/lang/Object;)V",
-lv+"(Ljava/lang/String;Ljava/lang/Throwable;)V"]);
+lv+"(Ljava/lang/String;Ljava/lang/Throwable;)V",
+lv+"(Lorg/slf4j/Marker;Ljava/lang/String;)V",
+lv+"(Lorg/slf4j/Marker;Ljava/lang/String;Ljava/lang/Object;)V",
+lv+"(Lorg/slf4j/Marker;Ljava/lang/String;Ljava/lang/Object;Ljava/lang/Object;)V",
+lv+"(Lorg/slf4j/Marker;Ljava/lang/String;[Ljava/lang/Object;)V",
+lv+"(Lorg/slf4j/Marker;Ljava/lang/String;Ljava/lang/Throwable;)V"]);
 var enName="is"+lv.charAt(0).toUpperCase()+lv.slice(1)+"Enabled";
 addOverloads(lm,function(){return lv!=="trace";},[enName,enName+"()Z"]);})(levels[i]);}
 return lm;}
@@ -29129,9 +29133,7 @@ staticMethods:{
 getInstance(){return langInst;},
 loadFromJson(stream,consumer){
 if(!stream||!consumer){return;}
-var raw=null;
-if(typeof stream.readAllBytes==="function"){raw=stream.readAllBytes();}
-else if(stream._bytes){raw=stream._bytes.slice(stream._pos|0);}
+var raw=readInputStreamAllBytes(stream);
 if(!raw||!raw.length){return;}
 var txt=VFS.decodeUtf8(raw instanceof Uint8Array?raw:new Uint8Array(raw));
 if(txt&&txt.charCodeAt(0)===0xFEFF){txt=txt.slice(1);}
@@ -54130,17 +54132,6 @@ img._rgba.set(rgbaOpt);
 img._version=(img._version+1)|0;}
 return img;}
 ctx._makeNativeImage=makeNativeImageObj;
-function readInputStreamAllBytes(stream){
-if(!stream){return null;}
-if(stream._bytes&&(stream._bytes instanceof Uint8Array||ArrayBuffer.isView(stream._bytes))){
-return new Uint8Array(stream._bytes.buffer,stream._bytes.byteOffset+(stream._pos|0),Math.max(0,stream._bytes.byteLength-(stream._pos|0)));}
-if(typeof stream.readAllBytes==="function"){
-var ba=unwrapArray(stream.readAllBytes());
-if(ba){
-var out=new Uint8Array(ba.length);
-for(var i=0;i<ba.length;i++){out[i]=ba[i]&0xff;}
-return out;}}
-return null;}
 function pngCrc32(u8,off,len){
 var tbl=ctx._crc32Tbl;
 if(!tbl){
@@ -54334,7 +54325,7 @@ var src=arguments.length>=2&&a&&a._comp!==undefined?b:a;
 var fmt=arguments.length>=2&&a&&a._comp!==undefined?a:niFmtStatics.RGBA;
 var u8=null;
 if(src&&src._u8){
-u8=src._u8.subarray(src._pos||0,src._limit||src._u8.length);}else if(src&&typeof src==="object"&&(src._bytes||typeof src.readAllBytes==="function")){
+u8=src._u8.subarray(src._pos||0,src._limit||src._u8.length);}else if(src&&typeof src==="object"&&(src._bytes||typeof src.readAllBytes==="function"||(src.__cls&&rt&&rt.isInstance(src,_JI+"InputStream")))){
 u8=readInputStreamAllBytes(src);}else{
 var arr=unwrapArray(src);
 if(arr&&typeof arr.length==="number"){
@@ -61758,8 +61749,7 @@ if(ioSup){
 try{
 var isObj=invokeJavaCallback(rt,ioSup,"get","()Ljava/lang/Object;",[]);
 if(isObj){
-if(isObj._bytes){u8=(isObj._pos>0)?isObj._bytes.slice(isObj._pos):isObj._bytes;}
-else if(typeof isObj.readAllBytes==="function"){u8=unwrapArray(isObj.readAllBytes());}}}
+u8=readInputStreamAllBytes(isObj);}}
 catch(eIo){logHookErrorOnce(ctx,"FallbackResourceManager.ioSup","",eIo);}}
 if(u8){map.put(idObj,makeResourceObj(u8,nsWant||"minecraft"));}}};
 for(var pi=0;pi<this._packs.length;pi++){
