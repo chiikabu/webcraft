@@ -81994,7 +81994,10 @@ if(res&&_IA(res.entrypointsRun)){for(let ri=0;ri<res.entrypointsRun.length;ri++)
 if(res&&_IA(res.errors)){for(let ei=0;ei<res.errors.length;ei++){problem(m,"Forge mod init",res.errors[ei]);}}
 }catch(x){failed(m.id,"Forge mod init",x);}}
 if(typeof bridge.finalizeForgeModBatch==="function"){
-try{bridge.finalizeForgeModBatch(rt,batchInfos);}catch(x){say("Forge lifecycle batch failed",x);}}}
+try{bridge.finalizeForgeModBatch(rt,batchInfos);}catch(x){
+const own=extractErrorCulpritModId(x)||extractProvidedByModId(x)||(rt&&rt.currentModId)||(batchInfos.length===1&&batchInfos[0]&&batchInfos[0].id)||null;
+if(own)failed(own,"Forge lifecycle init",x);
+else{say("Forge lifecycle batch failed",x);if(opts.onError)opts.onError("Mod loader","Forge lifecycle init",x);}}}}
 return n;}
 if(rt)rt._modFiles=files;
 return{load,plan,lacksFabric,again,failed,start,invoke,instance,mods,byId,aside,configs,problems,tweakClass,files,records,findDirOwner,findDirOwners,get mixins(){return mixins;},get side(){return side;}};}
@@ -82447,16 +82450,26 @@ if(!l||launched)return;
 launched=true;
 if(side==="server")startWorkerMods(rt,l.mixins,l.start);
 else l.start();};
+const ownerIdFor=function(x,fallback){
+const c=extractErrorCulpritModId(x)||extractProvidedByModId(x);
+if(c)return c;
+if(rt&&rt.currentModId&&rt.currentModId!=="fabricloader"&&rt.currentModId!=="minecraft"&&rt.currentModId!=="java")return rt.currentModId;
+const lastC=globalScope.__minecraftLastModCulprit;
+if(lastC&&(!lastC.ts||(Date.now()-lastC.ts)<30000)&&(lastC.userModId||lastC.modId))return lastC.userModId||lastC.modId;
+const det=formatErrorShort(x);
+const idc=identifyModFailureCulprit(engineSiteNow(),x,det,isSecondaryInitError(det));
+if(idc&&idc.id)return idc.id;
+return fallback;};
 globalScope.__minecraftEngineMode={table:parts.table,log:parts.log||_NOOP,count:parts.count===true,
 profile:function(id,name){return rt.__bridgeCtx._engineProfile(id,name);},
 onStart:function(kind){
-try{started();}catch(x){if(parts.onError)parts.onError("Mod loader","Starting mod callbacks",x);throw x;}
+try{started();}catch(x){if(parts.onError)parts.onError(ownerIdFor(x,"Mod loader"),"Starting mod callbacks",x);throw x;}
 if(parts.onStart)parts.onStart(kind,rt);},
 onJsError:parts.onJsError||function(x){
-if(parts.onError&&rt&&rt.currentModId)parts.onError(rt.currentModId,"Calling JavaScript",x);
+if(parts.onError){const own=ownerIdFor(x,null);if(own)parts.onError(own,"Calling JavaScript",x);}
 warn("An error in JavaScript reached the game",x);},
 onTrap:parts.onTrap||function(x){
-if(parts.onError)parts.onError(rt&&rt.currentModId||"Mod engine","Calling WebAssembly",x);
+if(parts.onError)parts.onError(ownerIdFor(x,"Mod engine"),"Calling WebAssembly",x);
 warn("The engine stopped a call",x);}};
 rt=side==="server"?getServerRuntime({}):getSharedRuntime();
 // The integrated server runs a separate JVM. Fabric API normally skips
@@ -84248,6 +84261,28 @@ function clearEngineSession(g){
 let ssOk=false;
 try{g.sessionStorage.removeItem(ENGINE_SESSION_KEY);ssOk=true;}catch(_e){}
 if(!ssOk)try{g.localStorage.removeItem(ENGINE_SESSION_KEY+".fb");}catch(_e2){}}
+function extractProvidedByModId(err){
+let cur=err,depth=0;
+while(cur&&depth<5){
+const txt=typeof cur==="string"?cur:String(cur.detailMessage||cur.message||"");
+const m=/provided by ['"]([A-Za-z0-9_.-]+)['"]/i.exec(txt);
+if(m&&m[1])return m[1];
+cur=cur&&typeof cur==="object"?cur.cause:null;
+depth++;}
+return null;}
+function extractErrorCulpritModId(err){
+let cur=err,depth=0;
+while(cur&&depth<5){
+if(cur&&typeof cur==="object"&&cur._culpritModId)return String(cur._culpritModId);
+cur=cur&&typeof cur==="object"?cur.cause:null;
+depth++;}
+return null;}
+function extractHeldModName(text){
+const m=/^(.{1,100}?)\s+failed to start:\s+/i.exec(String(text||"").trim());
+if(!m||!m[1])return null;
+const n=m[1].trim();
+if(!n||n==="Mod loader"||n==="Mod engine")return null;
+return n;}
 function identifyModFailureCulprit(site,error,detail,preferLastCulprit){
 const out={filename:null,id:null,name:null,version:""};
 if(!site)return out;
@@ -84267,8 +84302,13 @@ const lastCFresh=!!(lastC&&(!lastC.ts||(Date.now()-lastC.ts)<30000));
 if(preferLastCulprit&&lastCFresh&&!isSecondaryInitError(lastC.detail)){
 const r=resolveModObj(lastC.userModId||lastC.modId);
 if(r)return r;}
-if(error&&typeof error==="object"&&error._culpritModId){
-const r=resolveModObj(error._culpritModId);
+const errCulprit=extractErrorCulpritModId(error);
+if(errCulprit){
+const r=resolveModObj(errCulprit);
+if(r)return r;}
+const provMod=extractProvidedByModId(error)||extractProvidedByModId(detail);
+if(provMod){
+const r=resolveModObj(provMod);
 if(r)return r;}
 if(lastCFresh){
 const r=resolveModObj(lastC.userModId||lastC.modId);
@@ -84343,7 +84383,8 @@ const recoverTries=(site.recoverTries|0);
 if(culprit.filename){
 reportModIssue(site.side,{id:culprit.id,name:culprit.name,version:culprit.version},stageStr,detail);
 }else{
-reportModIssue(site.side,null,stageStr,detail);}
+const hm=extractHeldModName(detail)||extractProvidedByModId(error)||extractProvidedByModId(detail);
+reportModIssue(site.side,hm?{id:hm,name:hm}:null,stageStr,detail);}
 if(culprit.filename&&remaining.length>0&&recoverTries<2){
 const nextSet=_OA({},site.set||{});
 for(let i=0;i<askedFiles.length;i++)nextSet[askedFiles[i]]=true;
@@ -84367,7 +84408,8 @@ function engineAbandon(site,x,stage,quiet){
 const detailStr=formatErrorShort(x);
 if(!quiet&&site.mode!=="failed"){
 const c=identifyModFailureCulprit(site,x,detailStr);
-reportModIssue(site.side,c.filename?{id:c.id,name:c.name,version:c.version}:null,stage,detailStr);}
+const hm=!c.filename?(extractHeldModName(detailStr)||extractProvidedByModId(x)||extractProvidedByModId(detailStr)):null;
+reportModIssue(site.side,c.filename?{id:c.id,name:c.name,version:c.version}:(hm?{id:hm,name:hm}:null),stage,detailStr);}
 site.mode="failed";
 site.detail=detailStr;
 site.files={};
@@ -84416,7 +84458,7 @@ const last=function(on){if(!worker)try{if(on)g.localStorage.setItem(ENGINE_LAST_
 const raw=o.raw&&typeof o.raw==="object"?o.raw:null;
 const prep=(o.off===true||held!==null?Promise.resolve([]):worker&&raw&&_IA(raw.jars)?Promise.resolve(raw.jars.slice()):storedMods(states)).then(function(jars){
 if(o.off===true){site.mode="off";site.detail="Started without mods, as the address asks";return null;}
-if(held!==null){site.mode="failed";site.detail=held;if(!site.failedMods||!_OK(site.failedMods).length)reportModIssue(side,null,"Mod failed to load",held);return null;}
+if(held!==null){site.mode="failed";site.detail=held;if(!site.failedMods||!_OK(site.failedMods).length){const hm=extractHeldModName(held);reportModIssue(side,hm?{id:hm,name:hm}:null,"Mod failed to load",held);}return null;}
 const hasFabric=typeof parts.fabric==="string"||!!(raw&&raw.fabric);
 if(!worker){
 for(const j of jars)site.asked[j.filename]=true;
@@ -84494,8 +84536,15 @@ if(p===null)throw new Error("There are no mods to start this engine with");
 const m=engineMods({side,table:p.table,jars:p.jars,
 mixinCache:p.mixinCache,onError:function(id,where,x){
 const l=site.engine&&site.engine.runtime._modLoader;
-reportModIssue(side,l&&l.byId.get(id)||{id},where,x);
-if(typeof console!=="undefined"&&console.error)console.error("[mods] "+id+" "+where+": "+formatErrorShort(x));}});
+let modObj=l&&l.byId&&l.byId.get(id)||null;
+if(!modObj&&l&&l.records&&typeof l.records.get==="function")modObj=l.records.get(id)||null;
+if(!modObj&&(!id||id==="Mod loader"||id==="Mod engine")){
+const det=formatErrorShort(x);
+const c=identifyModFailureCulprit(site,x,det,isSecondaryInitError(det));
+if(c&&c.id)modObj=(l&&l.byId&&l.byId.get(c.id))||{id:c.id,name:c.name,version:c.version};
+else{const hm=extractHeldModName(det)||extractProvidedByModId(x)||extractProvidedByModId(det);if(hm)modObj=(l&&l.byId&&l.byId.get(hm))||{id:hm,name:hm};}}
+reportModIssue(side,modObj||{id},where,x);
+if(typeof console!=="undefined"&&console.error)console.error("[mods] "+(modObj&&(modObj.name||modObj.id)||id)+" "+where+": "+formatErrorShort(x));}});
 site.engine=m;
 const opts=_OA({},options||{},{installImports:function(i){if(options&&options.installImports)options.installImports(i);m.imports(i);}});
 return real.call(T,src,opts).then(function(tv){

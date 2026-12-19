@@ -617,3 +617,75 @@ test("narrow auth-protected ProfileScreen resolves its Screen hierarchy while ke
     assert.deepEqual(inited, [427, 240]);
     assert.equal(rt.getField(wrapped, PROFILE, "width", "I"), 427);
 });
+
+test("mod error reporting attributes onStart and held failures to the offending mod", () => {
+    const reports = [];
+    const sessionData = new Map();
+    const context = vm.createContext({
+        console: { log() {}, info() {}, warn() {}, error() {} },
+        TextEncoder,
+        TextDecoder,
+        performance,
+        setTimeout,
+        clearTimeout,
+        atob,
+        btoa,
+        URL,
+        sessionStorage: {
+            getItem: (k) => sessionData.get(k) || null,
+            setItem: (k, v) => sessionData.set(k, String(v)),
+            removeItem: (k) => sessionData.delete(k)
+        },
+        localStorage: {
+            getItem: () => null,
+            setItem() {},
+            removeItem() {}
+        },
+        MinecraftWeb: {
+            modFailure(issue) {
+                reports.push(issue);
+            }
+        }
+    });
+    context.window = context.self = context;
+    vm.runInContext(translatorSrc, context);
+    const T = context.EaglerJvmTranslator;
+
+    // 1. engineMods.onStart attributes entrypoint/cause errors instead of falling back to "Mod loader".
+    const seen = [];
+    const mods = T.engineMods({
+        side: "client",
+        table: { allocs: [], strings: [], classes: [] },
+        jars: [],
+        onError(id, stage, err) {
+            seen.push({ id, stage, detail: String(err && (err.detailMessage || err.message || err)) });
+        }
+    });
+    mods.runtime._modLoader = {
+        mods: [],
+        byId: new Map(),
+        start() {
+            const cause = { __cls: "java/lang/NullPointerException", detailMessage: "Config not loaded yet" };
+            throw {
+                __cls: "java/lang/RuntimeException",
+                detailMessage: "Could not execute entrypoint stage 'client' due to errors, provided by 'cool_mod' at 'com.example.CoolMod'!",
+                cause
+            };
+        }
+    };
+    assert.throws(() => context.__minecraftEngineMode.onStart("client"));
+    assert.equal(seen.length, 1);
+    assert.equal(seen[0].id, "cool_mod");
+
+    // 2. engineBegin with a held message naming the mod preserves that mod name instead of "Mod loader".
+    sessionData.set("minecraft.webmods.session", JSON.stringify({
+        held: "Cool Mod failed to start: java.lang.NullPointerException: Config not loaded yet",
+        _ts: Date.now()
+    }));
+    T.engineBegin({ parts: { wasm: "classes263m.wasm" } });
+    return new Promise((resolve) => setTimeout(resolve, 25)).then(() => {
+        assert.equal(reports.length, 1);
+        assert.equal(reports[0].mod, "Cool Mod");
+        assert.equal(reports[0].stage, "Mod failed to load");
+    });
+});
