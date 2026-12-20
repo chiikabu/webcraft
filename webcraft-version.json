@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.55",
+  "version": "26.3.3-beta.56",
   "minecraftVersion": "26.3",
   "releaseDate": "2026-12-20",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
@@ -8,6 +8,15 @@
   "offlineHtmlUrl": "https://chiikabu.moe/minecraft/download",
   "offlineSilentHtmlUrl": "https://chiikabu.moe/minecraft/download-silent",
   "releases": [
+    {
+      "version": "26.3.3-beta.56",
+      "date": "2026-12-20",
+      "changes": [
+        "Fixed Sound Physics Remastered disabling audio on startup by implementing OpenAL device and context lifecycle bindings.",
+        "Preserved modified OpenAL context attribute buffers and lazy Channel source ID registration for audio mods.",
+        "Fixed black first-person hands under dynamic-lighting shader packs by applying held block light to hand rendering."
+      ]
+    },
     {
       "version": "26.3.3-beta.55",
       "date": "2026-12-20",
