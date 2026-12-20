@@ -3201,8 +3201,15 @@
 				return relayOnlyHttpGet(urlStr, opts, redirectsLeft).then(function (relayRes) {
 					if (isModrinth) { directCooldownUntil = Date.now() + 60000; }
 					return relayRes;
-				}, function () {
+				}, function (relayErr) {
 					relayCooldownUntil = Date.now() + 45000;
+					var rMsg = relayErr && relayErr.message ? String(relayErr.message) : String(relayErr || "");
+					if (rMsg && rMsg !== "NO_RELAY") {
+						var dMsg = directErr && directErr.message ? String(directErr.message) : String(directErr || "network error");
+						var combined = new Error(dMsg + " (relay failed: " + rMsg + ")");
+						combined._relayError = relayErr;
+						throw combined;
+					}
 					throw directErr;
 				});
 			}
@@ -3479,7 +3486,9 @@
 		"physics-mod": "Physics Mod requires native desktop C++ physics binaries (JNI) that cannot run in a browser",
 		"axiom": "Axiom requires native desktop C++ ImGui binaries (JNI) that cannot run in a browser",
 		"nochatreports": "No Chat Reports hooks Mojang's online chat-signing service (MinecraftServicesUserApiService), which is not present in Webcraft's browser runtime",
-		"no-chat-reports": "No Chat Reports hooks Mojang's online chat-signing service (MinecraftServicesUserApiService), which is not present in Webcraft's browser runtime"
+		"no-chat-reports": "No Chat Reports hooks Mojang's online chat-signing service (MinecraftServicesUserApiService), which is not present in Webcraft's browser runtime",
+		"sound_physics_remastered": "Sound Physics Remastered requires native desktop OpenAL EFX reverb/occlusion extensions (AL10/AL11/EXTEfx), which are not available in WebAudio",
+		"sound-physics-remastered": "Sound Physics Remastered requires native desktop OpenAL EFX reverb/occlusion extensions (AL10/AL11/EXTEfx), which are not available in WebAudio"
 	};
 	var IMPOSSIBLE_MODS_BY_ID = {
 		"AANobbMI": IMPOSSIBLE_MODS_BY_SLUG["sodium"],
@@ -3506,7 +3515,8 @@
 		"bRa1UAVZ": IMPOSSIBLE_MODS_BY_SLUG["webdisplays"],
 		"Xy8aRQKS": IMPOSSIBLE_MODS_BY_SLUG["physicsmod"],
 		"N6n5dqoA": IMPOSSIBLE_MODS_BY_SLUG["axiom"],
-		"qQyHxfxd": IMPOSSIBLE_MODS_BY_SLUG["no-chat-reports"]
+		"qQyHxfxd": IMPOSSIBLE_MODS_BY_SLUG["no-chat-reports"],
+		"qyVF9oeo": IMPOSSIBLE_MODS_BY_SLUG["sound-physics-remastered"]
 	};
 
 	function getImpossibleModReason(slugOrId, projectId) {

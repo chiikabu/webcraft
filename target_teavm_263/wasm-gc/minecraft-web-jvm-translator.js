@@ -81111,7 +81111,9 @@ const ENGINE_IMPOSSIBLE_MODS=new Map([
 ["physics-mod","Physics Mod requires native desktop C++ physics binaries (JNI) that cannot run in a browser"],
 ["axiom","Axiom requires native desktop C++ ImGui binaries (JNI) that cannot run in a browser"],
 ["nochatreports","No Chat Reports hooks Mojang's online chat-signing service (MinecraftServicesUserApiService), which is not present in Webcraft's browser runtime"],
-["no-chat-reports","No Chat Reports hooks Mojang's online chat-signing service (MinecraftServicesUserApiService), which is not present in Webcraft's browser runtime"]]);
+["no-chat-reports","No Chat Reports hooks Mojang's online chat-signing service (MinecraftServicesUserApiService), which is not present in Webcraft's browser runtime"],
+["sound_physics_remastered","Sound Physics Remastered requires native desktop OpenAL EFX reverb/occlusion extensions (AL10/AL11/EXTEfx), which are not available in WebAudio"],
+["sound-physics-remastered","Sound Physics Remastered requires native desktop OpenAL EFX reverb/occlusion extensions (AL10/AL11/EXTEfx), which are not available in WebAudio"]]);
 function getEngineImpossibleModReason(id){
 const raw=String(id||"").trim().toLowerCase();
 if(!raw)return"";
