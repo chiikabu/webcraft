@@ -79,13 +79,15 @@ def _cached_stage(cache, stage, inputs, work, force, produce):
     return candidate, actual
 
 
-def process_engine(root, build, linked, run, *, wasm_opt=True, size=False, force=False):
+def process_engine(root, build, linked, run, *, wasm_opt=True, size=False, force=False, require_speed=False):
     root, build, linked = Path(root), Path(build), Path(linked)
     cache = build / "engine-cache"
     cache.mkdir(parents=True, exist_ok=True)
     splitter = root / "port263" / "split_huge_wasm.py"
     optimizer = root / "scripts" / "optimize_engine.py"
     source = linked / WASM
+    if require_speed and (size or not wasm_opt or not tools.find_wasm_opt() or not shutil.which("node")):
+        raise ValueError("packaging requires Binaryen -O3 and Node validation")
 
     with tempfile.TemporaryDirectory(dir=cache) as tmp:
         work = Path(tmp)
@@ -122,6 +124,9 @@ def process_engine(root, build, linked, run, *, wasm_opt=True, size=False, force
                 return read_stamp(report)
 
             module, info = _cached_stage(cache, "optimize", opt_key, work, force, optimize)
+
+        if require_speed and not info["optimized"]:
+            raise ValueError("Binaryen did not produce a verified -O3 engine")
 
         target = build / "engine" / WASM
         _symbols(target).unlink(missing_ok=True)

@@ -43,6 +43,7 @@ WEB = os.path.join(ROOT, "site")
 STAGE_CACHE = os.path.join(ROOT, "build", "stage-cache")
 MC_OBJECTS = os.path.join(os.path.expanduser("~"), "AppData", "Roaming", ".minecraft", "assets", "objects")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from buildlib import artifacts, io_utils
 from minecraft_xz import format_experiments_help, parse_experiments
 COMPRESSIBLE = re.compile(r"\.(wasm|js|json|css|html|txt|teadbg|wgsl|pack|snbt03|uhex03)$")
 LINK = re.compile(r"^(?P<prefix>/(?:.*/)?)(?P<kind>play|r)/(?P<id>[^/?#]+)/?$")
@@ -369,44 +370,72 @@ def _find_7z():
     return None
 
 def gzip_best(data, min_7z_bytes=1000000):
-    if len(data) >= min_7z_bytes:
-        sevenz = _find_7z()
-        if sevenz:
-            try:
-                with tempfile.TemporaryDirectory(prefix="mcw-gz-") as td:
-                    inp = os.path.join(td, "in.bin")
-                    out = os.path.join(td, "out.gz")
-                    with open(inp, "wb") as f:
-                        f.write(data)
-                    proc = subprocess.run(
-                        [sevenz, "a", "-tgzip", "-mx=9", "-mfb=258", "-mpass=15", out, inp],
-                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=300,
-                    )
-                    if proc.returncode == 0 and os.path.isfile(out):
-                        with open(out, "rb") as f:
-                            gz_bytes = f.read()
-                        if len(gz_bytes) < len(data):
-                            return gz_bytes
-            except Exception:
-                pass
+    sevenz = _find_7z() if len(data) >= min_7z_bytes else None
+    if sevenz:
+        with tempfile.TemporaryDirectory(prefix="mcw-gz-") as td:
+            inp = os.path.join(td, "in.bin")
+            out = os.path.join(td, "out.gz")
+            with open(inp, "wb") as f:
+                f.write(data)
+            # 7-Zip stores the source mtime in the gzip header.
+            os.utime(inp, (0, 0))
+            subprocess.run(
+                [sevenz, "a", "-tgzip", "-mx=9", "-mfb=258", "-mpass=15", out, inp],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=300, check=True,
+            )
+            with open(out, "rb") as f:
+                gz_bytes = f.read()
+            if gzip.decompress(gz_bytes) != data:
+                raise ValueError("7-Zip gzip round trip failed")
+            if len(gz_bytes) < len(data):
+                return gz_bytes
     return gzip.compress(data, 9, mtime=0)
 
-def precompress(web, brotli_quality=11, max_workers=None):
-    try:
-        import brotli
-    except ImportError:
-        brotli = None
-    zstd_pack = _zstd_packer()
-    packers = (
-        (".gz", gzip_best),
-        (".br", (lambda d: brotli.compress(d, quality=brotli_quality, lgwin=24)) if brotli else None),
-        (".zst", zstd_pack),
-    )
+def compression_plan(suffix, quality=11):
+    if suffix == ".gz":
+        return gzip_best, [9, 1000000, 258, 15, artifacts.seven_zip(_find_7z())]
+    if suffix == ".br":
+        try:
+            import brotli
+        except ImportError:
+            return None, None
+        return (lambda data: brotli.compress(data, quality=quality, lgwin=24)), [
+            quality, 24, brotli.__version__, artifacts.executable(brotli.__file__),
+            artifacts.executable(getattr(sys.modules.get("_brotli"), "__file__", None)),
+        ]
+    if suffix == ".zst":
+        pack = _zstd_packer()
+        if not pack:
+            return None, None
+        modules = [sys.modules.get(name) for name in
+                   ("zstandard", "zstandard.backend_c", "compression.zstd", "_zstd")]
+        return pack, [19, artifacts.executable(shutil.which("zstd")),
+                      [(getattr(m, "__version__", ""), artifacts.executable(m.__file__)) for m in modules if m]]
+    raise ValueError("unknown compression: " + suffix)
+
+
+def compress_cached(data, suffix, plan, cache_dir, *, report=False):
+    pack, options = plan
+    if pack is None:
+        return None
+    if cache_dir is None:
+        return pack(data)
+    entry = artifacts.Entry(cache_dir, "http" + suffix, [
+        io_utils.bytes_sha256(data), artifacts.sources(__file__), options,
+    ])
+    return entry.blob(lambda: pack(data), report=report)
+
+
+def precompress(web, brotli_quality=11, max_workers=None, *, cache_dir=None, seeded=(), only=None):
+    packers = [(suffix, compression_plan(suffix, brotli_quality)) for suffix in (".gz", ".br", ".zst")]
     root_abs = os.path.abspath(web)
     skip_root_meta = {"sounds.json", "pipelines.json", "version.json"}
     jobs = []
-    for folder, _, files in os.walk(web, followlinks=False):
+    folders = [(web, [], only)] if only is not None else os.walk(web, followlinks=False)
+    for folder, subdirs, files in folders:
         is_root = os.path.abspath(folder) == root_abs
+        if is_root and "objects" in subdirs:
+            subdirs.remove("objects")  # SHA-named loose objects have no compressible extension.
         for name in files:
             if is_root and name in skip_root_meta:
                 continue
@@ -419,29 +448,24 @@ def precompress(web, brotli_quality=11, max_workers=None):
                 continue
             if st.st_size < 1024:
                 continue
-            mtime = st.st_mtime
-            for suffix, pack in packers:
+            for suffix, plan in packers:
                 out = path + suffix
-                if pack is None or (os.path.exists(out) and os.path.getmtime(out) >= mtime):
+                if plan[0] is None or (is_root and name + suffix in seeded):
                     continue
-                jobs.append((st.st_size, path, suffix, out, pack))
+                jobs.append((st.st_size, path, suffix, out, plan))
     if not jobs:
         return
     # Largest files first so multi-second wasm jobs start immediately across cores.
     jobs.sort(key=lambda item: (-item[0], item[1], item[2]))
     workers = max_workers or min(len(jobs), max(2, min(os.cpu_count() or 4, 8)))
-    print_lock = threading.Lock()
 
     def run_job(job):
-        _, path, suffix, out, pack = job
+        _, path, suffix, out, plan = job
         with open(path, "rb") as handle:
             data = handle.read()
-        packed = pack(data)
-        part = out + ".part"
-        with open(part, "wb") as handle:
-            handle.write(packed)
-        os.replace(part, out)
-        with print_lock:
+        packed = compress_cached(data, suffix, plan, cache_dir, report=os.path.relpath(out, web))
+        io_utils.write_bytes_atomic(out, packed)
+        if cache_dir is None:
             print("  %-60s %8.1f MB -> %6.1f MB %s" % (
                 os.path.relpath(path, web), len(data) / 1e6, len(packed) / 1e6, suffix), flush=True)
 
@@ -1164,7 +1188,7 @@ def main():
         return 0
     WEB = os.path.abspath(args.web)
     if args.precompress:
-        precompress(WEB, args.brotli_quality)
+        precompress(WEB, args.brotli_quality, cache_dir=STAGE_CACHE)
         return 0
     try:
         cli_exps = parse_experiments(args.experiment)

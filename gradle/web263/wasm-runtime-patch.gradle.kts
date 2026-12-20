@@ -3,9 +3,7 @@
 val wasmRuntimeFiles: List<String> by extra
 val wasmGCTargetFile: String by extra
 
-tasks.register("patchWasmGCRuntime") {
-	outputs.upToDateWhen { false }
-	doLast {
+fun patchRuntimeFiles() {
 		val runtimeDir = file(findProperty("web263.wasmRuntimeDir")?.toString() ?: "javascript-wasm-gc/wasm-gc")
 		val runtimes = wasmRuntimeFiles
 			.map { runtimeDir.resolve("$it-runtime.js") }
@@ -26,7 +24,8 @@ tasks.register("patchWasmGCRuntime") {
             }
             if (queue !== null) {
 """.trimStart()
-			var source = runtime.readText()
+			val unpatched = runtime.readText()
+			var source = unpatched
 			val firstMatch = source.indexOf(original)
 			when {
 				source.contains(fixed) -> Unit
@@ -106,7 +105,19 @@ function callInFiber(fn, args) {
 				}
 				source = source.substring(0, hookAt) + hook + source.substring(hookAt)
 			}
-			runtime.writeText(source)
+			if (source != unpatched) runtime.writeText(source)
 		}
-	}
+}
+
+// Patch before Gradle snapshots the copy task's outputs. An external edit by
+// the finalizer would otherwise invalidate the copy on every invocation.
+tasks.named("copyWasmGCRuntime") {
+	inputs.property("webRuntimeTarget", wasmGCTargetFile)
+	inputs.property("webRuntimeDirectory", project.findProperty("web263.wasmRuntimeDir")?.toString() ?: "")
+	doLast { patchRuntimeFiles() }
+}
+
+tasks.register("patchWasmGCRuntime") {
+	// Also validate hits and direct buildWasmGC invocations.
+	doLast { patchRuntimeFiles() }
 }

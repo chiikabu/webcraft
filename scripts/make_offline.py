@@ -35,6 +35,7 @@ past what a browser will hold as one string); "silent" embeds none.
     python scripts/make_offline.py --formats html svg --variants silent
 """
 
+import _lzma
 import argparse
 import base64
 import concurrent.futures
@@ -43,6 +44,7 @@ import hashlib
 import io
 import json
 import os
+from pathlib import Path
 import re
 import shutil
 import struct
@@ -54,7 +56,9 @@ import zipfile
 import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from buildlib import io_utils, tools
+from buildlib import artifacts, io_utils, tools
+import minecraft_xz
+import build_xz_decoder
 from minecraft_xz import (
     archive as xz_archive,
     base122_html_decode,
@@ -100,6 +104,7 @@ from mod_engine import offline as offline_engine
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(REPO, "site")
 STAGE_CACHE = os.path.join(REPO, "build", "stage-cache")
+OFFLINE_CACHE = os.path.join(REPO, "build", "offline-cache")
 MC_OBJECTS = os.path.join(os.path.expanduser("~"), "AppData", "Roaming", ".minecraft", "assets", "objects")
 DEFAULT_ZIG = os.environ.get("ZIG", "")
 MESH_WORKER_SPAWN = 'new Worker(new URL("minecraft-web-mesh-worker.js", location.href))'
@@ -544,56 +549,53 @@ def _find_7z():
 def _deflate_raw_best(data):
     """Compress bytes to raw DEFLATE (RFC 1951) using zopfli / 7-Zip -mfb=258 -mpass=15 / zlib -9, picking smallest."""
     raw = bytes(data)
-    h = sha256(raw)[:24]
-    cpath = os.path.join(STAGE_CACHE, "pboot-def-v2-%s.raw" % h)
-    if os.path.isfile(cpath):
-        try:
-            cached = read(cpath)
-            if zlib.decompress(cached, -15) == raw:
-                return cached
-        except Exception:
-            pass
-    best = None
     try:
         import zopfli.zlib as zz
-        zraw = zz.compress(raw, numiterations=30)
-        if len(zraw) > 6:
-            cand = zraw[2:-4]
-            if zlib.decompress(cand, -15) == raw:
-                best = cand
-    except Exception:
-        pass
+        import zopfli.zopfli as native
+    except ImportError:
+        zz = None
     sevenz = _find_7z()
+    entry = artifacts.Entry(OFFLINE_CACHE, "boot-deflate", [
+        sha256(raw), artifacts.sources(__file__), artifacts.seven_zip(sevenz),
+        artifacts.sources(native.__file__, zz.__file__) if zz else None,
+    ])
+    hit = entry.load()
+    if hit is not None and zlib.decompress(hit["data"], -15) == raw:
+        return hit["data"]
+    best = None
+    if zz:
+        best = zz.compress(raw, numiterations=30)[2:-4]
+        if zlib.decompress(best, -15) != raw:
+            raise ValueError("Zopfli round trip failed")
     if sevenz:
-        try:
-            with tempfile.TemporaryDirectory(prefix="pboot-def-") as td:
-                inp = os.path.join(td, "b.bin")
-                outz = os.path.join(td, "b.zip")
-                with open(inp, "wb") as f:
-                    f.write(raw)
-                proc = subprocess.run(
-                    [sevenz, "a", "-tzip", "-mx=9", "-mfb=258", "-mpass=15", "-mm=Deflate", outz, inp],
-                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60,
-                )
-                if proc.returncode == 0 and os.path.isfile(outz):
-                    zbytes = read(outz)
-                    with zipfile.ZipFile(io.BytesIO(zbytes), "r") as zf:
-                        zi = zf.infolist()[0]
-                        if zi.compress_type == zipfile.ZIP_DEFLATED:
-                            pos = zi.header_offset
-                            fn_len, ex_len = struct.unpack_from("<HH", zbytes, pos + 26)
-                            cand = zbytes[pos + 30 + fn_len + ex_len:pos + 30 + fn_len + ex_len + zi.compress_size]
-                            if zlib.decompress(cand, -15) == raw and (best is None or len(cand) < len(best)):
-                                best = cand
-        except Exception:
-            pass
+        with tempfile.TemporaryDirectory(prefix="pboot-def-") as td:
+            inp = os.path.join(td, "b.bin")
+            outz = os.path.join(td, "b.zip")
+            with open(inp, "wb") as f:
+                f.write(raw)
+            subprocess.run(
+                [sevenz, "a", "-tzip", "-mx=9", "-mfb=258", "-mpass=15", "-mm=Deflate", outz, inp],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60, check=True,
+            )
+            zbytes = read(outz)
+            with zipfile.ZipFile(io.BytesIO(zbytes), "r") as zf:
+                zi = zf.infolist()[0]
+                if zi.compress_type == zipfile.ZIP_DEFLATED:
+                    pos = zi.header_offset
+                    fn_len, ex_len = struct.unpack_from("<HH", zbytes, pos + 26)
+                    start = pos + 30 + fn_len + ex_len
+                    cand = zbytes[start:start + zi.compress_size]
+                    if zlib.decompress(cand, -15) != raw:
+                        raise ValueError("7-Zip DEFLATE round trip failed")
+                    if best is None or len(cand) < len(best):
+                        best = cand
     co = zlib.compressobj(9, zlib.DEFLATED, -15)
     zraw = co.compress(raw) + co.flush()
     if best is None or len(zraw) < len(best):
         best = zraw
     if zlib.decompress(best, -15) != raw:
         raise ValueError("raw deflate round trip verification failed")
-    _cache_write_atomic(cpath, best)
+    entry.save({"data": best})
     return best
 
 def _pack_p_boot(slots):
@@ -1201,7 +1203,7 @@ def optimize_assets_bundle(assets_bytes, index_bytes, compact_textures=False, ex
     new_index_bytes = json.dumps(new_index, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return b"".join(out_chunks), new_index_bytes, counts
 
-def object_pack(sounds_mode, use_ogvp=True, zig="zig", experiments=(), staged_audio_tag=None, fast_raw_sfx=False):
+def object_pack(sounds_mode, use_ogvp=True, zig="zig", experiments=(), staged_audio_tag=None, fast_raw_sfx=False, use_cache=True):
     served = gzip.decompress(read(os.path.join(SRC, "objects.bin.gz")))
     served_map = json.loads(text(os.path.join(SRC, "objects_sha.json")))
     sounds = json.loads(text(os.path.join(SRC, "sounds_index.json")))
@@ -1235,6 +1237,7 @@ def object_pack(sounds_mode, use_ogvp=True, zig="zig", experiments=(), staged_au
         offset += len(raw)
     missing = 0
     ogvp_paths = {}
+    ogvp_blobs = {}
     exp_audio_paths = {}
     raw_sfx_blobs = {}
     if sounds_mode != "none":
@@ -1243,21 +1246,29 @@ def object_pack(sounds_mode, use_ogvp=True, zig="zig", experiments=(), staged_au
                 continue
             if sounds_mode == "sfx" and ("/music/" in name or "/records/" in name):
                 continue
+            # Avoid two extra stat calls per loose sound on warm Windows builds.
             path = os.path.join(SRC, "objects", sha[:2], sha)
-            if not os.path.isfile(path):
+            try:
+                data = read(path)
+            except FileNotFoundError:
                 path = os.path.join(MC_OBJECTS, sha[:2], sha)
-            if not os.path.isfile(path):
-                missing += 1
+                try:
+                    data = read(path)
+                except FileNotFoundError:
+                    missing += 1
+                    continue
+            if not audio_exp and not fast_raw_sfx and use_ogvp and len(data) >= 64 and data[:4] == b"OggS":
+                # encode_ogg_pack verifies the original SHA-1 and hashes these
+                # same immutable bytes with SHA-256, including on cache hits.
+                ogvp_paths[sha] = path
+                ogvp_blobs[sha] = data
                 continue
-            data = read(path)
             if hashlib.sha1(data).hexdigest() != sha:
                 raise ValueError("object %s does not match its hash" % path)
             if audio_exp:
                 exp_audio_paths[sha] = path
             elif fast_raw_sfx:
                 raw_sfx_blobs[sha] = data
-            elif use_ogvp and len(data) >= 64 and data[:4] == b"OggS":
-                ogvp_paths[sha] = path
             else:
                 chunks.append(data)
                 sha_map[sha] = [offset, len(data)]
@@ -1302,7 +1313,9 @@ def object_pack(sounds_mode, use_ogvp=True, zig="zig", experiments=(), staged_au
         sfx_concat = b"".join(blob_parts)
         sfx_profile = "ogg-vorbis"
     elif ogvp_paths:
-        ogvp_meta, ogvp_audio, ogvp_wasm = encode_ogg_pack(ogvp_paths, zig=zig)
+        ogvp_meta, ogvp_audio, ogvp_wasm = encode_ogg_pack(
+            ogvp_paths, zig=zig, blobs=ogvp_blobs, use_cache=use_cache,
+            sounds=[(name, sha) for name, sha in sounds.items() if sha in ogvp_paths])
         ogvp_shas = ordered_shas_for_pack(ogvp_paths)
 
     present = set(sha_map) | set(ogvp_paths) | set(exp_audio_paths) | set(raw_sfx_blobs)
@@ -4559,7 +4572,14 @@ def _archive_timestamp():
     epoch = os.environ.get("SOURCE_DATE_EPOCH")
     if epoch is not None:
         return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(int(epoch)))
-    return time.strftime("%Y-%m-%dT%H:%M:%S")
+    # Use the release date when staged. A fresh wall clock would invalidate
+    # both rest streams even for changes confined to the JS or page scripts.
+    version = Path(SRC) / "webcraft-version.json"
+    if version.is_file():
+        date = json.loads(text(version))["releaseDate"]
+        time.strptime(date, "%Y-%m-%d")
+        return date + "T00:00:00"
+    return "1970-01-01T00:00:00"
 
 
 def _maybe_minify_js_bytes(raw_bytes):
@@ -4619,39 +4639,302 @@ def _extract_en_us_bytes(raw_assets, spans_map):
 def _pack_langs_cached(lang_blobs, en_us_bytes, shared_cache, profile, xz_preset, deflate_level):
     if not lang_blobs:
         return b"", ""
-    if profile == "extreme":
-        comp = "xz"
-        preset = min(int(xz_preset), 6)
-        cache_key = ("langs_packed", "xz", preset, len(lang_blobs))
-    else:
-        comp = "deflate-raw"
-        preset = max(1, min(9, int(deflate_level)))
-        cache_key = ("langs_packed", "deflate-raw", preset, len(lang_blobs))
-    if shared_cache is not None and cache_key in shared_cache:
-        return shared_cache[cache_key]
-    started = time.time()
-    packed = offline_lang.pack_langs_container(
-        lang_blobs, en_us_bytes, compression=comp, preset=preset, extreme=False, deflate_level=9 if comp == "deflate-raw" else preset
-    )
-    raw_d01 = offline_lang.unpack_langs_container(packed)
-    decoded = offline_lang.unpack_langs_d01(raw_d01)
-    if set(decoded.keys()) != set(lang_blobs.keys()):
-        raise ValueError("LNGD01 language set mismatch after round-trip")
-    for code, blob in lang_blobs.items():
-        if decoded[code] != json.loads(blob.decode("utf-8")):
-            raise ValueError("LNGD01 round-trip mismatch for language: " + code)
-    raw_json_total = sum(len(v) for v in lang_blobs.values())
-    print("[lang] packed %d languages (LNGD01/%s): %.2f MB raw -> %.2f MB D01 -> %.2f MB packed in %.1fs" % (
-        len(lang_blobs), comp, raw_json_total / 1e6, len(raw_d01) / 1e6, len(packed) / 1e6,
-        time.time() - started), flush=True)
-    result = (packed, comp)
+    comp = "xz" if profile == "extreme" else "deflate-raw"
+    preset = min(int(xz_preset), 6) if comp == "xz" else max(1, min(9, int(deflate_level)))
+    entry = artifacts.Entry(OFFLINE_CACHE, "lang", [
+        artifacts.sources(__file__, offline_lang.__file__, _lzma.__file__), comp, preset,
+        artifacts.contents(sorted(lang_blobs.items())), sha256(en_us_bytes) if en_us_bytes is not None else None,
+    ])
+    if shared_cache is not None and entry.key in shared_cache:
+        return shared_cache[entry.key]
+
+    def pack():
+        return offline_lang.pack_langs_container(
+            lang_blobs, en_us_bytes, compression=comp, preset=preset, extreme=False,
+            deflate_level=9 if comp == "deflate-raw" else preset)
+
+    def verify(fields):
+        decoded = offline_lang.unpack_langs_d01(offline_lang.unpack_langs_container(fields["data"]))
+        if set(decoded) != set(lang_blobs):
+            raise ValueError("LNGD01 language set mismatch after round-trip")
+        for code, blob in lang_blobs.items():
+            if decoded[code] != json.loads(blob.decode("utf-8")):
+                raise ValueError("LNGD01 round-trip mismatch for language: " + code)
+
+    result = (entry.blob(pack, validate=verify, report=True), comp)
     if shared_cache is not None:
-        shared_cache[cache_key] = result
+        shared_cache[entry.key] = result
     return result
+
+
+def _pack_wasm(wasm, preset, extreme, zig, cache_dir, source_sha=None):
+    """Cache the final checked container, including the expensive WSC transform."""
+    scripts = Path(__file__).parent
+    codec = minecraft_xz._get_ppmd7_native_codec(zig)
+    digest = sha256(wasm)
+    entry = artifacts.Entry(cache_dir, "wasm", [
+        source_sha or digest, digest, preset, extreme, 64, 128, wsc05.PPMD7_DEFAULT_SPEC, wsc04.PPMD7_DEFAULT_SPEC,
+        artifacts.sources(__file__, wsc05.__file__, wsc04.__file__, wsc03.__file__, minecraft_xz.__file__,
+                          scripts / "ppmd7.c", scripts / "optimize_engine.py",
+                          scripts.parent / "port263/split_huge_wasm.py", codec, _lzma.__file__),
+    ])
+    enc = lambda d, o, m: ppmd7_encode(d, order=o, mem_mb=m, zig=zig)
+    dec = lambda c, n, o, m: ppmd7_decode(c, n, order=o, mem_mb=m, zig=zig)
+
+    def pack():
+        start = time.perf_counter()
+        for name, transform, builder in (("wsc05", wsc05.pack_wsc05_parts, _build_wsc05_container),
+                                         ("wsc04", wsc04.pack_wsc04_parts, _build_wsc04_container)):
+            flat, parts, names = transform(wasm, ppmd_encode=enc, ppmd_decode=dec)
+            if flat is not None:
+                print("[%s + PPMd7] %.3fs" % (name, time.perf_counter() - start), flush=True)
+                start = time.perf_counter()
+                packed = builder(flat, parts, names, preset, extreme)[0]
+                print("[%s XZ] %.3fs" % (name, time.perf_counter() - start), flush=True)
+                return packed
+        flat, parts = wsc03.pack_wsc03_parts(wasm)
+        if flat is not None:
+            return _build_wsc03_container(flat, parts, preset, extreme)[0]
+        legacy = pack_wasm_c01(wasm)
+        valid = legacy is not None and unpack_wasm_c01(legacy) == wasm
+        return xz_container({"wsc01": legacy} if valid else {"wasm": wasm}, preset, extreme, 128)[0]
+
+    def produce():
+        packed = pack()
+        (name, data), = unpack_container(packed).items()
+        if name == "wsc05":
+            got = wsc05.unpack_wsc05(data, ppmd_decode=dec)
+        elif name == "wsc04":
+            got = wsc04.unpack_wsc04(data, ppmd_decode=dec)
+        elif name == "wsc03":
+            got = wsc03.unpack_wsc03(data)
+        elif name == "wsc01":
+            got = unpack_wasm_c01(data)
+        else:
+            got = data
+        if got != wasm:
+            raise ValueError("wasm archive round trip failed")
+        # Bind the verified packed bytes to the exact decoded module. A hit
+        # must match both hashes, including the recipe and decoder sources.
+        tag = data[:5].decode("ascii").lower() if name == "wsc01" else name
+        return {"packed": packed, "format": tag, "decoded": sha256(got)}
+
+    fields = entry.get(produce, report=True)
+    if fields["decoded"] != digest:
+        raise ValueError("cached wasm digest mismatch")
+    return fields["packed"], fields["format"]
+
+
+def _pack_aux_wasm(raw, kind):
+    """Small embedded modules use the main engine's decoder without PPMd."""
+    if kind not in ("wsc05", "wsc04", "wsc03"):
+        return None
+    entry = artifacts.Entry(OFFLINE_CACHE, "aux-wasm", [
+        sha256(raw), kind, artifacts.sources(__file__, wsc05.__file__, wsc04.__file__, wsc03.__file__),
+    ])
+
+    def pack():
+        encode, decode = {
+            "wsc05": (wsc05.pack_wsc05, wsc05.unpack_wsc05),
+            "wsc04": (wsc04.pack_wsc04, wsc04.unpack_wsc04),
+            "wsc03": (wsc03.pack_wsc03, wsc03.unpack_wsc03),
+        }[kind]
+        packed = encode(raw)
+        if packed is not None and decode(packed) != raw:
+            raise ValueError(kind + " auxiliary module round trip failed")
+        return {"data": packed}
+
+    return entry.get(pack)["data"]
+
+
+def _pack_xz(name, entries, preset, extreme, prefer_7z=False):
+    entry = artifacts.Entry(OFFLINE_CACHE, name, [
+        artifacts.sources(__file__, minecraft_xz.__file__, _lzma.__file__),
+        artifacts.contents(entries.items()), preset, extreme, 128, prefer_7z,
+        artifacts.seven_zip(minecraft_xz._find_7z_for_xz()) if prefer_7z else None,
+    ])
+
+    def verify(fields):
+        if unpack_container(fields["data"]) != entries:
+            raise ValueError(name + " archive round trip failed")
+
+    return entry.blob(lambda: xz_container(entries, preset, extreme, 128, "xz", prefer_7z)[0],
+                      validate=verify, report=True)
+
+
+def _extreme_assets(sounds_mode, compact_textures, english_only, xz_preset, xz_extreme, zig):
+    raw_assets = gzip.decompress(read(os.path.join(SRC, "assets.bin.gz")))
+    raw_index = gzip.decompress(read(os.path.join(SRC, "assets_index.json.gz")))
+    spans_map = _decode_index_spans(json.loads(raw_index.decode("utf-8")))
+    extra_chunks = []
+    cursor = len(raw_assets)
+    unifont_blobs = {}
+    lazy_path = os.path.join(SRC, "lazy_assets.json")
+    if os.path.isfile(lazy_path):
+        lazy_map = json.loads(text(lazy_path))
+        if lazy_map:
+            for asset_path, sha in sorted(lazy_map.items()):
+                if english_only and asset_path in UNIFONT_PATHS:
+                    continue
+                if asset_path in spans_map:
+                    continue
+                obj_path = os.path.join(SRC, "objects", sha[:2], sha)
+                if not os.path.isfile(obj_path):
+                    obj_path = os.path.join(MC_OBJECTS, sha[:2], sha)
+                if not os.path.isfile(obj_path):
+                    raise FileNotFoundError("lazy asset %s (%s) missing from %s" % (asset_path, sha, SRC))
+                blob = read(obj_path)
+                if hashlib.sha1(blob).hexdigest() != sha:
+                    raise ValueError("lazy asset %s does not match its hash" % obj_path)
+                if asset_path in UNIFONT_PATHS:
+                    unifont_blobs[asset_path] = blob
+                    continue
+                spans_map[asset_path] = (cursor, len(blob))
+                extra_chunks.append(blob)
+                cursor += len(blob)
+    for up in UNIFONT_PATHS:
+        if up in spans_map and not english_only and up not in unifont_blobs:
+            o0, l0 = spans_map[up]
+            unifont_blobs[up] = raw_assets[o0:o0 + l0]
+    if english_only and "assets/minecraft/font/include/unifont.json" in spans_map:
+        stub = b'{"providers":[{"type":"space","advances":{" ":4}}]}'
+        spans_map["assets/minecraft/font/include/unifont.json"] = (cursor, len(stub))
+        extra_chunks.append(stub)
+        cursor += len(stub)
+    if extra_chunks:
+        raw_assets = raw_assets + b"".join(extra_chunks)
+        raw_index = json.dumps(
+            {k: [off, length] for k, (off, length) in sorted(spans_map.items())},
+            separators=(",", ":")
+        ).encode("utf-8")
+
+    s_raw_bin = s_raw_idx = None
+    struct_bin_path = os.path.join(SRC, "structures.bin.gz")
+    struct_idx_path = os.path.join(SRC, "structures_index.json.gz")
+    if os.path.isfile(struct_bin_path) and os.path.isfile(struct_idx_path):
+        s_raw_bin = gzip.decompress(read(struct_bin_path))
+        s_raw_idx = gzip.decompress(read(struct_idx_path))
+
+    # Hash the resolved lazy objects too. The index alone cannot prove that
+    # the staged assets, fonts or optional structure files still match.
+    import PIL
+    codec = [artifacts.sources(__file__, ap.__file__, ap.LIMG04_C_PATH, ap.LIMG06_C_PATH,
+                               ap.UHEX03_C_PATH, _lzma.__file__),
+             artifacts.executable(ap._find_zig(zig)), artifacts.executable(ap._limg06_clang()),
+             artifacts.executable(shutil.which("clang")), ap.np.__version__, PIL.__version__]
+    entry = artifacts.Entry(OFFLINE_CACHE, "assets-limg", [
+        codec, compact_textures, english_only, xz_preset, xz_extreme, 256,
+        sha256(raw_assets), sha256(raw_index), artifacts.contents(sorted(unifont_blobs.items())),
+        [sha256(s_raw_bin), sha256(s_raw_idx)] if s_raw_bin is not None else None,
+    ])
+
+    def pack():
+        exclude_paths = set()
+        if english_only:
+            exclude_paths.update(UNIFONT_PATHS)
+        uhex03_buf = b""
+        uhex_wasm = b""
+        if unifont_blobs and not english_only:
+            uhex03_buf = ap.pack_unifont_uhex03(
+                unifont_blobs, meta_comp="xz", preset=xz_preset, extreme=xz_extreme, zig=zig
+            )
+            uhex_wasm = ap.get_uhex03_decoder_wasm(zig=zig)
+            exclude_paths.update(unifont_blobs.keys())
+
+        pano_blobs = {}
+        for pp in PANO_PATHS:
+            if pp in spans_map:
+                o0, l0 = spans_map[pp]
+                pano_blobs[pp] = raw_assets[o0:o0 + l0]
+        has_wgsl = "assets/minecraft/shaders/wgsl/manifest.json" in spans_map and \
+            "assets/minecraft/shaders/wgsl/manifest.json" not in exclude_paths
+
+        struct_snbt = b""
+        struct_ok = 0
+        struct_fb = 0
+        raw_struct_len = 0
+        if s_raw_bin is not None:
+            struct_snbt, struct_ok, struct_fb = ap.pack_structures_snbt03(s_raw_bin, s_raw_idx)
+            raw_struct_len = len(s_raw_bin)
+        raw_assets_len = len(raw_assets) + sum(len(v) for v in unifont_blobs.values()) + raw_struct_len
+        en_us_bytes = _extract_en_us_bytes(raw_assets, spans_map)
+
+        if not compact_textures:
+            pano_limg = ap.pack_panorama_limg06(pano_blobs, zig=zig) if len(pano_blobs) == 6 else b""
+            if pano_limg:
+                exclude_paths.update(PANO_PATHS)
+            av2 = ap.pack_assets_v2(
+                raw_assets, raw_index, exclude_paths=exclude_paths,
+                limg_min_gain=256, use_limg06=True, strip_glsl=True, zig=zig
+            )
+            limg_wasm = ap.get_limg04_decoder_wasm(zig=zig)
+            limg6_wasm = ap.get_limg06_decoder_wasm(zig=zig)
+            png_limg = av2["assets_png_limg"]
+            limg_packed = (
+                b"LMGS02\x00\x00"
+                + struct.pack("<IIII", len(pano_limg), len(png_limg), len(uhex03_buf), 0)
+                + pano_limg + png_limg + uhex03_buf
+            ) if (pano_limg or png_limg or uhex03_buf) else b""
+            assets_sha = sha256(av2["index_bin"] + av2["assets_pngp02"] + png_limg + av2["assets_lang01"] + av2["assets_nonpng"])
+            a_cache = {
+                "mode": "v2",
+                "index_bin": av2["index_bin"],
+                "assets_pngp02": av2["assets_pngp02"],
+                "assets_lang01": av2["assets_lang01"],
+                "assets_nonpng": av2["assets_nonpng"],
+                "limg_wasm": limg_wasm,
+                "limg6_wasm": limg6_wasm,
+                "uhex_wasm": uhex_wasm,
+                "limg_packed": limg_packed,
+                "struct_snbt": struct_snbt,
+                "assets_sha": assets_sha,
+                "has_wgsl": has_wgsl,
+                "raw_assets_len": raw_assets_len,
+                "en_us_bytes": en_us_bytes,
+            }
+            st = av2["stats"]
+            print("[%s] OPT V2 lossless (LIMG06+UHEX03): raw %.1f MB -> pngp02 %.2f MB + nonpng %.2f MB + snbt03 %.2f MB [%d ok/%d fb] + aidx02 %.2f MB | p-limg %.2f MB (pano_l6 %.2f + png_limg %.2f [%d L4/%d L6] + uhex03 %.2f)" % (
+                sounds_mode, raw_assets_len / 1e6, len(av2["assets_pngp02"]) / 1e6, len(av2["assets_nonpng"]) / 1e6,
+                len(struct_snbt) / 1e6, struct_ok, struct_fb, len(av2["index_bin"]) / 1e6,
+                len(limg_packed) / 1e6, len(pano_limg) / 1e6, len(png_limg) / 1e6,
+                st.get("png_limg04", st["png_limg"]), st.get("png_limg06", 0),
+                len(uhex03_buf) / 1e6), flush=True)
+        else:
+            pano_webp = pack_panorama_webp(pano_blobs, compact=True) if len(pano_blobs) == 6 else b""
+            if pano_webp:
+                exclude_paths.update(PANO_PATHS)
+            assets, index, opt_counts = optimize_assets_bundle(
+                raw_assets, raw_index, compact_textures=True, exclude_paths=exclude_paths
+            )
+            index_bin = pack_assets_index_bin(index)
+            limg_packed = (
+                b"LMGS02\x00\x00" + struct.pack("<IIII", 0, 0, len(uhex03_buf), 0) + uhex03_buf
+            ) if uhex03_buf else b""
+            a_cache = {
+                "mode": "v1",
+                "assets": assets,
+                "index_bin": index_bin,
+                "pano_webp": pano_webp,
+                "uhex_wasm": uhex_wasm,
+                "limg_packed": limg_packed,
+                "struct_snbt": struct_snbt,
+                "assets_sha": sha256(assets),
+                "has_wgsl": has_wgsl,
+                "raw_assets_len": raw_assets_len,
+                "en_us_bytes": en_us_bytes,
+            }
+            print("[%s] OPT compact-textures: assets %.1f MB -> %.1f MB (+ snbt03 %.2f MB [%d ok/%d fb], pano_webp %.2f MB, uhex03 %.2f MB, compact_png=%d)" % (
+                sounds_mode, raw_assets_len / 1e6, len(assets) / 1e6, len(struct_snbt) / 1e6, struct_ok, struct_fb,
+                len(pano_webp) / 1e6, len(uhex03_buf) / 1e6, opt_counts["compact_png"]), flush=True)
+        return a_cache
+
+    return entry.get(pack, report=True)
+
 
 def build_archive(sounds_mode, xz_preset, xz_extreme, zig, shaderpacks_dir=None, prebuilt_decoder=None,
                   use_ogvp=True, shared_cache=None, experiments=(), staged_audio_tag=None,
-                  relays_file=None, auto_relays=True, profile="fast", deflate_level=6, need_loader_wasm=False):
+                  relays_file=None, auto_relays=True, profile="fast", deflate_level=6, need_loader_wasm=False,
+                  finish_pool=None):
     started = time.time()
     fast_profile = (profile == "fast")
     exp_set = set(experiments or ())
@@ -4935,210 +5218,41 @@ def build_archive(sounds_mode, xz_preset, xz_extreme, zig, shaderpacks_dir=None,
             res["langs_packed"] = langs_packed
         return res
 
-    ppmd_enc_cb = lambda d, o, m: ppmd7_encode(d, order=o, mem_mb=m, zig=zig)
-    ppmd_dec_cb = lambda c, n, o, m: ppmd7_decode(c, n, order=o, mem_mb=m, zig=zig)
-    if shared_cache is not None and "wasm_sorted" in shared_cache:
-        wasm = shared_cache["wasm_sorted"]
-        wasm_wsc05_flat = shared_cache.get("wasm_wsc05_flat")
-        wasm_wsc05_parts = shared_cache.get("wasm_wsc05_parts")
-        wasm_wsc05_pnames = shared_cache.get("wasm_wsc05_pnames")
-        wasm_wsc04_flat = shared_cache.get("wasm_wsc04_flat")
-        wasm_wsc04_parts = shared_cache.get("wasm_wsc04_parts")
-        wasm_wsc04_pnames = shared_cache.get("wasm_wsc04_pnames")
-        wasm_wsc03_flat = shared_cache.get("wasm_wsc03_flat")
-        wasm_wsc03_parts = shared_cache.get("wasm_wsc03_parts")
-        wasm_wsc01 = shared_cache.get("wasm_wsc01")
-    else:
-        wasm_clean, _ = strip_custom_sections(wasm_raw)
-        wasm, _ = sort_declarative_elem(wasm_clean)
-        wasm_wsc05_flat, wasm_wsc05_parts, wasm_wsc05_pnames = wsc05.pack_wsc05_parts(
-            wasm, ppmd_encode=ppmd_enc_cb, ppmd_decode=ppmd_dec_cb
-        )
-        wasm_wsc04_flat = wasm_wsc04_parts = wasm_wsc04_pnames = None
-        wasm_wsc03_flat = wasm_wsc03_parts = wasm_wsc01 = None
-        if wasm_wsc05_flat is None:
-            wasm_wsc04_flat, wasm_wsc04_parts, wasm_wsc04_pnames = wsc04.pack_wsc04_parts(
-                wasm, ppmd_encode=ppmd_enc_cb, ppmd_decode=ppmd_dec_cb
-            )
-        if wasm_wsc05_flat is None and wasm_wsc04_flat is None:
-            wasm_wsc03_flat, wasm_wsc03_parts = wsc03.pack_wsc03_parts(wasm)
-        if wasm_wsc05_flat is None and wasm_wsc04_flat is None and wasm_wsc03_flat is None:
-            wasm_wsc01 = pack_wasm_c01(wasm)
-            if wasm_wsc01 is not None and unpack_wasm_c01(wasm_wsc01) != wasm:
-                wasm_wsc01 = None
-        if shared_cache is not None:
-            shared_cache["wasm_sorted"] = wasm
-            shared_cache["wasm_wsc05_flat"] = wasm_wsc05_flat
-            shared_cache["wasm_wsc05_parts"] = wasm_wsc05_parts
-            shared_cache["wasm_wsc05_pnames"] = wasm_wsc05_pnames
-            shared_cache["wasm_wsc04_flat"] = wasm_wsc04_flat
-            shared_cache["wasm_wsc04_parts"] = wasm_wsc04_parts
-            shared_cache["wasm_wsc04_pnames"] = wasm_wsc04_pnames
-            shared_cache["wasm_wsc03_flat"] = wasm_wsc03_flat
-            shared_cache["wasm_wsc03_parts"] = wasm_wsc03_parts
-            shared_cache["wasm_wsc01"] = wasm_wsc01
+    # The native OGVP passes, Wasm transform and asset codecs have independent
+    # inputs. Only the first variant pays for the common work.
+    wasm_sha = sha256(wasm_raw)
+    wasm_clean, _ = strip_custom_sections(wasm_raw)
+    wasm, _ = sort_declarative_elem(wasm_clean)
+    def pack_objects():
+        start = time.perf_counter()
+        result = object_pack(sounds_mode, use_ogvp=use_ogvp, zig=zig,
+                             experiments=experiments, staged_audio_tag=staged_audio_tag,
+                             use_cache=bool(OFFLINE_CACHE))
+        print("[%s objects including reads and hashing] %.3fs" % (sounds_mode, time.perf_counter() - start),
+              flush=True)
+        return result
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+        objects_job = pool.submit(pack_objects)
+        # Shared only by the fixed arguments of a single CLI batch.
+        common_key = ("extreme_inputs", wasm_sha, xz_preset, xz_extreme, tuple(experiments), zig, prebuilt_decoder)
+        common = shared_cache.get(common_key) if shared_cache is not None and finish_pool else None
+        if common is None:
+            wasm_job = pool.submit(_pack_wasm, wasm, xz_preset, xz_extreme, zig, OFFLINE_CACHE, wasm_sha)
+            assets_job = pool.submit(_extreme_assets, sounds_mode, compact_textures, english_only,
+                                     xz_preset, xz_extreme, zig)
+            loader_wasm = (load_prebuilt_decoder(prebuilt_decoder) if prebuilt_decoder
+                           else build_xz_decoder.cached(zig, STAGE_CACHE if OFFLINE_CACHE else None))
+            common = wasm_job.result(), assets_job.result(), loader_wasm
+            if shared_cache is not None and finish_pool:
+                shared_cache[common_key] = common
+        (wasm_packed, wasm_format), a_cache, loader_wasm = common
+        op = objects_job.result()
     runtime = _maybe_minify_js_bytes(runtime_raw)
     if b"callInFiber" not in runtime:
         runtime = runtime_raw
-
-    if shared_cache is not None and "assets_opt" in shared_cache:
-        a_cache = shared_cache["assets_opt"]
-        print("[%s] OPT pre-unpack: reused cached assets (%s, raw %.1f MB, limg_sidecar %.2f MB)" % (
-            sounds_mode, a_cache["mode"], a_cache["raw_assets_len"] / 1e6,
-            len(a_cache["limg_packed"]) / 1e6), flush=True)
-    else:
-        raw_assets = gzip.decompress(read(os.path.join(SRC, "assets.bin.gz")))
-        raw_index = gzip.decompress(read(os.path.join(SRC, "assets_index.json.gz")))
-        spans_map = _decode_index_spans(json.loads(raw_index.decode("utf-8")))
-        extra_chunks = []
-        cursor = len(raw_assets)
-        unifont_blobs = {}
-        lazy_path = os.path.join(SRC, "lazy_assets.json")
-        if os.path.isfile(lazy_path):
-            lazy_map = json.loads(text(lazy_path))
-            if lazy_map:
-                for asset_path, sha in sorted(lazy_map.items()):
-                    if english_only and asset_path in UNIFONT_PATHS:
-                        continue
-                    if asset_path in spans_map:
-                        continue
-                    obj_path = os.path.join(SRC, "objects", sha[:2], sha)
-                    if not os.path.isfile(obj_path):
-                        obj_path = os.path.join(MC_OBJECTS, sha[:2], sha)
-                    if not os.path.isfile(obj_path):
-                        raise FileNotFoundError("lazy asset %s (%s) missing from %s" % (asset_path, sha, SRC))
-                    blob = read(obj_path)
-                    if hashlib.sha1(blob).hexdigest() != sha:
-                        raise ValueError("lazy asset %s does not match its hash" % obj_path)
-                    if asset_path in UNIFONT_PATHS:
-                        unifont_blobs[asset_path] = blob
-                        continue
-                    spans_map[asset_path] = (cursor, len(blob))
-                    extra_chunks.append(blob)
-                    cursor += len(blob)
-        for up in UNIFONT_PATHS:
-            if up in spans_map and not english_only and up not in unifont_blobs:
-                o0, l0 = spans_map[up]
-                unifont_blobs[up] = raw_assets[o0:o0 + l0]
-        if english_only and "assets/minecraft/font/include/unifont.json" in spans_map:
-            stub = b'{"providers":[{"type":"space","advances":{" ":4}}]}'
-            spans_map["assets/minecraft/font/include/unifont.json"] = (cursor, len(stub))
-            extra_chunks.append(stub)
-            cursor += len(stub)
-        if extra_chunks:
-            raw_assets = raw_assets + b"".join(extra_chunks)
-            raw_index = json.dumps(
-                {k: [off, length] for k, (off, length) in sorted(spans_map.items())},
-                separators=(",", ":")
-            ).encode("utf-8")
-
-        exclude_paths = set()
-        if english_only:
-            exclude_paths.update(UNIFONT_PATHS)
-        uhex03_buf = b""
-        uhex_wasm = b""
-        if unifont_blobs and not english_only:
-            uhex03_buf = ap.pack_unifont_uhex03(
-                unifont_blobs, meta_comp="xz", preset=xz_preset, extreme=xz_extreme, zig=zig
-            )
-            uhex_wasm = ap.get_uhex03_decoder_wasm(zig=zig)
-            exclude_paths.update(unifont_blobs.keys())
-
-        pano_blobs = {}
-        for pp in PANO_PATHS:
-            if pp in spans_map:
-                o0, l0 = spans_map[pp]
-                pano_blobs[pp] = raw_assets[o0:o0 + l0]
-        has_wgsl = "assets/minecraft/shaders/wgsl/manifest.json" in spans_map and \
-            "assets/minecraft/shaders/wgsl/manifest.json" not in exclude_paths
-
-        struct_snbt = b""
-        struct_ok = 0
-        struct_fb = 0
-        struct_bin_path = os.path.join(SRC, "structures.bin.gz")
-        struct_idx_path = os.path.join(SRC, "structures_index.json.gz")
-        raw_struct_len = 0
-        if os.path.isfile(struct_bin_path) and os.path.isfile(struct_idx_path):
-            s_raw_bin = gzip.decompress(read(struct_bin_path))
-            s_raw_idx = gzip.decompress(read(struct_idx_path))
-            struct_snbt, struct_ok, struct_fb = ap.pack_structures_snbt03(s_raw_bin, s_raw_idx)
-            raw_struct_len = len(s_raw_bin)
-        raw_assets_len = len(raw_assets) + sum(len(v) for v in unifont_blobs.values()) + raw_struct_len
-        en_us_bytes = _extract_en_us_bytes(raw_assets, spans_map)
-
-        if not compact_textures:
-            pano_limg = ap.pack_panorama_limg06(pano_blobs, zig=zig) if len(pano_blobs) == 6 else b""
-            if pano_limg:
-                exclude_paths.update(PANO_PATHS)
-            av2 = ap.pack_assets_v2(
-                raw_assets, raw_index, exclude_paths=exclude_paths,
-                limg_min_gain=256, use_limg06=True, strip_glsl=True, zig=zig
-            )
-            limg_wasm = ap.get_limg04_decoder_wasm(zig=zig)
-            limg6_wasm = ap.get_limg06_decoder_wasm(zig=zig)
-            png_limg = av2["assets_png_limg"]
-            limg_packed = (
-                b"LMGS02\x00\x00"
-                + struct.pack("<IIII", len(pano_limg), len(png_limg), len(uhex03_buf), 0)
-                + pano_limg + png_limg + uhex03_buf
-            ) if (pano_limg or png_limg or uhex03_buf) else b""
-            assets_sha = sha256(av2["index_bin"] + av2["assets_pngp02"] + png_limg + av2["assets_lang01"] + av2["assets_nonpng"])
-            a_cache = {
-                "mode": "v2",
-                "index_bin": av2["index_bin"],
-                "assets_pngp02": av2["assets_pngp02"],
-                "assets_lang01": av2["assets_lang01"],
-                "assets_nonpng": av2["assets_nonpng"],
-                "limg_wasm": limg_wasm,
-                "limg6_wasm": limg6_wasm,
-                "uhex_wasm": uhex_wasm,
-                "limg_packed": limg_packed,
-                "struct_snbt": struct_snbt,
-                "assets_sha": assets_sha,
-                "has_wgsl": has_wgsl,
-                "raw_assets_len": raw_assets_len,
-                "en_us_bytes": en_us_bytes,
-            }
-            st = av2["stats"]
-            print("[%s] OPT V2 lossless (LIMG06+UHEX03): raw %.1f MB -> pngp02 %.2f MB + nonpng %.2f MB + snbt03 %.2f MB [%d ok/%d fb] + aidx02 %.2f MB | p-limg %.2f MB (pano_l6 %.2f + png_limg %.2f [%d L4/%d L6] + uhex03 %.2f)" % (
-                sounds_mode, raw_assets_len / 1e6, len(av2["assets_pngp02"]) / 1e6, len(av2["assets_nonpng"]) / 1e6,
-                len(struct_snbt) / 1e6, struct_ok, struct_fb, len(av2["index_bin"]) / 1e6,
-                len(limg_packed) / 1e6, len(pano_limg) / 1e6, len(png_limg) / 1e6,
-                st.get("png_limg04", st["png_limg"]), st.get("png_limg06", 0),
-                len(uhex03_buf) / 1e6), flush=True)
-        else:
-            pano_webp = pack_panorama_webp(pano_blobs, compact=True) if len(pano_blobs) == 6 else b""
-            if pano_webp:
-                exclude_paths.update(PANO_PATHS)
-            assets, index, opt_counts = optimize_assets_bundle(
-                raw_assets, raw_index, compact_textures=True, exclude_paths=exclude_paths
-            )
-            index_bin = pack_assets_index_bin(index)
-            limg_packed = (
-                b"LMGS02\x00\x00" + struct.pack("<IIII", 0, 0, len(uhex03_buf), 0) + uhex03_buf
-            ) if uhex03_buf else b""
-            a_cache = {
-                "mode": "v1",
-                "assets": assets,
-                "index_bin": index_bin,
-                "pano_webp": pano_webp,
-                "uhex_wasm": uhex_wasm,
-                "limg_packed": limg_packed,
-                "struct_snbt": struct_snbt,
-                "assets_sha": sha256(assets),
-                "has_wgsl": has_wgsl,
-                "raw_assets_len": raw_assets_len,
-                "en_us_bytes": en_us_bytes,
-            }
-            print("[%s] OPT compact-textures: assets %.1f MB -> %.1f MB (+ snbt03 %.2f MB [%d ok/%d fb], pano_webp %.2f MB, uhex03 %.2f MB, compact_png=%d)" % (
-                sounds_mode, raw_assets_len / 1e6, len(assets) / 1e6, len(struct_snbt) / 1e6, struct_ok, struct_fb,
-                len(pano_webp) / 1e6, len(uhex03_buf) / 1e6, opt_counts["compact_png"]), flush=True)
-        if shared_cache is not None:
-            shared_cache["assets_opt"] = a_cache
-
     struct_snbt = a_cache["struct_snbt"]
     limg_packed = a_cache["limg_packed"]
-    op = object_pack(sounds_mode, use_ogvp=use_ogvp, zig=zig, experiments=experiments, staged_audio_tag=staged_audio_tag)
     objects = op["objects"]
     sha_map = op["sha_map"]
     sounds = op["sounds"]
@@ -5187,11 +5301,11 @@ def build_archive(sounds_mode, xz_preset, xz_extreme, zig, shaderpacks_dir=None,
             "hasStructures": bool(struct_snbt), "hasWgsl": bool(a_cache["has_wgsl"]),
             "wasmSha256": sha256(wasm), "runtimeSha256": sha256(runtime), "assetsSha256": a_cache["assets_sha"],
             "built": _archive_timestamp()}
-    if wasm_wsc05_flat is not None:
+    if wasm_format == "wsc05":
         meta["wsc"] = "v5"
-    elif wasm_wsc04_flat is not None:
+    elif wasm_format == "wsc04":
         meta["wsc"] = "v4"
-    elif wasm_wsc03_flat is not None:
+    elif wasm_format == "wsc03":
         meta["wsc"] = "v3"
     if experiments:
         meta["experiments"] = list(experiments)
@@ -5282,8 +5396,8 @@ def build_archive(sounds_mode, xz_preset, xz_extreme, zig, shaderpacks_dir=None,
                 if entry_key in ("js_simd_kernels", "js_mesh_worker"):
                     js_bytes, h_wasms = _hoist_base64_wasms(
                         entry_key, js_bytes,
-                        use_wsc05=(wasm_wsc05_flat is not None),
-                        use_wsc04=(wasm_wsc04_flat is not None),
+                        use_wsc05=(wasm_format == "wsc05"),
+                        use_wsc04=(wasm_format == "wsc04"),
                     )
                     hoisted_wasms.extend(h_wasms)
                 js_entries[entry_key] = js_bytes
@@ -5315,23 +5429,12 @@ def build_archive(sounds_mode, xz_preset, xz_extreme, zig, shaderpacks_dir=None,
         rest_entries["structures_snbt"] = struct_snbt
     wgsl_wasm_path = os.path.join(wasm_dir, "minecraft_web_wgsl.wasm")
     if os.path.isfile(wgsl_wasm_path):
-        if shared_cache is not None and "wgsl_packed" in shared_cache:
-            wgsl_key, wgsl_val = shared_cache["wgsl_packed"]
-            rest_entries[wgsl_key] = wgsl_val
+        wgsl_raw = read(wgsl_wasm_path)
+        wgsl_packed = _pack_aux_wasm(wgsl_raw, wasm_format)
+        if wgsl_packed is not None:
+            rest_entries["wgsl_" + wasm_format] = wgsl_packed
         else:
-            wgsl_raw = read(wgsl_wasm_path)
-            if wasm_wsc05_flat is not None:
-                wgsl_wsc5 = wsc05.pack_wsc05(wgsl_raw)
-                wgsl_key, wgsl_val = ("wgsl_wsc05", wgsl_wsc5) if wgsl_wsc5 is not None else ("wgsl_wasm", wgsl_raw)
-            elif wasm_wsc04_flat is not None:
-                wgsl_wsc4 = wsc04.pack_wsc04(wgsl_raw)
-                wgsl_key, wgsl_val = ("wgsl_wsc04", wgsl_wsc4) if wgsl_wsc4 is not None else ("wgsl_wasm", wgsl_raw)
-            else:
-                wgsl_wsc = wsc03.pack_wsc03(wgsl_raw) if wasm_wsc03_flat is not None else None
-                wgsl_key, wgsl_val = ("wgsl_wsc03", wgsl_wsc) if wgsl_wsc is not None else ("wgsl_wasm", wgsl_raw)
-            rest_entries[wgsl_key] = wgsl_val
-            if shared_cache is not None:
-                shared_cache["wgsl_packed"] = (wgsl_key, wgsl_val)
+            rest_entries["wgsl_wasm"] = wgsl_raw
     # Group small WASM decoders & hoisted inline WASMs consecutively for solid LZMA2 cross-module synergy
     for h_key, h_val in hoisted_wasms:
         rest_entries[h_key] = h_val
@@ -5370,113 +5473,59 @@ def build_archive(sounds_mode, xz_preset, xz_extreme, zig, shaderpacks_dir=None,
         sfx_note = ", OGVP-V7 %.2f MB raw audio" % (len(ogvp_audio) / 1e6)
     elif sfx_concat:
         sfx_note = ", %s %.2f MB raw audio" % (sfx_profile, len(sfx_concat) / 1e6)
-    wsc_tag = " (WSC05+PPMd7)" if wasm_wsc05_flat is not None else (
-        " (WSC04+PPMd7)" if wasm_wsc04_flat is not None else (
-            " (WSC03)" if wasm_wsc03_flat is not None else (
-                (" (WSC02)" if wasm_wsc01[:5] == b"WSC02" else " (WSC01)") if wasm_wsc01 is not None else ""
-            )
-        )
-    )
+    wsc_tag = " (" + wasm_format.upper() + ("+PPMd7)" if wasm_format in ("wsc04", "wsc05") else ")")
     rest_raw_mb = sum(len(v) for v in rest_entries.values()) / 1e6
     print("[%s] 3-stream archive: wasm %.1f MB%s | rest %.1f MB + ppmd %.1f MB (%d streams, %d sounds%s, %d packed JS)%s; xz -%d%s ..." % (
         sounds_mode, len(wasm) / 1e6, wsc_tag, rest_raw_mb, ppmd_raw_b / 1e6, len(ppmd_items),
         len(sounds), sfx_note, len(PACKED_SCRIPTS),
         (" | p-limg %.2f MB" % (len(limg_packed) / 1e6)) if limg_packed else "",
         xz_preset, "e" if xz_extreme else ""), flush=True)
-    if shared_cache is not None and "loader_wasm" in shared_cache:
-        loader_wasm = shared_cache["loader_wasm"]
-    else:
-        loader_wasm = load_prebuilt_decoder(prebuilt_decoder) if prebuilt_decoder else build_decoder(zig)
-        if shared_cache is not None:
-            shared_cache["loader_wasm"] = loader_wasm
+    def finish():
+        # Preserve entry order in each solid archive, and overlap the two
+        # variants only after all shared preparation and JS rewriting.
+        with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+            rest_job = pool.submit(_pack_xz, sounds_mode + "-rest", rest_entries, xz_preset, xz_extreme, True)
+            ppmd_job = pool.submit(pack_ppmd7_pack, ppmd_items, zig, 4, cache_dir=OFFLINE_CACHE)
+            sfx_packed_xz = (_pack_xz("sfx", {"sfx_bin": sfx_concat}, xz_preset, xz_extreme)
+                             if sfx_concat else b"")
+            rest_packed = rest_job.result()
+            ppmd_packed = ppmd_job.result()
+        wasm_raw_b, wasm_packed_b = struct.unpack_from("<II", wasm_packed, 8)
+        rest_raw_b, rest_packed_b = struct.unpack_from("<II", rest_packed, 8)
+        sfx_final = ogvp_audio or sfx_packed_xz
+        sfx_summary = ""
+        if ogvp_audio:
+            sfx_summary = " + ogvp-v7 %.2f MB" % (len(ogvp_audio) / 1e6)
+        elif sfx_packed_xz:
+            sfx_summary = " + %s-xz %.2f MB" % (sfx_profile, len(sfx_packed_xz) / 1e6)
+        limg_summary = (" + p-limg %.2f MB" % (len(limg_packed) / 1e6)) if limg_packed else ""
+        ppmd_summary = " + p-ppmd %.2f MB" % (len(ppmd_packed) / 1e6)
+        print("[%s] compressed %.1f MB -> %.2f MB (wasm %.2f MB + rest %.2f MB%s%s%s) in %.3fs" % (
+            sounds_mode, (wasm_raw_b + rest_raw_b + ppmd_raw_b + len(limg_packed) + len(sfx_concat)) / 1e6,
+            (wasm_packed_b + rest_packed_b + len(ppmd_packed) + len(limg_packed) + len(sfx_final)) / 1e6,
+            wasm_packed_b / 1e6, rest_packed_b / 1e6, ppmd_summary, limg_summary, sfx_summary,
+            time.time() - started), flush=True)
+        res = {
+            "version": version,
+            "meta": meta,
+            "wasm_packed": wasm_packed,
+            "rest_packed": rest_packed,
+            "ppmd_packed": ppmd_packed,
+            "loader": base64.b64encode(loader_wasm).decode("ascii"),
+            "experiments": tuple(experiments),
+        }
+        if wasm_format in ("wsc05", "wsc04", "wsc03"):
+            res["wasm_format"] = wasm_format
+        if limg_packed:
+            res["limg_packed"] = limg_packed
+        if sfx_final:
+            res["sfx_packed"] = sfx_final
+        if langs_packed:
+            res["langs_packed"] = langs_packed
+        return res
 
-    wasm_cached = shared_cache.get("wasm_xz") if shared_cache is not None else None
-    sfx_packed_xz = b""
-    sfx_packed_b = 0
-    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-        if wasm_cached is not None:
-            f_wasm = None
-        elif wasm_wsc05_flat is not None:
-            f_wasm = pool.submit(_build_wsc05_container, wasm_wsc05_flat, wasm_wsc05_parts, wasm_wsc05_pnames, xz_preset, xz_extreme)
-        elif wasm_wsc04_flat is not None:
-            f_wasm = pool.submit(_build_wsc04_container, wasm_wsc04_flat, wasm_wsc04_parts, wasm_wsc04_pnames, xz_preset, xz_extreme)
-        elif wasm_wsc03_flat is not None:
-            f_wasm = pool.submit(_build_wsc03_container, wasm_wsc03_flat, wasm_wsc03_parts, xz_preset, xz_extreme)
-        else:
-            wasm_entries = {"wsc01": wasm_wsc01} if wasm_wsc01 is not None else {"wasm": wasm}
-            f_wasm = pool.submit(xz_container, wasm_entries, xz_preset, xz_extreme, 128)
-        f_rest = pool.submit(xz_container, rest_entries, xz_preset, xz_extreme, 128, "xz", True)
-        f_ppmd = pool.submit(pack_ppmd7_pack, ppmd_items, zig, 4)
-        f_sfx = pool.submit(xz_container, {"sfx_bin": sfx_concat}, xz_preset, xz_extreme, 128) if sfx_concat else None
-        if wasm_cached is not None:
-            wasm_packed, wasm_raw_b, wasm_packed_b = wasm_cached
-        else:
-            wasm_packed, wasm_raw_b, wasm_packed_b = f_wasm.result()
-            if shared_cache is not None:
-                shared_cache["wasm_xz"] = (wasm_packed, wasm_raw_b, wasm_packed_b)
-        rest_packed, rest_raw_b, rest_packed_b = f_rest.result()
-        ppmd_packed = f_ppmd.result()
-        if f_sfx is not None:
-            sfx_packed_xz, _, sfx_packed_b = f_sfx.result()
+    return finish_pool.submit(finish) if finish_pool else finish()
 
-    if wasm_cached is None:
-        unpacked_wasm = unpack_container(wasm_packed)
-        if "wsc05" in unpacked_wasm:
-            got_wasm = wsc05.unpack_wsc05(unpacked_wasm["wsc05"], ppmd_decode=ppmd_dec_cb)
-        elif "wsc04" in unpacked_wasm:
-            got_wasm = wsc04.unpack_wsc04(unpacked_wasm["wsc04"], ppmd_decode=ppmd_dec_cb)
-        elif "wsc03" in unpacked_wasm:
-            got_wasm = wsc03.unpack_wsc03(unpacked_wasm["wsc03"])
-        elif "wsc01" in unpacked_wasm:
-            got_wasm = unpack_wasm_c01(unpacked_wasm["wsc01"])
-        else:
-            got_wasm = unpacked_wasm.get("wasm")
-        if got_wasm != wasm:
-            raise ValueError("wasm archive round trip failed")
-    unpacked_rest = unpack_container(rest_packed)
-    for rk, rv in rest_entries.items():
-        if unpacked_rest.get(rk) != rv:
-            raise ValueError("rest archive round trip failed: " + rk)
-    if sfx_packed_xz:
-        unpacked_sfx = unpack_container(sfx_packed_xz)
-        if unpacked_sfx.get("sfx_bin") != sfx_concat:
-            raise ValueError("sfx_packed round trip failed")
-
-    sfx_final = ogvp_audio or sfx_packed_xz
-    sfx_summary = ""
-    if ogvp_audio:
-        sfx_summary = " + ogvp-v7 %.2f MB" % (len(ogvp_audio) / 1e6)
-    elif sfx_packed_xz:
-        sfx_summary = " + %s-xz %.2f MB" % (sfx_profile, len(sfx_packed_xz) / 1e6)
-    limg_summary = (" + p-limg %.2f MB" % (len(limg_packed) / 1e6)) if limg_packed else ""
-    ppmd_summary = " + p-ppmd %.2f MB" % (len(ppmd_packed) / 1e6)
-    print("[%s] compressed %.1f MB -> %.2f MB (wasm %.2f MB + rest %.2f MB%s%s%s) in %.0fs" % (
-        sounds_mode, (wasm_raw_b + rest_raw_b + ppmd_raw_b + len(limg_packed) + len(sfx_concat)) / 1e6,
-        (wasm_packed_b + rest_packed_b + len(ppmd_packed) + len(limg_packed) + len(sfx_final)) / 1e6,
-        wasm_packed_b / 1e6, rest_packed_b / 1e6, ppmd_summary, limg_summary, sfx_summary,
-        time.time() - started), flush=True)
-    res = {
-        "version": version,
-        "meta": meta,
-        "wasm_packed": wasm_packed,
-        "rest_packed": rest_packed,
-        "ppmd_packed": ppmd_packed,
-        "loader": base64.b64encode(loader_wasm).decode("ascii"),
-        "experiments": tuple(experiments),
-    }
-    if wasm_wsc05_flat is not None:
-        res["wasm_format"] = "wsc05"
-    elif wasm_wsc04_flat is not None:
-        res["wasm_format"] = "wsc04"
-    elif wasm_wsc03_flat is not None:
-        res["wasm_format"] = "wsc03"
-    if limg_packed:
-        res["limg_packed"] = limg_packed
-    if sfx_final:
-        res["sfx_packed"] = sfx_final
-    if langs_packed:
-        res["langs_packed"] = langs_packed
-    return res
 
 _MINIFY_CACHE = {}
 
@@ -5530,7 +5579,19 @@ def _minify_inline_js(source):
     key = ("js", io_utils.text_sha256(source))
     if key in _MINIFY_CACHE:
         return _MINIFY_CACHE[key]
+    node = _find_node()
+    has_uglify = node and os.path.isfile(ap.DEFAULT_UGLIFY)
+    entry = artifacts.Entry(OFFLINE_CACHE if node else None, "inline-js", [
+        key, artifacts.sources(__file__),
+        artifacts.minifier(node, ap.DEFAULT_UGLIFY) if has_uglify else artifacts.executable(node),
+    ])
+    hit = entry.load()
+    if hit is not None:
+        _MINIFY_CACHE[key] = hit["data"].decode("utf-8")
+        return _MINIFY_CACHE[key]
     minified = _minify_net_js(source)
+    if minified is not source:
+        entry.save({"data": minified.encode("utf-8")})
     if minified is source and "`" not in source:
         # Zero-dependency fallback: strip full-line // comments, blank lines, and indentation.
         lines = []
@@ -5552,6 +5613,8 @@ def _minify_inline_js(source):
                                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=15)
                         if chk.returncode == 0:
                             minified = cand
+                            if not has_uglify:
+                                entry.save({"data": cand.encode("utf-8")})
                     finally:
                         try:
                             os.unlink(tf_path)
@@ -5627,12 +5690,12 @@ def _hoist_base64_wasms(entry_key, js_bytes, use_wsc05=False, use_wsc04=False):
         tok = ("__MC_WASM_B64_%s_%d__" % (entry_key, idx)).encode("ascii")
         if tok in out:
             continue
-        packed5 = wsc05.pack_wsc05(raw) if use_wsc05 else None
-        if packed5 is not None and wsc05.unpack_wsc05(packed5) == raw:
+        packed5 = _pack_aux_wasm(raw, "wsc05") if use_wsc05 else None
+        if packed5 is not None:
             hoisted.append(("wsc5_b64_%s_%d" % (entry_key, idx), packed5))
         else:
-            packed4 = wsc04.pack_wsc04(raw) if use_wsc04 else None
-            if packed4 is not None and wsc04.unpack_wsc04(packed4) == raw:
+            packed4 = _pack_aux_wasm(raw, "wsc04") if use_wsc04 else None
+            if packed4 is not None:
                 hoisted.append(("wsc4_b64_%s_%d" % (entry_key, idx), packed4))
             else:
                 hoisted.append(("wasm_b64_%s_%d" % (entry_key, idx), raw))
@@ -5717,10 +5780,17 @@ def _encode_stream(archive, key, fmt, html_encoding="uutf4", xml_encoding="xutf3
     raw = archive[key + "_packed"]
     if enc == "b64":
         encoded = base64.b64encode(raw).decode("ascii")
-    elif enc == "uutf4":
-        encoded = uutf4_html_encode(raw, zig=zig)
-    elif enc == "xutf3":
-        encoded = xutf3_xml_encode(raw, zig=zig)
+    elif enc in ("uutf4", "xutf3"):
+        encode = uutf4_html_encode if enc == "uutf4" else xutf3_xml_encode
+        if len(raw) >= 16384 and OFFLINE_CACHE:
+            codec = minecraft_xz._get_uutf4_native_codec(zig)
+            entry = artifacts.Entry(OFFLINE_CACHE, enc, [
+                sha256(raw), artifacts.sources(__file__, minecraft_xz.__file__, Path(__file__).with_name("uutf4.c")),
+                artifacts.executable(codec),
+            ])
+            encoded = entry.blob(lambda: encode(raw, zig=zig).encode("utf-8")).decode("utf-8")
+        else:
+            encoded = encode(raw, zig=zig)
     elif enc == "uutf":
         encoded = uutf_html_encode(raw, zig=zig)
     elif enc == "xutf2":
@@ -5980,8 +6050,18 @@ def check_xml(path):
             if not chunk:
                 break
 
+@artifacts.tool_session()
 def main():
-    global SRC
+    global SRC, OFFLINE_CACHE
+    original = SRC, OFFLINE_CACHE
+    try:
+        return _main()
+    finally:
+        SRC, OFFLINE_CACHE = original
+
+
+def _main():
+    global SRC, OFFLINE_CACHE
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--web", help="the staged site folder to pack (default: site)")
     parser.add_argument("--out-dir", default=os.path.join(REPO, "dist"))
@@ -6004,6 +6084,7 @@ def main():
                         help="print available --experiment tags and exit")
     parser.add_argument("--xz-preset", type=int, choices=range(0, 10), default=9)
     parser.add_argument("--no-xz-extreme", action="store_true")
+    parser.add_argument("--no-cache", action="store_true", help="bypass the persistent archive stream caches")
     parser.add_argument("--no-ogvp", action="store_true",
                         help="disable OGVP-V7 lossless Vorbis bitstream re-coding for sound variants")
     parser.add_argument("--zig", default=DEFAULT_ZIG if os.path.isfile(DEFAULT_ZIG) else "zig")
@@ -6023,6 +6104,11 @@ def main():
     parser.add_argument("--no-relays", action="store_true",
                         help="exclude all built-in relay entries, including those from the staged site")
     args = parser.parse_args()
+    if args.zig == "zig":
+        args.zig = minecraft_xz._find_zig_for_uutf(args.zig) or args.zig
+    if args.no_cache:
+        OFFLINE_CACHE = None
+    _MINIFY_CACHE.clear()
     if args.no_relays and args.relays:
         parser.error("Choose either --relays or --no-relays")
     if args.list_experiments:
@@ -6087,17 +6173,23 @@ def main():
             or (any(f != "html" for f in args.formats) and xml_encoding == "xutf3")
         )
         shared_cache = {}
-        archive_iter = (
-            (variant, build_archive(VARIANTS[variant], args.xz_preset, not args.no_xz_extreme, args.zig,
+
+        def assemble(variant, pool=None):
+            return build_archive(VARIANTS[variant], args.xz_preset, not args.no_xz_extreme, args.zig,
                                     args.shaderpacks, prebuilt_decoder=args.prebuilt_decoder,
                                     use_ogvp=(args.profile == "extreme" and not args.no_ogvp),
                                     shared_cache=shared_cache,
                                     experiments=experiments, staged_audio_tag=staged_audio_tag,
                                     relays_file=args.relays, auto_relays=(not args.no_relays),
                                     profile=args.profile, deflate_level=args.deflate_level,
-                                    need_loader_wasm=need_loader_wasm))
-            for variant in variants
-        )
+                                    need_loader_wasm=need_loader_wasm, finish_pool=pool)
+
+        if args.profile == "extreme" and len(variants) > 1:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+                jobs = [(variant, assemble(variant, pool)) for variant in variants]
+                archive_iter = [(variant, job.result()) for variant, job in jobs]
+        else:
+            archive_iter = ((variant, assemble(variant)) for variant in variants)
 
     if args.out:
         os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
@@ -6118,16 +6210,13 @@ def main():
                     args.out_dir, "minecraft-%s-offline-%s.%s" % (archive["version"], variant, fmt))
             document = render(fmt, parts, archive, variant, html_encoding=html_encoding,
                               xml_encoding=xml_encoding, zig=args.zig, experiments=active_exps)
-            tmp = out + ".tmp"
-            if isinstance(document, bytes):
-                with open(tmp, "wb") as handle:
-                    handle.write(document)
-            else:
-                with open(tmp, "w", encoding="utf-8", newline="\n") as handle:
-                    handle.write(document)
-            if fmt != "html":
-                check_xml(tmp)
-            os.replace(tmp, out)
+            with io_utils.atomic_path(out) as tmp:
+                if isinstance(document, bytes):
+                    tmp.write_bytes(document)
+                else:
+                    tmp.write_text(document, encoding="utf-8", newline="\n")
+                if fmt != "html":
+                    check_xml(tmp)
             print("wrote %s (%.1f MB)" % (os.path.relpath(out, REPO), os.path.getsize(out) / 1e6), flush=True)
     return 0
 

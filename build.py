@@ -16,6 +16,7 @@ Steps (run one by name, or `all`):
                build tools/wgsl-translator to build/wgsl-translator/minecraft_web_wgsl.wasm
                (optional: runs automatically when staging site if Rust + wasm32 target are installed)
     site       assemble the playable folder in site/
+    package    use existing TeaVM links for a JS-only rebuild, stage and pack both extreme HTMLs
 
 Nothing here downloads Minecraft. The jar, its libraries and its assets are read from the
 launcher's folder, so start 26.3 once in the official launcher first.
@@ -477,9 +478,41 @@ def step_site(inputs):
             with open(warm_path, "wb") as handle:
                 handle.write(saved_warm)
             from serve_minecraft_web import precompress
-            precompress(out, inputs.brotli_quality)
+            precompress(out, inputs.brotli_quality, only=["shader-warm.json"],
+                        cache_dir=None if inputs.force else os.path.join(BUILD, "stage-cache"))
             print("preserved site/shader-warm.json (baked shaders unchanged)")
     print("done: python scripts/serve_minecraft_web.py --web site")
+
+def step_package(inputs):
+    """Reuse explicit link inputs. Never assume Gradle's Java inputs are unchanged for a link."""
+    from serve_minecraft_web import compression_plan
+    from stage_site import find_zig
+    feed = json.loads(read_text(os.path.join(ROOT, "webcraft-version.json")))
+    if (feed.get("schemaVersion") != 1 or not feed.get("releases")
+            or feed["releases"][0]["version"] != feed["version"]
+            or feed["minecraftVersion"] != inputs.manifest["minecraft"]["version"]):
+        fail("release feed, newest entry and Minecraft target must agree before staging")
+    if compression_plan(".br", 11)[0] is None:
+        fail("package requires Python Brotli to produce the quality 11 site files")
+    linked = os.path.join(ROOT, "target_teavm_263", "javascript-wasm-gc", "wasm-gc")
+    try:
+        if inputs.mod_engine:
+            from mod_engine.prepare import check_prepared_module
+            check_prepared_module(inputs.mod_engine)
+        engine_cache.process_engine(ROOT, BUILD, linked, run, require_speed=True, force=inputs.force)
+    except (ValueError, OSError) as error:
+        fail(str(error))
+    step_site(inputs)
+    site = os.path.join(ROOT, "site")
+    if json.loads(read_text(os.path.join(site, "webcraft-version.json"))) != feed:
+        fail("release metadata changed during staging")
+    cmd = [sys.executable, os.path.join(ROOT, "scripts", "make_offline.py"),
+           "--web", site, "--formats", "html", "--variants", "sound", "silent",
+           "--profile", "extreme", "--xz-preset", "9", "--zig", find_zig(), "--no-relays"]
+    if inputs.force:
+        cmd.append("--no-cache")
+    run(cmd)
+
 
 STEPS = {
     "sources": step_sources,
@@ -488,6 +521,7 @@ STEPS = {
     "link": step_link,
     "wgsl-translator": step_wgsl_translator,
     "site": step_site,
+    "package": step_package,
 }
 ALL_STEPS = ("sources", "jar", "compiler", "link", "site")
 
@@ -536,6 +570,11 @@ def main():
         parser.error("--source-workers must be at least 1")
     if args.brotli_quality is None:
         args.brotli_quality = 4 if args.fast else 11
+    if args.step == "package":
+        if (args.fast or args.no_wasm_opt or args.size or args.experiment or args.brotli_quality != 11
+                or args.relays):
+            parser.error("package uses verified -O3 engines, Brotli 11, extreme defaults and no relays")
+        args.no_relays = True
     try:
         experiments = parse_experiments(args.experiment)
     except ValueError as err:

@@ -45,6 +45,24 @@ Open `http://127.0.0.1:8262/`. Use `python3` for Python commands on POSIX.
 
 `--fast` keeps mandatory Wasm splitting, skips Binaryen and defaults Brotli quality to 4 instead of 11. `--no-wasm-opt` skips only Binaryen. For release measurements, omit both flags and check that `wasm-opt` succeeded.
 
+## Package a page-only change
+
+After a successful vanilla link and, for mod builds, a matching mod link and pack preparation, run
+
+```powershell
+python build.py package --mod-engine build/mod-engine
+```
+
+Omit `--mod-engine` for a vanilla site. This command takes the existing TeaVM outputs as inputs. It does not run Gradle or detect edits to Java sources. After a Java, patch, compiler, weaving or bridge signature change, rebuild the affected links and packs first. Keep the linked modules, engine table and symbol maps. Install Zig, Binaryen, Node and Python Brotli on the packaging host.
+
+`package` checks the release feed against its newest entry, verifies or rebuilds the vanilla split and Binaryen speed output, checks the requested mod engine, then stages once at Brotli 11. It requires successful `-O3` optimization and uses no built-in relays. It packs both HTML variants into `dist/` with `--profile extreme --xz-preset 9`. It never edits the feed or publishes a release.
+
+For an already staged site, use `python scripts/make_offline.py --web site --formats html --profile extreme --no-relays`. Keep `SOURCE_DATE_EPOCH` fixed for exact comparisons. Otherwise the archive records midnight on the staged Webcraft release date, falling back to the Unix epoch for old sites without a feed.
+
+* `build/ogvp_v7/` holds the native tools and the verified metadata, audio and deduplication summary. Each build checks the loose objects and hashes the ordered corpus. Only a complete native SHA-256 round trip populates the cache.
+* `build/offline-cache/` holds the verified Wasm container, asset and LIMG data, language stream, individual PPMd7 members, variant XZ streams and transport encodings. `build/stage-cache/` covers hosted compression and the shared XZ loader. Each new record binds the inputs, tools, options and output bytes to a SHA-256 digest. Invalid records are rebuilt. Use `make_offline.py --no-cache` to bypass the archive records.
+* The archive total starts before the transform and audio passes. The separate stream timers overlap. Compare elapsed wall time for the whole command. A JS-only change to the translator usually changes the two `js_all` members and their transport encodings. Both solid XZ streams can stay unchanged.
+
 **New vanilla class twin.** Register the JSON edits and output hashes in `patches/manifest.json` with `"isolated": true` on the family. Ignore the generated Java file in `.gitignore`. Add `package/Name.class` and `package/Name$*.class` to `gradle/game263/flipped-jar-excludes.txt` so the game JAR cannot shadow the twin. Run `python scripts/verify_patches_composition.py`, then follow the Mojang edits row.
 
 ### Compile Java without linking

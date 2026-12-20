@@ -51,6 +51,26 @@ class PreparedModule(unittest.TestCase):
             self.assertFalse(self.symbols.exists())
             self.assertFalse(self.stamp.exists())
 
+    def test_restore_after_switching_outputs_and_reject_corruption(self):
+        cache = self.root / "cache"
+        def cached():
+            with tempfile.TemporaryDirectory(dir=self.root) as directory:
+                prepare._prepare_module(self.source, self.out, Path(directory), self.tool, cache)
+        with patch.object(prepare, "run", side_effect=self.optimizer) as optimize:
+            cached()
+            self.build(None)
+            cached()
+            self.assertEqual(self.module.read_bytes(), b"\0asmshort")
+            self.assertEqual(self.symbols.read_bytes(), b"0:method")
+            optimize.assert_called_once()
+            self.build(None)
+            next(cache.glob("mod-opt-*")).write_bytes(b"truncated")
+            cached()
+            self.assertEqual(optimize.call_count, 2)
+            self.tool.write_bytes(b"other Binaryen")
+            cached()
+            self.assertEqual(optimize.call_count, 3)
+
     def test_failed_or_larger_result_never_cached(self):
         def candidate(*cmd):
             cmd[4].write_bytes(self.source.read_bytes() + b"more")

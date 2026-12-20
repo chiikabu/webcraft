@@ -65,6 +65,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 from PIL import Image
+from buildlib import artifacts, io_utils
 
 SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_DIR = os.path.dirname(SCRIPTS_DIR)
@@ -247,22 +248,16 @@ _NATIVE_BUILD_LOCK = threading.Lock()
 
 
 def _get_limg_decoder_wasm(name, c_path, wasm_path, define_flag, opt_flag, zig=None, rebuild=False):
-    with open(c_path, "rb") as f:
-        src_hash = _sha256_hex(f"wasm-fp-contract-off-v2:{define_flag}:{opt_flag}:".encode("ascii") + f.read())[:12]
-    os.makedirs(DEFAULT_CACHE_DIR, exist_ok=True)
-    cached_path = os.path.join(DEFAULT_CACHE_DIR, f"{name}_dec_{src_hash}.wasm")
-    if not rebuild and os.path.isfile(cached_path):
-        with open(cached_path, "rb") as f:
-            data = f.read()
-        if data[:4] == b"\x00asm":
-            needs_mirror = True
-            if os.path.isfile(wasm_path):
-                with open(wasm_path, "rb") as wf:
-                    needs_mirror = (wf.read() != data)
-            if needs_mirror:
-                _atomic_write(wasm_path, data)
-            return data
     zig_bin = _find_zig(zig)
+    entry = artifacts.Entry(DEFAULT_CACHE_DIR, name + "-decoder", [
+        artifacts.sources(__file__, c_path), define_flag, opt_flag, artifacts.executable(zig_bin),
+    ])
+    hit = None if rebuild else entry.load()
+    if hit is not None:
+        data = hit["data"]
+        if not os.path.isfile(wasm_path) or io_utils.file_sha256(wasm_path) != _sha256_hex(data):
+            _atomic_write(wasm_path, data)
+        return data
     with tempfile.TemporaryDirectory() as td:
         out_p = os.path.join(td, f"{name}_decoder.wasm")
         subprocess.run([
@@ -273,7 +268,9 @@ def _get_limg_decoder_wasm(name, c_path, wasm_path, define_flag, opt_flag, zig=N
         ], check=True)
         with open(out_p, "rb") as f:
             data = f.read()
-    _atomic_write(cached_path, data)
+    if not data.startswith(b"\x00asm"):
+        raise ValueError("invalid LIMG decoder")
+    entry.save({"data": data})
     _atomic_write(wasm_path, data)
     return data
 
@@ -287,8 +284,9 @@ def ensure_limg04_native_encoder(zig=None, cache_dir=None):
     """Compile & SHA-256-cache native C LIMG04 encoder binary."""
     cache_root = cache_dir or DEFAULT_CACHE_DIR
     os.makedirs(cache_root, exist_ok=True)
-    with open(LIMG04_C_PATH, "rb") as f:
-        src_hash = _sha256_hex(b"fp-contract-off-v2:" + f.read())[:12]
+    src_hash = _sha256_hex(io_utils.json_bytes([
+        artifacts.sources(__file__, LIMG04_C_PATH), artifacts.executable(_find_zig(zig)),
+    ]))
     ext = ".exe" if os.name == "nt" else ""
     exe_path = os.path.join(cache_root, f"limg04_enc_{src_hash}{ext}")
     if os.path.isfile(exe_path):
@@ -314,12 +312,13 @@ def _limg04_encode_batch(items, zig=None, cache_dir=None, workers=8):
     results = {}
     misses = []
     seen_misses = {}
+    codec = [artifacts.sources(__file__, LIMG04_C_PATH), artifacts.executable(_find_zig(zig))]
     for key, raw_bytes, w, h, spec in items:
-        hkey = _sha256_hex(f"{w}x{h}:{spec}:".encode("ascii") + raw_bytes)[:32]
-        cpath = os.path.join(cache_root, f"{hkey}.limg")
-        if os.path.isfile(cpath):
-            with open(cpath, "rb") as f:
-                cand = f.read()
+        cpath = artifacts.Entry(cache_root, "limg04", [codec, w, h, spec, _sha256_hex(raw_bytes)])
+        hkey = cpath.key
+        hit = cpath.load()
+        if hit is not None:
+            cand = hit["data"]
             if len(cand) >= 5 and (cand[0] | (cand[1] << 8)) == w and (cand[2] | (cand[3] << 8)) == h:
                 results[key] = cand
                 continue
@@ -361,7 +360,7 @@ def _limg04_encode_batch(items, zig=None, cache_dir=None, workers=8):
             for (hkey, op, cpath), _ in zip(paths, out_lines):
                 with open(op, "rb") as f:
                     blob = f.read()
-                _atomic_write(cpath, blob)
+                cpath.save({"data": blob})
                 for k in seen_misses[hkey]:
                     out_map[k] = blob
         return out_map
@@ -384,8 +383,9 @@ def ensure_limg05_native_encoder(zig=None, cache_dir=None):
     """Compile & SHA-256-cache native C LIMG05 encoder binary."""
     cache_root = cache_dir or DEFAULT_CACHE_DIR
     os.makedirs(cache_root, exist_ok=True)
-    with open(LIMG05_C_PATH, "rb") as f:
-        src_hash = _sha256_hex(b"fp-contract-off-v2:" + f.read())[:12]
+    src_hash = _sha256_hex(io_utils.json_bytes([
+        artifacts.sources(__file__, LIMG05_C_PATH), artifacts.executable(shutil.which("clang") or _find_zig(zig)),
+    ]))
     ext = ".exe" if os.name == "nt" else ""
     exe_path = os.path.join(cache_root, f"limg05_enc_{src_hash}{ext}")
     if os.path.isfile(exe_path):
@@ -412,12 +412,13 @@ def _limg05_encode_batch(items, zig=None, cache_dir=None, workers=6):
     results = {}
     misses = []
     seen_misses = {}
+    codec = [artifacts.sources(__file__, LIMG05_C_PATH), artifacts.executable(shutil.which("clang") or _find_zig(zig))]
     for key, raw_bytes, w, h, spec in items:
-        hkey = _sha256_hex(f"l5:{w}x{h}:{spec}:".encode("ascii") + raw_bytes)[:32]
-        cpath = os.path.join(cache_root, f"{hkey}.limg5")
-        if os.path.isfile(cpath):
-            with open(cpath, "rb") as f:
-                cand = f.read()
+        cpath = artifacts.Entry(cache_root, "limg05", [codec, w, h, spec, _sha256_hex(raw_bytes)])
+        hkey = cpath.key
+        hit = cpath.load()
+        if hit is not None:
+            cand = hit["data"]
             if len(cand) >= 5 and (cand[0] | (cand[1] << 8)) == w and (cand[2] | (cand[3] << 8)) == h:
                 results[key] = cand
                 continue
@@ -459,7 +460,7 @@ def _limg05_encode_batch(items, zig=None, cache_dir=None, workers=6):
             for (hkey, op, cpath), _ in zip(paths, out_lines):
                 with open(op, "rb") as f:
                     blob = f.read()
-                _atomic_write(cpath, blob)
+                cpath.save({"data": blob})
                 for k in seen_misses[hkey]:
                     out_map[k] = blob
         return out_map
@@ -478,12 +479,26 @@ def get_limg06_decoder_wasm(zig=None, rebuild=False):
     return _get_limg_decoder_wasm("limg06", LIMG06_C_PATH, LIMG06_WASM_PATH, "LIMG6_WASM", "-O3", zig=zig, rebuild=rebuild)
 
 
+def _limg06_clang():
+    cc_bin = None
+    for cand in (
+        os.environ.get("CLANG"),
+        shutil.which("clang"),
+        os.path.join(os.path.expanduser("~"), "Tools", "llvm-mingw", "bin", "clang.exe"),
+    ):
+        if cand and os.path.isfile(cand):
+            cc_bin = os.path.abspath(cand)
+            break
+    return cc_bin
+
+
 def ensure_limg06_native_encoder(zig=None, cache_dir=None):
     """Compile & SHA-256-cache native C LIMG06 encoder binary."""
     cache_root = cache_dir or DEFAULT_CACHE_DIR
     os.makedirs(cache_root, exist_ok=True)
-    with open(LIMG06_C_PATH, "rb") as f:
-        src_hash = _sha256_hex(b"fp-contract-off-v2:" + f.read())[:12]
+    src_hash = _sha256_hex(io_utils.json_bytes([
+        artifacts.sources(__file__, LIMG06_C_PATH), artifacts.executable(_limg06_clang() or _find_zig(zig)),
+    ]))
     ext = ".exe" if os.name == "nt" else ""
     exe_path = os.path.join(cache_root, f"limg06_enc_{src_hash}{ext}")
     if os.path.isfile(exe_path):
@@ -491,15 +506,7 @@ def ensure_limg06_native_encoder(zig=None, cache_dir=None):
     with _NATIVE_BUILD_LOCK:
         if os.path.isfile(exe_path):
             return exe_path
-        cc_bin = None
-        for cand in (
-            os.environ.get("CLANG"),
-            shutil.which("clang"),
-            os.path.join(os.path.expanduser("~"), "Tools", "llvm-mingw", "bin", "clang.exe"),
-        ):
-            if cand and os.path.isfile(cand):
-                cc_bin = os.path.abspath(cand)
-                break
+        cc_bin = _limg06_clang()
         cmd = [cc_bin, "-O3", "-ffp-contract=off", LIMG06_C_PATH, "-o"] if cc_bin else [_find_zig(zig), "cc", "-O3", "-ffp-contract=off", LIMG06_C_PATH, "-o"]
         tmp_exe = f"{exe_path}.tmp.{os.getpid()}.{threading.get_ident()}.{time.time_ns()}{ext}"
         subprocess.run(cmd + [tmp_exe], check=True)
@@ -518,12 +525,13 @@ def _limg06_encode_batch(items, zig=None, cache_dir=None, workers=8):
     results = {}
     misses = []
     seen_misses = {}
+    codec = [artifacts.sources(__file__, LIMG06_C_PATH), artifacts.executable(_limg06_clang() or _find_zig(zig))]
     for key, raw_bytes, w, h, spec in items:
-        hkey = _sha256_hex(f"l6:{w}x{h}:{spec}:".encode("ascii") + raw_bytes)[:32]
-        cpath = os.path.join(cache_root, f"{hkey}.limg6")
-        if os.path.isfile(cpath):
-            with open(cpath, "rb") as f:
-                cand = f.read()
+        cpath = artifacts.Entry(cache_root, "limg06", [codec, w, h, spec, _sha256_hex(raw_bytes)])
+        hkey = cpath.key
+        hit = cpath.load()
+        if hit is not None:
+            cand = hit["data"]
             if len(cand) >= 5 and (cand[0] | (cand[1] << 8)) == w and (cand[2] | (cand[3] << 8)) == h:
                 results[key] = cand
                 continue
@@ -565,7 +573,7 @@ def _limg06_encode_batch(items, zig=None, cache_dir=None, workers=8):
             for (hkey, op, cpath), _ in zip(paths, out_lines):
                 with open(op, "rb") as f:
                     blob = f.read()
-                _atomic_write(cpath, blob)
+                cpath.save({"data": blob})
                 for k in seen_misses[hkey]:
                     out_map[k] = blob
         return out_map
@@ -578,12 +586,16 @@ def _limg06_encode_batch(items, zig=None, cache_dir=None, workers=8):
 
 def get_uhex03_decoder_wasm(zig=None, rebuild=False):
     """Return freestanding zero-WASI-import `scripts/uhex03_decoder.wasm` bytes (-O3 -flto, ~15.6 MB RAM)."""
-    if not rebuild and os.path.isfile(UHEX03_WASM_PATH):
-        with open(UHEX03_WASM_PATH, "rb") as f:
-            data = f.read()
-        if data[:4] == b"\x00asm":
-            return data
     zig_bin = _find_zig(zig)
+    entry = artifacts.Entry(DEFAULT_CACHE_DIR, "uhex03-decoder", [
+        artifacts.sources(__file__, UHEX03_C_PATH), artifacts.executable(zig_bin),
+    ])
+    hit = None if rebuild else entry.load()
+    if hit is not None:
+        data = hit["data"]
+        if not os.path.isfile(UHEX03_WASM_PATH) or io_utils.file_sha256(UHEX03_WASM_PATH) != _sha256_hex(data):
+            _atomic_write(UHEX03_WASM_PATH, data)
+        return data
     with tempfile.TemporaryDirectory() as td:
         out_p = os.path.join(td, "uhex03_decoder.wasm")
         subprocess.run([
@@ -594,6 +606,9 @@ def get_uhex03_decoder_wasm(zig=None, rebuild=False):
         ], check=True)
         with open(out_p, "rb") as f:
             data = f.read()
+    if not data.startswith(b"\x00asm"):
+        raise ValueError("invalid UHEX decoder")
+    entry.save({"data": data})
     _atomic_write(UHEX03_WASM_PATH, data)
     return data
 
@@ -602,8 +617,9 @@ def ensure_uhex03_native_encoder(zig=None, cache_dir=None):
     """Compile & SHA-256-cache native C UHEX03 encoder binary."""
     cache_root = cache_dir or DEFAULT_CACHE_DIR
     os.makedirs(cache_root, exist_ok=True)
-    with open(UHEX03_C_PATH, "rb") as f:
-        src_hash = _sha256_hex(f.read())[:12]
+    src_hash = _sha256_hex(io_utils.json_bytes([
+        artifacts.sources(__file__, UHEX03_C_PATH), artifacts.executable(shutil.which("clang") or _find_zig(zig)),
+    ]))
     ext = ".exe" if os.name == "nt" else ""
     exe_path = os.path.join(cache_root, f"uhex03_enc_{src_hash}{ext}")
     if os.path.isfile(exe_path):
@@ -1773,13 +1789,13 @@ def _encode_uhex03_glyphs_cached(streams, zig=None, cache_dir=None):
 
     cache_root = os.path.join(cache_dir or DEFAULT_CACHE_DIR, "uhex03_v1")
     os.makedirs(cache_root, exist_ok=True)
-    with open(UHEX03_C_PATH, "rb") as f:
-        src_h = _sha256_hex(f.read())[:12]
-    hkey = _sha256_hex(f"u3:{src_h}:".encode("ascii") + bytes(ubin))[:32]
-    cpath = os.path.join(cache_root, f"{hkey}.uhex3bs")
-    if os.path.isfile(cpath):
-        with open(cpath, "rb") as f:
-            return f.read()
+    entry = artifacts.Entry(cache_root, "uhex03", [
+        artifacts.sources(__file__, UHEX03_C_PATH), artifacts.executable(shutil.which("clang") or _find_zig(zig)),
+        _sha256_hex(ubin),
+    ])
+    hit = entry.load()
+    if hit is not None:
+        return hit["data"]
 
     exe_path = ensure_uhex03_native_encoder(zig=zig, cache_dir=cache_dir)
     with tempfile.TemporaryDirectory() as td:
@@ -1790,7 +1806,7 @@ def _encode_uhex03_glyphs_cached(streams, zig=None, cache_dir=None):
         subprocess.run([exe_path, in_p, out_p], check=True, capture_output=True, text=True)
         with open(out_p, "rb") as f:
             bs = f.read()
-    _atomic_write(cpath, bs)
+    entry.save({"data": bs})
     return bs
 
 
@@ -2676,10 +2692,13 @@ def get_js_decoder_source(minify=True, node=None, uglify=None, cache_dir=None):
         return JS_DECODER_SOURCE
     cache_root = cache_dir or DEFAULT_CACHE_DIR
     os.makedirs(cache_root, exist_ok=True)
-    cpath = os.path.join(cache_root, f"asset_pack_dec_{_sha256_hex(JS_DECODER_SOURCE.encode('utf-8'))[:16]}.min.js")
-    if os.path.isfile(cpath):
-        with open(cpath, "r", encoding="utf-8") as f:
-            return f.read()
+    entry = artifacts.Entry(cache_root, "asset-decoder-js", [
+        artifacts.sources(__file__), _sha256_hex(JS_DECODER_SOURCE.encode("utf-8")),
+        artifacts.minifier(node_bin, ug_bin),
+    ])
+    hit = entry.load()
+    if hit is not None:
+        return hit["data"].decode("utf-8")
     with tempfile.TemporaryDirectory() as td:
         sp = os.path.join(td, "dec.js")
         op = os.path.join(td, "dec.min.js")
@@ -2697,7 +2716,7 @@ def get_js_decoder_source(minify=True, node=None, uglify=None, cache_dir=None):
         raise RuntimeError("Minified asset_pack JS decoder lost 'use strict'")
     if re.search(r"</script|<!--|\]\]>", minified, re.I):
         raise RuntimeError("Minified asset_pack JS decoder contains HTML/XHTML hazard")
-    _atomic_write(cpath, minified.encode("utf-8"))
+    entry.save({"data": minified.encode("utf-8")})
     return minified
 
 

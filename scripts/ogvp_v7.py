@@ -41,10 +41,14 @@ import hashlib
 import json
 import lzma
 import os
+from pathlib import Path
+import re
 import shutil
 import struct
 import subprocess
 import tempfile
+
+from buildlib import artifacts, io_utils
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(SCRIPT_DIR)
@@ -57,12 +61,8 @@ OGVP7_MAGIC = b"OGVP7M01"
 OGVP7_KEY_PREFIX = "00000000000000000000000000000000"
 
 
-def _src_hash(*paths):
-    h = hashlib.sha256()
-    for p in paths:
-        with open(p, "rb") as f:
-            h.update(f.read())
-    return h.hexdigest()[:16]
+def _compiler_key(zig):
+    return [artifacts.sources(SOURCE_C, __file__), artifacts.executable(_resolve_zig(zig)), os.name]
 
 
 def _resolve_zig(zig="zig"):
@@ -129,19 +129,16 @@ def ordered_shas_for_pack(sha_to_path):
     return sorted(sha_to_path.keys())
 
 
-def build_wasm_decoder(zig="zig", force_rebuild=False):
+def build_wasm_decoder(zig="zig", force_rebuild=False, *, compiler_key=None):
     """Compile (or load cached/pre-built) freestanding 0-import WASM32 SIMD128 decoder."""
     zig_bin = _resolve_zig(zig)
     wasm_opt = _resolve_wasm_opt()
     os.makedirs(BUILD_DIR, exist_ok=True)
-    tag = _src_hash(SOURCE_C)
-    opt_tag = "woz" if wasm_opt else "oz"
-    cached = os.path.join(BUILD_DIR, "ogvp_v7_decoder_simd128_%s_%s.wasm" % (opt_tag, tag))
-    if not force_rebuild and os.path.isfile(cached):
-        with open(cached, "rb") as f:
-            data = f.read()
-        if data[:4] == b"\x00asm":
-            return data
+    entry = artifacts.Entry(BUILD_DIR, "decoder-simd128",
+                            [compiler_key or _compiler_key(zig), artifacts.executable(wasm_opt)])
+    cached = None if force_rebuild else entry.load()
+    if cached and cached["wasm"][:4] == b"\x00asm":
+        return cached["wasm"]
     if not force_rebuild and not shutil.which(zig_bin) and not os.path.isfile(zig_bin):
         if os.path.isfile(PREBUILT_WASM):
             with open(PREBUILT_WASM, "rb") as f:
@@ -188,59 +185,87 @@ def build_wasm_decoder(zig="zig", force_rebuild=False):
             out = raw_out
         with open(out, "rb") as f:
             data = f.read()
-    with open(cached, "wb") as f:
-        f.write(data)
+    if data[:4] != b"\x00asm":
+        raise ValueError("invalid OGVP decoder")
+    entry.save({"wasm": data})
     return data
 
 
-def build_native_encoder(zig="zig"):
+def build_native_encoder(zig="zig", *, compiler_key=None):
     """Compile (or reuse cached) 8-thread native OGVP-V7 CLI encoder."""
-    zig_bin = _resolve_zig(zig)
-    os.makedirs(BUILD_DIR, exist_ok=True)
-    tag = _src_hash(SOURCE_C)
+    key = compiler_key or _compiler_key(zig)
+    tag = io_utils.bytes_sha256(io_utils.json_bytes(key))
     ext = ".exe" if os.name == "nt" else ""
-    cached = os.path.join(BUILD_DIR, "ogvp_v7_encode_%s%s" % (tag, ext))
-    if os.path.isfile(cached):
-        return cached
-    tmp_out = cached + ".tmp" + ext
-    cmd = [
-        zig_bin, "cc",
-        "-O3", "-std=c99", "-DOGVP_V5_ENCODER",
-        SOURCE_C, "-o", tmp_out,
-    ]
-    if os.name != "nt":
-        cmd.append("-lpthread")
-    subprocess.run(cmd, check=True, timeout=180)
-    os.replace(tmp_out, cached)
-    return cached
+    cached = Path(BUILD_DIR) / ("ogvp_v7_encode_%s%s" % (tag, ext))
+    stamp = cached.with_suffix(".json")
+    if cached.is_file() and io_utils.read_stamp(stamp) == {"sha256": io_utils.file_sha256(cached)}:
+        return str(cached)
+    cached.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=BUILD_DIR) as tmp:
+        out = Path(tmp) / ("encoder" + ext)
+        cmd = [_resolve_zig(zig), "cc", "-O3", "-std=c99", "-DOGVP_V5_ENCODER", SOURCE_C, "-o", str(out)]
+        if os.name != "nt":
+            cmd.append("-lpthread")
+        subprocess.run(cmd, check=True, timeout=180)
+        digest = io_utils.file_sha256(out)
+        os.replace(out, cached)
+        io_utils.write_stamp(stamp, {"sha256": digest})
+    return str(cached)
 
 
-def encode_ogg_pack(sha_to_path, zig="zig"):
-    """Encode `{sha1: ogg_file_path}` into `(meta_bytes, audio_bytes, wasm_bytes)`.
+def _encode_verified(encoder, items):
+    # The CLI reads each file in multiple passes. Give it the exact bytes hashed
+    # for the key, even if another process replaces the staged site mid-build.
+    print("[OGVP-V7] encoding and verifying %d files" % len(items), flush=True)
+    with tempfile.TemporaryDirectory(prefix="ogvp7-enc-") as tmp:
+        manifest, meta, audio = (Path(tmp) / name for name in ("sounds.tsv", "meta", "audio"))
+        with manifest.open("w", encoding="utf-8", newline="\n") as mf:
+            for sha, blob in items:
+                path = Path(tmp) / sha
+                path.write_bytes(blob)
+                mf.write("%s\t%s\n" % (sha, path))
+        result = subprocess.run([encoder, manifest, meta, audio], check=True, timeout=900,
+                                stdout=subprocess.PIPE, text=True)
+        print(result.stdout, end="", flush=True)
+        summary = re.search(r"^\[OGVP-V7\] SHA-256 VERIFIED (\d+)/(\d+) "
+                            r"\(100% BIT-EXACT, (\d+) setups, (\d+) deduped saving (\d+) B\)$",
+                            result.stdout, re.MULTILINE)
+        if not summary or list(map(int, summary.groups()[:2])) != [len(items)] * 2:
+            raise ValueError("missing complete OGVP-V7 SHA-256 verification")
+        fields = {"meta": meta.read_bytes(), "audio": audio.read_bytes(), "summary": summary[0]}
+        sizes = re.search(r"orig=(\d+) B \| audio=(\d+) B .*?raw_meta=(\d+) B", result.stdout)
+        if not sizes or list(map(int, sizes.groups())) != [
+                sum(len(blob) for _, blob in items), len(fields["audio"]), len(fields["meta"])]:
+            raise ValueError("OGVP-V7 byte count mismatch")
+        return fields
 
-    Entry indices `0 .. N-1` match `sorted(sha_to_path.keys())` deterministically.
-    Every single file (including deduped audio streams) is 100.000% SHA-256 bit-exact
-    verified by the native encoder before returning.
-    """
+
+def encode_ogg_pack(sha_to_path, zig="zig", *, blobs=None, sounds=(), use_cache=True):
+    """Reuse only a complete, SHA-256 verified encode of the same ordered corpus."""
     if not sha_to_path:
         return b"", b"", b""
-    wasm_bytes = build_wasm_decoder(zig)
-    encoder_exe = build_native_encoder(zig)
-    with tempfile.TemporaryDirectory(prefix="ogvp7-enc-") as tmp:
-        manifest_path = os.path.join(tmp, "manifest.tsv")
-        meta_path = os.path.join(tmp, "ogvp_v7_meta.bin")
-        audio_path = os.path.join(tmp, "ogvp_v7_audio.bin")
-        with open(manifest_path, "w", encoding="utf-8", newline="\n") as mf:
-            for sha, fpath in sorted(sha_to_path.items()):
-                mf.write("%s\t%s\n" % (sha, fpath))
-        subprocess.run([encoder_exe, manifest_path, meta_path, audio_path], check=True, timeout=900)
-        with open(meta_path, "rb") as f:
-            meta_bytes = f.read()
-        with open(audio_path, "rb") as f:
-            audio_bytes = f.read()
-    if meta_bytes[:8] != OGVP7_MAGIC:
-        raise ValueError("Invalid OGVP7M01 metadata header")
-    return meta_bytes, audio_bytes, wasm_bytes
+    items = []
+    for sha in ordered_shas_for_pack(sha_to_path):
+        blob = blobs[sha] if blobs is not None else Path(sha_to_path[sha]).read_bytes()
+        if hashlib.sha1(blob).hexdigest() != sha:
+            raise ValueError("OGVP-V7 input does not match its hash: " + sha)
+        items.append((sha, blob))
+
+    key = _compiler_key(zig)
+    wasm = build_wasm_decoder(zig, compiler_key=key)
+    encoder = build_native_encoder(zig, compiler_key=key)
+    entry = artifacts.Entry(BUILD_DIR if use_cache else None, "ogvp-v7", [
+        key, io_utils.file_sha256(encoder), io_utils.bytes_sha256(wasm),
+        sorted(sounds), artifacts.contents(items),
+    ])
+
+    def validate(fields):
+        if ogvp_v7_count(fields["meta"]) != len(items) or not fields["audio"]:
+            raise ValueError("incomplete OGVP-V7 pack")
+
+    fields = entry.get(lambda: _encode_verified(encoder, items), validate=validate, report=True)
+    print("  " + fields["summary"], flush=True)
+    return fields["meta"], fields["audio"], wasm
 
 
 # Strict-mode zero-dependency browser JS glue for OGVP-V7 (`OGVP7M01` + `ogvp_v7_decoder.wasm`).
@@ -570,7 +595,7 @@ def selfcheck(zig="zig", run_all=False, wasm_limit=200):
             if ("ballad_of_the_cats" in name or "note/harp.ogg" in name) and sha in all_with_music:
                 sample[sha] = all_with_music[sha]
 
-    meta_bytes, audio_bytes, wasm_bytes = encode_ogg_pack(sample, zig=zig)
+    meta_bytes, audio_bytes, wasm_bytes = encode_ogg_pack(sample, zig=zig, use_cache=False)
     indices = None
     if run_all and wasm_limit > 0 and len(sample) > wasm_limit:
         indices = _stratified_indices_for_meta(meta_bytes, wasm_limit)

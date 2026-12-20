@@ -25,6 +25,25 @@ def _find_wasm_opt():
             return str(p)
     return None
 
+def cached(zig, cache_dir):
+    from buildlib import artifacts
+
+    library = ROOT / "target_teavm_263/xz-loader/c/xz"
+    files = [__file__, ROOT / "scripts/xz_decoder.c", ROOT / "scripts/uutf4.c", ROOT / "scripts/ppmd7.c",
+             *sorted(library.glob("*.c")), *sorted(library.glob("*.h"))]
+    entry = artifacts.Entry(cache_dir, "xz-loader", [
+        artifacts.sources(*files), artifacts.executable(zig), artifacts.executable(_find_wasm_opt()),
+    ])
+
+    def compile_decoder():
+        data = build(zig)
+        if not data.startswith(b"\x00asm"):
+            raise ValueError("built xz_loader.wasm has invalid magic")
+        return data
+
+    return entry.blob(compile_decoder, report=True)
+
+
 def build(zig="zig"):
     library = ROOT / "target_teavm_263/xz-loader/c/xz"
     sources = [ROOT / "scripts/xz_decoder.c", ROOT / "scripts/uutf4.c", ROOT / "scripts/ppmd7.c",
@@ -51,6 +70,7 @@ def build(zig="zig"):
             )
             if r.returncode == 0 and opt_out.is_file() and opt_out.stat().st_size > 0:
                 return opt_out.read_bytes()
+            raise ValueError("wasm-opt failed for the XZ decoder: " + r.stderr.strip())
         return output.read_bytes()
 
 if __name__ == "__main__":

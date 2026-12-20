@@ -1,5 +1,6 @@
 """Build pipeline regression tests with tiny fixtures and no installed toolchains."""
 
+import gzip
 import hashlib
 import io
 import json
@@ -22,7 +23,11 @@ import build
 import optimize_engine
 import source_edits
 import stage_site
-from buildlib import engine_cache, io_utils, tools
+import make_offline as offline
+import minecraft_xz as mx
+import ogvp_v7
+import serve_minecraft_web as server
+from buildlib import artifacts, engine_cache, io_utils, tools
 
 
 class Workspace(unittest.TestCase):
@@ -218,6 +223,20 @@ class Reconstruction(Workspace):
         self.assertEqual(log.read_bytes(), expected)
         self.assertEqual({p: p.read_bytes() for p in outputs}, outputs)
 
+    def test_three_patch_edits_and_tool_touch_do_not_decompile(self):
+        self.tool.return_value = {"sha256": "jdk", "mtime": 1, "version": "25"}
+        self.reconstruct()
+        self.tool.return_value["mtime"] += 1
+        for name in ("p/A", "p/B", "p/C"):
+            output = self.manifest["classes"][name]["outputs"][0]
+            io_utils.write_stamp(self.patches / output["edits"], [{"start": 0, "delete": 0, "insert": "-"}])
+            output["sha256"] = build.text_sha("-" + name + "\n")
+        self.save()
+        self.assertEqual(self.reconstruct(), [])
+        self.assertEqual((self.out / "C.java").read_bytes(), b"-p/C\n")
+        self.tool.return_value["sha256"] = "new-jdk"
+        self.assertEqual(len(self.reconstruct()), 3)
+
     def test_group_invalidation(self):
         self.reconstruct()
         self.family("p/C", True, suffix=" changed")
@@ -335,6 +354,240 @@ MODULE = (b"\0asm\1\0\0\0\1\4\1\x60\0\0\2\1\0\3\2\1\0"
 CUSTOM = b"\0\2\1x"
 
 
+class Packaging(Workspace):
+    def setUp(self):
+        super().setUp()
+        self.cache = self.root / "cache"
+        self.stack.enter_context(patch.object(offline, "OFFLINE_CACHE", self.cache))
+        self.stack.enter_context(patch.object(offline, "SRC", str(self.root)))
+
+    def test_atomic_integrity_and_swapped_records(self):
+        a = artifacts.Entry(self.cache, "data", ["a"])
+        b = artifacts.Entry(self.cache, "data", ["b"])
+        payload = {"meta": b"hello", "audio": bytes(range(256)), "count": 3}
+        a.save(payload)
+        self.assertEqual(a.load(), payload)
+        good = a.path.read_bytes()
+        b.path.write_bytes(good)
+        self.assertIsNone(b.load())
+        for bad in (b"bad", good[:-1], good + b"x", good[:-1] + b"x"):
+            a.path.write_bytes(bad)
+            self.assertIsNone(a.load())
+        with self.assertRaises(ValueError):
+            a.get(lambda: payload, validate=Mock(side_effect=ValueError))
+        self.assertIsNone(a.load())
+
+    def test_verified_ogvp_hit_and_input_identity(self):
+        encoder = self.write("encoder", b"v1")
+        self.stack.enter_context(patch.object(ogvp_v7, "BUILD_DIR", str(self.cache)))
+        compiler = self.stack.enter_context(patch.object(ogvp_v7, "_compiler_key", return_value="v1"))
+        decoder = self.stack.enter_context(patch.object(ogvp_v7, "build_wasm_decoder", return_value=MODULE))
+        self.stack.enter_context(patch.object(ogvp_v7, "build_native_encoder", return_value=str(encoder)))
+        paths = {}
+        for data in (b"a", b"b"):
+            sha = hashlib.sha1(data).hexdigest()
+            paths[sha] = self.write(sha, data)
+
+        def encode(exe, items):
+            self.assertEqual([sha for sha, _ in items], sorted(paths))
+            return {"meta": b"OGVP7M01" + struct.pack("<III", 1, len(items), 1),
+                    "audio": b"".join(blob for _, blob in items), "summary": "verified"}
+
+        def pack(name="x"):
+            return ogvp_v7.encode_ogg_pack(paths, sounds=[(name, min(paths))])
+
+        with patch.object(ogvp_v7, "_encode_verified", side_effect=encode) as run:
+            first = pack()
+            paths = dict(reversed(list(paths.items())))
+            self.assertEqual(pack(), first)
+            run.assert_called_once()
+            pack("renamed")
+            encoder.write_bytes(b"v2")
+            pack()
+            compiler.return_value = "v2"
+            pack()
+            decoder.return_value = MODULE + CUSTOM
+            pack()
+            old = paths.pop(min(paths))
+            old.write_bytes(b"c")
+            paths[hashlib.sha1(b"c").hexdigest()] = old
+            self.assertNotEqual(pack()[1], first[1])
+            self.assertEqual(run.call_count, 6)
+            old.write_bytes(b"d")
+            with self.assertRaisesRegex(ValueError, "hash"):
+                pack()
+            self.assertEqual(run.call_count, 6)
+
+    def test_encoder_exit_zero_without_verification_is_rejected(self):
+        with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="Pass 1 done\n")):
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                ogvp_v7._encode_verified("fake", [("a" * 40, b"tone")])
+
+    def test_lang_cache_covers_bytes_and_base_not_just_count(self):
+        shared = {}
+        def pack(data=b'{"x":"a"}', base=b'{"x":"X"}', preset=9):
+            return offline._pack_langs_cached({"fr_fr": data}, base, shared, "extreme", preset, 6)
+
+        with patch.object(offline.offline_lang, "pack_langs_container",
+                          wraps=offline.offline_lang.pack_langs_container) as encode:
+            packed = pack()
+            shared.clear()
+            self.assertEqual(pack(), packed)
+            encode.assert_called_once()
+            self.assertEqual(encode.call_args.kwargs["preset"], 6)
+            pack(data=b'{"x":"b"}')
+            pack(base=b'{"x":"Y"}')
+            pack(preset=5)
+            self.assertEqual(encode.call_count, 4)
+
+    def test_ppmd_preserves_order_and_reuses_unchanged_members(self):
+        codec = self.write("codec", b"v1")
+        items = [("js_all", b"abc", 20, 64), ("index_bin", b"123", 32, 16)]
+        with patch.object(mx, "_get_ppmd7_native_codec", return_value=codec), \
+                patch.object(mx, "ppmd7_encode", side_effect=lambda raw, **kw: raw[::-1]) as encode:
+            reference = mx.pack_ppmd7_pack(items)
+            encode.reset_mock()
+            for _ in range(2):
+                self.assertEqual(mx.pack_ppmd7_pack(items, cache_dir=self.cache), reference)
+            self.assertEqual(encode.call_count, 2)
+            for item in (("js_all", b"abd", 20, 64), ("js_all", b"abc", 19, 64), ("js_all", b"abc", 20, 32)):
+                mx.pack_ppmd7_pack([item, items[1]], cache_dir=self.cache)
+            self.assertEqual(encode.call_count, 5)
+            codec.write_bytes(b"v2")
+            mx.pack_ppmd7_pack(items, cache_dir=self.cache)
+            self.assertEqual(encode.call_count, 7)
+
+    def test_extreme_wire_format_and_js_only_change(self):
+        self.write("wasm-gc/classes263.wasm", MODULE)
+        self.write("wasm-gc/minecraft_web_wgsl.wasm", MODULE)
+        self.write("wasm-gc/classes263.wasm-runtime.js", b"function callInFiber(){}")
+        self.write("version.json", b'{"id":"26.3"}')
+        self.write("webcraft-version.json", b'{"releaseDate":"2026-12-20"}')
+        self.write("sounds.json", b'{"test":{"subtitle":"name"}}')
+        self.write("objects.bin.gz", gzip.compress(b"\0"))
+        for name in ("sounds_index.json", "lang_index.json", "objects_sha.json"):
+            self.write(name, b"{}")
+        self.write("assets.bin.gz", gzip.compress(b"asset"))
+        self.write("assets_index.json.gz", gzip.compress(b'{"file.bin":[0,5]}'))
+        path = self.write("minecraft-web-jvm-translator.js", b"var a=1;")
+        self.stack.enter_context(patch.object(offline, "_check_index_html"))
+        self.stack.enter_context(patch.object(offline, "_resolve_net_js", return_value=""))
+        self.stack.enter_context(patch.object(offline, "_minify_inline_js", side_effect=lambda s: s))
+        self.stack.enter_context(patch.object(offline.ap, "get_js_decoder_source", return_value=""))
+        self.stack.enter_context(patch.object(offline.ap, "_find_zig", return_value=None))
+        self.stack.enter_context(patch.object(offline.ap, "_limg06_clang", return_value=None))
+        for codec in ("get_limg04_decoder_wasm", "get_limg06_decoder_wasm"):
+            self.stack.enter_context(patch.object(offline.ap, codec, return_value=MODULE))
+        self.stack.enter_context(patch.object(mx, "_get_ppmd7_native_codec", return_value=self.write("codec")))
+        self.stack.enter_context(patch.object(mx, "ppmd7_encode", side_effect=lambda raw, **kw: raw))
+        self.stack.enter_context(patch.object(mx, "ppmd7_decode", side_effect=lambda raw, *a, **kw: raw))
+        self.stack.enter_context(patch.object(offline.build_xz_decoder, "cached", return_value=MODULE))
+        self.stack.enter_context(patch.dict(os.environ))
+        os.environ.pop("SOURCE_DATE_EPOCH", None)
+        def pack():
+            return offline.build_archive("none", 9, True, "zig", profile="extreme")
+
+        with patch.object(offline, "OFFLINE_CACHE", None):
+            reference = pack()
+        cold = pack()
+        self.assertEqual(cold, reference)
+        self.assertEqual(cold["meta"]["built"], "2026-12-20T00:00:00")
+        self.assertEqual(cold["wasm_format"], "wsc05")
+        wasm = mx.unpack_container(cold["wasm_packed"])
+        self.assertEqual(offline.wsc05.unpack_wsc05(wasm["wsc05"]), MODULE)
+        rest = mx.unpack_container(cold["rest_packed"])
+        self.assertEqual(offline.wsc05.unpack_wsc05(rest["wgsl_wsc05"]), MODULE)
+        self.assertEqual(mx.container(rest, 9, True, 128, "xz", True)[0], cold["rest_packed"])
+        self.assertEqual(offline.ap.unpack_meta_v2(rest["meta"])["wsc"], "v5")
+        self.assertTrue(cold["ppmd_packed"].startswith(mx.PPMD7_PACK_MAGIC))
+        with patch.object(offline.wsc05, "pack_wsc05_parts", side_effect=AssertionError), \
+                patch.object(offline.ap, "pack_assets_v2", side_effect=AssertionError), \
+                patch.object(offline, "xz_container", side_effect=AssertionError), \
+                patch.object(mx, "ppmd7_encode", side_effect=lambda raw, **kw: raw) as encode:
+            self.assertEqual(pack(), cold)
+            encode.assert_not_called()
+            path.write_bytes(b"var a=2;")
+            changed = pack()
+            encode.assert_called_once()
+        for key in ("wasm_packed", "rest_packed"):
+            self.assertEqual(offline.sha256(changed[key]), offline.sha256(cold[key]))
+        scripts = mx.unpack_archive(mx.unpack_ppmd7_pack(changed["ppmd_packed"])["js_all"])
+        self.assertEqual(scripts["js_translator"], path.read_bytes())
+
+    def test_xz_inputs_and_options(self):
+        with patch.object(offline, "xz_container", wraps=mx.container) as encode:
+            for entries, preset, extreme in (({"a": b"1"}, 9, True), ({"a": b"2"}, 9, True),
+                                            ({"b": b"1"}, 9, True), ({"a": b"1"}, 8, True),
+                                            ({"a": b"1"}, 9, False)):
+                for _ in range(2):
+                    data = offline._pack_xz("rest", entries, preset, extreme)
+                    self.assertEqual(mx.unpack_container(data), entries)
+            self.assertEqual(encode.call_count, 5)
+
+    def test_precompress_fresh_stage_same_mtime_and_corruption(self):
+        stage = self.root / "stage"
+        path = self.write("stage/engine/intermediary-121.pack", b"1" * 2048)
+        packed = Path(str(path) + ".gz")
+        def compress():
+            server.precompress(stage, cache_dir=self.cache)
+            self.assertEqual(gzip.decompress(packed.read_bytes()), path.read_bytes())
+
+        with patch.object(server, "gzip_best", wraps=server.gzip_best) as encode:
+            compress()
+            before = packed.read_bytes()
+            packed.unlink()
+            compress()
+            self.assertEqual(packed.read_bytes(), before)
+            encode.assert_called_once()
+            path.write_bytes(b"2" * 2048)
+            os.utime(path, (1, 1))
+            compress()
+            self.assertEqual(encode.call_count, 2)
+            for file in self.cache.glob("http.gz-*"):
+                file.write_bytes(b"damaged")
+            compress()
+            self.assertEqual(encode.call_count, 3)
+
+    def test_brotli_quality_is_part_of_key(self):
+        pack = Mock(side_effect=lambda data, quality, lgwin: bytes([quality, lgwin]) + data)
+        fake = SimpleNamespace(compress=pack, __version__="1", __file__=__file__)
+        with patch.dict(sys.modules, brotli=fake), patch.object(stage_site, "STAGE_CACHE", self.cache):
+            for quality in (11, 11, 9):
+                self.assertEqual(stage_site.br_cached(b"input", quality), bytes([quality, 24]) + b"input")
+            self.assertEqual(pack.call_count, 2)
+            fake.__version__ = "2"
+            stage_site.br_cached(b"input", 11)
+            self.assertEqual(pack.call_count, 3)
+
+    def test_failed_compressor_never_caches_a_fallback(self):
+        with patch.object(server, "_find_7z", return_value=str(self.write("7z"))), \
+                patch.object(server.subprocess, "run", side_effect=subprocess.CalledProcessError(1, "7z")) as run:
+            for _ in range(2):
+                with self.assertRaises(subprocess.CalledProcessError):
+                    server.compress_cached(b"x" * 1000000, ".gz", server.compression_plan(".gz"), self.cache)
+            self.assertEqual(run.call_count, 2)
+
+    def test_stage_class_pack_reuses_only_matching_inputs(self):
+        import mc_class_pack
+
+        jar = self.root / "client.jar"
+        args = SimpleNamespace(jar=jar, version_json=None)
+        out = self.root / "output"
+        out.mkdir()
+        with patch.object(stage_site, "STAGE_CACHE", self.cache), \
+                patch.object(mc_class_pack, "build", wraps=mc_class_pack.build) as assemble:
+            for i in range(2):
+                with zipfile.ZipFile(jar, "w") as archive:
+                    archive.writestr("unused.txt", str(i))
+                stage_site.stage_class_pack(args, out, self.root)
+                data = (out / "mc-classes.zip.gz").read_bytes()
+                self.assertTrue(zipfile.is_zipfile(io.BytesIO(gzip.decompress(data))))
+                (self.root / "mc-classes.zip").unlink()
+                stage_site.stage_class_pack(args, out, self.root)
+                self.assertEqual((out / "mc-classes.zip.gz").read_bytes(), data)
+                self.assertEqual(assemble.call_count, i + 1)
+
+
 class Engine(Workspace):
     def setUp(self):
         super().setUp()
@@ -447,6 +700,17 @@ class Engine(Workspace):
             ]):
                 self.assertNotEqual(stage_site.naga_fingerprint(str(a)), stage_site.naga_fingerprint(str(b)))
 
+    def test_release_requires_verified_speed_build(self):
+        self.success = False
+        with self.assertRaisesRegex(ValueError, "verified -O3"):
+            self.process(require_speed=True)
+        self.assertFalse(self.wasm.exists())
+        self.success = True
+        self.assertEqual(self.process(require_speed=True), ["speed"])
+        self.assertEqual(self.process(require_speed=True), [])
+        with self.assertRaisesRegex(ValueError, "Binaryen"):
+            self.process(require_speed=True, size=True)
+
     def test_fallback_is_retried(self):
         self.success = False
         self.assertEqual(self.process(), ["split", "speed"])
@@ -550,6 +814,43 @@ class CommandLine(Workspace):
                 build.step_link(options)
             self.assertIn(daemon, run.call_args.args[0])
             self.assertEqual(process.call_args.kwargs["size"], size)
+
+    def test_package_orders_stage_and_extreme_html_without_gradle(self):
+        info = {"version": "26.3.1", "schemaVersion": 1, "minecraftVersion": "26.3",
+                "releases": [{"version": "26.3.1"}]}
+        feed = self.write("webcraft-version.json", io_utils.json_bytes(info))
+        commands = []
+        def stage(inputs):
+            self.assertTrue(inputs.no_relays)
+            commands.append("stage")
+            self.write("site/webcraft-version.json", feed.read_bytes())
+
+        with patch.object(build, "ROOT", str(self.root)), patch.object(build, "step_site", stage), \
+                patch.object(server, "compression_plan", return_value=(Mock(), [])) as compression, \
+                patch.object(build.engine_cache, "process_engine", side_effect=lambda *a, **kw: commands.append("engine")), \
+                patch.object(build, "run", side_effect=commands.append), \
+                patch.object(sys, "argv", ["build.py", "package"]):
+            build.main()
+            self.assertEqual(commands[:2], ["engine", "stage"])
+            self.assertEqual(len(commands), 3)
+            cmd = commands[2]
+            self.assertTrue(cmd[1].endswith("make_offline.py"))
+            for option, value in (("--profile", "extreme"), ("--formats", "html"), ("--xz-preset", "9")):
+                self.assertEqual(cmd[cmd.index(option) + 1], value)
+            for arg in ("sound", "silent", "--no-relays"):
+                self.assertIn(arg, cmd)
+            compression.return_value = (None, None)
+            with self.assertRaisesRegex(SystemExit, "Brotli"):
+                build.main()
+            info["releases"][0]["version"] = "26.3.2"
+            feed.write_bytes(io_utils.json_bytes(info))
+            with self.assertRaisesRegex(SystemExit, "release feed"):
+                build.main()
+            self.assertEqual(len(commands), 3)
+            for flag in ("--fast", "--size", "--no-wasm-opt", "--experiment=english-only", "--brotli-quality=9"):
+                with patch.object(sys, "argv", ["build.py", "package", flag]), \
+                        redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                    build.main()
 
     def test_fast_site_arguments(self):
         options = self.options("--fast", "--force")

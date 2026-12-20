@@ -83,10 +83,21 @@ def reconstruct_raw(manifest, jar, libraries, java, vineflower, raw_dir, run, *,
     classes = manifest["classes"]
     command = [java, "-Xmx4g", "-jar", vineflower, "-e=" + str(jar),
                *("-e=" + str(lib) for lib in libraries)]
+    runtime = tools.tool_fingerprint(java, "-version")
+    libs = tools.library_fingerprints(libraries)
+    binary = file_sha256(vineflower)
+    # Absolute checkout paths and tool mtimes are not Vineflower options. Keep
+    # classpath order and *content*, including the client and the actual tool.
     common = bytes_sha256(json_bytes({
+        "client": file_sha256(jar), "decompiler": manifest["decompiler"], "binary": binary,
+        "java": {k: v for k, v in runtime.items() if k != "mtime"} if isinstance(runtime, dict) else runtime,
+        "libraries": [digest for _, digest in libs], "options": command[1:3],
+        "subset": "sorted-families-and-nested-classes-v1",
+    }))
+    # Migrate intact caches from the previous release without re-decompiling.
+    legacy = bytes_sha256(json_bytes({
         "client": manifest["minecraft"]["sha1"], "decompiler": manifest["decompiler"],
-        "binary": file_sha256(vineflower), "java": tools.tool_fingerprint(java, "-version"),
-        "libraries": tools.library_fingerprints(libraries), "command": list(map(str, command)),
+        "binary": binary, "java": runtime, "libraries": libs, "command": list(map(str, command)),
     }))
     raw = {}
     jobs = []
@@ -94,12 +105,25 @@ def reconstruct_raw(manifest, jar, libraries, java, vineflower, raw_dir, run, *,
         stamp = {"tools": common, "isolated": group != "shared",
                  "families": {name: classes[name]["raw"] for name in families}}
         path = raw_dir / ".stamps" / (group + ".json")
-        if not force and read_stamp(path) == stamp:
+        previous = read_stamp(path)
+        if not force and previous in (stamp, dict(stamp, tools=legacy)):
             try:
                 raw.update(_read_group(raw_dir, families, classes))
-                continue
             except (OSError, ValueError):
-                pass
+                reason = "missing or damaged raw output"
+            else:
+                if previous != stamp:
+                    write_stamp(path, stamp)
+                continue
+        elif force:
+            reason = "forced"
+        elif not previous:
+            reason = "missing or invalid stamp"
+        elif previous.get("tools") != common:
+            reason = "client, classpath or toolchain changed"
+        else:
+            reason = "family membership or expected raw hashes changed"
+        print("Vineflower %s: %s" % (group if group == "shared" else families[0], reason))
         jobs.append((group, families, stamp))
 
     if jobs:

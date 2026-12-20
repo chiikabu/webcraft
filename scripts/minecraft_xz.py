@@ -14,10 +14,12 @@ import shutil
 import struct
 import subprocess
 import tempfile
+import threading
 import xml.parsers.expat
 import zlib
 
 from build_xz_decoder import build as build_decoder
+from buildlib import artifacts, io_utils
 
 MAGIC = b"MCXZ001\0"
 CONTAINER_MAGIC = b"MCXC001\0"
@@ -742,7 +744,7 @@ def _get_uutf_native_encoder(zig=None):
     if not os.path.isfile(exe):
         with tempfile.TemporaryDirectory(prefix="uutf-cc-") as td:
             src_p = os.path.join(td, "uutf_enc.c")
-            tmp_exe = exe + ".tmp" + ext
+            tmp_exe = exe + ".%d.tmp" % os.getpid() + ext
             with open(src_p, "w", encoding="utf-8", newline="\n") as f:
                 f.write(_UUTF_C_SRC)
             try:
@@ -1112,13 +1114,15 @@ def _get_uutf4_native_codec(zig=None):
         c_bytes = f.read()
     build_dir = os.path.join(repo, "build", "uutf_codec")
     os.makedirs(build_dir, exist_ok=True)
-    tag = hashlib.sha256(c_bytes + _UUTF4_CLI_MAIN_C.encode("utf-8")).hexdigest()[:16]
+    tag = io_utils.bytes_sha256(io_utils.json_bytes([
+        io_utils.bytes_sha256(c_bytes), _UUTF4_CLI_MAIN_C, "-O3", artifacts.executable(zig_bin),
+    ]))
     ext = ".exe" if os.name == "nt" else ""
     exe = os.path.join(build_dir, "uutf4_codec_%s%s" % (tag, ext))
     if not os.path.isfile(exe):
         with tempfile.TemporaryDirectory(prefix="uutf4-cc-") as td:
             main_p = os.path.join(td, "main.c")
-            tmp_exe = exe + ".tmp" + ext
+            tmp_exe = exe + ".%d.tmp" % os.getpid() + ext
             with open(main_p, "w", encoding="utf-8", newline="\n") as f:
                 f.write(_UUTF4_CLI_MAIN_C)
             try:
@@ -1994,42 +1998,32 @@ def pack_wasm_c01(wasm_bytes):
     except Exception:
         return None
 
-_PPMD7_NATIVE_CACHE = {}
+_PPMD7_BUILD_LOCK = threading.Lock()
+
 
 def _get_ppmd7_native_codec(zig=None):
     zig_bin = _find_zig_for_uutf(zig)
     if not zig_bin:
         raise RuntimeError("Zig toolchain required for PPMd7 native codec")
-    if zig_bin in _PPMD7_NATIVE_CACHE:
-        return _PPMD7_NATIVE_CACHE[zig_bin]
-    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    ppmd_c = os.path.join(repo, "scripts", "ppmd7.c")
-    if not os.path.isfile(ppmd_c):
-        raise FileNotFoundError("Missing scripts/ppmd7.c")
-    with open(ppmd_c, "rb") as f:
-        c_bytes = f.read()
-    build_dir = os.path.join(repo, "build", "ppmd7_codec")
-    os.makedirs(build_dir, exist_ok=True)
-    tag = hashlib.sha256(c_bytes).hexdigest()[:16]
+    scripts = os.path.dirname(os.path.abspath(__file__))
+    ppmd_c = os.path.join(scripts, "ppmd7.c")
+    build_dir = os.path.join(os.path.dirname(scripts), "build", "ppmd7_codec")
+    flags = ["cc", "-O3", "-DPPMD7_CLI"]
+    tag = io_utils.bytes_sha256(io_utils.json_bytes([
+        artifacts.sources(ppmd_c), artifacts.executable(zig_bin), flags, os.name,
+    ]))
     ext = ".exe" if os.name == "nt" else ""
     exe = os.path.join(build_dir, "ppmd7_%s%s" % (tag, ext))
-    if not os.path.isfile(exe):
-        tmp_exe = "%s.%d.tmp%s" % (exe, os.getpid(), ext)
-        try:
-            subprocess.run(
-                [zig_bin, "cc", "-O3", "-DPPMD7_CLI", ppmd_c, "-o", tmp_exe],
-                check=True, timeout=120, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            )
-            os.replace(tmp_exe, exe)
-        except Exception:
-            if os.path.exists(tmp_exe):
-                try:
-                    os.unlink(tmp_exe)
-                except OSError:
-                    pass
-            raise
-    _PPMD7_NATIVE_CACHE[zig_bin] = exe
+    with _PPMD7_BUILD_LOCK:
+        if not os.path.isfile(exe):
+            os.makedirs(build_dir, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=build_dir) as tmp:
+                out = os.path.join(tmp, "codec" + ext)
+                subprocess.run([zig_bin, *flags, ppmd_c, "-o", out], check=True, timeout=120,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                os.replace(out, exe)
     return exe
+
 
 def _validate_ppmd7_params(order, mem_mb):
     if not isinstance(order, int) or isinstance(order, bool) or not (2 <= order <= 64):
@@ -2097,8 +2091,9 @@ def ppmd7_decode(packed, out_len, order=16, mem_mb=64, zig=None):
         return out
 
 PPMD7_PACK_MAGIC = b"PP7P01\x00\x00"
+_PPMD_LOCKS = [threading.Lock() for _ in range(64)]
 
-def pack_ppmd7_pack(items, zig=None, max_workers=4):
+def pack_ppmd7_pack(items, zig=None, max_workers=4, *, cache_dir=None):
     """Pack sequence of (name, raw_bytes, order, mem_mb) into a PP7P01 raw-PPMd7 container.
     Encodes entries in parallel with built-in per-stream bit-exact decode self-verification."""
     items = list(items)
@@ -2107,15 +2102,25 @@ def pack_ppmd7_pack(items, zig=None, max_workers=4):
         nb = name.encode("utf-8")
         if len(nb) > 65535:
             raise ValueError("PP7P01 entry name too long: " + name)
+    codec = None
+    if cache_dir and items:
+        codec = artifacts.sources(__file__, _get_ppmd7_native_codec(zig))
+
     def _enc_one(item):
         name, data, order, mem_mb = item
         raw = bytes(data)
-        packed = ppmd7_encode(raw, order=order, mem_mb=mem_mb, zig=zig)
+        entry = artifacts.Entry(cache_dir, "ppmd7", [codec, io_utils.bytes_sha256(raw), order, mem_mb])
+        # Concurrent variants share non-JS streams. Serialize identical misses,
+        # preserving the input order of the assembled PP7P01 records.
+        with _PPMD_LOCKS[int(entry.key[:2], 16) % len(_PPMD_LOCKS)]:
+            packed = entry.blob(lambda: ppmd7_encode(raw, order=order, mem_mb=mem_mb, zig=zig),
+                                report="ppmd7/" + name if cache_dir else False)
         return name, len(raw), order, mem_mb, packed
     workers = max(1, min(len(items), max_workers))
     if workers > 1:
         # Ensure native codec is compiled once before fanning out threads
-        _get_ppmd7_native_codec(zig=zig)
+        if not codec:
+            _get_ppmd7_native_codec(zig=zig)
         with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
             encoded = list(pool.map(_enc_one, items))
     else:
@@ -2222,29 +2227,22 @@ def _compress_xz_7z(data, dict_mib=64):
     if not sevenz:
         return None
     d_mb = max(1, min(int(dict_mib or 64), 64))
-    try:
-        with tempfile.TemporaryDirectory(prefix="mcxz-7z-") as td:
-            ip = os.path.join(td, "in.bin")
-            op = os.path.join(td, "out.xz")
-            with open(ip, "wb") as f:
-                f.write(data)
-            proc = subprocess.run(
-                [sevenz, "a", "-txz", "-mx=9",
-                 "-m0=lzma2:d=%dm:fb=273:lc=3:lp=0:pb=0" % d_mb, op, ip],
-                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=600,
-            )
-            if proc.returncode != 0 or not os.path.isfile(op):
-                return None
-            with open(op, "rb") as f:
-                cand = f.read()
-            # Require CRC32 check (check_id == 1) for freestanding WASM xz_dec_stream compatibility.
-            if len(cand) < 12 or cand[:6] != b"\xfd7zXZ\x00" or (cand[7] & 0x0F) != 1:
-                return None
-            if lzma.decompress(cand) != data:
-                return None
-            return cand
-    except (OSError, subprocess.SubprocessError, lzma.LZMAError):
-        return None
+    with tempfile.TemporaryDirectory(prefix="mcxz-7z-") as td:
+        ip = os.path.join(td, "in.bin")
+        op = os.path.join(td, "out.xz")
+        with open(ip, "wb") as f:
+            f.write(data)
+        subprocess.run(
+            [sevenz, "a", "-txz", "-mx=9",
+             "-m0=lzma2:d=%dm:fb=273:lc=3:lp=0:pb=0" % d_mb, op, ip],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=600, check=True,
+        )
+        with open(op, "rb") as f:
+            cand = f.read()
+        if lzma.decompress(cand, format=lzma.FORMAT_XZ) != data:
+            raise ValueError("7-Zip XZ round trip failed")
+        # Only CRC32 streams are compatible with the freestanding WASM decoder.
+        return cand if (cand[7] & 0x0F) == 1 else None
 
 def compress(data, preset=8, extreme=True, dictionary_mib=None, prefer_7z=False):
     if not 0 <= preset <= 9:

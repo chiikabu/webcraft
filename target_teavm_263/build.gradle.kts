@@ -201,8 +201,14 @@ val weaveModEngine = tasks.register<JavaExec>("weaveModEngine") {
 		}
 	})
 	dependsOn(tasks.named("classes"), ":game263:flippedJar", patchGson, patchDfu, patchGuava, patchClasslib)
-	inputs.files(rules, woven0, shared, compileEngineWeaver)
+	// EngineWeaver reads the raw ZIP entries in order. Plain input files
+	// preserve archive bytes, unlike Gradle's normalized classpath snapshots.
+	inputs.files(rules, woven0, shared, patchClasslib, patchGuava).withPathSensitivity(PathSensitivity.ABSOLUTE)
+	inputs.property("weaveOrder", provider { woven0.files.map { it.absolutePath } })
+	inputs.property("sharedOrder", provider { shared.files.map { it.absolutePath } })
+	inputs.property("weaveJdk", javaLauncher.map { it.metadata.javaRuntimeVersion })
 	outputs.files(woven, table)
+	outputs.cacheIf("Fixed ZIP timestamps and ordered inputs") { true }
 	classpath(compileEngineWeaver, engineWeaverLibs)
 	mainClass.set("EngineWeaver")
 	maxHeapSize = "6g"
