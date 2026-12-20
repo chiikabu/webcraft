@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.52",
+  "version": "26.3.3-beta.53",
   "minecraftVersion": "26.3",
   "releaseDate": "2026-12-20",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
@@ -8,6 +8,17 @@
   "offlineHtmlUrl": "https://chiikabu.moe/minecraft/download",
   "offlineSilentHtmlUrl": "https://chiikabu.moe/minecraft/download-silent",
   "releases": [
+    {
+      "version": "26.3.3-beta.53",
+      "date": "2026-12-20",
+      "changes": [
+        "Fixed a frame-freeze path when changing performance presets by releasing the shared command encoder in finally after failed draws.",
+        "Capped WebGL2 RGSS anisotropy fallback to the device limit and closed the previous chunk sampler only after the replacement succeeds.",
+        "Coalesced repeated section-grid rebuilds during graphics preset changes into a single rebuild.",
+        "Prevented first-run fast defaults from reverting texture filtering to RGSS.",
+        "Reduced held-item reflection and map-lookup overhead in Punchy."
+      ]
+    },
     {
       "version": "26.3.3-beta.52",
       "date": "2026-12-20",
