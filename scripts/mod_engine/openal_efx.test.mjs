@@ -22,6 +22,8 @@ const call = (cls, name, descriptor, ...args) => rt.invokeStatic(prefix + cls, n
 const efx = (name, sig, ...args) => call("EXTEfx", "al" + name, sig, ...args);
 const al = (name, sig, ...args) => call("AL10", "al" + name, sig, ...args);
 const al11 = (name, sig, ...args) => call("AL11", "al" + name, sig, ...args);
+const alc = (name, sig, ...args) => call("ALC10", "alc" + name, sig, ...args);
+const alcError = d => alc("GetError","(J)I",d);
 const error = () => al("GetError", "()I");
 const ib = "Ljava/nio/IntBuffer;", fb = "Ljava/nio/FloatBuffer;";
 function buffer(kind, n) {
@@ -544,6 +546,25 @@ test("compiled mod engine registers OpenAL before its early return, sharing the 
     assert.equal(error(),0);
 });
 
+test("a woven ChannelAccessor keeps the port's lazy source registration", () => {
+    const ctx = vm.createContext({console,TextEncoder,TextDecoder,performance,URL,setTimeout,clearTimeout,atob,btoa});
+    ctx.self = ctx.window = ctx;
+    const src = read("target_teavm_263/wasm-gc/minecraft-web-jvm-translator.js");
+    vm.runInContext(src.replace("function override(c,md){","globalThis.override=override; function override(c,md){"),ctx);
+    const name = "com/mojang/blaze3d/audio/Channel";
+    const table = {strings:[name,"getSource","()I"],classes:[[0,-1,1,0,[],[1,2,1,3],[]]],allocs:[]};
+    const r = ctx.EaglerJvmTranslator.createRuntime({engine:{table,ported:{},classBytes:()=>null}});
+    r._engine.attach({x_thread:()=>({}),t__I_0:(_,obj)=>obj.source ||= channel().id});
+    const c = r._resolveClassNoInit(name), receiver = {__cls:name,__e:{source:0}};
+    const getter = c.methodDefs["getSource()I"];
+    getter.annotations = [{internalName:"org/spongepowered/asm/mixin/gen/Accessor",values:{target:"source:I"}}];
+    ctx.override(c,getter);
+    const id = r.invokeVirtual(receiver,"getSource","()I",[]);
+    assert.equal(al("IsSource","(I)Z",id),1);
+    assert.equal(r.invokeVirtual(receiver,"getSource","()I",[]),id);
+    binding.get().release(id);
+});
+
 test("library cleanup cancels pending updates and disconnects dry, send and wet nodes", async () => {
     binding.setContext(audio);
     const start = audio.nodes.length;
@@ -557,4 +578,132 @@ test("library cleanup cancels pending updates and disconnects dry, send and wet 
     assert.equal(binding.active,null);
     assert.equal(audio.buffers.length,n);
     disconnected(audio.nodes.slice(start));
+});
+
+// Compile the handler's Args.set(1, buffer) call. Its nested MemoryStack
+// frame is already gone by the time the restored Library invokes ALC10.
+function modifiedAttributes() {
+    const owner = "org/spongepowered/asm/mixin/injection/invoke/arg/Args";
+    const cls = {name:"com/mojang/blaze3d/audio/Library",
+        cp:[null,{tag:10,owner,name:"set",descriptor:"(ILjava/lang/Object;)V"}]};
+    const set = rt.compileMethod(cls,{name:"modifyContext",descriptor:"(L"+owner+";"+ib+")V",accessFlags:9,
+        code:{bytes:Uint8Array.from([0x2a,0x04,0x2b,0xb6,0,1,0xb1]),maxLocals:2,maxStack:3,exceptionTable:[]}});
+    const args = {__cls:owner,_values:[null,null]};
+    const buf = buffer("Int",6);
+    const values = Int32Array.of(0x199a,1,E.ALC_MAX_AUXILIARY_SENDS,4,0,0);
+    rt._buffers.store(buf,1,values,0,6);
+    buf.__e = {}; // Engine-backed view, so closing the frame invalidates its storage.
+    set(rt,[args,buf]);
+    assert.equal(buf._pos,1);
+    rt._buffers.store(buf,1,values.fill(-1),0,6);
+    assert.deepEqual(Array.from({length:6},(_,i)=>get(args._values[1],i)),[0x199a,1,0x20003,4,0,0]);
+    return args._values[1];
+}
+
+test("restored Library.init and Sound Physics setupEFX share deferred WebAudio through cleanup", () => {
+    binding.close();
+    binding.setContext(null);
+    const d = alc("OpenDevice","(Ljava/lang/CharSequence;)J",null);
+    assert.ok(Number(d)>0);
+    assert.equal(alcError(d),0);
+    for (const key of [C.ALC_DEVICE_SPECIFIER,binding.constants.ALC11.ALC_ALL_DEVICES_SPECIFIER])
+        assert.equal(alc("GetString","(JI)Ljava/lang/String;",d,key),"WebAudio");
+    const caps = call("ALC","createCapabilities","(J)L"+prefix+"ALCCapabilities;",d);
+    assert.equal(rt.getField(caps,prefix+"ALCCapabilities","OpenALC11","Z"),1);
+    assert.equal(rt.getField(caps,prefix+"ALCCapabilities","ALC_SOFT_HRTF","Z"),0);
+    assert.equal(alc("GetInteger","(JI)I",d,0x1994),0);
+    const ctx = alc("CreateContext","(J"+ib+")J",d,modifiedAttributes());
+    assert.ok(Number(ctx)>0);
+    assert.equal(alcError(d),0);
+    assert.equal(alc("MakeContextCurrent","(J)Z",ctx),1);
+    const n = alc("GetInteger","(JI)I",d,C.ALC_ATTRIBUTES_SIZE), attrs = buffer("Int",n);
+    alc("GetIntegerv","(JI"+ib+")V",d,C.ALC_ALL_ATTRIBUTES,attrs);
+    assert.equal(attrs._pos,1);
+    assert.deepEqual(Array.from({length:n},(_,i)=>get(attrs,i+1)),
+        [C.ALC_FREQUENCY,48000,0x1010,96,0x1011,12,E.ALC_MAX_AUXILIARY_SENDS,4,0]);
+    const alCaps = call("AL","createCapabilities","(L"+prefix+"ALCCapabilities;)L"+prefix+"ALCapabilities;",caps);
+    for (const key of ["AL_EXT_source_distance_model","AL_EXT_LINEAR_DISTANCE"]) {
+        assert.equal(rt.getField(alCaps,prefix+"ALCapabilities",key,"Z"),1);
+        assert.equal(al("IsExtensionPresent","(Ljava/lang/CharSequence;)Z",key),1);
+    }
+    al("Enable","(I)V",0x200);
+    assert.equal(al("IsEnabled","(I)Z",0x200),1);
+    assert.equal(error(),0);
+    assert.equal(alc("GetCurrentContext","()J"),ctx);
+    assert.equal(alc("GetContextsDevice","(J)J",ctx),d);
+    assert.equal(alc("IsExtensionPresent","(JLjava/lang/CharSequence;)Z",d,"ALC_EXT_EFX"),1);
+    assert.equal(alc("GetInteger","(JI)I",d,E.ALC_MAX_AUXILIARY_SENDS),4);
+    const slots = Array.from({length:4},slot);
+    const filters = Array.from({length:5},()=>filter(E.AL_FILTER_LOWPASS,0.5,0.75));
+    for (const b of slots) {
+        efx("AuxiliaryEffectSloti","(III)V",b,E.AL_EFFECTSLOT_AUXILIARY_SEND_AUTO,1);
+        const fx = effect(E.AL_EFFECT_EAXREVERB);
+        efx("Effectf","(IIF)V",fx,E.AL_EAXREVERB_DECAY_TIME,1.25);
+        apply(b,fx);
+    }
+    assert.equal(error(),0);
+    assert.equal(binding.context,null);
+    const start = audio.nodes.length;
+    binding.setContext(audio);
+    assert.equal(audio.nodes.slice(start).filter(node=>node.type==="convolver").length,4);
+    const control = [];
+    const {id,pan} = channel(p=>control.push(p));
+    assert.equal(al("GetSourcei","(II)I",id,A.AL_SOURCE_RELATIVE),0);
+    al("Sourcei","(III)V",id,A.AL_DISTANCE_MODEL,binding.constants.AL11.AL_LINEAR_DISTANCE);
+    al("Sourcef","(IIF)V",id,A.AL_MAX_DISTANCE,16);
+    al("DistanceModel","(I)V",A.AL_NONE);
+    assert.equal(al("GetInteger","(I)I",A.AL_DISTANCE_MODEL),A.AL_NONE);
+    assert.equal(pan.distanceModel,"linear");
+    assert.equal(al("GetSourcef","(II)F",id,A.AL_MAX_DISTANCE),16);
+    al("Disable","(I)V",0x200);
+    assert.equal(pan.rolloffFactor,0);
+    al("Enable","(I)V",0x200);
+    assert.equal(pan.rolloffFactor,1);
+    slots.forEach((b,i)=>send(id,b,i,filters[i]));
+    direct(id,filters[4]);
+    al11("Sourcef","(IIF)V",id,E.AL_AIR_ABSORPTION_FACTOR,1);
+    assert.equal(pan.outputs.size,5);
+    assert.equal(error(),0);
+    assert.equal(alcError(d),0);
+    alc("DestroyContext","(J)V",ctx);
+    assert.deepEqual(control,[A.AL_STOPPED]);
+    assert.equal(Number(alc("GetCurrentContext","()J")),0);
+    disconnected(audio.nodes.slice(start));
+    assert.equal(alc("CloseDevice","(J)Z",d),1);
+    assert.equal(Number(alc("GetCurrentContext","()J")),0);
+    assert.equal(error(),0);
+    assert.equal(binding.active,null);
+    assert.equal(binding.context,audio);
+});
+
+test("ALC rejects invalid devices, attributes and stale contexts independently of AL errors", () => {
+    binding.close();
+    assert.equal(Number(alc("OpenDevice","(Ljava/lang/CharSequence;)J","missing")),0);
+    const d = alc("OpenDevice","(Ljava/nio/ByteBuffer;)J",null);
+    assert.equal(alcError(d),0);
+    assert.equal(Number(alc("CreateContext","(J[I)J",0n,null)),0);
+    assert.equal(alcError(0n),C.ALC_INVALID_DEVICE);
+    assert.equal(Number(alc("CreateContext","(J[I)J",d,[E.ALC_MAX_AUXILIARY_SENDS,2])),0);
+    assert.equal(alcError(d),C.ALC_INVALID_VALUE);
+    const ctx = alc("CreateContext","(J[I)J",d,[E.ALC_MAX_AUXILIARY_SENDS,2,0]);
+    assert.equal(alc("MakeContextCurrent","(J)Z",ctx),1);
+    assert.equal(alc("GetInteger","(JI)I",d,E.ALC_MAX_AUXILIARY_SENDS),2);
+    const id = al("GenSources","()I");
+    send(id,slot(),2,0);
+    assert.equal(error(),A.AL_INVALID_VALUE);
+    assert.equal(alcError(d),0);
+    assert.equal(alc("CloseDevice","(J)Z",d),0);
+    assert.equal(alcError(d),C.ALC_INVALID_DEVICE);
+    assert.equal(alc("MakeContextCurrent","(J)Z",0n),1);
+    assert.equal(Number(alc("GetCurrentContext","()J")),0);
+    assert.equal(alcError(d),0);
+    alc("DestroyContext","(J)V",ctx);
+    const fresh = alc("CreateContext","(J"+ib+")J",d,null);
+    assert.equal(alc("MakeContextCurrent","(J)Z",fresh),1);
+    assert.equal(alc("MakeContextCurrent","(J)Z",ctx),0);
+    assert.equal(alcError(d),C.ALC_INVALID_CONTEXT);
+    assert.equal(alc("GetCurrentContext","()J"),fresh);
+    alc("DestroyContext","(J)V",fresh);
+    assert.equal(alc("CloseDevice","(J)Z",d),1);
+    assert.equal(error(),A.AL_NO_ERROR);
 });

@@ -7193,9 +7193,14 @@ function installOpenAL(ctx){
 	const ints = ["[I", "Ljava/nio/IntBuffer;"];
 	const floats = ["[F", "Ljava/nio/FloatBuffer;"];
 	const al = {
-		"alGetError()I": () => api().error(),
+		"alGetError()I": () => binding.active ? binding.active.error() : 0,
 		"alGetString(I)Ljava/lang/String;": p => api().string(p),
-		"alIsExtensionPresent(Ljava/lang/CharSequence;)Z": v => /^AL_EXT_EFX$/i.test(text(v)),
+		"alIsExtensionPresent(Ljava/lang/CharSequence;)Z": v => api().alExtension(text(v)),
+		"alGetInteger(I)I": p => api().alInteger(p),
+		"alDistanceModel(I)V": v => api().distanceModel(v),
+		"alEnable(I)V": p => api().enable(p,true),
+		"alDisable(I)V": p => api().enable(p,false),
+		"alIsEnabled(I)Z": p => !!api().alInteger(p,true),
 		"alSourcePlay(I)V": id => api().state(id, binding.constants.AL10.AL_PLAYING),
 		"alSourcePause(I)V": id => api().state(id, binding.constants.AL10.AL_PAUSED),
 		"alSourceStop(I)V": id => api().state(id, binding.constants.AL10.AL_STOPPED)
@@ -7237,20 +7242,51 @@ function installOpenAL(ctx){
 			}
 		}
 	}
+	const deviceOrDefault = d => !toNum(d) || api().validDevice(toNum(d));
+	const hasExtension = (d,v) => deviceOrDefault(d) && api().extension(text(v));
 	const alc = {
-		"alcGetCurrentContext()J": () => makeLong(ctx, api().current()),
+		"alcOpenDevice(Ljava/lang/CharSequence;)J": v => makeLong(ctx, binding.openDevice(text(v))),
+		"alcOpenDevice(Ljava/nio/ByteBuffer;)J": v => makeLong(ctx, binding.openDevice(text(v))),
+		"alcCloseDevice(J)Z": d => api().closeDevice(toNum(d)),
+		"alcDestroyContext(J)V": c => api().destroyContext(toNum(c)),
+		"alcGetCurrentContext()J": () => makeLong(ctx, binding.current()),
 		"alcGetContextsDevice(J)J": c => makeLong(ctx, api().device(toNum(c))),
 		"alcMakeContextCurrent(J)Z": c => api().makeCurrent(toNum(c)),
-		"alcIsExtensionPresent(JLjava/lang/CharSequence;)Z": (d,v) => api().extension(text(v)),
-		"alcIsExtensionPresent(JLjava/nio/ByteBuffer;)Z": (d,v) => api().extension(text(v)),
-		"alcGetInteger(JI)I": (d,p) => api().integer(p),
-		"alcGetString(JI)Ljava/lang/String;": (d,p) => api().deviceString(p),
-		"alcGetError(J)I": () => api().deviceError()
+		"alcIsExtensionPresent(JLjava/lang/CharSequence;)Z": hasExtension,
+		"alcIsExtensionPresent(JLjava/nio/ByteBuffer;)Z": hasExtension,
+		"alcGetInteger(JI)I": (d,p) => api().validDevice(toNum(d)) ? api().integer(p) : 0,
+		"alcGetString(JI)Ljava/lang/String;": (d,p) => deviceOrDefault(d) ? api().deviceString(p) : null,
+		"alcGetError(J)I": () => binding.active ? binding.active.deviceError() : 0
 	};
 	for (const desc of ints) {
-		alc["alcGetIntegerv(JI" + desc + ")V"] = (d,p,v) =>
-			output(v, api().read("Device",0,p,false,v && !v._ro ? remaining(v) : 0,true));
+		alc["alcCreateContext(J" + desc + ")J"] = (d,v) =>
+			makeLong(ctx, api().createContext(toNum(d), v == null ? null : input(v, Infinity)));
+		alc["alcGetIntegerv(JI" + desc + ")V"] = (d,p,v) => {
+			if (api().validDevice(toNum(d))) output(v, api().read("Device",0,p,false,v && !v._ro ? remaining(v) : 0,true));
+		};
 	}
+	register("ALCCapabilities", {});
+	register("ALCapabilities", {});
+	register("ALC", {
+		"createCapabilities(J)Lorg/lwjgl/openal/ALCCapabilities;": d => {
+			const device = api();
+			if (!device.validDevice(toNum(d))) return null;
+			return ctx.makeObj(prefix + "ALCCapabilities", {
+				OpenALC10:1, OpenALC11:1, ALC_SOFT_HRTF:0, ALC_EXT_EFX:+device.extension("ALC_EXT_EFX")
+			});
+		}
+	});
+	register("AL", {
+		"createCapabilities(Lorg/lwjgl/openal/ALCCapabilities;)Lorg/lwjgl/openal/ALCapabilities;": caps => {
+			const device = api();
+			if (!caps || !device.current()) throw rt.makeException("java/lang/IllegalStateException","No current OpenAL context");
+			return ctx.makeObj(prefix + "ALCapabilities", {
+				OpenAL10:1, OpenAL11:1,
+				AL_EXT_source_distance_model:+device.alExtension("AL_EXT_source_distance_model"),
+				AL_EXT_LINEAR_DISTANCE:+device.alExtension("AL_EXT_LINEAR_DISTANCE")
+			});
+		}
+	});
 	register("EXTEfx", efx);
 	register("AL10", al);
 	register("AL11", al, "AL10");

@@ -4976,6 +4976,16 @@ const pd=parseMethodDescriptor(ref.descriptor);
 const n=pd.params.length;
 const ia=popInvokeArgs(pd.params,true);
 const canonOwner=rt.resolveClassName(ref.owner);
+// A Library @ModifyArgs handler can close its MemoryStack before the caller
+// reaches alcCreateContext. Keep the replacement attributes off the freed heap.
+if(ref.name==="set"&&cls.name==="com/mojang/blaze3d/audio/Library"&&
+canonOwner==="org/spongepowered/asm/mixin/injection/invoke/arg/Args"&&ref.descriptor==="(ILjava/lang/Object;)V"){
+const snapshot=cSlot(addConst(function(v){
+if(!v||v._kind!==3||v.__e===undefined)return v;
+const copy=rt._buffers.allocate(3,v._limit-v._pos);
+rt._buffers.copy(copy,0,v,v._pos,copy._limit);
+return copy;}));
+ia.args[1]=snapshot+"("+ia.args[1]+")";}
 const icObj=makeVirtualIc(ref.owner,ref.name,ref.descriptor,cls.name,n,op===0xB9);
 const cid=addConst(icObj);
 const icV=cid<HOIST_LIMIT?("_c"+cid):"_ic";
@@ -78893,6 +78903,10 @@ const id=u._eng===undefined?undefined:keysOf(u._eng).get(key);
 if(id===undefined)continue;
 const m=methodOf(id);
 if((m.access&(ACC_STATIC|ACC_PRIVATE))!==0)return;
+// Channel's own getter registers its WebAudio nodes and returns source.
+// Redirecting it to the generated field getter leaves every new source at zero.
+if(u===c&&c.name==="com/mojang/blaze3d/audio/Channel"&&key==="getSource()I"&&md.annotations&&
+md.annotations.some(a=>a.internalName==="org/spongepowered/asm/mixin/gen/Accessor"&&a.values&&a.values.target==="source:I"))return;
 mixins.overrides++;
 // The class has the method after all, made by the weaver from an interface's.
 if(u===c){redirect(c.name,[key]);return;}

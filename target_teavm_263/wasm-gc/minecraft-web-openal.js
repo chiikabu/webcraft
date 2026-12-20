@@ -220,6 +220,12 @@ const EXTEfx = {
 
 const E = EXTEfx, A = AL10, C = ALC10;
 const SENDS = 4, SLOT = "AuxiliaryEffectSlot";
+const MONO = 96, STEREO = 12;
+const AL_SOURCE_DISTANCE_MODEL = 0x200;
+const AL_EXTENSIONS = "AL_EXT_EFX AL_EXT_source_distance_model AL_EXT_LINEAR_DISTANCE";
+const alExtensions = new Set(AL_EXTENSIONS.toLowerCase().split(" "));
+const ALC_NUM_HRTF_SPECIFIERS_SOFT = 0x1994, ALC_OUTPUT_LIMITER_SOFT = 0x199a;
+let nextHandle = 1;
 const clamp = (x, min, max) => Math.min(max, Math.max(min, x));
 
 function smooth(ctx, param, value, initial) {
@@ -318,30 +324,69 @@ function parameterTable(prefix) {
 	return table;
 }
 
-function createDevice(ctx) {
+function createDevice(ctx, implicit) {
 	const effects = new Map(), filters = new Map(), slots = new Map(), sources = new Map();
 	const names = {Effect: effects, Filter: filters, AuxiliaryEffectSlot: slots, Source: sources};
 	const reverbs = {1: parameterTable("AL_REVERB_"), 32768: parameterTable("AL_EAXREVERB_")};
 	const defaults = {};
 	for (const def of reverbs[E.AL_EFFECT_EAXREVERB]) if (def) defaults[def.name] = def.value;
-	let next = 1, error = 0, alcError = 0, current = 1;
+	// The port uses an implicit context. A restored Library.init opens the same
+	// device explicitly, before WebAudio has necessarily received a gesture.
+	const deviceId = nextHandle++;
+	let contextId = implicit ? nextHandle++ : 0, current = contextId;
+	let next = 1, error = 0, alcError = 0, sends = SENDS;
+	let model = A.AL_INVERSE_DISTANCE_CLAMPED, perSource = false;
 	function fail(code) { if (!error) error = code; return []; }
 	function deviceFail(code) { if (!alcError) alcError = code; return []; }
 	const invalid = () => fail(A.AL_INVALID_VALUE);
 	const badEnum = () => fail(A.AL_INVALID_ENUM);
 	const badName = () => fail(A.AL_INVALID_NAME);
 
+	function validDevice(id) {
+		if (id === deviceId) return true;
+		deviceFail(C.ALC_INVALID_DEVICE);
+		return false;
+	}
+
+	function createContext(id, attrs) {
+		if (!validDevice(id)) return 0;
+		if (contextId && !implicit) { deviceFail(C.ALC_INVALID_VALUE); return 0; }
+		let count = SENDS;
+		for (let i = 0; attrs && attrs[i] !== 0; i += 2) {
+			const key = attrs[i], v = attrs[i + 1];
+			// The browser controls the output limiter and sample rate. Treat
+			// those and source counts as hints and report the actual values.
+			if (!Number.isInteger(v) || v < 0 ||
+				![E.ALC_MAX_AUXILIARY_SENDS, ALC_OUTPUT_LIMITER_SOFT, C.ALC_FREQUENCY,
+					C.ALC_REFRESH, C.ALC_SYNC, ALC11.ALC_MONO_SOURCES, ALC11.ALC_STEREO_SOURCES].includes(key)) {
+				deviceFail(C.ALC_INVALID_VALUE);
+				return 0;
+			}
+			if (key === E.ALC_MAX_AUXILIARY_SENDS) count = Math.min(v, SENDS);
+		}
+		sends = count;
+		implicit = false;
+		if (!contextId) contextId = nextHandle++;
+		return contextId;
+	}
+
+	function attributes() {
+		return [C.ALC_FREQUENCY, ctx ? ctx.sampleRate : 48000, ALC11.ALC_MONO_SOURCES, MONO,
+			ALC11.ALC_STEREO_SOURCES, STEREO, E.ALC_MAX_AUXILIARY_SENDS, sends, 0];
+	}
+
 	function deviceValues(p) {
 		switch (p) {
-			case E.ALC_MAX_AUXILIARY_SENDS: return [SENDS];
+			case E.ALC_MAX_AUXILIARY_SENDS: return [sends];
+			case ALC_NUM_HRTF_SPECIFIERS_SOFT: return [0];
 			case C.ALC_MAJOR_VERSION: case C.ALC_MINOR_VERSION: case E.ALC_EFX_MAJOR_VERSION: return [1];
 			case C.ALC_SYNC: case E.ALC_EFX_MINOR_VERSION: return [0];
 			case C.ALC_FREQUENCY: return [ctx ? ctx.sampleRate : 48000];
 			case C.ALC_REFRESH: return [60];
-			case ALC11.ALC_MONO_SOURCES: return [96];
-			case ALC11.ALC_STEREO_SOURCES: return [12];
-			case C.ALC_ATTRIBUTES_SIZE: return [5];
-			case C.ALC_ALL_ATTRIBUTES: return [C.ALC_FREQUENCY, ctx ? ctx.sampleRate : 48000, E.ALC_MAX_AUXILIARY_SENDS, SENDS, 0];
+			case ALC11.ALC_MONO_SOURCES: return [MONO];
+			case ALC11.ALC_STEREO_SOURCES: return [STEREO];
+			case C.ALC_ATTRIBUTES_SIZE: return [attributes().length];
+			case C.ALC_ALL_ATTRIBUTES: return attributes();
 			default: return deviceFail(C.ALC_INVALID_ENUM);
 		}
 	}
@@ -491,6 +536,7 @@ function createDevice(ctx) {
 
 	function makeSource(id, gain, panner, control) {
 		const s = {id, gain, panner, control, relative: 0, state: A.AL_INITIAL, direct: route(),
+			model: panner ? AL11.AL_LINEAR_DISTANCE : A.AL_INVERSE_DISTANCE_CLAMPED,
 			sends: Array.from({length: SENDS}, route), lastSend: 0, values: {
 				[A.AL_POSITION]: [0, 0, 0], [A.AL_DIRECTION]: [0, 0, 0], [A.AL_VELOCITY]: [0, 0, 0],
 				[A.AL_GAIN]: 1, [A.AL_PITCH]: 1, [A.AL_LOOPING]: 0,
@@ -510,6 +556,7 @@ function createDevice(ctx) {
 		s.gain.gain.value = s.values[A.AL_GAIN];
 		for (const p of [A.AL_POSITION, A.AL_DIRECTION, A.AL_REFERENCE_DISTANCE, A.AL_ROLLOFF_FACTOR, A.AL_MAX_DISTANCE])
 			updatePanner(s, p, s.values[p]);
+		applyDistance(s);
 		rewire(s);
 	}
 
@@ -559,9 +606,22 @@ function createDevice(ctx) {
 	const distances = {[A.AL_MAX_DISTANCE]: "maxDistance", [A.AL_REFERENCE_DISTANCE]: "refDistance",
 		[A.AL_ROLLOFF_FACTOR]: "rolloffFactor"};
 
+	function validModel(v) {
+		return v === A.AL_NONE || (v >= A.AL_INVERSE_DISTANCE && v <= AL11.AL_EXPONENT_DISTANCE_CLAMPED);
+	}
+
+	function applyDistance(s) {
+		if (!s.panner) return;
+		const v = perSource ? s.model : model;
+		if (v !== A.AL_NONE) s.panner.distanceModel = v >= AL11.AL_EXPONENT_DISTANCE ? "exponential" :
+			v >= AL11.AL_LINEAR_DISTANCE ? "linear" : "inverse";
+		s.panner.rolloffFactor = v === A.AL_NONE ? 0 : s.values[A.AL_ROLLOFF_FACTOR];
+	}
+
 	function updatePanner(s, p, v) {
 		const node = s.panner;
 		if (!node) return;
+		if (p === A.AL_ROLLOFF_FACTOR && (perSource ? s.model : model) === A.AL_NONE) return;
 		if (distances[p]) node[distances[p]] = v;
 		if (p !== A.AL_POSITION && p !== A.AL_DIRECTION) return;
 		const axis = p === A.AL_POSITION ? "position" : "orientation";
@@ -575,6 +635,12 @@ function createDevice(ctx) {
 
 	function setSource(s, p, float, values, vector) {
 		const x = values[0];
+		if (p === A.AL_DISTANCE_MODEL && !float) {
+			if (!validModel(x)) return invalid();
+			s.model = x;
+			if (perSource) applyDistance(s);
+			return;
+		}
 		if (p === E.AL_DIRECT_FILTER && !float) {
 			if (x && !filters.has(x)) return badName();
 			return bindRoute(s, s.direct, x, 0);
@@ -583,7 +649,7 @@ function createDevice(ctx) {
 			// The scalar form addresses send zero. Vector forms use (slot, index, filter).
 			if (vector && values.length < 3) return invalid();
 			const index = vector ? values[1] : 0, filter = vector ? values[2] : 0;
-			if (!Number.isInteger(index) || !Number.isInteger(filter) || index < 0 || index >= SENDS) return invalid();
+			if (!Number.isInteger(index) || !Number.isInteger(filter) || index < 0 || index >= sends) return invalid();
 			if ((x && !slots.has(x)) || (filter && !filters.has(filter))) return badName();
 			s.lastSend = index;
 			return bindRoute(s, s.sends[index], filter, x);
@@ -618,6 +684,7 @@ function createDevice(ctx) {
 
 	function sourceValue(s, p, float, vector) {
 		if (!float) {
+			if (p === A.AL_DISTANCE_MODEL) return [s.model];
 			if (p === A.AL_SOURCE_RELATIVE) return [s.relative];
 			if (p === A.AL_SOURCE_STATE) return [s.state];
 			if (p === E.AL_DIRECT_FILTER) return [s.direct.filterId];
@@ -730,7 +797,7 @@ function createDevice(ctx) {
 	}
 
 	return {
-		gen, set, remove, invalid, state,
+		gen, set, remove, invalid, state, deviceId, validDevice, createContext,
 		is: (kind, id) => names[kind].has(id),
 		read(kind, id, p, float, count, vector) {
 			const result = value(kind, id, p, float, vector);
@@ -741,15 +808,49 @@ function createDevice(ctx) {
 		deviceError() { const e = alcError; alcError = 0; return e; },
 		current: () => current,
 		makeCurrent(id) {
-			if (id !== 0 && id !== 1) { deviceFail(C.ALC_INVALID_CONTEXT); return false; }
+			if (id !== 0 && id !== contextId) { deviceFail(C.ALC_INVALID_CONTEXT); return false; }
 			current = id;
 			return true;
 		},
 		device(id) {
-			if (id === 1) return 1;
+			if (id && id === contextId) return deviceId;
 			deviceFail(C.ALC_INVALID_CONTEXT);
 			return 0;
 		},
+		destroyContext(id) {
+			if (!this.device(id)) return;
+			// Tell any live Channel to stop and release its registered ID
+			// before tearing down its routes. WebAudio keeps the AudioContext.
+			remove("Source", Array.from(sources.keys()));
+			this.dispose();
+			current = contextId = error = 0;
+			sends = SENDS;
+			model = A.AL_INVERSE_DISTANCE_CLAMPED;
+			perSource = false;
+		},
+		closeDevice(id) {
+			if (!validDevice(id)) return false;
+			if (contextId) { deviceFail(C.ALC_INVALID_DEVICE); return false; }
+			root.WebcraftOpenAL.close(false);
+			return true;
+		},
+		distanceModel(v) {
+			if (!validModel(v)) return badEnum();
+			model = v;
+			if (!perSource) for (const s of sources.values()) applyDistance(s);
+		},
+		enable(p, enabled) {
+			if (p !== AL_SOURCE_DISTANCE_MODEL) return badEnum();
+			perSource = enabled;
+			for (const s of sources.values()) applyDistance(s);
+		},
+		alInteger(p, capabilityOnly = false) {
+			if (!capabilityOnly && p === A.AL_DISTANCE_MODEL) return model;
+			if (p === AL_SOURCE_DISTANCE_MODEL) return +perSource;
+			badEnum();
+			return 0;
+		},
+		alExtension: name => typeof name === "string" && alExtensions.has(name.toLowerCase()),
 		extension: name => typeof name === "string" && /^(ALC_EXT_EFX|ALC_EXT_thread_local_context)$/i.test(name),
 		integer: p => deviceValues(p)[0] || 0,
 		deviceString(p) {
@@ -763,7 +864,7 @@ function createDevice(ctx) {
 			if (p === A.AL_VERSION) return "1.1 Webcraft";
 			if (p === A.AL_VENDOR) return "Webcraft";
 			if (p === A.AL_RENDERER) return "WebAudio";
-			if (p === A.AL_EXTENSIONS) return "AL_EXT_EFX";
+			if (p === A.AL_EXTENSIONS) return AL_EXTENSIONS;
 			if (p >= A.AL_INVALID_NAME && p <= A.AL_OUT_OF_MEMORY)
 				return ["Invalid name", "Invalid enum", "Invalid value", "Invalid operation", "Out of memory"][p - A.AL_INVALID_NAME];
 			badEnum();
@@ -812,7 +913,7 @@ function createDevice(ctx) {
 return {constants: {AL10, AL11, ALC10, ALC11, EXTEfx}, createDevice};
 }
 
-let backend;
+let backend, allowImplicitContext = true;
 function load() { return backend || (backend = loadBackend()); }
 
 // No audio nodes, source records or impulse buffers until an AL consumer is present.
@@ -820,14 +921,23 @@ root.WebcraftOpenAL = {
 	get constants() { return load().constants; },
 	active: null,
 	context: null,
-	get() { return this.active || (this.active = load().createDevice(this.context)); },
+	get() { return this.active || (this.active = load().createDevice(this.context, allowImplicitContext)); },
+	current() { return this.active || allowImplicitContext ? this.get().current() : 0; },
+	openDevice(name) {
+		if (name && name !== "WebAudio") return 0;
+		allowImplicitContext = false;
+		return this.get().deviceId;
+	},
 	setContext(ctx) {
 		this.context = ctx;
 		if (this.active) this.active.setContext(ctx);
 	},
-	close() {
+	// Library.cleanup resets the port. An explicit alcCloseDevice leaves no
+	// current context until the caller opens and binds another one.
+	close(reset = true) {
 		if (this.active) this.active.dispose();
 		this.active = null;
+		allowImplicitContext = reset;
 	}
 };
 })(globalThis);
