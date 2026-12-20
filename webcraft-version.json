@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.49",
+  "version": "26.3.3-beta.50",
   "minecraftVersion": "26.3",
   "releaseDate": "2026-12-19",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
@@ -8,6 +8,18 @@
   "offlineHtmlUrl": "https://chiikabu.moe/minecraft/download",
   "offlineSilentHtmlUrl": "https://chiikabu.moe/minecraft/download-silent",
   "releases": [
+    {
+      "version": "26.3.3-beta.50",
+      "date": "2026-12-19",
+      "changes": [
+        "Added Forge 1.20.1 entity ticking, attribute, effect, and command registration compatibility.",
+        "Added legacy EntityRenderer.submit bridging, RenderTypes.entityCutout mapping, and LevelRenderer.getLightColor.",
+        "Bridged Forge 1.20.1 SimpleChannel networking to Fabric 26.3 payloads so Arachnid mobs sync and render.",
+        "Fixed Event.register AbstractMethodError on stubbed Fabric API events.",
+        "Marked No Chat Reports and Sound Physics Remastered as incompatible browser mods.",
+        "Surfaced relay failure reasons when both direct and relay Modrinth requests fail."
+      ]
+    },
     {
       "version": "26.3.3-beta.49",
       "date": "2026-12-19",
