@@ -1,13 +1,24 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.51",
+  "version": "26.3.3-beta.52",
   "minecraftVersion": "26.3",
-  "releaseDate": "2026-12-19",
+  "releaseDate": "2026-12-20",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
   "downloadUrl": "https://chiikabu.moe/minecraft/download",
   "offlineHtmlUrl": "https://chiikabu.moe/minecraft/download",
   "offlineSilentHtmlUrl": "https://chiikabu.moe/minecraft/download-silent",
   "releases": [
+    {
+      "version": "26.3.3-beta.52",
+      "date": "2026-12-20",
+      "changes": [
+        "Fixed offline safe mode falsely triggering after three successful modded launches.",
+        "Fixed offline mod-engine cache identity, late Wasm capture, and premature eviction of intermediary mappings.",
+        "Fixed temporary world or recovery mod profiles disabling Java mods on the next ordinary launch.",
+        "Fixed integrated server state staying marked stopped after rejoining a world without world-transition listeners.",
+        "Reduced reflection overhead for Spatial GUI and Punchy and skipped full Mixin cache reads when not over capacity."
+      ]
+    },
     {
       "version": "26.3.3-beta.51",
       "date": "2026-12-19",
