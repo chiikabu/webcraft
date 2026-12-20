@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.54",
+  "version": "26.3.3-beta.55",
   "minecraftVersion": "26.3",
   "releaseDate": "2026-12-20",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
@@ -8,6 +8,15 @@
   "offlineHtmlUrl": "https://chiikabu.moe/minecraft/download",
   "offlineSilentHtmlUrl": "https://chiikabu.moe/minecraft/download-silent",
   "releases": [
+    {
+      "version": "26.3.3-beta.55",
+      "date": "2026-12-20",
+      "changes": [
+        "Fixed a frame trap when opening Singleplayer by clearing the SDL text input sink without passing null to a JS functor.",
+        "Added content-addressed caching and parallel compression to speed up staging and offline packaging.",
+        "Added a headless Chrome release smoke gate for offline HTML and modded world checks."
+      ]
+    },
     {
       "version": "26.3.3-beta.54",
       "date": "2026-12-20",
