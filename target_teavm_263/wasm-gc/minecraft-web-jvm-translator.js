@@ -53037,7 +53037,9 @@ if(this.strictLinkage){
 throw this.makeException(_JL+"NoSuchFieldError",sig);}
 let val;
 if(desc==="Lnet/fabricmc/fabric/api/event/Event;"){
-val={__cls:_FA+"fabric/api/event/Event",register:_NOOP,invoker:_RETNULL};
+val=nativeClasses.has("net/fabricmc/fabric/api/event/Event$CompatShim")
+?{__cls:"net/fabricmc/fabric/api/event/Event$CompatShim",_listeners:[],register:_NOOP,invoker:_RETNULL}
+:{__cls:_FA+"fabric/api/event/Event",register:_NOOP,invoker:_RETNULL};
 }else if(desc==="Lcom/mojang/serialization/Codec;"){
 val={__cls:_CS+"Codec"};
 }else if(desc==="Lcom/mojang/serialization/MapCodec;"){
@@ -53169,7 +53171,9 @@ if(retClsName===_CS+"Codec")return{__cls:_CS+"Codec"};
 if(retClsName===_CS+"MapCodec")return{__cls:_CS+"MapCodec"};
 if(retClsName===_MC+"network/codec/StreamCodec")return{__cls:_MC+"network/codec/StreamCodec"};
 if(retClsName===_FA+"fabric/api/event/Event"){
-return{__cls:_FA+"fabric/api/event/Event",register:_NOOP,invoker:_RETNULL};}
+return nativeClasses.has("net/fabricmc/fabric/api/event/Event$CompatShim")
+?{__cls:"net/fabricmc/fabric/api/event/Event$CompatShim",_listeners:[],register:_NOOP,invoker:_RETNULL}
+:{__cls:_FA+"fabric/api/event/Event",register:_NOOP,invoker:_RETNULL};}
 const heldArg=receiver&&receiver._stubHeldValue!==undefined
 ?receiver._stubHeldValue
 :(callArgs&&callArgs.length>0
@@ -75863,7 +75867,10 @@ c.methodDefs["readAdditionalSaveData"+asdD]={name:"readAdditionalSaveData",descr
 here.set(c.name+".readAdditionalSaveData"+asdD,compiledFn(_NOOP));}
 if(c.methodDefs["addAdditionalSaveData"+asdD]===undefined){
 c.methodDefs["addAdditionalSaveData"+asdD]={name:"addAdditionalSaveData",descriptor:asdD,accessFlags:ACC_PROTECTED,code:null};
-here.set(c.name+".addAdditionalSaveData"+asdD,compiledFn(_NOOP));}}
+here.set(c.name+".addAdditionalSaveData"+asdD,compiledFn(_NOOP));}
+if(c.methodDefs["defineSynchedData()V"]===undefined){
+c.methodDefs["defineSynchedData()V"]={name:"defineSynchedData",descriptor:"()V",accessFlags:ACC_PROTECTED,code:null};
+here.set(c.name+".defineSynchedData()V",compiledFn(_NOOP));}}
 if(c.name==="net/minecraft/world/entity/LivingEntity"||c.name==="net/minecraft/world/entity/Mob"){
 const asdD="(Lnet/minecraft/nbt/CompoundTag;)V";
 if(c.methodDefs["readAdditionalSaveData"+asdD]===undefined){
@@ -76272,6 +76279,19 @@ here.set(c.name+".getUnsafe"+guD,compiledFn(function(r,self){
 if(self==null)throw r.makeException(_NPE,null);
 try{const t=r.getField(self,c.name,"tag","Lnet/minecraft/nbt/CompoundTag;");if(t!=null)return t;}catch(_eGu){}
 return r.invokeVirtual(self,"copyTag",guD,_EA);}));}}
+if(c.name==="net/minecraft/server/level/ServerLevel"){
+const DDS_C="net/minecraft/world/level/storage/DimensionDataStorage",DDS_D="()L"+DDS_C+";";
+const SDS_D="()Lnet/minecraft/world/level/storage/SavedDataStorage;";
+if(c.methodDefs["getDataStorage"+DDS_D]===undefined&&keysOf(ci).has("getDataStorage"+SDS_D)){
+const ddsMap=new WeakMap();
+const md={name:"getDataStorage",descriptor:DDS_D,accessFlags:ACC_PUBLIC,code:null};
+c.methodDefs["getDataStorage"+DDS_D]=md;if(c.parsed&&_IA(c.parsed.methods))c.parsed.methods.push(md);
+here.set(c.name+".getDataStorage"+DDS_D,compiledFn(function(r,self){
+const sds=r.invokeVirtual(self,"getDataStorage",SDS_D,_EA);
+const keyObj=(sds&&typeof sds==="object")?sds:self;
+let wrap=ddsMap.get(keyObj);
+if(!wrap){wrap={__cls:DDS_C,_sds:sds,_cache:new Map()};ddsMap.set(keyObj,wrap);}
+return wrap;}));}}
 if(c.name==="net/minecraft/world/level/Level"||c.name==="net/minecraft/client/multiplayer/ClientLevel"){
 const GR_C="net/minecraft/world/level/gamerules/GameRules",GR_D="()L"+GR_C+";";
 if(c.name==="net/minecraft/world/level/Level"&&c.methodDefs["getGameRules"+GR_D]===undefined){
@@ -76941,7 +76961,42 @@ const avOld="(Lorg/joml/Matrix4f;FFF)Lcom/mojang/blaze3d/vertex/VertexConsumer;"
 const avNew="(Lorg/joml/Matrix4fc;FFF)Lcom/mojang/blaze3d/vertex/VertexConsumer;";
 if(c.methodDefs["addVertex"+avOld]===undefined&&keysOf(ci).has("addVertex"+avNew)){
 c.methodDefs["addVertex"+avOld]={name:"addVertex",descriptor:avOld,accessFlags:ACC_PUBLIC,code:null};
-here.set(c.name+".addVertex"+avOld,compiledFn(function(r,self,m,x,y,z){return r.invokeInterface(self,c.name,"addVertex",avNew,[m,x,y,z]);}));}}
+here.set(c.name+".addVertex"+avOld,compiledFn(function(r,self,m,x,y,z){return r.invokeInterface(self,c.name,"addVertex",avNew,[m,x,y,z]);}));}
+const vf14="(FFFFFFFFFIIFFF)V";
+if(c.methodDefs["vertex"+vf14]===undefined&&keysOf(ci).has("addVertex(FFFIFFIIFFF)V")){
+c.methodDefs["vertex"+vf14]={name:"vertex",descriptor:vf14,accessFlags:ACC_PUBLIC,code:null};
+here.set(c.name+".vertex"+vf14,compiledFn(function(r,self,x,y,z,cr,cg,cb,ca,u,v,ov,lt,nx,ny,nz){
+const ri=Math.max(0,Math.min(255,Math.round(cr*255)));
+const gi=Math.max(0,Math.min(255,Math.round(cg*255)));
+const bi=Math.max(0,Math.min(255,Math.round(cb*255)));
+const ai=Math.max(0,Math.min(255,Math.round(ca*255)));
+const argb=((ai<<24)|(ri<<16)|(gi<<8)|bi)|0;
+return r.invokeInterface(self,c.name,"addVertex","(FFFIFFIIFFF)V",[x,y,z,argb,u,v,ov,lt,nx,ny,nz]);}));}
+const vcEnd="()V";
+if(c.methodDefs["endVertex"+vcEnd]===undefined){
+c.methodDefs["endVertex"+vcEnd]={name:"endVertex",descriptor:vcEnd,accessFlags:ACC_PUBLIC,code:null};
+here.set(c.name+".endVertex"+vcEnd,compiledFn(_NOOP));}}
+if(c.name==="com/mojang/blaze3d/platform/NativeImage"){
+if(c.methodDefs["getPixelRGBA(II)I"]===undefined&&keysOf(ci).has("getPixelABGR(II)I")){
+c.methodDefs["getPixelRGBA(II)I"]={name:"getPixelRGBA",descriptor:"(II)I",accessFlags:ACC_PUBLIC,code:null};
+here.set(c.name+".getPixelRGBA(II)I",compiledFn(function(r,self,x,y){return r.invokeVirtual(self,"getPixelABGR","(II)I",[x,y]);}));}
+if(c.methodDefs["setPixelRGBA(III)V"]===undefined&&keysOf(ci).has("setPixelABGR(III)V")){
+c.methodDefs["setPixelRGBA(III)V"]={name:"setPixelRGBA",descriptor:"(III)V",accessFlags:ACC_PUBLIC,code:null};
+here.set(c.name+".setPixelRGBA(III)V",compiledFn(function(r,self,x,y,col){return r.invokeVirtual(self,"setPixelABGR","(III)V",[x,y,col]);}));}}
+if(c.name==="net/minecraft/world/effect/MobEffectInstance"){
+const meiOld="<init>(Lnet/minecraft/world/effect/MobEffect;II)V";
+const meiNew="(Lnet/minecraft/core/Holder;II)V";
+if(c.methodDefs[meiOld]===undefined&&keysOf(ci).has("<init>"+meiNew)){
+const md={name:"<init>",descriptor:"(Lnet/minecraft/world/effect/MobEffect;II)V",accessFlags:ACC_PUBLIC,code:null};
+c.methodDefs[meiOld]=md;if(c.parsed&&_IA(c.parsed.methods))c.parsed.methods.push(md);
+here.set(c.name+"."+meiOld,compiledFn(function(r,self,eff,dur,amp){
+const h=(eff!=null&&r.isInstanceOf(eff,"net/minecraft/core/Holder"))?eff:(eff!=null?r.invokeStatic("net/minecraft/core/Holder","direct","(Ljava/lang/Object;)Lnet/minecraft/core/Holder;",[eff]):null);
+return r.invokeSpecial(self,c.name,"<init>",meiNew,[h,dur,amp]);}));}}
+if(c.name==="net/minecraft/world/level/block/state/BlockBehaviour$BlockStateBase"){
+const isrOld="(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)Z";
+if(c.methodDefs["isSolidRender"+isrOld]===undefined&&keysOf(ci).has("isSolidRender()Z")){
+c.methodDefs["isSolidRender"+isrOld]={name:"isSolidRender",descriptor:isrOld,accessFlags:ACC_PUBLIC,code:null};
+here.set(c.name+".isSolidRender"+isrOld,compiledFn(function(r,self){return r.invokeVirtual(self,"isSolidRender","()Z",_EA)?1:0;}));}}
 if(c.name==="net/minecraft/client/gui/screens/MenuScreens"||c.name==="net/minecraft/client/renderer/blockentity/BlockEntityRenderers"){
 for(const mk in c.methodDefs){if(mk.startsWith("register("))c.methodDefs[mk].accessFlags=(c.methodDefs[mk].accessFlags&~ACC_PRIVATE)|ACC_PUBLIC;}}
 if(c.name==="net/minecraft/core/Registry"){
@@ -77171,6 +77226,53 @@ const auvD="(Z)Lnet/minecraft/world/entity/EntityType$Builder;";
 if(c.methodDefs["alwaysUpdateVelocity"+auvD]===undefined){
 c.methodDefs["alwaysUpdateVelocity"+auvD]={name:"alwaysUpdateVelocity",descriptor:auvD,accessFlags:ACC_PUBLIC,code:null};
 here.set(c.name+".alwaysUpdateVelocity"+auvD,compiledFn(function(r,self){return self;}));}}
+if(c.name==="net/minecraft/world/entity/ai/attributes/AttributeModifier"){
+const amOld="<init>(Ljava/util/UUID;Ljava/lang/String;DLnet/minecraft/world/entity/ai/attributes/AttributeModifier$Operation;)V";
+const amNew="(Lnet/minecraft/resources/Identifier;DLnet/minecraft/world/entity/ai/attributes/AttributeModifier$Operation;)V";
+if(c.methodDefs[amOld]===undefined&&keysOf(ci).has("<init>"+amNew)){
+const amMd={name:"<init>",descriptor:"(Ljava/util/UUID;Ljava/lang/String;DLnet/minecraft/world/entity/ai/attributes/AttributeModifier$Operation;)V",accessFlags:ACC_PUBLIC,code:null};
+c.methodDefs[amOld]=amMd;
+if(c.parsed&&_IA(c.parsed.methods))c.parsed.methods.push(amMd);
+here.set(c.name+"."+amOld,compiledFn(function(r,self,uuid,name,amt,op){
+let raw=(uuid!=null)?String(r.asJsString(r.invokeVirtual(uuid,"toString","()Ljava/lang/String;",_EA))):"";
+if(!raw&&name!=null)raw=String(r.asJsString(name));
+const clean=(raw||"mod_attr").toLowerCase().replace(/[^a-z0-9_.-]/g,"_");
+const id=r.invokeStatic("net/minecraft/resources/Identifier","fromNamespaceAndPath","(Ljava/lang/String;Ljava/lang/String;)Lnet/minecraft/resources/Identifier;",["webmod",clean]);
+return r.invokeSpecial(self,c.name,"<init>",amNew,[id,amt,op]);}));}}
+if(c.name==="net/minecraft/world/entity/ai/attributes/AttributeModifier$Operation"){
+const OP_D="Lnet/minecraft/world/entity/ai/attributes/AttributeModifier$Operation;";
+for(const [oldNm,newNm] of [["ADDITION","ADD_VALUE"],["MULTIPLY_BASE","ADD_MULTIPLIED_BASE"],["MULTIPLY_TOTAL","ADD_MULTIPLIED_TOTAL"]]){
+if(!_HOP.call(c.staticFields,oldNm)){
+Object.defineProperty(c.staticFields,oldNm,{enumerable:true,configurable:true,get:function(){return rt.getStatic(c.name,newNm,OP_D);}});
+if(c.staticFieldSet)c.staticFieldSet.add(oldNm);}}}
+if(c.name==="net/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder"){
+const B_D="Lnet/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder;";
+const wrapAttr=function(r,attr){
+if(attr==null)return null;
+if(r.isInstanceOf(attr,"net/minecraft/core/Holder"))return attr;
+return r.invokeStatic("net/minecraft/core/Holder","direct","(Ljava/lang/Object;)Lnet/minecraft/core/Holder;",[attr]);};
+const a2Old="(Lnet/minecraft/world/entity/ai/attributes/Attribute;D)"+B_D,a2New="(Lnet/minecraft/core/Holder;D)"+B_D;
+if(c.methodDefs["add"+a2Old]===undefined&&keysOf(ci).has("add"+a2New)){
+const md={name:"add",descriptor:a2Old,accessFlags:ACC_PUBLIC,code:null};
+c.methodDefs["add"+a2Old]=md;if(c.parsed&&_IA(c.parsed.methods))c.parsed.methods.push(md);
+here.set(c.name+".add"+a2Old,compiledFn(function(r,self,attr,val){return r.invokeVirtual(self,"add",a2New,[wrapAttr(r,attr),val]);}));}
+const a1Old="(Lnet/minecraft/world/entity/ai/attributes/Attribute;)"+B_D,a1New="(Lnet/minecraft/core/Holder;)"+B_D;
+if(c.methodDefs["add"+a1Old]===undefined&&keysOf(ci).has("add"+a1New)){
+const md={name:"add",descriptor:a1Old,accessFlags:ACC_PUBLIC,code:null};
+c.methodDefs["add"+a1Old]=md;if(c.parsed&&_IA(c.parsed.methods))c.parsed.methods.push(md);
+here.set(c.name+".add"+a1Old,compiledFn(function(r,self,attr){return r.invokeVirtual(self,"add",a1New,[wrapAttr(r,attr)]);}));}}
+if(c.name==="net/minecraft/world/level/levelgen/feature/Feature"){
+const fcOld="<init>(Lcom/mojang/serialization/Codec;)V";
+if(c.methodDefs[fcOld]===undefined){
+const md={name:"<init>",descriptor:"(Lcom/mojang/serialization/Codec;)V",accessFlags:ACC_PUBLIC,code:null};
+c.methodDefs[fcOld]=md;if(c.parsed&&_IA(c.parsed.methods))c.parsed.methods.push(md);
+here.set(c.name+"."+fcOld,compiledFn(function(){}));}}
+if(c.name==="net/minecraft/world/effect/MobEffects"){
+const ME_D="Lnet/minecraft/core/Holder;";
+for(const [oldNm,newNm] of [["CONFUSION","NAUSEA"],["MOVEMENT_SLOWDOWN","SLOWNESS"],["DIG_SLOWDOWN","MINING_FATIGUE"],["DIG_SPEED","HASTE"],["MOVEMENT_SPEED","SPEED"],["HARM","INSTANT_DAMAGE"],["HEAL","INSTANT_HEALTH"],["JUMP","JUMP_BOOST"],["DAMAGE_BOOST","STRENGTH"],["DAMAGE_RESISTANCE","RESISTANCE"]]){
+if(!_HOP.call(c.staticFields,oldNm)){
+Object.defineProperty(c.staticFields,oldNm,{enumerable:true,configurable:true,get:function(){return rt.getStatic(c.name,newNm,ME_D);}});
+if(c.staticFieldSet)c.staticFieldSet.add(oldNm);}}}
 if(c.name==="com/mojang/blaze3d/platform/InputConstants$Type"){
 const ICT_D="Lcom/mojang/blaze3d/platform/InputConstants$Type;";
 for(const kNm of ["KEYSYM","SCANCODE"]){
@@ -80908,7 +81010,9 @@ const ENGINE_IMPOSSIBLE_MODS=new Map([
 ["webdisplays","WebDisplays depends on native Chromium C++ binaries (MCEF) and cannot run in a browser"],
 ["physicsmod","Physics Mod requires native desktop C++ physics binaries (JNI) that cannot run in a browser"],
 ["physics-mod","Physics Mod requires native desktop C++ physics binaries (JNI) that cannot run in a browser"],
-["axiom","Axiom requires native desktop C++ ImGui binaries (JNI) that cannot run in a browser"]]);
+["axiom","Axiom requires native desktop C++ ImGui binaries (JNI) that cannot run in a browser"],
+["nochatreports","No Chat Reports hooks Mojang's online chat-signing service (MinecraftServicesUserApiService), which is not present in Webcraft's browser runtime"],
+["no-chat-reports","No Chat Reports hooks Mojang's online chat-signing service (MinecraftServicesUserApiService), which is not present in Webcraft's browser runtime"]]);
 function getEngineImpossibleModReason(id){
 const raw=String(id||"").trim().toLowerCase();
 if(!raw)return"";
@@ -82921,8 +83025,9 @@ let et=null;
 if(typeSup!=null){
 try{et=typeof typeSup.get==="function"?typeSup.get():rt.invokeInterface(typeSup,"java/util/function/Supplier","get","()Ljava/lang/Object;",_EA);}catch(eSup){if(typeof console!=="undefined"&&console.warn)console.warn("[mods] ForgeSpawnEggItem supplier deferred: "+formatErrorShort(eSup));}}
 if(et!=null){try{rt.invokeVirtual(p,"spawnEgg","(Lnet/minecraft/world/entity/EntityType;)Lnet/minecraft/world/item/Item$Properties;",[et]);}catch(eSp){if(typeof console!=="undefined"&&console.warn)console.warn("[mods] ForgeSpawnEggItem spawnEgg prop skipped: "+formatErrorShort(eSp));}}
-_ensureLegacyPropsId(rt,p,"ITEM","compat_spawnegg");
-rt.invokeSpecial(this,"net/minecraft/world/item/SpawnEggItem","<init>","(Lnet/minecraft/world/item/Item$Properties;)V",[p]);};
+_ensureLegacyPropsId(rt,p,"ITEM","compat_spawnegg",this);
+const realEgg=rt.newInstance("net/minecraft/world/item/SpawnEggItem","(Lnet/minecraft/world/item/Item$Properties;)V",[p]);
+if(realEgg&&realEgg.__e!==undefined)this.__e=realEgg.__e;};
 rt.registerNativeClass("net/minecraftforge/common/ForgeSpawnEggItem",{engine:true,fallbackOnly:true,superName:"net/minecraft/world/item/SpawnEggItem",methods:{
 "<init>(Ljava/util/function/Supplier;IILnet/minecraft/world/item/Item$Properties;)V":initFse}});}
 if(!rt.nativeClasses.has("net/minecraft/client/model/HierarchicalModel")){
@@ -83370,11 +83475,22 @@ if(rec[ik]!==undefined){const r=normIngVal(rec[ik]);if(r.ch){rec[ik]=r.val;ch=tr
 if(rec.result&&typeof rec.result==="object"&&typeof rec.result.item==="string"&&rec.result.id===undefined){
 rec.result.id=_fixIngId(rec.result.item);delete rec.result.item;ch=true;}}
 return ch;};
+const normPlacedFeatureObj=function(rec){
+if(!rec||typeof rec!=="object"||typeof rec.feature!=="string")return false;
+const s=rec.feature,sep=s.indexOf(":");
+if(sep<=0)return false;
+const ns=s.slice(0,sep),p=s.slice(sep+1);
+if(ns==="minecraft")return false;
+const hasNew=rt._resolveResourceRaw("data/"+ns+"/worldgen/feature/"+p+".json",true)!=null;
+const hasOld=rt._resolveResourceRaw("data/"+ns+"/worldgen/configured_feature/"+p+".json",true)!=null;
+if(!hasNew&&hasOld){rec.feature={type:"minecraft:no_op"};return true;}
+return false;};
 rt._compatNormDataObj=function(kind,parsed){
 if(kind==="advancement"){return{val:parsed,ch:normAdvancementObj(parsed)};}
 if(kind==="loot_table"){return{val:parsed,ch:normLootTableObj(parsed)};}
 if(kind==="loot_cond"){return normLootCond(parsed,false);}
 if(kind==="recipe"){return{val:parsed,ch:normRecipeObj(parsed)};}
+if(kind==="placed_feature"){return{val:parsed,ch:normPlacedFeatureObj(parsed)};}
 return{val:parsed,ch:false};};
 const normDataEl=function(kind,el){
 if(el==null||!rt.isInstanceOf(el,"com/google/gson/JsonElement"))return el;
@@ -83428,6 +83544,54 @@ values:function(){return rt._newObjectArray("net/minecraft/world/ItemInteraction
 valueOf:function(s){return iirSt[String(s)]||iirSt.PASS_TO_DEFAULT_BLOCK_INTERACTION;}},methods:{
 "result()Lnet/minecraft/world/InteractionResult;":function(){return rt.getStatic("net/minecraft/world/InteractionResult",this._irNm||"PASS","Lnet/minecraft/world/InteractionResult;");},
 "consumesAction()Z":function(){return(this._enumName==="SUCCESS"||this._enumName==="CONSUME"||this._enumName==="CONSUME_PARTIAL")?1:0;}}});}
+if(!rt.nativeClasses.has("net/minecraft/world/level/storage/DimensionDataStorage")){
+rt.registerNativeClass("net/minecraft/world/level/storage/DimensionDataStorage",{engine:true,fallbackOnly:true,methods:{
+"computeIfAbsent(Ljava/util/function/Function;Ljava/util/function/Supplier;Ljava/lang/String;)Lnet/minecraft/world/level/saveddata/SavedData;":function(_loadFn,createSup,name){
+const k=name==null?"":String(rt.asJsString(name));
+if(!this._cache)this._cache=new Map();
+if(this._cache.has(k))return this._cache.get(k);
+let v=null;
+if(createSup!=null){
+v=typeof createSup.get==="function"?createSup.get():rt.invokeInterface(createSup,"java/util/function/Supplier","get","()Ljava/lang/Object;",_EA);}
+if(v!=null)this._cache.set(k,v);
+return v;},
+"get(Ljava/util/function/Function;Ljava/lang/String;)Lnet/minecraft/world/level/saveddata/SavedData;":function(_loadFn,name){
+const k=name==null?"":String(rt.asJsString(name));
+return(this._cache&&this._cache.has(k))?this._cache.get(k):null;},
+"set(Ljava/lang/String;Lnet/minecraft/world/level/saveddata/SavedData;)V":function(name,data){
+const k=name==null?"":String(rt.asJsString(name));
+if(!this._cache)this._cache=new Map();
+this._cache.set(k,data);},
+save:_NOOP}});}
+if(!rt.nativeClasses.has("net/minecraft/world/level/levelgen/feature/configurations/NoneFeatureConfiguration")){
+const _nfcInst={__cls:"net/minecraft/world/level/levelgen/feature/configurations/NoneFeatureConfiguration"};
+let _nfcCodec=null;
+const getNfcCodec=function(){if(!_nfcCodec){try{_nfcCodec=rt.invokeStatic("com/mojang/serialization/MapCodec","unitCodec","(Ljava/lang/Object;)Lcom/mojang/serialization/Codec;",[_nfcInst]);}catch(eNc){if(typeof console!=="undefined"&&console.warn)console.warn("[mods] NoneFeatureConfiguration.CODEC init failed: "+formatErrorShort(eNc));}}return _nfcCodec;};
+const nfcSf={INSTANCE:_nfcInst};
+Object.defineProperty(nfcSf,"CODEC",{enumerable:true,configurable:true,get:getNfcCodec});
+rt.registerNativeClass("net/minecraft/world/level/levelgen/feature/configurations/NoneFeatureConfiguration",{engine:true,fallbackOnly:true,staticFields:nfcSf,methods:{"<init>()V":_NOOP}});}
+if(!rt.nativeClasses.has("net/minecraft/world/level/levelgen/feature/FeaturePlaceContext")){
+rt.registerNativeClass("net/minecraft/world/level/levelgen/feature/FeaturePlaceContext",{engine:true,fallbackOnly:true,methods:{
+"<init>(Ljava/util/Optional;Lnet/minecraft/world/level/WorldGenLevel;Lnet/minecraft/world/level/chunk/ChunkGenerator;Lnet/minecraft/util/RandomSource;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/levelgen/feature/configurations/FeatureConfiguration;)V":function(top,lvl,cg,rng,pos,cfg){this._level=lvl;this._cg=cg;this._rng=rng;this._pos=pos;this._cfg=cfg;},
+level:function(){return this._level||null;},
+chunkGenerator:function(){return this._cg||null;},
+random:function(){return this._rng||null;},
+origin:function(){return this._pos||null;},
+config:function(){return this._cfg||null;}}});}
+if(!rt.nativeClasses.has("net/minecraft/world/entity/MobSpawnType")){
+const mstNames=["NATURAL","CHUNK_GENERATION","SPAWNER","STRUCTURE","BREEDING","MOB_SUMMONED","JOCKEY","EVENT","CONVERSION","REINFORCEMENT","TRIGGERED","BUCKET","SPAWN_EGG","COMMAND","DISPENSER","PATROL"];
+const mstSt={};
+for(let mi=0;mi<mstNames.length;mi++)mstSt[mstNames[mi]]={__cls:"net/minecraft/world/entity/MobSpawnType",_enumName:mstNames[mi],_ordinal:mi};
+rt.registerNativeClass("net/minecraft/world/entity/MobSpawnType",{engine:true,fallbackOnly:true,superName:"java/lang/Enum",staticFields:mstSt,staticMethods:{
+values:function(){return rt._newObjectArray("net/minecraft/world/entity/MobSpawnType",mstNames.length,mstNames.map(function(n){return mstSt[n];}));},
+valueOf:function(s){return mstSt[String(s)]||mstSt.NATURAL;}}});}
+if(!rt.nativeClasses.has("net/minecraft/world/entity/SpawnPlacements$Type")){
+const sptNames=["ON_GROUND","IN_WATER","NO_RESTRICTIONS","IN_LAVA"];
+const sptSt={};
+for(let si=0;si<sptNames.length;si++)sptSt[sptNames[si]]={__cls:"net/minecraft/world/entity/SpawnPlacements$Type",_enumName:sptNames[si],_ordinal:si};
+rt.registerNativeClass("net/minecraft/world/entity/SpawnPlacements$Type",{engine:true,fallbackOnly:true,superName:"java/lang/Enum",staticFields:sptSt,staticMethods:{
+values:function(){return rt._newObjectArray("net/minecraft/world/entity/SpawnPlacements$Type",sptNames.length,sptNames.map(function(n){return sptSt[n];}));},
+valueOf:function(s){return sptSt[String(s)]||sptSt.ON_GROUND;}}});}
 if(!rt.nativeClasses.has("net/fabricmc/fabric/api/client/rendering/v1/ColorProviderRegistry")){
 const cprMethods={register:_NOOP,get:function(){return null;}};
 const cprBlock={__cls:"net/fabricmc/fabric/api/client/rendering/v1/ColorProviderRegistry",_kind:"block"};
@@ -83813,6 +83977,7 @@ if(regS==="minecraft:advancement")return"advancement";
 if(regS==="minecraft:loot_table")return"loot_table";
 if(regS==="minecraft:predicate")return"loot_cond";
 if(regS==="minecraft:recipe")return"recipe";
+if(regS==="minecraft:worldgen/placed_feature")return"placed_feature";
 return null;};
 const prHasMixin=!!(rt._modLoader.mixins&&rt._modLoader.mixins.targets&&rt._modLoader.mixins.targets.has(prCls));
 if(typeof rt._compatNormDataObj==="function"){

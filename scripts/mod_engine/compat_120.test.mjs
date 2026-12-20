@@ -833,3 +833,45 @@ test("1.21 -> 26.3 runtime compat: comp_N pack section, SLF4J Marker, VertexCons
     assert.ok(translatorSource.includes('renderScrollingString'));
     assert.ok(translatorSource.includes('collectDroppedInputMixins(MC_C,"(ZL"+CI+";)V",["runTick","method_1523"],true)'));
 });
+
+test("Forge 1.20.1 networking, overlays, tick accessors, DimensionDataStorage, and placed_feature compat", () => {
+    const ctx = makeCtx(true);
+    const T = ctx.EaglerJvmTranslator;
+    assert.ok(bridgeSource.includes('fb("net/minecraftforge/network/NetworkRegistry"'));
+    assert.ok(bridgeSource.includes('fb("net/minecraftforge/network/simple/SimpleChannel"'));
+    assert.ok(bridgeSource.includes('ctx.regEnum("net/minecraftforge/client/gui/overlay/VanillaGuiOverlay"'));
+    assert.ok(bridgeSource.includes('fb("net/minecraftforge/fml/DistExecutor"'));
+    assert.ok(bridgeSource.includes('fb("net/minecraftforge/fml/util/ObfuscationReflectionHelper"'));
+    assert.ok(bridgeSource.includes('fb("net/minecraftforge/common/ForgeHooks"'));
+    assert.ok(bridgeSource.includes('fb("net/minecraftforge/event/ForgeEventFactory"'));
+    assert.ok(bridgeSource.includes('net/minecraftforge/entity/PartEntity'));
+    assert.ok(bridgeSource.includes('tkMethods.getServer=function()'));
+    assert.ok(bridgeSource.includes('rt.newInstance(_CM+"brigadier/CommandDispatcher",[])'));
+    assert.ok(translatorSource.includes('net/minecraft/world/entity/ai/attributes/AttributeModifier'));
+    assert.ok(translatorSource.includes('net/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder'));
+    assert.ok(translatorSource.includes('net/minecraft/world/level/storage/DimensionDataStorage'));
+    assert.ok(translatorSource.includes('net/minecraft/world/level/levelgen/feature/configurations/NoneFeatureConfiguration'));
+    assert.ok(translatorSource.includes('MapCodec","unitCodec'));
+    assert.ok(translatorSource.includes('const realEgg=rt.newInstance("net/minecraft/world/item/SpawnEggItem"'));
+    assert.ok(translatorSource.includes('if(regS==="minecraft:worldgen/placed_feature")return"placed_feature";'));
+    assert.ok(translatorSource.includes('const vf14="(FFFFFFFFFIIFFF)V";'));
+    assert.ok(translatorSource.includes('getPixelRGBA(II)I'));
+    assert.ok(translatorSource.includes('meiOld="<init>(Lnet/minecraft/world/effect/MobEffect;II)V"'));
+    assert.ok(translatorSource.includes('isrOld="(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)Z"'));
+    assert.ok(translatorSource.includes('c.methodDefs["defineSynchedData()V"]'));
+    assert.ok(translatorSource.includes('nativeClasses.has("net/fabricmc/fabric/api/event/Event$CompatShim")'));
+    // Exercise runtime DimensionDataStorage and placed_feature normalizer directly
+    const rt = T._runtime;
+    if (rt && rt._compatNormDataObj) {
+        const enc = new TextEncoder();
+        rt._registerResource("data/testmod/worldgen/configured_feature/my_feat.json", enc.encode('{"type":"testmod:my_feat","config":{}}'), "testmod");
+        const r1 = rt._compatNormDataObj("placed_feature", { feature: "testmod:my_feat", placement: [] });
+        assert.equal(r1.ch, true);
+        assert.deepEqual(r1.val.feature, { type: "minecraft:no_op" });
+        // Native 26.3 feature at worldgen/feature/ stays untouched
+        rt._registerResource("data/testmod/worldgen/feature/native_feat.json", enc.encode('{"type":"minecraft:no_op"}'), "testmod");
+        const r2 = rt._compatNormDataObj("placed_feature", { feature: "testmod:native_feat", placement: [] });
+        assert.equal(r2.ch, false);
+        assert.equal(r2.val.feature, "testmod:native_feat");
+    }
+});
