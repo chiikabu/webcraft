@@ -230,7 +230,13 @@ public class WebMain {
 	private static native void lsSet(String k, String v);
 
 	private static String seedFastOptions() {
+		// Minecraft applies the saved preset after loading options. Fancy would overwrite
+		// these individual settings and select RGSS before the first resource load.
 		return "version:" + SharedConstants.getCurrentVersion().dataVersion().version() + "\n"
+			+ "graphicsPreset:\"custom\"\n"
+			+ "textureFiltering:0\n"
+			+ "maxAnisotropyBit:1\n"
+			+ "cloudRange:64\n"
 			+ "renderDistance:4\n"
 			+ "simulationDistance:5\n"
 			+ "chunkSectionFadeInTime:0.0\n"
@@ -271,6 +277,10 @@ public class WebMain {
 			minecraft.options.prioritizeChunkUpdates().set(net.minecraft.client.PrioritizeChunkUpdates.PLAYER_AFFECTED);
 			if (firstRun || !FAST_DEFAULTS_VERSION.equals(lsGet(KEY_DEFAULTS))) {
 				applyFastDefaults(minecraft.options);
+				// The seed may not have persisted when local storage is unavailable.
+				if (firstRun) {
+					minecraft.options.textureFiltering().set(net.minecraft.client.TextureFilteringMethod.NONE);
+				}
 				lsSet(KEY_DEFAULTS, FAST_DEFAULTS_VERSION);
 			}
 			if (!com.mojang.blaze3d.webgpu.WebGpuBackend.live()) {

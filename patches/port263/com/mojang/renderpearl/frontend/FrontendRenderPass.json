@@ -229,9 +229,44 @@
     "insert": "\n      this.indexType = indexType;"
   },
   {
-    "start": 20776,
+    "start": 20785,
     "delete": 0,
-    "insert": "         int n = this.web263UniformCount;\n         for (int i = 0; i < n; i++) {\n            this.web263UniformKeys[i] = null;\n            this.web263UniformVals[i] = null;\n         }\n         this.web263UniformCount = 0;\n         web263SweepClosedPairs();\n"
+    "insert": "int n = this.web263UniformCount;\n         for (int i = 0; i < n; i++) {\n            this.web263UniformKeys[i] = null;\n            this.web263UniformVals[i] = null;\n         }\n         this.web263UniformCount = 0;\n         // A failed draw can leave nested labels open. Always release the shared\n         // encoder so the recovery blit can present the acquired surface.\n         try {\n            web263SweepClosedPairs();\n            "
+  },
+  {
+    "start": 20831,
+    "delete": 0,
+    "insert": [
+      "   while",
+      {
+        "copy": 20787,
+        "length": 44
+      },
+      {
+        "copy": 3811,
+        "length": 41
+      },
+      {
+        "copy": 3843,
+        "length": 45
+      },
+      "         }\n               "
+    ]
+  },
+  {
+    "start": 20906,
+    "delete": 0,
+    "insert": "\n            }"
+  },
+  {
+    "start": 20917,
+    "delete": 2,
+    "insert": " finally {\n   "
+  },
+  {
+    "start": 20948,
+    "delete": 0,
+    "insert": "\n         }"
   },
   {
     "start": 22677,

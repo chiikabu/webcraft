@@ -45,6 +45,56 @@
     "insert": ""
   },
   {
+    "start": 10380,
+    "delete": 23,
+    "insert": "this.web263RequestLevelRebuild"
+  },
+  {
+    "start": 10404,
+    "delete": 26,
+    "insert": ""
+  },
+  {
+    "start": 11335,
+    "delete": 23,
+    "insert": "this.web263RequestLevelRebuild"
+  },
+  {
+    "start": 11359,
+    "delete": 26,
+    "insert": ""
+  },
+  {
+    "start": 12123,
+    "delete": 23,
+    "insert": "this.web263RequestLevelRebuild"
+  },
+  {
+    "start": 12147,
+    "delete": 26,
+    "insert": ""
+  },
+  {
+    "start": 12358,
+    "delete": 23,
+    "insert": "this.web263RequestLevelRebuild"
+  },
+  {
+    "start": 12382,
+    "delete": 26,
+    "insert": ""
+  },
+  {
+    "start": 24658,
+    "delete": 23,
+    "insert": "this.web263RequestLevelRebuild"
+  },
+  {
+    "start": 24682,
+    "delete": 26,
+    "insert": ""
+  },
+  {
     "start": 38490,
     "delete": 119,
     "insert": ""
@@ -119,6 +169,55 @@
     "start": 54544,
     "delete": 4,
     "insert": "false"
+  },
+  {
+    "start": 57061,
+    "delete": 0,
+    "insert": [
+      "// Several preset options rebuild the entire section grid. Run once with the final distance.\n   private boolean web263LevelRebuildPending;\n\n   private void web263RequestLevelRebuild() {\n      if (",
+      {
+        "copy": 67142,
+        "length": 47
+      },
+      "web263LevelRebuildPending = true;\n      } else",
+      {
+        "copy": 10368,
+        "length": 64
+      },
+      "\n      }\n   }\n\n   "
+    ]
+  },
+  {
+    "start": 57129,
+    "delete": 0,
+    "insert": "boolean nested = this.isApplyingGraphicsPreset;\n      "
+  },
+  {
+    "start": 57173,
+    "delete": 0,
+    "insert": "try {\n         "
+  },
+  {
+    "start": 57208,
+    "delete": 0,
+    "insert": "} finally {\n         "
+  },
+  {
+    "start": 57240,
+    "delete": 0,
+    "insert": "nested;\n         if (!nested && this.web263LevelRebuildPending) {\n            this.web263LevelRebuildPending = "
+  },
+  {
+    "start": 57246,
+    "delete": 0,
+    "insert": [
+      "\n            ",
+      {
+        "copy": 10380,
+        "length": 62
+      },
+      "}\n      }"
+    ]
   },
   {
     "start": 58482,

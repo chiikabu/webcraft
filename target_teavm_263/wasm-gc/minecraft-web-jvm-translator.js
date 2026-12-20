@@ -8929,6 +8929,12 @@ if(entries){
 for(let i=0;i<entries.length;i++){
 _iv(obj,"put",_DOOO,[entries[i][0],entries[i][1]]);}}
 return obj;}
+// Item profiles and model lookups repeatedly probe maps with engine objects.
+// Reuse the bytecode call sites' dispatch and invalidation, never the key's value.
+const keyHashSite=makeVirtualIc(null,"hashCode","()I",null,0,false);
+const keyEqualSite=makeVirtualIc(null,"equals",_DOZ,null,1,false);
+function directKey(v){
+return rt._bgActiveFiber===null&&!v.__proxyHandler&&!v.__samMethodMap&&rt.definedClasses.has(v.__cls);}
 function jvmEquals(a,b){
 if(a===b)return true;
 if(a==null||b==null)return false;
@@ -8937,6 +8943,10 @@ if(typeof b==="string"||(b&&b.__cls===_STR)){
 return strOf(a)===strOf(b);}
 return false;}
 if(typeof a==="object"){
+if(directKey(a)){
+const sd=_CH.sd;
+try{return!!(a.__cls===keyEqualSite.cls&&keyEqualSite.fn?keyEqualSite.fn(rt,a,b):_CH.icVirt1(rt,keyEqualSite,a,b));}
+catch(e){_CH.sd=sd;throw e;}}
 return!!_iv(a,"equals",_DOZ,[b]);}
 return false;}
 function jvmHashCode(v){
@@ -8946,7 +8956,11 @@ if(typeof v==="number")return v|0;
 if(typeof v==="bigint")return Number(BigInt.asIntN(32,v^(BigInt.asUintN(64,v)>>32n)));
 if(typeof v==="boolean")return v?1231:1237;
 if(typeof v==="object"){
-return _iv(v,"hashCode","()I",[])|0;}
+if(directKey(v)){
+const sd=_CH.sd;
+try{return (v.__cls===keyHashSite.cls&&keyHashSite.fn?keyHashSite.fn(rt,v):_CH.icVirt0(rt,keyHashSite,v))|0;}
+catch(e){_CH.sd=sd;throw e;}}
+return _iv(v,"hashCode","()I",_EA)|0;}
 return 0;}
 for(const iface of[
 _SER,
@@ -12890,16 +12904,27 @@ for(let i=0;i<cur.interfaces.length;i++)queue.push(rt._resolveClassNoInit(cur.in
 const arr=_oa(_JLR+"Method",out.length);
 for(let i=0;i<out.length;i++)arr[i]=out[i];
 return arr;}
+// Compatibility probes (e.g. old custom model data accessors) can miss every
+// frame. Remember only missing public zero-argument methods of parsed classes.
+const missingAccessors=new WeakMap();
 function findMethod(cls,name,paramClasses,publicOnly){
 if(cls&&isAuthProtectedMemberInHierarchy(cls.name,name,rt)){
 reportAuthBlock("reflect",cls.name+"."+name,"findMethod");
 throw _mEx(_JL+"SecurityException","Reflective access blocked for protected auth member: "+cls.name+"."+name);}
 const prefix=buildParamPrefix(paramClasses);
+// Run the live hierarchy guard above even on a hit. Exceptions and their
+// stack traces belong to each call, as do successful Method objects.
+const epoch=rt._cacheEpoch;
+let cacheable=publicOnly&&prefix==="()"&&!!cls.parsed&&!rt._deferInvalidate;
+let misses=cacheable?missingAccessors.get(cls):null;
+if(misses&&misses.epoch===epoch&&misses.names.includes(name))
+throw _mEx(_JL+"NoSuchMethodException",cls.name+"."+name+prefix);
 const canonPrefix=rt.canonicalizeDescriptor(prefix);
 let queue=null,visited=null;
 do{
 const cur=queue?queue.shift():cls;
 if(!cur||visited&&visited.has(cur.name))continue;
+if(cur.isStub)cacheable=false;
 if(isAuthProtectedMemberName(cur.name,name,rt)){
 reportAuthBlock("reflect",cur.name+"."+name,"findMethod");
 throw _mEx(_JL+"SecurityException","Reflective access blocked for protected auth member: "+cur.name+"."+name);}
@@ -12966,6 +12991,11 @@ if(cur.superName&&!(cur.isInterface&&cur.superName===_OBJ))queue.push(rt._resolv
 if(cur.interfaces){
 for(let i=0;i<cur.interfaces.length;i++)queue.push(rt._resolveClassNoInit(cur.interfaces[i]));}
 }while(queue&&queue.length);
+if(cacheable&&epoch===rt._cacheEpoch){
+if(!misses||misses.epoch!==epoch){
+misses={epoch,names:[]};
+missingAccessors.set(cls,misses);}
+if(misses.names.length<8)misses.names.push(name);}
 throw _mEx(_JL+"NoSuchMethodException",cls.name+"."+name+prefix);}
 function collectConstructors(cls,publicOnly){
 if(cls&&isAuthProtectedClassName(cls.name,rt)){

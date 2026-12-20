@@ -282,6 +282,97 @@ class TestVoiceSteal {{
             subprocess.run([java, "-ea", str(p)], check=True)
 
 
+class GraphicsPresetTests(unittest.TestCase):
+    def test_first_run_seeds_custom_before_minecraft_applies_its_preset(self):
+        web = (ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web/WebMain.java").read_text(encoding="utf-8")
+        seed = web.split("private static String seedFastOptions()", 1)[1].split("\n\t}", 1)[0]
+        # Parse the literal options.txt entries with the same JSON value types as Options.load.
+        values = {}
+        for literal in re.findall(r'^\s*\+ ("(?:\\.|[^"\\])*")', seed, re.M):
+            key, raw = json.loads(literal).strip().split(":", 1)
+            values[key] = json.loads(raw)
+        self.assertEqual(values["graphicsPreset"], "custom")
+        self.assertEqual(values["textureFiltering"], 0)
+        self.assertEqual((values["maxAnisotropyBit"], values["cloudRange"]), (1, 64))
+        boot = web.split("private static void boot(", 1)[1]
+        self.assertLess(boot.index("write(optionsFile, seedFastOptions())"), boot.index("new Minecraft("))
+        # A returning player may have explicitly selected RGSS or anisotropic filtering.
+        self.assertRegex(boot, r"if \(firstRun\) \{\s*minecraft\.options\.textureFiltering\(\)\.set\(net\.minecraft\.client\.TextureFilteringMethod\.NONE\);")
+        self.assertEqual(web.count("textureFiltering().set("), 1)
+
+    def test_preset_coalesces_section_tracker_rebuilds(self):
+        patch = patch_inserted_text("patches/port263/net/minecraft/client/Options.json")
+        # Cloud range, leaves, transparency, AO and biome blend all used to call allChanged.
+        self.assertEqual(patch.count("this.web263RequestLevelRebuild"), 5)
+        self.assertIn("web263LevelRebuildPending = true", patch)
+        self.assertIn("boolean nested = this.isApplyingGraphicsPreset", patch)
+        self.assertIn("} finally {", patch)
+        self.assertIn("if (!nested && this.web263LevelRebuildPending)", patch)
+
+    def test_rgss_sampler_respects_device_limit_and_replaces_before_close(self):
+        patch = patch_inserted_text("patches/twins/net/minecraft/client/renderer/LevelRenderer.json")
+        # The device expression is a copy reference to vanilla source. In particular,
+        # the branch must not impose a minimum of 4 on a device reporting 1 or 2.
+        self.assertRegex(patch, r"maxAnisotropy = Math\s*min\(8,\s*\.limits\(\)\.maxAnisotropy\(\)\);")
+        replace = patch.split("GpuSampler previous = this.chunkLayerSampler;", 1)[1]
+        self.assertLess(replace.index("magFilter"), replace.index("previous.close();"))
+
+    def test_failed_draw_releases_encoder(self):
+        patch = patch_inserted_text("patches/port263/com/mojang/renderpearl/frontend/FrontendRenderPass.json")
+        # The original onFinish callback is a copy from vanilla. Check the patch
+        # even on clean CI checkouts without reconstructed sources.
+        self.assertRegex(patch, r"try \{\s+web263SweepClosedPairs\(\);[\s\S]*?while[\s\S]*?finally \{")
+
+    def test_failed_draw_releases_encoder_java(self):
+        java = find_java()
+        source = ROOT / "port263/java/com/mojang/renderpearl/frontend/FrontendRenderPass.java"
+        if not java or not source.is_file():
+            self.skipTest("Requires Java and reconstructed FrontendRenderPass")
+        close = re.search(r"public void close\(\) \{.*?\n   \}", source.read_text(encoding="utf-8"), re.S)
+        self.assertIsNotNone(close)
+        fixture = """
+class TestPass implements AutoCloseable {
+    static boolean encoderBusy;
+    boolean isClosed, failPop;
+    int web263UniformCount, pushedDebugGroups, pops, finishes;
+    Object[] web263UniformKeys = {}, web263UniformVals = {};
+    void web263SweepClosedPairs() {}
+    TestPass backend = this;
+    void popDebugGroup() {
+        pops++;
+        if (failPop) throw new IllegalStateException("backend pop");
+    }
+    TestPass() { assert !encoderBusy; encoderBusy = true; }
+    Runnable onFinish = () -> { finishes++; encoderBusy = false; };
+    """ + close.group(0) + """
+    public static void main(String[] args) {
+        for (boolean fail : new boolean[]{false, true}) {
+            TestPass pass = new TestPass();
+            try (pass) {
+                pass.failPop = fail;
+                pass.pushedDebugGroups = 2;
+                throw new IllegalArgumentException("draw");
+            } catch (IllegalArgumentException draw) {
+                assert draw.getSuppressed().length == 1;
+                assert draw.getSuppressed()[0] instanceof IllegalStateException;
+            }
+            assert !encoderBusy : "recovery blit blocked by an open pass";
+            assert pass.pops == (fail ? 1 : 2);
+            pass.close();
+            assert pass.finishes == 1;
+            TestPass next = new TestPass();
+            next.close();
+            assert !encoderBusy && next.finishes == 1 && next.pops == 0;
+        }
+    }
+}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "TestPass.java"
+            p.write_text(fixture, encoding="utf-8")
+            subprocess.run([java, "-ea", str(p)], check=True)
+
+
 class CrispTerrainCrosshairGlintTests(unittest.TestCase):
     def test_level_renderer_uses_crisp_nearest_when_anisotropy_disabled(self):
         lvl_patch = patch_inserted_text("patches/twins/net/minecraft/client/renderer/LevelRenderer.json")

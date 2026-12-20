@@ -184,6 +184,83 @@ test("direct reflection skips traversal sets, keeps accessibility local and reus
     assert.ok(Object.isFrozen(seen[0]));
 });
 
+test("held item map lookups reuse dispatch but recompute the hash and equality", () => {
+    const { ctx } = makeTranslatorRuntime();
+    const name = "sample/ItemId";
+    const table = {
+        strings: [name, "hashCode", "()I", "equals", "(Ljava/lang/Object;)Z"],
+        classes: [[0, -1, 17, 0, [], [1, 2, 1, 1, 3, 4, 1, 1], []]], allocs: []
+    };
+    const rt = ctx.EaglerJvmTranslator.createRuntime({
+        engine: { table, classBytes: () => null, ported: {}, keepStandIns: true }
+    });
+    let hashes = 0, comparisons = 0;
+    rt._engine.attach({
+        x_thread: () => ({}), c_0: () => ({}), x_initializeClass() {},
+        t__I_0(slot, obj) { hashes++; return obj.hash; },
+        t_L_I_0(slot, obj, other) { comparisons++; return +(obj.id === other.id); }
+    });
+    rt.loadClass(name);
+    const map = rt.newInstance("java/util/HashMap", []);
+    const key = () => ({ __cls: name, __e: { id: "stick", hash: 7 } });
+    const stored = key(), probe = key();
+    rt.invokeVirtual(map, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", [stored, "profile"]);
+    const get = () => rt.invokeVirtual(map, "get", "(Ljava/lang/Object;)Ljava/lang/Object;", [probe]);
+    assert.equal(get(), "profile");
+    hashes = comparisons = 0;
+    let resolutions = 0;
+    const resolve = rt._getClassName;
+    rt._getClassName = function (obj) {
+        if (obj === stored || obj === probe) resolutions++;
+        return resolve.call(this, obj);
+    };
+    assert.equal(get(), "profile");
+    probe.__e.id = "bow";
+    assert.equal(get(), null);
+    probe.__e.hash++;
+    assert.equal(get(), null);
+    assert.deepEqual([hashes, comparisons, resolutions], [3, 2, 0]);
+    probe.__samMethodMap = { "hashCode()I": () => 7 };
+    assert.equal(get(), null);
+    assert.deepEqual([hashes, comparisons], [3, 3]);
+    delete probe.__samMethodMap;
+    rt._invalidateCaches(false);
+    probe.__e = { id: "stick", hash: 7 };
+    assert.equal(get(), "profile");
+    assert.ok(resolutions >= 2);
+});
+
+test("repeated missing component accessors keep fresh errors, live guards and late methods", () => {
+    const { ctx, rt } = makeTranslatorRuntime();
+    const base = "sample/ModelBase", name = "sample/ModelData";
+    rt.registerNativeClass(base, { methods: { "value(Ljava/lang/String;)I": s => s.length } });
+    rt.defineClass({ name, superName: base, accessFlags: 1, interfaces: [], fields: [], cp: [], methods: [] });
+    const cls = rt.getClassObject(name);
+    const lookup = (method, params = []) => rt.invokeVirtual(cls, "getMethod",
+        "(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;", [method, params]);
+    const errors = new Set();
+    const missing = method => assert.throws(() => lookup(method), e => {
+        errors.add(e);
+        return e.__cls === "java/lang/NoSuchMethodException" && e.detailMessage === name + "." + method + "()";
+    });
+    missing("value");
+    missing("getValue");
+    let walks = 0;
+    ctx.Set = class extends Set {
+        constructor(values) { super(values); if (!values) walks++; }
+    };
+    missing("value");
+    missing("getValue");
+    assert.equal(walks, 0);
+    assert.equal(errors.size, 4);
+    assert.equal(lookup("value", [rt.getClassObject("java/lang/String")])._descriptor, "(Ljava/lang/String;)I");
+    ctx.__webcraftAuthGuard = { isProtectedMember: (owner, m) => owner === base && m === "value" };
+    assert.throws(() => lookup("value"), e => e.__cls === "java/lang/SecurityException");
+    delete ctx.__webcraftAuthGuard;
+    rt.registerNativeClass(base, { methods: { "value()I": () => 7 } });
+    assert.equal(lookup("value")._owner, base);
+});
+
 test("cached GUI reflection checks both owner and Object without a traversal set", () => {
     const { ctx, rt } = makeTranslatorRuntime();
     rt.registerNativeClass("sample/Gui", { staticMethods: { "active()Z": () => 1 } });
