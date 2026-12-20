@@ -875,3 +875,37 @@ test("Forge 1.20.1 networking, overlays, tick accessors, DimensionDataStorage, a
         assert.equal(r2.val.feature, "testmod:native_feat");
     }
 });
+
+test("Forge 1.20.1 entity ticking, EntityRenderer.submit, RenderTypes, LevelRenderer light, and SimpleChannel bridges", () => {
+    // LivingEntity Attribute / MobEffect -> Holder bridges
+    assert.ok(translatorSource.includes('["getAttributeValue","(Lnet/minecraft/world/entity/ai/attributes/Attribute;)D","(Lnet/minecraft/core/Holder;)D",0]'));
+    assert.ok(translatorSource.includes('["hasEffect","(Lnet/minecraft/world/effect/MobEffect;)Z","(Lnet/minecraft/core/Holder;)Z",1]'));
+    // Entity.ENTITY_COUNTER, SynchedEntityData.define, defineSynchedData()V -> (Builder)V, getMinBuildHeight, playSound, knockback, getPersistentData
+    assert.ok(translatorSource.includes('ENTITY_COUNTER'));
+    assert.ok(translatorSource.includes('self._compatBuilder!=null'));
+    assert.ok(translatorSource.includes('const dsdNew="defineSynchedData"+B_D,dsdOld="defineSynchedData()V"'));
+    assert.ok(translatorSource.includes('getMinBuildHeight()I'));
+    assert.ok(translatorSource.includes('getPersistentData'));
+    // RenderType.entityCutoutNoCull -> RenderTypes.entityCutout (26.3 default no-cull)
+    assert.ok(translatorSource.includes('["entityCutoutNoCull","entityCutout",idD]'));
+    assert.ok(translatorSource.includes('["entityCutoutNoCull","entityCutout",idBD]'));
+    assert.ok(!translatorSource.includes('"entityCutoutNoCull","entityCutoutNoCull"'));
+    // LevelRenderer.getLightColor via BlockAndLightGetter.getBrightness + getLightEmission
+    assert.ok(translatorSource.includes('if(c.name==="net/minecraft/client/renderer/LevelRenderer")'));
+    assert.ok(translatorSource.includes('const BALG="net/minecraft/world/level/BlockAndLightGetter"'));
+    // Legacy EntityRenderer.render(...) -> submit(...) bridge + BirrRecVc 14-arg vertex
+    assert.ok(translatorSource.includes('if(legacyEntRenDesc){'));
+    assert.ok(translatorSource.includes('clsObj.methods["submit"+subD]='));
+    assert.ok(translatorSource.includes('"vertex(FFFFFFFFFIIFFF)V":function(x,y,z,cr,cg,cb,ca,u,v,ov,li,nx,ny,nz)'));
+    assert.ok(translatorSource.includes('c.name==="net/minecraft/client/renderer/entity/EntityRenderers"'));
+    // RegisterCommandsEvent -> Fabric API CommandRegistrationCallback.EVENT
+    assert.ok(bridgeSource.includes('CommandRegistrationCallback'));
+    // Forge SimpleChannel -> Fabric API 26.3 clientboundPlay/serverboundPlay + PlayNetworking + PlayerLookup
+    assert.ok(bridgeSource.includes('webcraft/compat/ForgeSimplePayload'));
+    assert.ok(bridgeSource.includes('webcraft/compat/ForgeSimpleCodec'));
+    assert.ok(bridgeSource.includes('webcraft/compat/ForgeSimpleS2CHandler'));
+    assert.ok(bridgeSource.includes('webcraft/compat/ForgeSimpleC2SHandler'));
+    assert.ok(bridgeSource.includes('rt.invokeStatic(PTR,"clientboundPlay"'));
+    assert.ok(bridgeSource.includes('rt.invokeStatic(PTR,"serverboundPlay"'));
+    assert.ok(bridgeSource.includes('net/fabricmc/fabric/api/networking/v1/PlayerLookup'));
+});

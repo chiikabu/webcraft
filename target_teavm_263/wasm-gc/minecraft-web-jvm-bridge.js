@@ -23753,8 +23753,148 @@ serverbound(){return makePayloadFlow(this._chan,null);},
 bidirectional(){return makePayloadFlow(this._chan,null);},
 optional:prFluent,
 build(){return this._chan||_O("net/minecraftforge/network/SimpleChannel",{});}}});
+// Forge 1.20.1 SimpleChannel -> real Fabric API 26.3 CustomPacketPayload + PayloadTypeRegistry + PlayNetworking bridge.
+var _fgNetClassesReady=false;
+var _ensureFgNetClasses=function(){
+if(_fgNetClassesReady||!(rt&&rt._engine)||typeof rt.registerNativeClass!=="function"){return;}
+_fgNetClassesReady=true;
+var CPP="net/minecraft/network/protocol/common/custom/CustomPacketPayload";
+var SC="net/minecraft/network/codec/StreamCodec";
+var CPH="net/fabricmc/fabric/api/client/networking/v1/ClientPlayNetworking$PlayPayloadHandler";
+var SPH="net/fabricmc/fabric/api/networking/v1/ServerPlayNetworking$PlayPayloadHandler";
+if(!rt.nativeClasses.has("webcraft/compat/ForgeSimplePayload")){
+rt.registerNativeClass("webcraft/compat/ForgeSimplePayload",{engine:true,interfaces:[CPP],methods:{
+"type()Lnet/minecraft/network/protocol/common/custom/CustomPacketPayload$Type;":function(){return this._type||null;}}});}
+if(!rt.nativeClasses.has("webcraft/compat/ForgeSimpleCodec")){
+rt.registerNativeClass("webcraft/compat/ForgeSimpleCodec",{engine:true,interfaces:[SC],methods:{
+"encode(Ljava/lang/Object;Ljava/lang/Object;)V":function(buf,payload){
+if(!buf||!payload||!this._chan){return;}
+var mid=payload._msgId|0;
+var msg=this._chan._msgsById[mid];
+if(!msg||!msg.enc){return;}
+try{rt.invokeVirtual(buf,"writeByte","(I)Lio/netty/buffer/ByteBuf;",[mid]);}
+catch(eWb){rt.invokeVirtual(buf,"writeByte","(I)Lnet/minecraft/network/FriendlyByteBuf;",[mid]);}
+invokeJavaCallback(rt,msg.enc,"accept","(Ljava/lang/Object;Ljava/lang/Object;)V",[payload._msg,buf]);},
+"decode(Ljava/lang/Object;)Ljava/lang/Object;":function(buf){
+if(!buf||!this._chan){return null;}
+var mid=rt.invokeVirtual(buf,"readByte","()B",[])&255;
+var msg=this._chan._msgsById[mid];
+if(!msg||!msg.dec){return null;}
+var decoded=invokeJavaCallback(rt,msg.dec,"apply","(Ljava/lang/Object;)Ljava/lang/Object;",[buf]);
+return{__cls:"webcraft/compat/ForgeSimplePayload",_type:this._type,_chan:this._chan,_msgId:mid,_msg:decoded};}}});}
+if(!rt.nativeClasses.has("webcraft/compat/ForgeSimpleS2CHandler")){
+rt.registerNativeClass("webcraft/compat/ForgeSimpleS2CHandler",{engine:true,interfaces:[CPH],methods:{
+"receive(Lnet/minecraft/network/protocol/common/custom/CustomPacketPayload;Lnet/fabricmc/fabric/api/client/networking/v1/ClientPlayNetworking$Context;)V":function(payload){
+if(!payload||!this._chan){return;}
+var msg=this._chan._msgsById[payload._msgId|0];
+if(!msg||!msg.cons){return;}
+var neCtx=_O("net/minecraftforge/network/NetworkEvent$Context",{_dir:ndSt.PLAY_TO_CLIENT,_player:null});
+var sup={__cls:_JUF+"Supplier",__samName:"get",get:function(){return neCtx;}};
+try{invokeJavaCallback(rt,msg.cons,"accept","(Ljava/lang/Object;Ljava/lang/Object;)V",[payload._msg,sup]);}
+catch(eH){logHookErrorOnce(ctx,"SimpleChannel.s2cHandler",this._chan._key||"",eH);}}}});}
+if(!rt.nativeClasses.has("webcraft/compat/ForgeSimpleC2SHandler")){
+rt.registerNativeClass("webcraft/compat/ForgeSimpleC2SHandler",{engine:true,interfaces:[SPH],methods:{
+"receive(Lnet/minecraft/network/protocol/common/custom/CustomPacketPayload;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking$Context;)V":function(payload,sCtx){
+if(!payload||!this._chan){return;}
+var msg=this._chan._msgsById[payload._msgId|0];
+if(!msg||!msg.cons){return;}
+var pl=null;
+try{if(sCtx!=null){pl=rt.invokeInterface(sCtx,"net/fabricmc/fabric/api/networking/v1/ServerPlayNetworking$Context","player","()Lnet/minecraft/server/level/ServerPlayer;",[]);}}
+catch(ePl){logHookErrorOnce(ctx,"SimpleChannel.c2sPlayer",this._chan._key||"",ePl);}
+var neCtx=_O("net/minecraftforge/network/NetworkEvent$Context",{_dir:ndSt.PLAY_TO_SERVER,_player:pl});
+var sup={__cls:_JUF+"Supplier",__samName:"get",get:function(){return neCtx;}};
+try{invokeJavaCallback(rt,msg.cons,"accept","(Ljava/lang/Object;Ljava/lang/Object;)V",[payload._msg,sup]);}
+catch(eH){logHookErrorOnce(ctx,"SimpleChannel.c2sHandler",this._chan._key||"",eH);}}}});}};
+var _fgChanKey=function(nameObj){
+if(!nameObj){return"";}
+if(typeof nameObj==="string"){return nameObj;}
+if(typeof nameObj._ns==="string"&&typeof nameObj._path==="string"){return nameObj._ns+":"+nameObj._path;}
+try{if(rt&&rt._engine&&typeof nameObj.toString==="function"){return String(toJsStr(nameObj.toString()));}}catch(eCk){}
+try{if(rt&&rt._engine){return String(toJsStr(rt.invokeVirtual(nameObj,"toString","()Ljava/lang/String;",[])));}}catch(eCk2){}
+return String(nameObj);};
+var _fgEnsureChanReg=function(chan,wantS2C,wantC2S){
+if(!chan||!(rt&&rt._engine)||!chan._name){return;}
+_ensureFgNetClasses();
+try{
+if(!chan._type){
+var idObj=chan._name;
+if(idObj.__cls!=="net/minecraft/resources/Identifier"){
+var k=chan._key||_fgChanKey(idObj);
+var parts=String(k).split(":");
+var ns=parts.length>1?parts[0]:"minecraft";
+var pt=parts.length>1?parts.slice(1).join(":"):parts[0];
+idObj=rt.invokeStatic("net/minecraft/resources/Identifier","fromNamespaceAndPath","(Ljava/lang/String;Ljava/lang/String;)Lnet/minecraft/resources/Identifier;",[ns,pt]);}
+chan._type=rt.newInstance("net/minecraft/network/protocol/common/custom/CustomPacketPayload$Type","(Lnet/minecraft/resources/Identifier;)V",[idObj]);
+chan._codec={__cls:"webcraft/compat/ForgeSimpleCodec",_chan:chan,_type:chan._type};}
+var PTR="net/fabricmc/fabric/api/networking/v1/PayloadTypeRegistry";
+var regDesc="(Lnet/minecraft/network/protocol/common/custom/CustomPacketPayload$Type;Lnet/minecraft/network/codec/StreamCodec;)Lnet/minecraft/network/protocol/common/custom/CustomPacketPayload$TypeAndCodec;";
+if(wantS2C&&!chan._regS2C){
+chan._regS2C=true;
+var s2cReg=rt.invokeStatic(PTR,"clientboundPlay","()L"+PTR+";",[]);
+rt.invokeInterface(s2cReg,PTR,"register",regDesc,[chan._type,chan._codec]);
+if(ctx._envSide!=="SERVER"){
+rt.invokeStatic("net/fabricmc/fabric/api/client/networking/v1/ClientPlayNetworking","registerGlobalReceiver",
+"(Lnet/minecraft/network/protocol/common/custom/CustomPacketPayload$Type;Lnet/fabricmc/fabric/api/client/networking/v1/ClientPlayNetworking$PlayPayloadHandler;)Z",
+[chan._type,{__cls:"webcraft/compat/ForgeSimpleS2CHandler",_chan:chan}]);}}
+if(wantC2S&&!chan._regC2S){
+chan._regC2S=true;
+var c2sReg=rt.invokeStatic(PTR,"serverboundPlay","()L"+PTR+";",[]);
+rt.invokeInterface(c2sReg,PTR,"register",regDesc,[chan._type,chan._codec]);
+rt.invokeStatic("net/fabricmc/fabric/api/networking/v1/ServerPlayNetworking","registerGlobalReceiver",
+"(Lnet/minecraft/network/protocol/common/custom/CustomPacketPayload$Type;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking$PlayPayloadHandler;)Z",
+[chan._type,{__cls:"webcraft/compat/ForgeSimpleC2SHandler",_chan:chan}]);}
+}catch(eReg){logHookErrorOnce(ctx,"SimpleChannel.register",chan._key||"",eReg);}};
+var _fgClsKey=function(clsObj){
+if(!clsObj){return"";}
+if(typeof clsObj==="string"){return clsObj.replace(/\./g,"/");}
+var nm=clsObj._internalName||clsObj._name||(typeof clsObj.getName==="function"?toJsStr(clsObj.getName()):"");
+if(!nm&&rt&&rt._engine&&typeof rt.invokeVirtual==="function"){
+try{nm=String(toJsStr(rt.invokeVirtual(clsObj,"getName","()Ljava/lang/String;",[])));}catch(eCn){}}
+return String(nm||"").replace(/\./g,"/");};
+var _fgRegisterMsg=function(chan,id,cls,dir,enc,dec,cons){
+if(!chan){return;}
+if(!chan._msgsById){chan._msgsById={};}
+if(!chan._msgsByCls){chan._msgsByCls={};}
+var rec={id:id|0,cls:_fgClsKey(cls),dir:dir||null,enc:enc||null,dec:dec||null,cons:cons||null};
+chan._msgsById[rec.id]=rec;
+if(rec.cls){chan._msgsByCls[rec.cls]=rec;}
+var dNm=dir&&dir._enumName?String(dir._enumName):"";
+var wantS2C=!dNm||dNm==="PLAY_TO_CLIENT";
+var wantC2S=!dNm||dNm==="PLAY_TO_SERVER";
+_fgEnsureChanReg(chan,wantS2C,wantC2S);};
+var _fgSendMsg=function(chan,target,pkt){
+if(!chan||!pkt||!(rt&&rt._engine)||!chan._type){return;}
+var pCls=String(pkt.__cls||"").replace(/\./g,"/");
+var rec=chan._msgsByCls&&chan._msgsByCls[pCls];
+if(!rec){return;}
+var payload={__cls:"webcraft/compat/ForgeSimplePayload",_type:chan._type,_chan:chan,_msgId:rec.id,_msg:pkt};
+var kind=target&&target._kind?String(target._kind):"ALL";
+var arg=target?target._arg:null;
+try{
+if(kind==="SERVER"){
+rt.invokeStatic("net/fabricmc/fabric/api/client/networking/v1/ClientPlayNetworking","send","(Lnet/minecraft/network/protocol/common/custom/CustomPacketPayload;)V",[payload]);
+return;}
+var spnDesc="(Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/network/protocol/common/custom/CustomPacketPayload;)V";
+var SPN="net/fabricmc/fabric/api/networking/v1/ServerPlayNetworking";
+if(kind==="PLAYER"&&arg!=null){
+rt.invokeStatic(SPN,"send",spnDesc,[arg,payload]);
+return;}
+var PL="net/fabricmc/fabric/api/networking/v1/PlayerLookup";
+var targets=null;
+if((kind==="TRACKING_ENTITY"||kind==="TRACKING_ENTITY_AND_SELF")&&arg!=null){
+targets=rt.invokeStatic(PL,"tracking","(Lnet/minecraft/world/entity/Entity;)Ljava/util/Collection;",[arg]);}
+else if(kind==="ALL"){
+var srv=ctx._serverObj||null;
+if(!srv){try{srv=rt.invokeStatic("net/minecraftforge/server/ServerLifecycleHooks","getCurrentServer","()Lnet/minecraft/server/MinecraftServer;",[]);}catch(eSrv){}}
+if(srv!=null){targets=rt.invokeStatic(PL,"all","(Lnet/minecraft/server/MinecraftServer;)Ljava/util/Collection;",[srv]);}}
+if(targets!=null){
+var arr=collectIterable(targets,rt);
+for(var pi=0;pi<arr.length;pi++){if(arr[pi]!=null){rt.invokeStatic(SPN,"send",spnDesc,[arr[pi],payload]);}}}
+if(kind==="TRACKING_ENTITY_AND_SELF"&&arg!=null&&rt.isInstanceOf(arg,"net/minecraft/server/level/ServerPlayer")){
+rt.invokeStatic(SPN,"send",spnDesc,[arg,payload]);}
+}catch(eSend){logHookErrorOnce(ctx,"SimpleChannel.send:"+kind,chan._key||"",eSend);}};
 fb("net/minecraftforge/network/SimpleChannel",{interfaces:["net/minecraftforge/network/Channel"],methods:{
-messageBuilder(){return _O("net/minecraftforge/network/SimpleChannel$MessageBuilder",{});},
+messageBuilder(cls,id,dir){return _O("net/minecraftforge/network/SimpleChannel$MessageBuilder",{_chan:this,_cls:cls,_id:id|0,_dir:dir||null});},
 protocol(p){return makeSimpleProto(this,p);},
 play(){return makePayloadProto(this);},
 configuration(){return makePayloadProto(this);},
@@ -23766,31 +23906,45 @@ serverbound(){return makePayloadFlow(this,null);},
 bidirectional(){return makePayloadFlow(this,null);},
 build(){return this;},
 getName(){return this._name||null;},
-registerMessage:prFluent,send:NOOP,sendToServer:NOOP,reply:NOOP,toVanillaPacket:RET_N,isRemotePresent:RET_1}});
+registerMessage(id,cls,enc,dec,cons){_fgRegisterMsg(this,id,cls,null,enc,dec,cons);return this;},
+send(target,pkt){_fgSendMsg(this,target,pkt);},
+sendToServer(pkt){_fgSendMsg(this,{_kind:"SERVER",_arg:null},pkt);},
+sendTo(pkt,conn,dir){if(conn&&this._type){_fgSendMsg(this,{_kind:dir&&dir._enumName==="PLAY_TO_SERVER"?"SERVER":"ALL",_arg:null},pkt);}},
+reply(pkt,neCtx){var pl=neCtx&&neCtx._player;if(pl){_fgSendMsg(this,{_kind:"PLAYER",_arg:pl},pkt);}},
+toVanillaPacket:RET_N,isRemotePresent:RET_1}});
 fb("net/minecraftforge/network/SimpleChannel$MessageBuilder",{methods:{
-encoder:prFluent,decoder:prFluent,codec:prFluent,direction:prFluent,consumerMainThread:prFluent,consumerNetworkThread:prFluent,consumer:prFluent,add:NOOP}});
+encoder(e){this._enc=e;return this;},decoder(d){this._dec=d;return this;},codec:prFluent,direction(d){this._dir=d;return this;},
+consumerMainThread(c){this._cons=c;return this;},consumerNetworkThread(c){this._cons=c;return this;},consumer(c){this._cons=c;return this;},
+add(){_fgRegisterMsg(this._chan,this._id,this._cls,this._dir,this._enc,this._dec,this._cons);}}});
 fb("net/minecraftforge/network/ChannelBuilder",{methods:{
 networkProtocolVersion:prFluent,connectionVersion:prFluent,optional:prFluent,optionalClient:prFluent,optionalServer:prFluent,
 clientAcceptedVersions:prFluent,serverAcceptedVersions:prFluent,acceptedVersions:prFluent,
-simpleChannel(){return _O("net/minecraftforge/network/SimpleChannel",{_name:this._name||null});},
-eventNetworkChannel(){return _O("net/minecraftforge/network/SimpleChannel",{_name:this._name||null});},
-payloadChannel(){return _O("net/minecraftforge/network/SimpleChannel",{_name:this._name||null});}},
+simpleChannel(){var nm=this._name||null;return _O("net/minecraftforge/network/SimpleChannel",{_name:nm,_key:_fgChanKey(nm),_msgsById:{},_msgsByCls:{}});},
+eventNetworkChannel(){var nm=this._name||null;return _O("net/minecraftforge/network/SimpleChannel",{_name:nm,_key:_fgChanKey(nm),_msgsById:{},_msgsByCls:{}});},
+payloadChannel(){var nm=this._name||null;return _O("net/minecraftforge/network/SimpleChannel",{_name:nm,_key:_fgChanKey(nm),_msgsById:{},_msgsByCls:{}});}},
 staticMethods:{named(id){return _O("net/minecraftforge/network/ChannelBuilder",{_name:id||null});}}});
 // Forge 1.20.1 networking (network/simple/SimpleChannel, NetworkRegistry, NetworkDirection, NetworkEvent).
 var ndSt=ctx.regEnum("net/minecraftforge/network/NetworkDirection",["PLAY_TO_SERVER","PLAY_TO_CLIENT","LOGIN_TO_SERVER","LOGIN_TO_CLIENT"],{fallbackOnly:true});
 fb("net/minecraftforge/network/NetworkEvent$Context",{methods:{
 setPacketHandled:NOOP,enqueueWork(r){if(r){try{invokeJavaCallback(rt,r,"run","()V",[]);}catch(eNw){logHookErrorOnce(ctx,"NetworkEvent.enqueueWork","",eNw);}}return _ND[_JUC+"CompletableFuture"].staticMethods.completedFuture(null);},
-getSender:RET_N,getDirection(){return ndSt.PLAY_TO_SERVER;},getNetworkManager:RET_N}});
+getSender(){return this._player||null;},getDirection(){return this._dir||ndSt.PLAY_TO_SERVER;},getNetworkManager:RET_N}});
 fb("net/minecraftforge/network/NetworkEvent",{superName:"net/minecraftforge/eventbus/api/Event",methods:{
 getPayload:RET_N,getSource(){return this._ctx||_O("net/minecraftforge/network/NetworkEvent$Context",{});},getLoginIndex:RET_0}});
 fb("net/minecraftforge/network/simple/SimpleChannel",{superName:"net/minecraftforge/network/SimpleChannel",methods:{
-messageBuilder(cls,id,dir){return _O("net/minecraftforge/network/simple/SimpleChannel$MessageBuilder",{_cls:cls,_id:id|0,_dir:dir||null});},
-registerMessage:prFluent,send:NOOP,sendToServer:NOOP,sendTo:NOOP,reply:NOOP,toVanillaPacket:RET_N,isRemotePresent:RET_1}});
+messageBuilder(cls,id,dir){return _O("net/minecraftforge/network/simple/SimpleChannel$MessageBuilder",{_chan:this,_cls:cls,_id:id|0,_dir:dir||null});},
+registerMessage(id,cls,enc,dec,cons){_fgRegisterMsg(this,id,cls,null,enc,dec,cons);return this;},
+send(target,pkt){_fgSendMsg(this,target,pkt);},
+sendToServer(pkt){_fgSendMsg(this,{_kind:"SERVER",_arg:null},pkt);},
+sendTo(pkt,conn,dir){if(conn&&this._type){_fgSendMsg(this,{_kind:dir&&dir._enumName==="PLAY_TO_SERVER"?"SERVER":"ALL",_arg:null},pkt);}},
+reply(pkt,neCtx){var pl=neCtx&&neCtx._player;if(pl){_fgSendMsg(this,{_kind:"PLAYER",_arg:pl},pkt);}},
+toVanillaPacket:RET_N,isRemotePresent:RET_1}});
 fb("net/minecraftforge/network/simple/SimpleChannel$MessageBuilder",{methods:{
-encoder:prFluent,decoder:prFluent,codec:prFluent,direction:prFluent,consumerMainThread:prFluent,consumerNetworkThread:prFluent,consumer:prFluent,consumerNetwork:prFluent,add:NOOP}});
+encoder(e){this._enc=e;return this;},decoder(d){this._dec=d;return this;},codec:prFluent,direction(d){this._dir=d;return this;},
+consumerMainThread(c){this._cons=c;return this;},consumerNetworkThread(c){this._cons=c;return this;},consumerNetwork(c){this._cons=c;return this;},consumer(c){this._cons=c;return this;},
+add(){_fgRegisterMsg(this._chan,this._id,this._cls,this._dir,this._enc,this._dec,this._cons);}}});
 fb("net/minecraftforge/network/NetworkRegistry",{staticMethods:{
-newSimpleChannel(id){return _O("net/minecraftforge/network/simple/SimpleChannel",{_name:id||null});},
-newEventChannel(id){return _O("net/minecraftforge/network/simple/SimpleChannel",{_name:id||null});},
+newSimpleChannel(id){return _O("net/minecraftforge/network/simple/SimpleChannel",{_name:id||null,_key:_fgChanKey(id),_msgsById:{},_msgsByCls:{}});},
+newEventChannel(id){return _O("net/minecraftforge/network/simple/SimpleChannel",{_name:id||null,_key:_fgChanKey(id),_msgsById:{},_msgsByCls:{}});},
 acceptMissingOr:RET_1,ABSENT:"ABSENT",ACCEPTVANILLA:"ACCEPTVANILLA"}});
 // Forge 1.20.1 Event$Result, DistExecutor, ObfuscationReflectionHelper, ForgeHooks, ForgeEventFactory, Tags$Blocks, VanillaGuiOverlay.
 ctx.regEnum("net/minecraftforge/eventbus/api/Event$Result",["DENY","DEFAULT","ALLOW"],{fallbackOnly:true});
@@ -68255,7 +68409,17 @@ try{
 var rce=ctx0.makeObj("net/neoforged/neoforge/event/RegisterCommandsEvent",{_dispatcher:ctx0._serverCmdDispatcher,_buildCtx:buildCtx,_sel:selAll});
 gBusCmd.post(rce,"_cmdDispatched");
 var tbRc=ctx0._forgeTypedEventBuses&&ctx0._forgeTypedEventBuses["global::net/neoforged/neoforge/event/RegisterCommandsEvent"];
-if(tbRc){tbRc.post(rce,"_cmdDispatched");}}catch(eRc){logHookErrorOnce(ctx0,"RegisterCommandsEvent","",eRc);}
+if(tbRc){tbRc.post(rce,"_cmdDispatched");}
+if(isSrvSide&&rt&&rt._engine&&!ctx0._forgeRealCmdHooked){
+ctx0._forgeRealCmdHooked=true;
+var crcEv=rt.getStatic("net/fabricmc/fabric/api/command/v2/CommandRegistrationCallback","EVENT","Lnet/fabricmc/fabric/api/event/Event;");
+var crcIface="net/fabricmc/fabric/api/command/v2/CommandRegistrationCallback";
+var crcMap=Object.create(null);
+crcMap["register(Lcom/mojang/brigadier/CommandDispatcher;Lnet/minecraft/commands/CommandBuildContext;Lnet/minecraft/commands/Commands$CommandSelection;)V"]=true;
+if(crcEv){rt.invokeVirtual(crcEv,"register","(Ljava/lang/Object;)V",[{__cls:crcIface,__interfaces:[crcIface],__samName:"register",__samMethodMap:crcMap,__jsCallable:function(realDisp,realBc,realSel){
+var realRce=ctx0.makeObj("net/neoforged/neoforge/event/RegisterCommandsEvent",{_dispatcher:realDisp,_buildCtx:realBc,_sel:realSel});
+gBusCmd.post(realRce);
+if(tbRc){tbRc.post(realRce);}}}]);}}}catch(eRc){logHookErrorOnce(ctx0,"RegisterCommandsEvent","",eRc);}
 if(!isSrvSide){
 try{
 var prevCliRootCnt=(ctx0.commandDispatcher&&ctx0.commandDispatcher._roots)?ctx0.commandDispatcher._roots.length:0;

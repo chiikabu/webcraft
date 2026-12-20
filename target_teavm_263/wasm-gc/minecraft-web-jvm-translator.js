@@ -75870,7 +75870,13 @@ c.methodDefs["addAdditionalSaveData"+asdD]={name:"addAdditionalSaveData",descrip
 here.set(c.name+".addAdditionalSaveData"+asdD,compiledFn(_NOOP));}
 if(c.methodDefs["defineSynchedData()V"]===undefined){
 c.methodDefs["defineSynchedData()V"]={name:"defineSynchedData",descriptor:"()V",accessFlags:ACC_PROTECTED,code:null};
-here.set(c.name+".defineSynchedData()V",compiledFn(_NOOP));}}
+here.set(c.name+".defineSynchedData()V",compiledFn(_NOOP));}
+if(!_HOP.call(c.staticFields,"ENTITY_COUNTER")){
+let _ec=null;
+Object.defineProperty(c.staticFields,"ENTITY_COUNTER",{enumerable:true,configurable:true,get:function(){
+if(!_ec)_ec=rt.newInstance("java/util/concurrent/atomic/AtomicInteger","(I)V",[1000000]);
+return _ec;}});
+if(c.staticFieldSet)c.staticFieldSet.add("ENTITY_COUNTER");}}
 if(c.name==="net/minecraft/world/entity/LivingEntity"||c.name==="net/minecraft/world/entity/Mob"){
 const asdD="(Lnet/minecraft/nbt/CompoundTag;)V";
 if(c.methodDefs["readAdditionalSaveData"+asdD]===undefined){
@@ -75992,8 +75998,8 @@ if(c.name==="net/minecraft/client/renderer/rendertype/RenderType"){
 const RTS="net/minecraft/client/renderer/rendertype/RenderTypes",RT_R="Lnet/minecraft/client/renderer/rendertype/RenderType;";
 const idD="(Lnet/minecraft/resources/Identifier;)"+RT_R,idBD="(Lnet/minecraft/resources/Identifier;Z)"+RT_R,idFFD="(Lnet/minecraft/resources/Identifier;FF)"+RT_R,noD="()"+RT_R;
 const rtFwd=[
-["entitySolid","entitySolid",idD],["entityCutout","entityCutout",idD],["entityCutoutNoCull","entityCutoutNoCull",idD],
-["entityCutoutNoCull","entityCutoutNoCull",idBD],["entityTranslucent","entityTranslucent",idD],
+["entitySolid","entitySolid",idD],["entityCutout","entityCutout",idD],["entityCutoutNoCull","entityCutout",idD],
+["entityCutoutNoCull","entityCutout",idBD],["entityTranslucent","entityTranslucent",idD],
 ["entityTranslucent","entityTranslucent",idBD],["entityTranslucentEmissive","entityTranslucentEmissive",idD],
 ["entityTranslucentEmissive","entityTranslucentEmissive",idBD],["entityTranslucentCull","entityTranslucentCull",idD],
 ["itemEntityTranslucentCull","itemTranslucent",idD],["beaconBeam","beaconBeam",idBD],
@@ -76013,7 +76019,7 @@ const tex=stateObj&&stateObj._tex||null;
 const nm=nameStr==null?"":String(r.asJsString(nameStr)).toLowerCase();
 if(tex!=null){
 if(nm.indexOf("emissive")>=0||nm.indexOf("eyes")>=0||nm.indexOf("glow")>=0)return r.invokeStatic(RTS,"entityTranslucentEmissive",idD,[tex]);
-if(nm.indexOf("cutout")>=0)return r.invokeStatic(RTS,"entityCutoutNoCull",idD,[tex]);
+if(nm.indexOf("cutout")>=0)return r.invokeStatic(RTS,"entityCutout",idD,[tex]);
 return r.invokeStatic(RTS,"entityTranslucent",idD,[tex]);}
 if(nm.indexOf("line")>=0||nm.indexOf("highlight")>=0||nm.indexOf("outline")>=0||nm.indexOf("beam")>=0)return r.invokeStatic(RTS,"lines",noD,_EA);
 return r.invokeStatic(RTS,"solidMovingBlock",noD,_EA);};
@@ -76997,7 +77003,93 @@ const isrOld="(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockP
 if(c.methodDefs["isSolidRender"+isrOld]===undefined&&keysOf(ci).has("isSolidRender()Z")){
 c.methodDefs["isSolidRender"+isrOld]={name:"isSolidRender",descriptor:isrOld,accessFlags:ACC_PUBLIC,code:null};
 here.set(c.name+".isSolidRender"+isrOld,compiledFn(function(r,self){return r.invokeVirtual(self,"isSolidRender","()Z",_EA)?1:0;}));}}
-if(c.name==="net/minecraft/client/gui/screens/MenuScreens"||c.name==="net/minecraft/client/renderer/blockentity/BlockEntityRenderers"){
+if(c.name==="net/minecraft/network/syncher/SynchedEntityData"){
+const defD="(Lnet/minecraft/network/syncher/EntityDataAccessor;Ljava/lang/Object;)V";
+if(c.methodDefs["define"+defD]===undefined){
+c.methodDefs["define"+defD]={name:"define",descriptor:defD,accessFlags:ACC_PUBLIC,code:null};
+here.set(c.name+".define"+defD,compiledFn(function(r,self,acc,val){
+if(self&&self._compatBuilder!=null){
+return r.invokeVirtual(self._compatBuilder,"define","(Lnet/minecraft/network/syncher/EntityDataAccessor;Ljava/lang/Object;)Lnet/minecraft/network/syncher/SynchedEntityData$Builder;",[acc,val]);}}));}}
+if(c.name==="net/minecraft/world/level/LevelHeightAccessor"||c.name==="net/minecraft/world/level/Level"||c.name==="net/minecraft/server/level/ServerLevel"||c.name==="net/minecraft/world/level/WorldGenLevel"||c.name==="net/minecraft/world/level/chunk/LevelChunk"){
+if(c.methodDefs["getMinBuildHeight()I"]===undefined){
+c.methodDefs["getMinBuildHeight()I"]={name:"getMinBuildHeight",descriptor:"()I",accessFlags:ACC_PUBLIC,code:null};
+here.set(c.name+".getMinBuildHeight()I",compiledFn(function(r,self){
+if(self==null)return -64;
+return r.invokeVirtual(self,"getMinY","()I",_EA)|0;}));}}
+if(c.name==="net/minecraft/world/level/Level"||c.name==="net/minecraft/server/level/ServerLevel"){
+const psOld="(Lnet/minecraft/world/entity/player/Player;DDDLnet/minecraft/sounds/SoundEvent;Lnet/minecraft/sounds/SoundSource;FF)V";
+const psNew="(Lnet/minecraft/world/entity/Entity;DDDLnet/minecraft/sounds/SoundEvent;Lnet/minecraft/sounds/SoundSource;FF)V";
+if(c.methodDefs["playSound"+psOld]===undefined){
+c.methodDefs["playSound"+psOld]={name:"playSound",descriptor:psOld,accessFlags:ACC_PUBLIC,code:null};
+here.set(c.name+".playSound"+psOld,compiledFn(function(r,self,pl,x,y,z,se,ss,vol,pitch){
+return r.invokeVirtual(self,"playSound",psNew,[pl,x,y,z,se,ss,vol,pitch]);}));}}
+if(c.name==="net/minecraft/sounds/SoundEvent"){
+const glD="()Lnet/minecraft/resources/Identifier;";
+if(c.methodDefs["getLocation"+glD]===undefined&&keysOf(ci).has("location"+glD)){
+c.methodDefs["getLocation"+glD]={name:"getLocation",descriptor:glD,accessFlags:ACC_PUBLIC,code:null};
+here.set(c.name+".getLocation"+glD,compiledFn(function(r,self){return r.invokeVirtual(self,"location",glD,_EA);}));}}
+if(c.name==="net/minecraft/client/sounds/SoundManager"){
+const plV="(Lnet/minecraft/client/resources/sounds/SoundInstance;)V";
+const plR="(Lnet/minecraft/client/resources/sounds/SoundInstance;)Lnet/minecraft/client/sounds/SoundEngine$PlayResult;";
+if(c.methodDefs["play"+plV]===undefined&&keysOf(ci).has("play"+plR)){
+c.methodDefs["play"+plV]={name:"play",descriptor:plV,accessFlags:ACC_PUBLIC,code:null};
+here.set(c.name+".play"+plV,compiledFn(function(r,self,inst){r.invokeVirtual(self,"play",plR,[inst]);}));}}
+if(c.name==="net/minecraft/world/entity/LivingEntity"){
+const ciKeys=keysOf(ci);
+const kbOld="(DDD)V";
+const kbNew="(DDDLnet/minecraft/world/damagesource/DamageSource;FZ)V";
+if(c.methodDefs["knockback"+kbOld]===undefined&&ciKeys.has("knockback"+kbNew)){
+c.methodDefs["knockback"+kbOld]={name:"knockback",descriptor:kbOld,accessFlags:ACC_PUBLIC,code:null};
+here.set(c.name+".knockback"+kbOld,compiledFn(function(r,self,str,x,z){
+return r.invokeVirtual(self,"knockback",kbNew,[str,x,z,null,0,0]);}));}
+const wrapH=function(r,obj){
+if(obj==null)return null;
+if(r.isInstanceOf(obj,"net/minecraft/core/Holder"))return obj;
+return r.invokeStatic("net/minecraft/core/Holder","direct","(Ljava/lang/Object;)Lnet/minecraft/core/Holder;",[obj]);};
+const leBridges=[
+["getAttribute","(Lnet/minecraft/world/entity/ai/attributes/Attribute;)Lnet/minecraft/world/entity/ai/attributes/AttributeInstance;","(Lnet/minecraft/core/Holder;)Lnet/minecraft/world/entity/ai/attributes/AttributeInstance;",0],
+["getAttributeValue","(Lnet/minecraft/world/entity/ai/attributes/Attribute;)D","(Lnet/minecraft/core/Holder;)D",0],
+["getAttributeBaseValue","(Lnet/minecraft/world/entity/ai/attributes/Attribute;)D","(Lnet/minecraft/core/Holder;)D",0],
+["hasEffect","(Lnet/minecraft/world/effect/MobEffect;)Z","(Lnet/minecraft/core/Holder;)Z",1],
+["getEffect","(Lnet/minecraft/world/effect/MobEffect;)Lnet/minecraft/world/effect/MobEffectInstance;","(Lnet/minecraft/core/Holder;)Lnet/minecraft/world/effect/MobEffectInstance;",0],
+["removeEffect","(Lnet/minecraft/world/effect/MobEffect;)Z","(Lnet/minecraft/core/Holder;)Z",1],
+["removeEffectNoUpdate","(Lnet/minecraft/world/effect/MobEffect;)Lnet/minecraft/world/effect/MobEffectInstance;","(Lnet/minecraft/core/Holder;)Lnet/minecraft/world/effect/MobEffectInstance;",0]];
+for(const [mNm,oldD,newD,isBool] of leBridges){
+if(c.methodDefs[mNm+oldD]===undefined&&ciKeys.has(mNm+newD)){
+const md={name:mNm,descriptor:oldD,accessFlags:ACC_PUBLIC,code:null};
+c.methodDefs[mNm+oldD]=md;if(c.parsed&&_IA(c.parsed.methods))c.parsed.methods.push(md);
+here.set(c.name+"."+mNm+oldD,compiledFn(isBool
+?function(r,self,arg){return r.invokeVirtual(self,mNm,newD,[wrapH(r,arg)])?1:0;}
+:function(r,self,arg){return r.invokeVirtual(self,mNm,newD,[wrapH(r,arg)]);}));}}}
+if(c.name==="net/minecraft/world/entity/player/Player"){
+const pdMap=new WeakMap();
+const gpdD="()Lnet/minecraft/nbt/CompoundTag;";
+if(c.methodDefs["getPersistentData"+gpdD]===undefined){
+c.methodDefs["getPersistentData"+gpdD]={name:"getPersistentData",descriptor:gpdD,accessFlags:ACC_PUBLIC,code:null};
+here.set(c.name+".getPersistentData"+gpdD,compiledFn(function(r,self){
+if(self==null)return r.newInstance("net/minecraft/nbt/CompoundTag",_EA);
+let t=pdMap.get(self);
+if(!t){t=r.newInstance("net/minecraft/nbt/CompoundTag",_EA);pdMap.set(self,t);}
+return t;}));}}
+if(c.name==="net/minecraft/client/renderer/LevelRenderer"){
+const glcD="(Lnet/minecraft/client/renderer/block/BlockAndTintGetter;Lnet/minecraft/core/BlockPos;)I";
+if(c.methodDefs["getLightColor"+glcD]===undefined){
+c.methodDefs["getLightColor"+glcD]={name:"getLightColor",descriptor:glcD,accessFlags:ACC_PUBLIC|ACC_STATIC,code:null};
+here.set(c.name+".getLightColor"+glcD,compiledFn(function(r,level,pos){
+if(level==null||pos==null)return 15728640;
+const LL="net/minecraft/world/level/LightLayer";
+const BALG="net/minecraft/world/level/BlockAndLightGetter";
+const sky=r.invokeInterface(level,BALG,"getBrightness","(L"+LL+";Lnet/minecraft/core/BlockPos;)I",[r.getStatic(LL,"SKY","L"+LL+";"),pos])|0;
+let blk=r.invokeInterface(level,BALG,"getBrightness","(L"+LL+";Lnet/minecraft/core/BlockPos;)I",[r.getStatic(LL,"BLOCK","L"+LL+";"),pos])|0;
+const st=r.invokeInterface(level,"net/minecraft/world/level/BlockGetter","getBlockState","(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;",[pos]);
+if(st!=null){const em=r.invokeVirtual(st,"getLightEmission","()I",_EA)|0;if(blk<em)blk=em;}
+return((sky<<20)|(blk<<4))|0;}));}}
+if(c.name==="net/minecraft/client/renderer/entity/EntityRenderer"){
+const erOldD="(Lnet/minecraft/world/entity/Entity;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V";
+if(c.methodDefs["render"+erOldD]===undefined){
+c.methodDefs["render"+erOldD]={name:"render",descriptor:erOldD,accessFlags:ACC_PUBLIC,code:null};
+here.set(c.name+".render"+erOldD,compiledFn(_NOOP));}}
+if(c.name==="net/minecraft/client/gui/screens/MenuScreens"||c.name==="net/minecraft/client/renderer/blockentity/BlockEntityRenderers"||c.name==="net/minecraft/client/renderer/entity/EntityRenderers"){
 for(const mk in c.methodDefs){if(mk.startsWith("register("))c.methodDefs[mk].accessFlags=(c.methodDefs[mk].accessFlags&~ACC_PRIVATE)|ACC_PUBLIC;}}
 if(c.name==="net/minecraft/core/Registry"){
 const RS_C="net/minecraft/world/item/crafting/RecipeSerializer";
@@ -77665,6 +77757,12 @@ set(v){const g=this.gui;if(g!=null)rt.invokeVirtual(g,"setOverlay","(Lnet/minecr
 Object.defineProperty(p,"cameraEntity",{configurable:true,enumerable:true,
 get(){return rt.invokeVirtual(this,"getCameraEntity","()Lnet/minecraft/world/entity/Entity;",_EA);},
 set(v){rt.invokeVirtual(this,"setCameraEntity","(Lnet/minecraft/world/entity/Entity;)V",[v]);}});}
+if(c.name==="net/minecraft/world/entity/Entity"){
+const _origEdDesc=Object.getOwnPropertyDescriptor(p,"entityData");
+if(_origEdDesc&&_origEdDesc.get){
+Object.defineProperty(p,"entityData",{configurable:true,enumerable:true,
+get(){return this._compatDataProxy!=null?this._compatDataProxy:_origEdDesc.get.call(this);},
+set(v){if(_origEdDesc.set)_origEdDesc.set.call(this,v);}});}}
 if(c.name==="net/minecraft/client/player/ClientInput"){
 for(const [oFld,nFld] of [["up","forward"],["down","backward"],["left","left"],["right","right"],["jumping","jump"],["shiftKeyDown","shift"]]){
 Object.defineProperty(p,oFld,{configurable:true,enumerable:true,
@@ -77724,8 +77822,9 @@ return list.reverse().flat();}
 function modFields(c){
 if(c._engOwn)return c._engOwn;
 const taken=namesAbove(c),dup=new Set(),list=[];
-for(let i=0;i<c.instanceFieldDefs.length;i++){
-const f=c.instanceFieldDefs[i];
+const fds=c.instanceFieldDefs;
+if(fds)for(let i=0;i<fds.length;i++){
+const f=fds[i];
 const slot=dup.has(f.name)?f.name+"\0"+c.name+"\0"+f.descriptor:taken.has(f.name)?f.name+"\0"+c.name:f.name;
 dup.add(f.name);
 list.push([slot,defaultValueForDesc(f.descriptor)]);}
@@ -82898,19 +82997,37 @@ clsObj.methodDefs["reload"+newReloadDesc]={name:"reload",descriptor:newReloadDes
 clsObj.methods["reload"+newReloadDesc]=_mkCompiledFn(function(r,self,st,bg,bar,gm){
 const rm=r.invokeVirtual(st,"resourceManager","()Lnet/minecraft/server/packs/resources/ResourceManager;",_EA);
 return r.invokeVirtual(self,"reload",old4Desc,[bar,rm,bg,gm]);});}}}
+// 1.20.1 Entity subclasses define 0-arg defineSynchedData()V instead of defineSynchedData(SynchedEntityData$Builder)V.
+if(_isSubclassOfAny(clsObj,["net/minecraft/world/entity/Entity"])){
+const B_D="(Lnet/minecraft/network/syncher/SynchedEntityData$Builder;)V";
+const dsdNew="defineSynchedData"+B_D,dsdOld="defineSynchedData()V";
+if(!mDefs[dsdNew]&&mDefs[dsdOld]){
+clsObj.methodDefs[dsdNew]={name:"defineSynchedData",descriptor:B_D,accessFlags:ACC_PROTECTED,code:null};
+clsObj.methods[dsdNew]=_mkCompiledFn(function(r,self,builder){
+const sn=clsObj.superName;
+if(sn&&sn!==_OBJ&&sn!=="net/minecraft/world/entity/Entity"&&sn!=="net/minecraftforge/entity/PartEntity"){
+try{r.invokeSpecial(self,sn,"defineSynchedData",B_D,[builder]);}catch(eDsd){if(typeof console!=="undefined"&&console.warn)console.warn("[mods] super.defineSynchedData(Builder) failed: "+formatErrorShort(eDsd));}}
+const prev=self._compatDataProxy;
+self._compatDataProxy={__cls:"net/minecraft/network/syncher/SynchedEntityData",_compatBuilder:builder,define:function(acc,val){return r.invokeVirtual(builder,"define","(Lnet/minecraft/network/syncher/EntityDataAccessor;Ljava/lang/Object;)Lnet/minecraft/network/syncher/SynchedEntityData$Builder;",[acc,val]);}};
+try{r.invokeVirtual(self,"defineSynchedData","()V",_EA);}
+finally{self._compatDataProxy=prev;}});}}
 const isLivingRen=_isSubclassOfAny(clsObj,["net/minecraft/client/renderer/entity/MobRenderer","net/minecraft/client/renderer/entity/LivingEntityRenderer"]);
 const isEntityRen=isLivingRen||_isSubclassOfAny(clsObj,["net/minecraft/client/renderer/entity/EntityRenderer"]);
 if(isEntityRen){
-let legacyTexDesc=null;
+let legacyTexDesc=null,legacyEntRenDesc=null;
+const _entRenSuffix=";FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V";
 for(const k in mDefs){
 const md=mDefs[k];
-if(md&&md.name==="getTextureLocation"&&md.descriptor&&md.descriptor.endsWith(")Lnet/minecraft/resources/Identifier;")&&md.descriptor.indexOf("RenderState;")<0){
-legacyTexDesc=md.descriptor;break;}}
+if(!md||!md.descriptor)continue;
+if(md.name==="getTextureLocation"&&md.descriptor.endsWith(")Lnet/minecraft/resources/Identifier;")&&md.descriptor.indexOf("RenderState;")<0){
+if(!legacyTexDesc||md.descriptor.indexOf("(Lnet/minecraft/world/entity/Entity;)")<0)legacyTexDesc=md.descriptor;}
+if(!isLivingRen&&md.name==="render"&&md.descriptor.endsWith(_entRenSuffix)){
+if(!legacyEntRenDesc||md.descriptor.indexOf("(Lnet/minecraft/world/entity/Entity;")<0)legacyEntRenDesc=md.descriptor;}}
 const LRS="net/minecraft/client/renderer/entity/state/LivingEntityRenderState";
 const ERS="net/minecraft/client/renderer/entity/state/EntityRenderState";
 const stateCls=isLivingRen?LRS:ERS;
 const hasCreateState=!!(mDefs["createRenderState()L"+LRS+";"]||mDefs["createRenderState()L"+ERS+";"]);
-if(legacyTexDesc&&!hasCreateState){
+if((legacyTexDesc||legacyEntRenDesc)&&!hasCreateState){
 const mkState=_mkCompiledFn(function(r){return r.newInstance(stateCls,_EA);});
 clsObj.methodDefs["createRenderState()L"+stateCls+";"]={name:"createRenderState",descriptor:"()L"+stateCls+";",accessFlags:ACC_PUBLIC,code:null};
 clsObj.methods["createRenderState()L"+stateCls+";"]=mkState;
@@ -82924,14 +83041,40 @@ const extKey="extractRenderState"+extDesc;
 if(!mDefs[extKey]){
 clsObj.methodDefs[extKey]={name:"extractRenderState",descriptor:extDesc,accessFlags:ACC_PUBLIC,code:null};
 clsObj.methods[extKey]=_mkCompiledFn(function(r,self,ent,st,pt){
-if(st!=null)st._legacyEntity=ent;
+if(st!=null){st._legacyEntity=ent;st._legacyPt=pt;}
 return r.invokeSpecial(self,superRen,"extractRenderState",extDesc,[ent,st,pt]);});}
+if(legacyTexDesc){
 const texNewKey="getTextureLocation(L"+stateCls+";)Lnet/minecraft/resources/Identifier;";
 if(!mDefs[texNewKey]){
 clsObj.methodDefs[texNewKey]={name:"getTextureLocation",descriptor:"(L"+stateCls+";)Lnet/minecraft/resources/Identifier;",accessFlags:ACC_PUBLIC,code:null};
 clsObj.methods[texNewKey]=_mkCompiledFn(function(r,self,st){
 const ent=st&&st._legacyEntity||null;
-return r.invokeVirtual(self,"getTextureLocation",legacyTexDesc,[ent]);});}}}
+return r.invokeVirtual(self,"getTextureLocation",legacyTexDesc,[ent]);});}}
+if(legacyEntRenDesc){
+const subD="(L"+ERS+";Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V";
+if(!mDefs["submit"+subD]){
+let _erWarned=false,_erSuperWarned=false;
+clsObj.methodDefs["submit"+subD]={name:"submit",descriptor:subD,accessFlags:ACC_PUBLIC,code:null};
+clsObj.methods["submit"+subD]=_mkCompiledFn(function(r,self,st,ps,col,cam){
+try{r.invokeSpecial(self,superRen,"submit",subD,[st,ps,col,cam]);}
+catch(eSs){if(!_erSuperWarned){_erSuperWarned=true;if(typeof console!=="undefined"&&console.warn)console.warn("[mods] legacy EntityRenderer super.submit failed ("+clsObj.name+"): "+formatErrorShort(eSs));}}
+if(!st||!st._legacyEntity||col==null)return;
+try{
+const ent=st._legacyEntity;
+const pt=Number(st._legacyPt)||0;
+const lv=r.getField(st,ERS,"lightCoords","I");
+const light=typeof lv==="number"?lv|0:15728880;
+const yv=r.invokeVirtual(ent,"getYRot","()F",_EA);
+const yaw=typeof yv==="number"&&isFinite(yv)?yv:0;
+const localPs=r.newInstance("com/mojang/blaze3d/vertex/PoseStack",_EA);
+const mbs={__cls:"webcraft/compat/BirrMbs",_buckets:new Map()};
+r.invokeVirtual(self,"render",legacyEntRenDesc,[ent,yaw,pt,localPs,mbs,light]);
+for(const[rtObj,vc]of mbs._buckets){
+if(vc._hasCur){vc._verts.push(vc._x,vc._y,vc._z,vc._col,vc._u,vc._v,vc._ov,vc._li,vc._nx,vc._ny,vc._nz);vc._hasCur=false;}
+if(rtObj==null||vc._verts.length===0)continue;
+const geo={__cls:"webcraft/compat/BirrCustomGeo",_verts:vc._verts};
+r.invokeInterface(col,"net/minecraft/client/renderer/OrderedSubmitNodeCollector","submitCustomGeometry","(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/rendertype/RenderType;Lnet/minecraft/client/renderer/SubmitNodeCollector$CustomGeometryRenderer;)V",[ps,rtObj,geo]);}
+}catch(eEr){if(!_erWarned){_erWarned=true;if(typeof console!=="undefined"&&console.warn)console.warn("[mods] legacy EntityRenderer.submit failed ("+clsObj.name+"): "+formatErrorShort(eEr));}}});}}}}
 if(_isSubclassOfAny(clsObj,["net/minecraft/client/model/EntityModel","net/minecraft/client/model/HierarchicalModel"])){
 let legacyAnimDesc=null;
 for(const k in mDefs){
@@ -83755,6 +83898,13 @@ this._col=((cl(a)<<24)|(cl(r)<<16)|(cl(g)<<8)|cl(b))|0;return this;},
 "setNormal(Lcom/mojang/blaze3d/vertex/PoseStack$Pose;FFF)Lcom/mojang/blaze3d/vertex/VertexConsumer;":function(_p,nx,ny,nz){this._nx=nx;this._ny=ny;this._nz=nz;return this;},
 "setLineWidth(F)Lcom/mojang/blaze3d/vertex/VertexConsumer;":function(){return this;},
 "addVertex(FFFIFFIIFFF)V":function(x,y,z,col,u,v,ov,li,nx,ny,nz){flushCur(this);this._verts.push(x,y,z,col|0,u,v,ov|0,li|0,nx,ny,nz);},
+"vertex(FFFFFFFFFIIFFF)V":function(x,y,z,cr,cg,cb,ca,u,v,ov,li,nx,ny,nz){
+const ri=Math.max(0,Math.min(255,Math.round(cr*255)));
+const gi=Math.max(0,Math.min(255,Math.round(cg*255)));
+const bi=Math.max(0,Math.min(255,Math.round(cb*255)));
+const ai=Math.max(0,Math.min(255,Math.round(ca*255)));
+const argb=((ai<<24)|(ri<<16)|(gi<<8)|bi)|0;
+flushCur(this);this._verts.push(x,y,z,argb,u,v,ov|0,li|0,nx,ny,nz);},
 "_flush()V":function(){flushCur(this);}}});}
 if(side==="client"&&!rt.nativeClasses.has("webcraft/compat/BirrMbs")){
 rt.registerNativeClass("webcraft/compat/BirrMbs",{engine:true,interfaces:["net/minecraft/client/renderer/MultiBufferSource"],methods:{
