@@ -5820,9 +5820,10 @@ public final class WebMods {
 	}
 
 	private static void syncHasJavaModsFlag() {
+		// The next ordinary boot reads state.txt. A world or recovery session only overrides mod.enabled.
 		boolean any = false;
 		for (InstalledMod mod : mods.values()) {
-			if (mod.enabled && mod.canRunViaTranslator() && !isNativeLodMod(mod)) {
+			if (!disabledFiles.contains(mod.file) && mod.canRunViaTranslator() && !isNativeLodMod(mod)) {
 				any = true;
 				break;
 			}

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
+import {createReadStream,readFileSync} from "node:fs";
+import {createInterface} from "node:readline";
 import test from "node:test";
 import vm from "node:vm";
 import {deflateSync} from "node:zlib";
@@ -319,6 +320,43 @@ function makeMockStorage() {
         removeItem:k=>{m.delete(k);}
     };
 }
+
+test("successful offline starts never trigger safe mode, three unfinished starts still do",async()=>{
+    const bundle=new URL("../make_offline.py",import.meta.url);
+    let beforeMain="";
+    for await (const line of createInterface({input:createReadStream(bundle)})) {
+        if (line.trim()==="var mainResult;") break;
+        if (line.trim()==="shell.engineStarting();") beforeMain="\n";
+        else if (beforeMain) beforeMain+=line+"\n";
+    }
+    assert.ok(beforeMain);
+    const localStorage=makeMockStorage();
+    const jar=buildTinyZip([{name:"fabric.mod.json",data:'{"id":"tiny","version":"1","environment":"client"}'}]);
+    const reply=result=>{
+        const req={result};
+        queueMicrotask(()=>req.onsuccess());
+        return req;
+    };
+    const key="/config/mods/tiny.jar";
+    const store={getAllKeys:p=>reply(p==="/config/mods/"?[key]:[]),getAll:p=>reply(p==="/config/mods/"?[jar]:[])};
+    const db={transaction:()=>({objectStore:()=>store}),close(){}};
+    const boot=async success=>{
+        const events=new Map();
+        const ctx=vm.createContext({TextEncoder,TextDecoder,performance,Uint8Array,URL,atob,btoa,setTimeout,clearTimeout,
+            localStorage,sessionStorage:makeMockStorage(),shell:{on:(k,fn)=>events.set(k,fn)},
+            indexedDB:{open:()=>reply(db)},IDBKeyRange:{bound:p=>p}});
+        ctx.self=ctx.window=ctx;
+        script.runInContext(ctx);
+        ctx.engineMods=await ctx.EaglerJvmTranslator.engineBegin({parts,raw:{
+            table:new TextEncoder().encode("{}"),classes:Uint8Array.of(1),mixins:Uint8Array.of(2)}});
+        vm.runInContext(beforeMain,ctx);
+        if (success) events.get("title")?.();
+        return ctx.__minecraftEngineSite.mode==="safe";
+    };
+    for(let i=1;i<=5;i++) assert.equal(await boot(true),false,"successful launch "+i);
+    for(let i=0;i<3;i++) assert.equal(await boot(false),false);
+    assert.equal(await boot(false),true);
+});
 
 test("engineRecoverFromFailure clears stale held session on in-place vanilla fallback and preserves root cause over secondary init errors",()=>{
     const ss=makeMockStorage(),ls=makeMockStorage(),issues=[];

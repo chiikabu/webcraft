@@ -12536,8 +12536,12 @@ const start=normalizeAuthClassName(cn,rt);
 if(!start)return false;
 if(isAuthProtectedMemberName(start,memberName,rt))return true;
 if(!rt||typeof rt._resolveClassNoInit!=="function")return false;
+const first=rt._resolveClassNoInit(start);
+// A plain Object subclass has just one remaining check. Keep it live on every access.
+if(first&&first.superName===_OBJ&&(!first.interfaces||first.interfaces.length===0)){
+return start!==_OBJ&&isAuthProtectedMemberName(_OBJ,memberName,rt);}
 const visited=new Set([start]);
-const queue=[rt._resolveClassNoInit(start)];
+const queue=[first];
 while(queue.length>0){
 const cur=queue.shift();
 if(!cur)continue;
@@ -12774,12 +12778,11 @@ function findField(cls,name,publicOnly){
 if(cls&&isAuthProtectedMemberInHierarchy(cls.name,name,rt)){
 reportAuthBlock("reflect",cls.name+"."+name,"findField");
 throw _mEx(_JL+"SecurityException","Reflective access blocked for protected auth member: "+cls.name+"."+name);}
-const queue=[cls];
-const visited=new Set();
-while(queue.length>0){
-const cur=queue.shift();
-if(!cur||visited.has(cur.name))continue;
-visited.add(cur.name);
+// Only an inherited lookup needs a breadth-first traversal.
+let queue=null,visited=null;
+do{
+const cur=queue?queue.shift():cls;
+if(!cur||visited&&visited.has(cur.name))continue;
 if(isAuthProtectedMemberName(cur.name,name,rt)){
 reportAuthBlock("reflect",cur.name+"."+name,"findField");
 throw _mEx(_JL+"SecurityException","Reflective access blocked for protected auth member: "+cur.name+"."+name);}
@@ -12795,9 +12798,12 @@ return rt._makeReflectField(cur.name,{name,descriptor:fd,accessFlags:0x0009,anno
 if(cur.fields&&_HOP.call(cur.fields,name)){
 return rt._makeReflectField(cur.name,{name,descriptor:fd,accessFlags:0x0001,annotations:[]});}}
 if(!publicOnly)break;
+if(!queue){queue=[];visited=new Set();}
+visited.add(cur.name);
 if(cur.interfaces){
 for(let i=0;i<cur.interfaces.length;i++)queue.push(rt._resolveClassNoInit(cur.interfaces[i]));}
-if(cur.superName)queue.push(rt._resolveClassNoInit(cur.superName));}
+if(cur.superName)queue.push(rt._resolveClassNoInit(cur.superName));
+}while(queue&&queue.length);
 throw _mEx(_JL+"NoSuchFieldException",cls.name+"."+name);}
 function buildParamPrefix(paramClasses){
 if(!paramClasses||paramClasses.length===0)return"()";
@@ -12890,12 +12896,10 @@ reportAuthBlock("reflect",cls.name+"."+name,"findMethod");
 throw _mEx(_JL+"SecurityException","Reflective access blocked for protected auth member: "+cls.name+"."+name);}
 const prefix=buildParamPrefix(paramClasses);
 const canonPrefix=rt.canonicalizeDescriptor(prefix);
-const queue=[cls];
-const visited=new Set();
-while(queue.length>0){
-const cur=queue.shift();
-if(!cur||visited.has(cur.name))continue;
-visited.add(cur.name);
+let queue=null,visited=null;
+do{
+const cur=queue?queue.shift():cls;
+if(!cur||visited&&visited.has(cur.name))continue;
 if(isAuthProtectedMemberName(cur.name,name,rt)){
 reportAuthBlock("reflect",cur.name+"."+name,"findMethod");
 throw _mEx(_JL+"SecurityException","Reflective access blocked for protected auth member: "+cur.name+"."+name);}
@@ -12956,9 +12960,12 @@ const sFn=sm[name];
 const sRet=(sFn&&(sFn._jvmBool?"Z":sFn.__jvmRetDesc))||_LO;
 return rt._makeReflectMethod(cur.name,{name,descriptor:prefix+sRet,accessFlags:0x0001|ACC_STATIC,annotations:[]});}}}
 if(!publicOnly)break;
+if(!queue){queue=[];visited=new Set();}
+visited.add(cur.name);
 if(cur.superName&&!(cur.isInterface&&cur.superName===_OBJ))queue.push(rt._resolveClassNoInit(cur.superName));
 if(cur.interfaces){
-for(let i=0;i<cur.interfaces.length;i++)queue.push(rt._resolveClassNoInit(cur.interfaces[i]));}}
+for(let i=0;i<cur.interfaces.length;i++)queue.push(rt._resolveClassNoInit(cur.interfaces[i]));}
+}while(queue&&queue.length);
 throw _mEx(_JL+"NoSuchMethodException",cls.name+"."+name+prefix);}
 function collectConstructors(cls,publicOnly){
 if(cls&&isAuthProtectedClassName(cls.name,rt)){
@@ -13003,14 +13010,18 @@ return rt._makeReflectCtor(cls.name,{name:"<init>",descriptor:desc,accessFlags:0
 if(desc==="()V"&&!cls.isInterface){
 return rt._makeReflectCtor(cls.name,{name:"<init>",descriptor:"()V",accessFlags:0x0001,annotations:[]});}}
 throw _mEx(_JL+"NoSuchMethodException",cls.name+".<init>"+desc);}
+// Cache spelling only. Aliases, access checks and class initialization can change between calls.
+const forNamePaths=new Map();
 function forNameImpl(name,init){
 const dot=strOf(name);
-const internal=dot.replace(/\./g,"/");
+const cached=forNamePaths.get(dot);
+const internal=cached===undefined?dot.replace(/\./g,"/"):cached;
 if(isAuthHardHiddenClassName(internal,rt)){
 reportAuthBlock("reflect",internal,"Class.forName");
 throw _mEx(_JL+"SecurityException","Access blocked for protected auth class: "+dot);}
 if(!rt._classExists(internal)){
 throw _mEx(_JL+"ClassNotFoundException",dot);}
+if(cached===undefined&&forNamePaths.size<1024)forNamePaths.set(dot,internal);
 if(init){
 rt._ensureInitialized(rt._resolveClassNoInit(internal));
 }else{
@@ -14427,8 +14438,8 @@ outer[i]=inner;}
 return outer;},
 "isVarArgs()Z"(){return((this._accessFlags||0)&0x0080)!==0?1:0;},
 "isSynthetic()Z"(){return((this._accessFlags||0)&0x1000)!==0?1:0;}}});
-function unboxReflectArgs(descriptor,rawArgs){
-const params=parseMethodDescriptor(descriptor||"()V").params;
+function unboxReflectArgs(params,rawArgs){
+if(params.length===0)return _EA;
 const out=new Array(params.length);
 for(let i=0;i<params.length;i++){
 const raw=rawArgs&&i<rawArgs.length?rawArgs[i]:null;
@@ -14465,7 +14476,7 @@ reportAuthBlock("reflect",tgt,"Method.invoke");
 throw _mEx(_JL+"SecurityException","Method.invoke blocked for protected auth member: "+tgt);}
 const desc=this._descriptor||"()V";
 const pd=parseMethodDescriptor(desc);
-const callArgs=unboxReflectArgs(desc,args);
+const callArgs=unboxReflectArgs(pd.params,args);
 const ownerCls=rt._resolveClassNoInit(this._owner);
 const isStatic=(((this._accessFlags||0)&ACC_STATIC)!==0)||(obj==null&&ownerCls&&ownerCls.isNative);
 if(!isStatic&&obj==null)throw _mEx(_NPE,"Method.invoke on null");
@@ -14508,7 +14519,7 @@ if(isAuthProtectedClassName(this._owner,rt)){
 reportAuthBlock("reflect",this._owner,"Constructor.newInstance");
 throw _mEx(_JL+"SecurityException","Constructor.newInstance blocked for protected auth class: "+this._owner);}
 const desc=this._descriptor||"()V";
-const callArgs=unboxReflectArgs(desc,args);
+const callArgs=unboxReflectArgs(parseMethodDescriptor(desc).params,args);
 const inst=_ni(this._owner);
 try{
 _isp(inst,this._owner,"<init>",desc,callArgs);
@@ -14697,7 +14708,7 @@ mCache.set(pClsKey,entry);}}
 const argLen=args?args.length:0;
 if(argLen!==entry.nParams){
 throw _mEx(_IAE,"wrong number of arguments: expected "+entry.nParams+", got "+argLen);}
-const callArgs=entry.nParams===0?_EA:unboxReflectArgs(entry.desc,args);
+const callArgs=unboxReflectArgs(entry.pd.params,args);
 const res=_isp(proxy,entry.targetIface,entry.name,entry.desc,callArgs);
 const ret=entry.pd.ret;
 if(ret==="V")return null;
@@ -14790,9 +14801,10 @@ const tgt=(receiver&&receiver.__cls&&isAuthProtectedMemberInHierarchy(receiver._
 reportAuthBlock("methodhandle",tgt,"MethodHandle.invokeSpecial");
 throw _mEx(_JL+"SecurityException","MethodHandle.invokeSpecial blocked for protected auth member: "+tgt);}
 const desc=m._descriptor||"()V";
-const unboxed=unboxReflectArgs(desc,callArgs);
+const pd=parseMethodDescriptor(desc);
+const unboxed=unboxReflectArgs(pd.params,callArgs);
 res=_isp(receiver,m._owner,m._name,desc,unboxed);
-const retD=parseMethodDescriptor(desc).ret;
+const retD=pd.ret;
 if(retD!=="V"&&(!callRetDesc||callRetDesc===_LO)){
 res=rt._adaptValue(res,retD,_LO);}
 }else{
@@ -84550,19 +84562,21 @@ if(!db)return;
 try{
 const tx=db.transaction(MIXIN_CACHE_STORE,"readwrite"),os=tx.objectStore(MIXIN_CACHE_STORE);
 os.put(entry,key);
-const ks=os.getAllKeys(),vs=os.getAll();
-tx.oncomplete=function(){try{db.close();}catch(_e){}};
-tx.onerror=function(){try{db.close();}catch(_e){}};
-tx.onabort=function(){try{db.close();}catch(_e){}};
-let keys=null,vals=null;
-const prune=function(){
-if(!keys||!vals||keys.length<=MIXIN_CACHE_MAX)return;
+const ks=os.getAllKeys();
+tx.oncomplete=tx.onabort=function(){db.close();};
+ks.onsuccess=function(){
+// Values include the transformed class bytes. Only clone them when we need eviction timestamps.
+const keys=ks.result;
+if(keys.length<=MIXIN_CACHE_MAX)return;
+const vs=os.getAll();
+vs.onsuccess=function(){
+const vals=vs.result;
 const list=keys.map(function(k,i){return{k,ts:(vals[i]&&vals[i].ts)||0};});
 list.sort(function(a,b){return b.ts-a.ts;});
-for(let i=MIXIN_CACHE_MAX;i<list.length;i++)if(list[i].k!==key)try{os.delete(list[i].k);}catch(_e){}};
-ks.onsuccess=function(){keys=ks.result;prune();};
-vs.onsuccess=function(){vals=vs.result;prune();};
-}catch(_e){try{db.close();}catch(_e2){}}});}
+for(let i=MIXIN_CACHE_MAX;i<list.length;i++)if(list[i].k!==key)os.delete(list[i].k);};};
+}catch(e){
+db.close();
+if(typeof console!=="undefined"&&console.warn)console.warn("[mods] Could not save Mixin cache: "+formatErrorShort(e));}});}
 async function prepareMixinCache(g,side,tableU8,classesU8,mixinsU8,jars,givenDigests){
 const q=String(g.__minecraftQuery||(g.location&&g.location.search)||"");
 if(!g.indexedDB||/[?&]nomixincache=1(?:[&]|$)/.test(q))return{cache:null,digests:null};

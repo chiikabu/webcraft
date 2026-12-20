@@ -139,6 +139,98 @@ test("Reflection on bare _jvmBool native methods resolves boolean return type an
     assert.equal(rt.invokeVirtual(rRaw, "booleanValue", "()Z", []), 1);
 });
 
+test("repeated Class.forName still observes new aliases and access restrictions", () => {
+    const { ctx, rt } = makeTranslatorRuntime();
+    const lookup = () => rt.invokeStatic("java/lang/Class", "forName", "(Ljava/lang/String;)Ljava/lang/Class;", ["sample.View"]);
+    rt.registerNativeClass("sample/View", {});
+    rt.registerNativeClass("sample/Replacement", {});
+    assert.equal(lookup(), rt.getClassObject("sample/View"));
+    rt.registerAlias("sample/View", "sample/Replacement");
+    assert.equal(lookup(), rt.getClassObject("sample/Replacement"));
+    ctx.__webcraftAuthGuard = { isProtectedClass: name => name === "sample/View" };
+    assert.throws(lookup, e => e.__cls === "java/lang/SecurityException");
+});
+
+test("direct reflection skips traversal sets, keeps accessibility local and reuses empty arguments", () => {
+    const { ctx, rt } = makeTranslatorRuntime();
+    rt.registerNativeClass("sample/Base", { fields: { inherited: 0 }, methods: { "parent()V"() {} } });
+    rt.registerNativeClass("sample/View", { superName: "sample/Base", fields: { x: 0 }, staticMethods: { "draw()V"() {} } });
+    const cls = rt.getClassObject("sample/View");
+    const method = (name, op = "getDeclaredMethod") => rt.invokeVirtual(cls, op,
+        "(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;", [name, null]);
+    const field = (name, op = "getField") => rt.invokeVirtual(cls, op, "(Ljava/lang/String;)Ljava/lang/reflect/Field;", [name]);
+    const draw = method("draw"), x = field("x");
+    for (const member of [draw, x]) rt.invokeVirtual(member, "setAccessible", "(Z)V", [1]);
+    let traversalSets = 0;
+    ctx.Set = class extends Set {
+        constructor(values) { super(values); if (!values) traversalSets++; }
+    };
+    assert.equal(method("draw")._accessible, false);
+    assert.equal(field("x")._accessible, false);
+    assert.equal(traversalSets, 0);
+    assert.equal(field("inherited")._owner, "sample/Base");
+    assert.equal(method("parent", "getMethod")._owner, "sample/Base");
+    assert.throws(() => method("parent"), e => e.__cls === "java/lang/NoSuchMethodException");
+    assert.throws(() => field("inherited", "getDeclaredField"), e => e.__cls === "java/lang/NoSuchFieldException");
+    const seen = [], invoke = rt.invokeStatic;
+    rt.invokeStatic = function (owner, name, desc, args) {
+        if (owner === "sample/View") seen.push(args);
+        return invoke.call(this, owner, name, desc, args);
+    };
+    for (let i = 0; i < 2; i++)
+        rt.invokeVirtual(draw, "invoke", "(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;", [null, null]);
+    assert.equal(seen.length, 2);
+    assert.equal(seen[0], seen[1]);
+    assert.ok(Object.isFrozen(seen[0]));
+});
+
+test("cached GUI reflection checks both owner and Object without a traversal set", () => {
+    const { ctx, rt } = makeTranslatorRuntime();
+    rt.registerNativeClass("sample/Gui", { staticMethods: { "active()Z": () => 1 } });
+    const cls = rt.getClassObject("sample/Gui");
+    const active = rt.invokeVirtual(cls, "getMethod",
+        "(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;", ["active", null]);
+    const invoke = () => rt.invokeVirtual(active, "invoke",
+        "(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;", [null, null]);
+    invoke();
+    let traversals = 0;
+    ctx.Set = class extends Set {
+        constructor(values) { super(values); if (this.has("sample/Gui")) traversals++; }
+    };
+    assert.equal(invoke(), rt._boolTrue);
+    assert.equal(traversals, 0);
+    for (const denied of ["sample/Gui", "java/lang/Object"]) {
+        ctx.__webcraftAuthGuard = { isProtectedMember: (owner, name) => owner === denied && name === "active" };
+        assert.throws(invoke, e => e.__cls === "java/lang/SecurityException");
+    }
+});
+
+test("the integrated server is stopped on leave and running before rejoin callbacks", () => {
+    const { ctx, rt } = makeTranslatorRuntime(true);
+    const bridge = ctx.EaglerJvmBridge;
+    bridge.install(rt);
+    const mc = rt.invokeStatic("net/minecraft/client/Minecraft", "getInstance", "()Lnet/minecraft/client/Minecraft;", []);
+    const running = () => {
+        const server = rt.invokeVirtual(mc, "getSingleplayerServer", "()Lnet/minecraft/client/server/IntegratedServer;", []);
+        return !!rt.invokeVirtual(server, "isRunning", "()Z", []);
+    };
+    const seen = [];
+    const off = rt.registerHook("test", "worldJoin", () => seen.push(running()));
+    const leave = rt.registerHook("test", "worldLeave", () => seen.push(running()));
+    bridge.dispatchSimpleEvent("worldJoin", {});
+    bridge.dispatchSimpleEvent("worldLeave", {});
+    bridge.resetWorldSingletons();
+    bridge.dispatchSimpleEvent("worldJoin", {});
+    assert.deepEqual(seen, [true, false, true]);
+    off();
+    leave();
+    bridge.dispatchSimpleEvent("worldLeave", {});
+    bridge.resetWorldSingletons();
+    assert.equal(running(), false);
+    bridge.dispatchSimpleEvent("worldJoin", {});
+    assert.equal(running(), true);
+});
+
 test("Bridge overlay mouse dispatch rejects stale screen, passes modifiers, handles boxed Boolean, and ignores non-allow hooks", () => {
     const { ctx, rt } = makeTranslatorRuntime(true);
     const debugState = { inWorld: true, screen: "PauseScreen", debugOverlay: false };

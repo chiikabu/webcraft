@@ -1545,7 +1545,8 @@ BOOT_SHELL = r""""use strict";
 
 			if (wasmEl && restEl) {
 				var cacheKey = getCacheKey();
-				var engineCacheKey = cacheKey ? (cacheKey + ":engine2") : null;
+				var engineTag = engineMeta && JSON.parse(engineMeta.textContent).cacheTag;
+				var engineCacheKey = cacheKey && engineTag ? (cacheKey + ":engine2:" + engineTag) : null;
 				var skipCache = /[?&]nocache=1(?:[&]|$)/.test(location.search || "");
 				offlineCache = (!skipCache && cacheKey && window.__minecraftInstallOfflineCache)
 					? window.__minecraftInstallOfflineCache() : null;
@@ -3792,7 +3793,8 @@ window.__minecraftBootMain = async function (__ctx) {
 						};
 						if (offlineCache && engineCacheKey) {
 							pendingEngineCacheEntry = {
-								wasmPromise: capturedWasmRef.promise,
+								// Wasm decoding can still be in flight when the smaller parts finish.
+								wasmCapture: capturedWasmRef,
 								table: decodedParts[0],
 								classes: decodedParts[1],
 								mixins: decodedParts[2],
@@ -4042,6 +4044,10 @@ window.__minecraftBootMain = async function (__ctx) {
 			fitCanvas();
 			shell.engineStarting();
 			startingMods = !!engineMods;
+			// Count only unfinished mod starts. The cache flush timer is not a title event.
+			if (engineMods && typeof shell.on === "function") {
+				shell.on("title", window.EaglerJvmTranslator.engineTitle);
+			}
 			var offlineModRecovering = false;
 			function recoverOfflineModCrash(err) {
 				if (offlineModRecovering) { return true; }
@@ -4118,8 +4124,8 @@ window.__minecraftBootMain = async function (__ctx) {
 				var flushEngineToCache = function () {
 					var eJob = pendingEngineCacheEntry;
 					pendingEngineCacheEntry = null;
-					if (!eJob || !offlineCache || !engineCacheKey || !eJob.wasmPromise) { return Promise.resolve(); }
-					return Promise.resolve(eJob.wasmPromise).then(function (wasmBytes) {
+					if (!eJob || !offlineCache || !engineCacheKey || !eJob.wasmCapture.promise) { return Promise.resolve(); }
+					return Promise.resolve(eJob.wasmCapture.promise).then(function (wasmBytes) {
 						if (!wasmBytes || !isWasmMagic(wasmBytes)) { return; }
 						var ePuts = [
 							[engineCacheKey + ":w", wasmBytes],
@@ -4170,7 +4176,7 @@ window.__minecraftBootMain = async function (__ctx) {
 					}
 					var putEntries = [];
 					var putKeys = [];
-					var keepKeys = engineCacheKey ? [wKey, engineCacheKey + ":w", engineCacheKey + ":t", engineCacheKey + ":c", engineCacheKey + ":m", engineCacheKey + ":f"] : [wKey];
+					var keepKeys = engineCacheKey ? [wKey, engineCacheKey + ":w", engineCacheKey + ":t", engineCacheKey + ":c", engineCacheKey + ":m", engineCacheKey + ":f", engineCacheKey + ":i"] : [wKey];
 					var wroteStruct = hasStruct;
 					if (wRef) {
 						putEntries.push([wKey, wRef]);

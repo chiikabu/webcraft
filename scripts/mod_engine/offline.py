@@ -96,7 +96,10 @@ def collect(site):
             raise ValueError("Stale or mismatched mod engine component " + filename)
         if key not in ("translator", "bridge"):
             content[key] = data
-    meta = {"sizes": sizes, "fabric": "fabric" in content}
+    # These validated, versioned paths cover the linked module and every payload
+    # outside the vanilla archive, including optional mappings and Fabric API.
+    identity = json.dumps({key: parts[key] for key in content}, sort_keys=True)
+    meta = {"sizes": sizes, "fabric": "fabric" in content, "cacheTag": _tag(identity.encode("utf8"))}
     if "intermediary" in content:
         meta["intermediary"] = True
     return json.dumps(meta, separators=(",", ":")), content

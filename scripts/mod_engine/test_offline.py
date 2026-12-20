@@ -65,11 +65,30 @@ class EnginePayload(unittest.TestCase):
                     literal = re.sub(r'"([a-z]+)":', r"\1:", literal)
                 self.write_page(literal)
                 meta, result = offline.collect(self.site)
-                self.assertEqual(json.loads(meta), {"sizes": parts["sizes"], "fabric": fabric})
+                info = json.loads(meta)
+                self.assertTrue(info.pop("cacheTag"))
+                self.assertEqual(info, {"sizes": parts["sizes"], "fabric": fabric})
                 self.assertEqual(set(result), {"classes", "mixins", "wasm", "table"} | ({"fabric"} if fabric else set()))
                 for key, data in result.items():
                     self.assertIsInstance(data, bytes)
                     self.assertEqual(data if key == "fabric" else gzip.decompress(data), self.files[key][1])
+
+    def test_engine_cache_distinguishes_equal_size_builds(self):
+        self.write_page(json.dumps(self.parts))
+        original = json.loads(offline.collect(self.site)[0])
+        for key in ("classes", "mixins", "table", "fabric"):
+            filename, data = self.files[key]
+            changed = data[:-2] + bytes([data[-2] ^ 1]) + data[-1:]
+            packed = gzip.compress(changed) if filename.endswith(".gz") else changed
+            path = self.site / filename
+            before = path.read_bytes()
+            path.write_bytes(packed)
+            tag = hashlib.sha256(changed if key == "table" else packed).hexdigest()[:12]
+            self.write_page(json.dumps({**self.parts, key: self.parts[key][:-12] + tag}))
+            updated = json.loads(offline.collect(self.site)[0])
+            self.assertEqual(original["sizes"], updated["sizes"])
+            self.assertNotEqual(original.get("cacheTag"), updated.get("cacheTag"), key)
+            path.write_bytes(before)
 
     def test_reproducible_archive_timestamp(self):
         import make_offline as bundle

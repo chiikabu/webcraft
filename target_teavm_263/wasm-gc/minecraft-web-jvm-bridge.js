@@ -1945,6 +1945,7 @@ if(hookName==="tickStart"){
 ctx._clientTickedOnce=true;}else if(hookName==="tickEnd"&&typeof ctx._syncGuiToolHighlight==="function"){
 ctx._syncGuiToolHighlight(ctx);}}else if(c0===119){
 if(hookName==="worldJoin"){
+if(ctx._envSide!=="SERVER"){setServerFacadeState(ctx,"running");}
 if(typeof ctx._ensureLevelCtorMixins==="function"){ctx._ensureLevelCtorMixins("client");}
 if(typeof ctx._ensureChunkMapCtorMixins==="function"){ctx._ensureChunkMapCtorMixins();}
 if(typeof ctx._ensurePlayerTabOverlayCtorMixins==="function"){ctx._ensurePlayerTabOverlayCtorMixins(ctx._tabListSingleton||(ctx._tabListSingleton=ctx.makeObj(_MGC+"PlayerTabOverlay",{visible:0})));}
@@ -1956,7 +1957,7 @@ else if(hookName==="worldLeave"){
 ctx._effTrackPrev=null;
 ctx._levelCtorRanClient=false;ctx._levelCtorRanServer=false;ctx._chunkMapCtorRan=false;
 if(ctx._envSide!=="SERVER"){setServerFacadeState(ctx,"stopped");}}
-else if(hookName==="worldJoin"&&ctx._envSide!=="SERVER"){setServerFacadeState(ctx,"running");}}else if(c0===115){
+}else if(c0===115){
 if(hookName==="serverStop"){setServerFacadeState(ctx,"stopped");}
 if(hookName==="serverStart"){
 setServerFacadeState(ctx,"running");
@@ -69549,7 +69550,8 @@ if(hookName==="worldLeave"){
 var emWl=activeBridgeCtx.eagler();
 if(emWl&&typeof emWl.setInputOverride==="function"){try{emWl.setInputOverride(0,0);}catch(_eIwl){}}}
 var res=false;
-if(hasRegisteredHooks(activeBridgeCtx,hookName)){
+// World transitions also update the server facade and per-world mixin state without listeners.
+if(hookName==="worldJoin"||hookName==="worldLeave"||hasRegisteredHooks(activeBridgeCtx,hookName)){
 var ev;
 if(payload&&typeof payload==="object"){
 ev=payload;

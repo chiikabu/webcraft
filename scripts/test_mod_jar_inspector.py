@@ -477,6 +477,45 @@ public final class ModJarInspectorTest {
 
 
 class ModJarInspectorTests(unittest.TestCase):
+    def test_webmods_next_boot_uses_saved_selection(self):
+        _, java = _find_jdk_tools()
+        if not java:
+            self.skipTest("JDK 17+ required")
+        # Exercise the production decision without linking Minecraft or TeaVM.
+        with WEB_MODS.open(encoding="utf-8") as source:
+            method = next(line for line in source if "void syncHasJavaModsFlag()" in line)
+            for line in source:
+                method += line
+                if line.rstrip() == "\t}":
+                    break
+        harness = """
+import java.util.*;
+class BootHint {
+    record InstalledMod(String file, boolean enabled, boolean canRunViaTranslator) {}
+    static Map<String, InstalledMod> mods = new HashMap<>();
+    static Set<String> disabledFiles = new HashSet<>();
+    static boolean isNativeLodMod(InstalledMod mod) { return mod.file.equals("lod.jar"); }
+    static boolean hint;
+    static void jsSetHasJavaModsFlag(boolean value) { hint = value; }
+    public static void main(String[] args) {
+        mods.put("lod.jar", new InstalledMod("lod.jar", true, true));
+        mods.put("test.jar", new InstalledMod("test.jar", false, true));
+        syncHasJavaModsFlag();
+        assert hint : "a one-page disable must not skip mods on the next boot";
+        disabledFiles.add("test.jar");
+        mods.put("test.jar", new InstalledMod("test.jar", true, true));
+        syncHasJavaModsFlag();
+        assert !hint : "a one-page enable must not persist";
+        disabledFiles.clear();
+        syncHasJavaModsFlag();
+        assert hint : "a saved enable must persist";
+    }
+""" + method + "}"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "BootHint.java"
+            path.write_text(harness, encoding="utf-8")
+            subprocess.run([java, "-ea", str(path)], check=True)
+
     def test_revision_and_webmods_minor_wiring(self):
         mji = MOD_JAR_INSPECTOR.read_text(encoding="utf-8")
         wm = WEB_MODS.read_text(encoding="utf-8")
