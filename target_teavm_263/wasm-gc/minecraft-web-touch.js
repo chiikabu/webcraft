@@ -18,12 +18,12 @@
 		return cachedCanvas;
 	};
 	var DIRS = ["forward", "back", "left", "right"];
-	var CHAT_SCREEN_RE = / screen=ChatScreen /;
 
 	var KEYS = {
 		forward: ["KeyW", "w"], left: ["KeyA", "a"], back: ["KeyS", "s"], right: ["KeyD", "d"],
 		jump: ["Space", " "], sneak: ["ShiftLeft", "Shift"], inventory: ["KeyE", "e"],
-		chat: ["KeyT", "t"], pause: ["Escape", "Escape"], enter: ["Enter", "Enter"], erase: ["Backspace", "Backspace"]
+		chat: ["KeyT", "t"],
+		pause: ["Escape", "Escape"]
 	};
 	var down = {};
 
@@ -35,9 +35,9 @@
 	}
 	function tapKey(name) { key(name, true); setTimeout(function () { key(name, false); }, 60); }
 
-	function typeChar(ch) {
-		document.dispatchEvent(new KeyboardEvent("keydown", { code: "", key: ch, bubbles: true, cancelable: true }));
-		document.dispatchEvent(new KeyboardEvent("keyup", { code: "", key: ch, bubbles: true, cancelable: true }));
+	function openChat() {
+		tapKey("chat");
+		T.openKeyboard(true);
 	}
 
 	function mouse(button, isDown) {
@@ -178,7 +178,7 @@
 			+ '<svg xmlns="http://www.w3.org/2000/svg" class="tc-when-menu" viewBox="0 0 16 16" aria-hidden="true"><path d="M7 3 2 8l5 5V10h7V6H7z"/></svg>');
 		tappable(pause, function () { tapKey("pause"); });
 		var chat = btn("tc-small-btn", "Chat", '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12v8H7l-3 3v-3H2z"/></svg>');
-		tappable(chat, function () { tapKey("chat"); openKeyboard(false); });
+		tappable(chat, openChat);
 		top.appendChild(pause);
 		top.appendChild(chat);
 		root.appendChild(top);
@@ -214,27 +214,9 @@
 		window.addEventListener("resize", T.layoutHotbar);
 		T.layoutHotbar();
 
-		var field = T.el("input", { class: "tc-field", type: "text", autocomplete: "off", autocapitalize: "off", "aria-label": "Type into the game" });
-		var last = "";
-		field.addEventListener("input", function () {
-			var v = field.value;
-			if (v.length < last.length) { for (var i = v.length; i < last.length; i++) { tapKey("erase"); } }
-			else { Array.from(v.slice(last.length)).forEach(typeChar); }
-			last = v;
-		});
-		field.addEventListener("keydown", function (e) {
-			if (e.key === "Enter") { e.preventDefault(); tapKey("enter"); field.value = last = ""; field.blur(); }
-		});
-		field.addEventListener("blur", function () { field.value = last = ""; });
-		root.appendChild(field);
 		var kb = btn("tc-small-btn tc-kb", "Keyboard", '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" aria-hidden="true"><path d="M1 4h14v8H1zM3 6v1h1V6zm2 0v1h1V6zm2 0v1h1V6zm2 0v1h1V6zm2 0v1h1V6zM4 9v1h8V9z"/></svg>');
-		tappable(kb, function () { openKeyboard(false); });
+		tappable(kb, function () { T.openKeyboard(false); });
 		root.appendChild(kb);
-		function openKeyboard(preserveIfFocused) {
-			if (!preserveIfFocused || document.activeElement !== field) { field.value = last = ""; }
-			field.focus();
-		}
-		T.openKeyboard = openKeyboard;
 
 		var rotate = T.el("div", { class: "tc-rotate", text: "Turn your phone sideways to play" });
 		root.appendChild(rotate);
@@ -373,12 +355,5 @@
 		}
 		window.addEventListener("blur", releaseAll);
 		document.addEventListener("visibilitychange", function () { if (document.hidden) { releaseAll(); } });
-		var wasChat = false;
-		T.on && T.on("status", function (text) {
-			if (!shown) { return; }
-			var isChat = CHAT_SCREEN_RE.test(text);
-			if (isChat && !wasChat) { T.openKeyboard && T.openKeyboard(true); }
-			wasChat = isChat;
-		});
 	});
 })();

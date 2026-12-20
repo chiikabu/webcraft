@@ -179,7 +179,11 @@ html, body {
 	bottom: env(safe-area-inset-bottom);
 	background: transparent; touch-action: none;
 }
-.tc-field { position: absolute; left: -9999px; top: 0; width: 1px; height: 1px; opacity: 0; font-size: 16px; }
+.tc-field {
+	position: fixed; left: 0; top: 0; width: 1px; height: 1px;
+	padding: 0; border: 0; opacity: 0; pointer-events: none; resize: none;
+	font-size: 16px; -webkit-user-select: text; user-select: text;
+}
 .tc-rotate {
 	display: none; position: absolute; inset: 0; z-index: 5;
 	align-items: center; justify-content: center; text-align: center; padding: 24px;

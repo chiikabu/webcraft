@@ -856,6 +856,135 @@
 		});
 	})();
 
+	// SDL_StartTextInput / SDL_StopTextInput follow Minecraft's focused editor.
+	// The DOM field holds only the current composition, never a copy of game text.
+	(function () {
+		var field, send, composing = false, echo = null;
+		// Give soft keyboards something to delete even when the game caret moves.
+		var pad = "\u200b";
+
+		function reset() {
+			field.value = pad;
+			field.setSelectionRange(1, 1);
+		}
+		function cancel() {
+			if (composing && send) { send("", true); }
+			composing = false;
+			echo = null;
+			reset();
+		}
+		function inserted(e) {
+			if (e.data != null) { return e.data; }
+			return field.value.startsWith(pad) ? field.value.slice(pad.length) : field.value;
+		}
+		function tap(key) {
+			var opts = { key: key, code: key, bubbles: true, cancelable: true };
+			document.dispatchEvent(new KeyboardEvent("keydown", opts));
+			document.dispatchEvent(new KeyboardEvent("keyup", opts));
+		}
+		function editKey(type) {
+			if (type === "deleteContentBackward") { return "Backspace"; }
+			if (type === "deleteContentForward") { return "Delete"; }
+			if (type === "insertLineBreak" || type === "insertParagraph") { return "Enter"; }
+		}
+
+		// Leave the default action to the IME, including the first/last 229 key
+		// outside the composition events. Never mask keyup for a previously held key.
+		window.addEventListener("keydown", function (e) {
+			if (!e.isComposing && e.keyCode !== 229 && !composing) { return; }
+			if (e.target === field || e.target === document || e.target === document.body || e.target.id === "game_frame") {
+				e.stopImmediatePropagation();
+			}
+		}, true);
+
+		function createField() {
+			field = T.el("textarea", { class: "tc-field", rows: "1", tabindex: "-1", autocomplete: "off",
+				autocapitalize: "off", autocorrect: "off", spellcheck: "false", "aria-label": "Type into the game" });
+			field.addEventListener("compositionstart", function () {
+				echo = null;
+				composing = true;
+			});
+			field.addEventListener("compositionupdate", function (e) {
+				if (composing && send) { send(e.data || "", true); }
+			});
+			field.addEventListener("compositionend", function (e) {
+				if (!composing) { return; }
+				composing = false;
+				var text = inserted(e);
+				// Empty data cancels preedit. Keep multi-code-point commits together for SDL.
+				if (send) { send(text, !text); }
+				reset();
+				// A trailing input may report the same commit as plain insertText.
+				// Only match that echo in this turn, never the next keystroke.
+				var commit = echo = { text: text, immediate: true };
+				setTimeout(function () { commit.immediate = false; }, 0);
+			});
+			field.addEventListener("keydown", function (e) {
+				echo = null;
+				// The game owns selection, navigation and editing commands.
+				if ((e.ctrlKey || e.metaKey) && e.code === "KeyA") { e.preventDefault(); }
+				if (e.key === "Enter" || e.key === "Backspace" || e.key === "Delete" || e.key === "Tab") {
+					e.preventDefault();
+					if (!e.code || e.code === "Unidentified") {
+						e.stopPropagation();
+						tap(e.key);
+					}
+				}
+			});
+			field.addEventListener("beforeinput", function (e) {
+				if (!send || composing || e.isComposing || !e.cancelable) { return; }
+				var key = editKey(e.inputType);
+				if (key) { e.preventDefault(); tap(key); }
+			});
+			field.addEventListener("input", function (e) {
+				if (composing || e.isComposing) { return; }
+				var key = editKey(e.inputType), text = inserted(e);
+				var duplicate = echo && echo.text === text && (echo.immediate ||
+					e.inputType === "insertFromComposition" || e.inputType === "insertCompositionText");
+				if (send && key) { tap(key); }
+				else if (send && text && !duplicate) { send(text, false); }
+				echo = null;
+				reset();
+			});
+			field.addEventListener("blur", cancel);
+			document.body.appendChild(field);
+			reset();
+		}
+
+		T.openKeyboard = function (openingChat) {
+			if (!send && !openingChat) { return; }
+			if (!field) { createField(); }
+			var active = document.activeElement;
+			if (active === field && !composing) {
+				// A dismissed soft keyboard can leave its textarea focused.
+				field.blur();
+			}
+			if (!active || active === document.body || active.id === "game_frame" || active === field) {
+				field.focus({ preventScroll: true });
+			}
+			// Touch Chat must focus within the user gesture, before SDL polls T.
+			// Release it again if chat was disabled or the key was rebound.
+			if (openingChat) { setTimeout(function () { if (!send) { field.blur(); } }, 1000); }
+		};
+		T.setTextInput = function (sink) {
+			if (!sink) {
+				if (!field) { return null; }
+				cancel();
+				send = null;
+				field.blur();
+				return null;
+			}
+			send = sink;
+			if (document.activeElement !== field) { T.openKeyboard(false); }
+			return field;
+		};
+		T.positionTextInput = function (x, y, height) {
+			field.style.left = x + "px";
+			field.style.top = y + "px";
+			field.style.height = Math.max(1, height) + "px";
+		};
+	})();
+
 	// Browsers reserve Ctrl+W before dispatching a key event in a tab. Keyboard
 	// Lock can deliver it in page fullscreen. Restrict both to actual gameplay.
 	(function () {

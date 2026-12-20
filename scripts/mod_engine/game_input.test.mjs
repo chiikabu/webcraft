@@ -4,11 +4,111 @@ import test from "node:test";
 import vm from "node:vm";
 
 const source = readFileSync(new URL("../../target_teavm_263/wasm-gc/minecraft-web-shell.js", import.meta.url), "utf8");
-const entry = source.indexOf("T.setGameInput =");
-const start = source.lastIndexOf("\n\t(function () {", entry);
-const end = source.indexOf("\n\t})();", entry);
-assert.ok(start >= 0 && entry > start && end > entry);
-const bindings = new vm.Script(source.slice(start + 2, end + 7));
+function binding(name) {
+    const entry = source.indexOf("T." + name + " =");
+    const start = source.lastIndexOf("\n\t(function () {", entry);
+    const end = source.indexOf("\n\t})();", entry);
+    assert.ok(start >= 0 && entry > start && end > entry);
+    return new vm.Script(source.slice(start + 2, end + 7));
+}
+const bindings = binding("setGameInput");
+const textInput = binding("setTextInput");
+
+function editor() {
+    const window = new EventTarget(), document = new EventTarget(), field = new EventTarget();
+    const keys = [], commits = [], edits = [], timers = [];
+    document.activeElement = document.body = { appendChild() {} };
+    field.setSelectionRange = () => {};
+    field.focus = () => { document.activeElement = field; };
+    field.blur = () => { document.activeElement = document.body; field.dispatchEvent(new Event("blur")); };
+    const T = { el: () => field };
+    class KeyboardEvent extends Event {
+        constructor(type, opts) { super(type, opts); this.code = opts.code; this.key = opts.key; }
+    }
+    textInput.runInNewContext({ T, window, document, KeyboardEvent, setTimeout: fn => timers.push(fn) });
+    const flush = () => timers.splice(0).forEach(fn => fn());
+    const start = () => T.setTextInput((text, editing) => (editing ? edits : commits).push(text));
+    const fire = (type, props) => field.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), props));
+    // Model capture, then the focused editor and SDL's document listener.
+    window.addEventListener("keydown", e => {
+        fire("keydown", { code: e.code, key: e.key });
+        if (e.code) keys.push(e.code);
+    });
+    document.addEventListener("keydown", e => keys.push(e.code));
+    function key(code, flags = {}) {
+        const e = new KeyboardEvent("keydown", { code, key: code, cancelable: true });
+        Object.defineProperty(e, "target", { value: document.activeElement });
+        window.dispatchEvent(Object.assign(e, flags));
+        assert.equal(e.defaultPrevented, false, "capture must leave the IME default action intact");
+    }
+    return { T, document, field, start, fire, key, keys, commits, edits, flush };
+}
+
+test("IME preedit stays provisional and each CJK commit reaches SDL once in either input order", () => {
+    const s = editor();
+    s.start();
+    const texts = ["你好", "こんにちは", "日本語", "안녕하세요", "𠀀。", "語", "語"];
+    for (const data of texts) {
+        s.fire("compositionstart");
+        s.fire("compositionupdate", { data });
+        assert.equal(s.edits.at(-1), data);
+        s.fire("beforeinput", { data, inputType: "insertCompositionText", isComposing: true });
+        s.fire("input", { data, inputType: "insertCompositionText", isComposing: true });
+        for (const code of ["Enter", "Backspace", "Space", "ArrowDown", "Digit1"]) s.key(code);
+        s.fire("compositionend", { data });
+        if (data === "日本語") {
+            s.flush();
+            s.fire("input", { data, inputType: "insertFromComposition" });
+        } else {
+            s.fire("input", { data, inputType: "insertText" });
+        }
+    }
+    s.fire("compositionstart");
+    s.fire("compositionupdate", { data: "discard" });
+    s.fire("compositionend", { data: "" });
+    assert.equal(s.edits.at(-1), "");
+    assert.deepEqual(s.commits, texts);
+    assert.deepEqual(s.keys, []);
+});
+
+test("input-only keyboards preserve repeated text, clipboard strings and supplementary characters", () => {
+    const s = editor();
+    s.start();
+    s.fire("compositionstart");
+    s.fire("compositionend", { data: "好" });
+    s.flush();
+    s.fire("input", { data: "好", inputType: "insertText" });
+    s.field.value += "𠀀。";
+    s.fire("input", { data: null, inputType: "insertFromPaste" });
+    assert.deepEqual(s.commits, ["好", "好", "𠀀。"]);
+    assert.deepEqual(Array.from(s.commits[2], c => c.codePointAt(0)), [0x20000, 0x3002]);
+});
+
+test("IME boundary keys stay in the browser and ordinary keys and mobile editing still work", () => {
+    const s = editor();
+    s.T.openKeyboard(true);
+    assert.equal(s.document.activeElement, s.field);
+    assert.equal(s.start(), s.field);
+    for (const code of ["Enter", "Backspace"]) {
+        s.key(code, { isComposing: true });
+        s.key(code, { keyCode: 229 });
+    }
+    s.key("KeyA", { key: "a" });
+    s.fire("beforeinput", { data: "a", inputType: "insertText" });
+    s.fire("input", { data: "a", inputType: "insertText" });
+    for (const code of ["Enter", "Backspace", "Escape", "Tab", "ArrowLeft"]) s.key(code);
+    assert.deepEqual(s.commits, ["a"]);
+    assert.deepEqual(s.keys, ["KeyA", "Enter", "Backspace", "Escape", "Tab", "ArrowLeft"]);
+    assert.equal(s.fire("beforeinput", { inputType: "deleteContentBackward" }), false);
+    s.fire("input", { inputType: "insertLineBreak" });
+    assert.deepEqual(s.keys.slice(-2), ["Backspace", "Enter"]);
+    s.fire("compositionstart");
+    s.T.setTextInput(null);
+    s.T.openKeyboard(false);
+    assert.equal(s.document.activeElement, s.document.body);
+    s.fire("compositionend", { data: "漏" });
+    assert.deepEqual(s.commits, ["a"]);
+});
 
 function surface(opts = {}) {
     const notices = [], locks = [], timers = [], wakeLog = [];

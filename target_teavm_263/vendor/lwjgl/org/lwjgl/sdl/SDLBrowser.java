@@ -332,6 +332,7 @@ public final class SDLBrowser {
 	}
 
 	static void quit() {
+		stopTextInput();
 		active = false;
 		relativeMode = false;
 		setGameInput(canvas, false);
@@ -349,7 +350,6 @@ public final class SDLBrowser {
 			keyboardState.put(i, (byte) 0);
 		}
 		buttonMask = 0;
-		textInputActive = false;
 	}
 
 	static boolean isActive() {
@@ -439,11 +439,10 @@ public final class SDLBrowser {
 	private static int pendingPaste = -1;
 	private static int pendingPasteMods;
 	private static boolean textInputActive;
+	private static JSObject textField;
 	private static int textAreaX;
 	private static int textAreaY;
-	private static int textAreaW;
 	private static int textAreaH;
-	private static int textAreaCursor;
 
 	static ByteBuffer keyboardState() {
 		return keyboardState;
@@ -561,11 +560,14 @@ public final class SDLBrowser {
 			pendingPasteMods = mods;
 			return;
 		}
-		if (swallows(event, scancode)) {
+		// The native editor needs the default action for printable and dead keys.
+		// Keep the physical key event, but let DOM input supply its text exactly once.
+		boolean nativeText = textField != null && isTarget(event, textField);
+		if (swallows(event, scancode) && !(nativeText && (singleCodepoint(printed) >= 32 || "Dead".equals(printed)))) {
 			event.preventDefault();
 		}
 		SDLEventQueue.pushKey(true, canvasWindowId(), scancode, keycode, mods, event.isRepeat());
-		if (textInputActive && (!shortcut || altGraph) && !event.isComposing()) {
+		if (textInputActive && !nativeText && (!shortcut || altGraph) && !event.isComposing()) {
 			int codepoint = singleCodepoint(printed);
 			if (codepoint >= 32 && codepoint != 127) {
 				SDLEventQueue.pushText(canvasWindowId(), printed);
@@ -599,6 +601,10 @@ public final class SDLBrowser {
 		if (!active || pendingPaste < 0) {
 			return;
 		}
+		if (textField != null && isTarget(event, textField)) {
+			// Minecraft handles Ctrl+V using the clipboard captured above.
+			event.preventDefault();
+		}
 		int scancode = pendingPaste;
 		pendingPaste = -1;
 		boolean shortcut = (pendingPasteMods & (KMOD_CTRL | KMOD_GUI)) != 0;
@@ -627,10 +633,39 @@ public final class SDLBrowser {
 
 	static void startTextInput() {
 		textInputActive = true;
+		if (dom && canvas != null) {
+			textField = setTextInput(SDLBrowser::onTextInput);
+			positionTextInput(textAreaX, textAreaY, textAreaH);
+		}
 	}
 
 	static void stopTextInput() {
+		if (textField != null) {
+			setTextInput(null);
+			textField = null;
+		}
 		textInputActive = false;
+	}
+
+	@JSFunctor
+	private interface TextSink extends JSObject {
+		void send(String text, boolean editing);
+	}
+
+	@JSBody(params = {"sink"}, script = "var web = window.MinecraftWeb;"
+		+ " return web && web.setTextInput ? web.setTextInput(sink) : null;")
+	private static native JSObject setTextInput(TextSink sink);
+
+	private static void onTextInput(String text, boolean editing) {
+		if (!active || !textInputActive) {
+			return;
+		}
+		if (editing) {
+			SDLEventQueue.pushEditing(canvasWindowId(), text, -1, 0);
+		} else {
+			// KeyboardHandler.textInput clears preedit and sends each Unicode code point to charTyped.
+			SDLEventQueue.pushText(canvasWindowId(), text);
+		}
 	}
 
 	static boolean textInputActive() {
@@ -640,10 +675,15 @@ public final class SDLBrowser {
 	static void setTextInputArea(int x, int y, int w, int h, int cursor) {
 		textAreaX = x;
 		textAreaY = y;
-		textAreaW = w;
 		textAreaH = h;
-		textAreaCursor = cursor;
+		if (textField != null) {
+			positionTextInput(x, y, h);
+		}
 	}
+
+	@JSBody(params = {"x", "y", "height"}, script = "var web = window.MinecraftWeb;"
+		+ " if (web && web.positionTextInput) { web.positionTextInput(x, y, height); }")
+	private static native void positionTextInput(int x, int y, int height);
 
 	static void resetKeyboard() {
 		for (int scancode = 1; scancode < SDLKeymap.SCANCODE_COUNT; scancode++) {
@@ -1148,7 +1188,7 @@ public final class SDLBrowser {
 	private static native double devicePixelRatio();
 
 	@JSBody(params = {"event", "target"}, script = "return !!target && event.target === target;")
-	private static native boolean isTarget(Event event, HTMLCanvasElement target);
+	private static native boolean isTarget(Event event, JSObject target);
 
 	@JSBody(params = {"old"}, script = "var c = old.cloneNode(false); c.width = old.width; c.height = old.height;"
 		+ " old.parentNode.replaceChild(c, old); return c;")
