@@ -193,9 +193,13 @@ public final class WebAudio {
 			flushDeferredLoadsAsNull();
 			return null;
 		}
+		bindOpenAL(ctx);
 		drainDeferredLoads(ctx);
 		return ctx;
 	}
+
+	@JSBody(params = "ctx", script = "var al = globalThis.WebcraftOpenAL; if (al) al.setContext(ctx);")
+	private static native void bindOpenAL(AudioContext ctx);
 
 	public static @Nullable AudioContext context() {
 		ensureArmed();

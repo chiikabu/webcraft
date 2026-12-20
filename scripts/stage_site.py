@@ -84,7 +84,7 @@ import wsc05
 
 TEMPLATES = REPO / "target_teavm_263" / "wasm-gc"
 PAGE_FILES = ("index.html", "minecraft-web.css", "minecraft-web-auth-vault.js",
-              "minecraft-web-net.js", "minecraft-web-shell.js",
+              "minecraft-web-net.js", "minecraft-web-shell.js", "minecraft-web-openal.js",
               "minecraft-web-touch.js", "minecraft-web-mesh.js", "minecraft-web-mesh-worker.js",
               "minecraft-web-simd-kernels.js",
               "minecraft-web-jvm-translator.js", "minecraft-web-jvm-bridge.js",

@@ -89,7 +89,7 @@
         {
           "path": "target_teavm_263/src/main/java/com/mojang/blaze3d/audio/Channel.java",
           "edits": "twins/com/mojang/blaze3d/audio/Channel.json",
-          "sha256": "cbc2d1fa1c3277a77ab99fb30683556febbcacc9add18dc6393c631f55b29308"
+          "sha256": "65848dc42fc173808931750d608f83a4e5809d57d51c97281bc5cce8acef1304"
         }
       ]
     },
@@ -109,7 +109,7 @@
         {
           "path": "target_teavm_263/src/main/java/com/mojang/blaze3d/audio/Library.java",
           "edits": "twins/com/mojang/blaze3d/audio/Library.json",
-          "sha256": "b266789dcc2010921a4bbf5c40868b7c1dff705d371387d483be09a0b30360f7"
+          "sha256": "7cb3c9c6f48d98bb2c1bc682051ebb80d57e731405d2be4099266c756b5b7930"
         }
       ]
     },

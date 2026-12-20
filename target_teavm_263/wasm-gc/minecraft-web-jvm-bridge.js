@@ -7147,6 +7147,120 @@ interfaces:[_JN+"channels/SeekableByteChannel",_JL+"AutoCloseable"],
 methods:fileChannelMethods,
 staticMethods:{
 open(p,opts){return makeFileChannelObj(p,opts);}}});}
+// Both engines call the same OpenAL device as the TeaVM channel. Use the
+// translator's NIO copy operations for sliced, non-native order and Wasm buffers.
+function installOpenAL(ctx){
+	const binding = root.WebcraftOpenAL;
+	if (!binding) return;
+	const rt = ctx.rt, prefix = "org/lwjgl/openal/";
+	const api = () => binding.get();
+	const nio = v => v && v._mem && v._kind != null;
+	function remaining(v) {
+		if (!v) return 0;
+		return nio(v) ? v._limit - v._pos : unwrapArray(v).length;
+	}
+	function input(v, limit) {
+		if (!nio(v)) return unwrapArray(v);
+		const size = Math.min(remaining(v), limit);
+		const data = v._kind === 5 ? new Float32Array(size) : new Int32Array(size);
+		rt._buffers.load(v, v._pos, data, 0, size);
+		return data;
+	}
+	function output(v, data) {
+		if (!data.length) return;
+		if (nio(v)) {
+			const a = v._kind === 5 ? Float32Array.from(data) : Int32Array.from(data);
+			rt._buffers.store(v, v._pos, a, 0, a.length);
+		} else {
+			const a = unwrapArray(v);
+			for (let i = 0; i < data.length; i++) a[i] = data[i];
+			if (a.__e !== undefined && rt._engine) rt._engine.arrayPut(a, 0, data.length);
+		}
+	}
+	function text(v) {
+		if (!nio(v)) return v == null ? "" : toJsStr(v);
+		const bytes = rt._buffers.bytesOf(v, v._pos, remaining(v));
+		let s = "";
+		for (let i = 0; i < bytes.length && bytes[i]; i++) s += String.fromCharCode(bytes[i]);
+		return s;
+	}
+	function register(name, methods, parent) {
+		const spec = {engine:true, staticMethods:methods,
+			statics:{...binding.constants[parent], ...binding.constants[name]}};
+		if (parent) spec.superName = prefix + parent;
+		ctx.regClass(prefix + name, spec);
+	}
+	const ints = ["[I", "Ljava/nio/IntBuffer;"];
+	const floats = ["[F", "Ljava/nio/FloatBuffer;"];
+	const al = {
+		"alGetError()I": () => api().error(),
+		"alGetString(I)Ljava/lang/String;": p => api().string(p),
+		"alIsExtensionPresent(Ljava/lang/CharSequence;)Z": v => /^AL_EXT_EFX$/i.test(text(v)),
+		"alSourcePlay(I)V": id => api().state(id, binding.constants.AL10.AL_PLAYING),
+		"alSourcePause(I)V": id => api().state(id, binding.constants.AL10.AL_PAUSED),
+		"alSourceStop(I)V": id => api().state(id, binding.constants.AL10.AL_STOPPED)
+	};
+	const efx = {};
+	for (const kind of ["Effect", "Filter", "AuxiliaryEffectSlot", "Source"]) {
+		const m = kind === "Source" ? al : efx;
+		const gen = "alGen" + kind + "s", del = "alDelete" + kind + "s";
+		m[gen + "()I"] = () => api().gen(kind);
+		m[del + "(I)V"] = id => api().remove(kind, [id]);
+		m["alIs" + kind + "(I)Z"] = id => api().is(kind, id);
+		for (const desc of ints) {
+			m[gen + "(" + desc + ")V"] = v => {
+				if (!v || v._ro) return api().invalid();
+				output(v, Array.from({length:remaining(v)}, () => api().gen(kind)));
+			};
+			m[del + "(" + desc + ")V"] = v => api().remove(kind, input(v, Infinity));
+		}
+		for (const f of [false, true]) {
+			const c = f ? "f" : "i", type = f ? "F" : "I";
+			const set = "al" + kind + c, get = "alGet" + kind + c;
+			m[set + "(II" + type + ")V"] = (id,p,x) => api().set(kind,id,p,f,[x],false);
+			m[get + "(II)" + type] = (id,p) => api().read(kind,id,p,f,1,false)[0] || 0;
+			for (const desc of f ? floats : ints) {
+				m[set + "v(II" + desc + ")V"] = (id,p,v) => api().set(kind,id,p,f,input(v,3),true);
+				for (const vector of [false, true]) {
+					m[get + (vector ? "v" : "") + "(II" + desc + ")V"] = (id,p,v) =>
+						output(v, api().read(kind,id,p,f,v && !v._ro ? remaining(v) : 0,vector));
+				}
+				if (kind !== "Source") continue;
+				m["alSource3" + c + "(II" + type.repeat(3) + ")V"] = (id,p,x,y,z) =>
+					api().set(kind,id,p,f,[x,y,z],true);
+				m["alGetSource3" + c + "(II" + desc.repeat(3) + ")V"] = (id,p,x,y,z) => {
+					if ([x,y,z].some(v => !remaining(v) || v._ro)) return api().invalid();
+					const a = api().read(kind,id,p,f,3,true);
+					if (a.length !== 3) return api().invalid();
+					output(x,[a[0]]); output(y,[a[1]]); output(z,[a[2]]);
+				};
+			}
+		}
+	}
+	const alc = {
+		"alcGetCurrentContext()J": () => makeLong(ctx, api().current()),
+		"alcGetContextsDevice(J)J": c => makeLong(ctx, api().device(toNum(c))),
+		"alcMakeContextCurrent(J)Z": c => api().makeCurrent(toNum(c)),
+		"alcIsExtensionPresent(JLjava/lang/CharSequence;)Z": (d,v) => api().extension(text(v)),
+		"alcIsExtensionPresent(JLjava/nio/ByteBuffer;)Z": (d,v) => api().extension(text(v)),
+		"alcGetInteger(JI)I": (d,p) => api().integer(p),
+		"alcGetString(JI)Ljava/lang/String;": (d,p) => api().deviceString(p),
+		"alcGetError(J)I": () => api().deviceError()
+	};
+	for (const desc of ints) {
+		alc["alcGetIntegerv(JI" + desc + ")V"] = (d,p,v) =>
+			output(v, api().read("Device",0,p,false,v && !v._ro ? remaining(v) : 0,true));
+	}
+	register("EXTEfx", efx);
+	register("AL10", al);
+	register("AL11", al, "AL10");
+	register("ALC10", alc);
+	register("ALC11", alc, "ALC10");
+	register("EXTThreadLocalContext", {
+		"alcGetThreadContext()J": alc["alcGetCurrentContext()J"],
+		"alcSetThreadContext(J)Z": alc["alcMakeContextCurrent(J)Z"]
+	});
+}
 function installJavaNioBuffers(ctx){var _R=ctx.regClass,_O=ctx.makeObj,_SF=ctx.setStaticField,_ND=ctx.nativeDefs;
 var rt=ctx.rt;
 var HOST_LE=(new Uint16Array(new Uint8Array([1,0]).buffer)[0]===1);
@@ -51266,6 +51380,9 @@ x=toNum(rt.invokeInterface(inst,_MCR+"sounds/SoundInstance","getX","()D",[]));
 y=toNum(rt.invokeInterface(inst,_MCR+"sounds/SoundInstance","getY","()D",[]));
 z=toNum(rt.invokeInterface(inst,_MCR+"sounds/SoundInstance","getZ","()D",[]));}catch(_eSxyz){}}
 try{em0.playSound(idStr,vol,pitch,x,y,z);}catch(_ePs){}}
+_R(_B3+"audio/Channel",{
+fields:{source:{get(){return this._sourceId;}}},
+methods:{"getSource()I"(){return this._sourceId;}}});
 _R(_MC+"sounds/ChannelAccess",{
 methods:{
 scheduleTick:NOOP_FN,createHandle:RET_NULL,executeOnChannels:NOOP_FN,clear:NOOP_FN}});
@@ -62943,6 +63060,9 @@ _MR+"entity/player/AvatarRenderer"],mapAll(["submit","render","extractRenderStat
 add(_MR+"fog/FogRenderer",mapAll(["setupFog","computeFogColor"],"fogSetup"));
 add(_MR+"ScreenEffectRenderer",mapAll(["submit","renderScreenEffect"],"screenEffectRender"));
 add([_MC+"sounds/SoundManager",_MC+"sounds/SoundEngine"],mapAll(["play","playDelayed"],"soundPlay"));
+add(_MC+"sounds/SoundEngine",{loadLibrary:"audioInit"});
+add(_B3+"audio/Channel",{setSelfPosition:"audioPosition",play:"audioPlay",
+linearAttenuation:["audioAttenuation","audioAttenuationEnd"]});
 add(_MS+"level/ServerLevel",{playSeededSound:"soundPlay"});
 /*early-init-v1*/
 // Mods are loaded into a running game, so the launcher mains never run again. Injections into them
@@ -63688,7 +63808,7 @@ MP_BLOCK_STATE=127,MP_USE_ON_CTX=128,MP_BLOCK_PLACE_CTX=129,MP_BLOCK_HIT=130,
 MP_PARTICLE_OPTS=131,MP_JSON_OBJ=132,MP_CHAT_BOUND=133,MP_PROTO_CHUNK=134,
 MP_EXPLOSION=135,MP_CLIENT_INFO=136,MP_SRV_GAME_PKT=137,MP_CONTAINER_MENU=138,
 MP_ITEM_ENTITY=139,MP_SERVER=140,MP_DIRECTION=141,MP_BLOCK_ENTITY=142,
-MP_LOGGER=143,MP_PLAYER_RENDER_STATE=144,MP_COMMON_LISTENER_COOKIE=145,MP_ENTITY_TYPE=146,MP_TOOLTIP_DISPLAY=147,MP_ADVANCEMENT_HOLDER=148,MP_CLIENT_TOOLTIP_LIST=149,MP_GAME_MODE=150,MP_GUI=151,MP_CLIENT_LANGUAGE=152,MP_CLIENT_INPUT=153,MP_CAMERA_TYPE=154,MP_CONNECTION=155,MP_COMBAT_TRACKER=156,MP_SERVER_LEVEL=157,MP_SPRITE_PREPS=158,MP_FLUID_STATE=159,MP_PLAYER_INFO=160,MP_UNBOUND_PROTOCOL=161,MP_PARSE_RESULTS=162,MP_CMD_SOURCE=163,MP_MOUSE_EVENT=164,MP_EQUIPMENT_SLOT=165,MP_INVENTORY=166,MP_OPTION_INSTANCE=167,MP_INTEGRATED_SERVER=168,MP_NOISE_GEN_SETTINGS=169,MP_HOLDER_GETTER=170,MP_REGISTRY_ACCESS=171,MP_ENTITY_EQUIPMENT=172,MP_PRINT_WRITER=173,MP_COMPLETABLE_FUTURE=174,MP_ABILITIES=175,MP_POSE_STACK=176,MP_SUBMIT_NODE=177,MP_MODEL_PART=178,MP_TOOLTIP_COMPONENT=179,MP_ENTITY_RENDERER_CTX=180,MP_GAME_PROFILE=181,MP_ENTITY=182,MP_ITEM_STACK_RENDER_STATE=183,MP_FOG_ENV=184,MP_FOG_TYPE=185,MP_SCORE_INFO=186,MP_FIRST_PERSON_RENDER_STATE=187,MP_SLOT=188,MP_SND_X=189,MP_SND_Y=190,MP_SND_Z=191,MP_SND_VOL=192,MP_SND_PITCH=193,MP_SND_SOURCE=194,MP_SND_EVENT=195,MP_SND_HOLDER=196,MP_EMPTY_ARGS=197,MP_TT_CTX=198,MP_TT_ADDER=199,MP_OPT_EMPTY=200,MP_COMP_GETTER=201,MP_JOPT_PARSER=202,MP_JOPT_SET=203,MP_SLP_KEY=204,MP_SLP_LEVEL=205;
+MP_LOGGER=143,MP_PLAYER_RENDER_STATE=144,MP_COMMON_LISTENER_COOKIE=145,MP_ENTITY_TYPE=146,MP_TOOLTIP_DISPLAY=147,MP_ADVANCEMENT_HOLDER=148,MP_CLIENT_TOOLTIP_LIST=149,MP_GAME_MODE=150,MP_GUI=151,MP_CLIENT_LANGUAGE=152,MP_CLIENT_INPUT=153,MP_CAMERA_TYPE=154,MP_CONNECTION=155,MP_COMBAT_TRACKER=156,MP_SERVER_LEVEL=157,MP_SPRITE_PREPS=158,MP_FLUID_STATE=159,MP_PLAYER_INFO=160,MP_UNBOUND_PROTOCOL=161,MP_PARSE_RESULTS=162,MP_CMD_SOURCE=163,MP_MOUSE_EVENT=164,MP_EQUIPMENT_SLOT=165,MP_INVENTORY=166,MP_OPTION_INSTANCE=167,MP_INTEGRATED_SERVER=168,MP_NOISE_GEN_SETTINGS=169,MP_HOLDER_GETTER=170,MP_REGISTRY_ACCESS=171,MP_ENTITY_EQUIPMENT=172,MP_PRINT_WRITER=173,MP_COMPLETABLE_FUTURE=174,MP_ABILITIES=175,MP_POSE_STACK=176,MP_SUBMIT_NODE=177,MP_MODEL_PART=178,MP_TOOLTIP_COMPONENT=179,MP_ENTITY_RENDERER_CTX=180,MP_GAME_PROFILE=181,MP_ENTITY=182,MP_ITEM_STACK_RENDER_STATE=183,MP_FOG_ENV=184,MP_FOG_TYPE=185,MP_SCORE_INFO=186,MP_FIRST_PERSON_RENDER_STATE=187,MP_SLOT=188,MP_SND_X=189,MP_SND_Y=190,MP_SND_Z=191,MP_SND_VOL=192,MP_SND_PITCH=193,MP_SND_SOURCE=194,MP_SND_EVENT=195,MP_SND_HOLDER=196,MP_EMPTY_ARGS=197,MP_TT_CTX=198,MP_TT_ADDER=199,MP_OPT_EMPTY=200,MP_COMP_GETTER=201,MP_JOPT_PARSER=202,MP_JOPT_SET=203,MP_SLP_KEY=204,MP_SLP_LEVEL=205,MP_AUDIO_VALUE=206;
 // Reference parameters no hook can supply are passed as null; counted per hook and type so the
 // parity harness can rank the gaps (Kotlin mods throw on a null non-null parameter).
 var MIXIN_NULL_PARAMS=Object.create(null);/*mp-ttctx-v1*/
@@ -63786,7 +63906,9 @@ codes[i]=MP_FOG_ENV;}else if(p==="Lnet/minecraft/world/level/material/FogType;")
 codes[i]=MP_FOG_TYPE;}else if(p==="Lnet/minecraft/world/inventory/Slot;"||p==="Lnet/minecraft/class_1735;"){
 codes[i]=MP_SLOT;}else if(p==="Lnet/minecraft/world/scores/ReadOnlyScoreInfo;"){
 codes[i]=MP_SCORE_INFO;}else if(p==="Lnet/minecraft/client/resources/sounds/SoundInstance;"||(hookName==="soundPlay"&&p==="Ljava/lang/Object;")){
-codes[i]=MP_SOUND;}else if(p==="Lnet/minecraft/network/protocol/game/ClientboundSoundPacket;"||p==="Lnet/minecraft/network/protocol/game/ClientboundSoundEntityPacket;"||p==="Lnet/minecraft/class_2767;"||p==="Lnet/minecraft/class_2765;"){
+codes[i]=MP_SOUND;}else if((hookName==="audioPosition"&&p==="Lnet/minecraft/world/phys/Vec3;")||
+((hookName==="audioAttenuation"||hookName==="audioAttenuationEnd")&&p==="F")){
+codes[i]=MP_AUDIO_VALUE;}else if(p==="Lnet/minecraft/network/protocol/game/ClientboundSoundPacket;"||p==="Lnet/minecraft/network/protocol/game/ClientboundSoundEntityPacket;"||p==="Lnet/minecraft/class_2767;"||p==="Lnet/minecraft/class_2765;"){
 codes[i]=MP_SOUND_PKT;}else if(p==="Lnet/minecraft/client/renderer/entity/state/EntityRenderState;"||
 p==="Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;"||
 p==="Lnet/minecraft/client/renderer/entity/state/HumanoidRenderState;"||
@@ -64139,6 +64261,7 @@ case MP_SCORE_INFO:
 val=(ev&&ev.scoreInfo)||ctx.makeObj(_MW+"scores/ReadOnlyScoreInfo",{_value:0});break;
 case MP_EMPTY_ARGS:
 val=makeObjectArray(ctx.rt,"Ljava/lang/String;",[]);break;
+case MP_AUDIO_VALUE: val=ev.value;break;
 case MP_SND_X:
 val=(ev&&ev.sound)?toNum(ev.sound._x):0;break;
 case MP_SND_Y:
@@ -68597,6 +68720,7 @@ try{
 installJavaLang(ctx);
 installJavaIoAndSystem(ctx);
 installJavaNioBuffers(ctx);
+installOpenAL(ctx);
 installJavaUtil(ctx);
 installGsonAndLoggers(ctx);
 installFabricAndBrigadier(ctx);
@@ -69474,6 +69598,35 @@ runEarlyInitMixins(rtArg){
 return runOnceInitHooks(rtArg,"earlyInit");},
 runLateInitMixins(rtArg){
 return runOnceInitHooks(rtArg,"lateInit");},
+// The compiled engine weaves Channel and SoundEngine directly. Only the
+// standalone translator needs events and a persistent receiver for @Shadow.
+dispatchAudioInit(){
+	const ctx=activeBridgeCtx;
+	if (!ctx || ctx.rt._engine || !root.WebcraftOpenAL) return;
+	if (["audioInit","audioPosition","audioPlay","audioAttenuation","audioAttenuationEnd"].some(name => hasRegisteredHooks(ctx,name))) {
+		root.WebcraftOpenAL.get();
+		fireHooks(ctx,"audioInit",{});
+	}
+},
+dispatchAudioChannel(source,event,x,y,z){
+	const ctx=activeBridgeCtx;
+	if (!ctx || ctx.rt._engine) return;
+	const al=root.WebcraftOpenAL.constants.AL10;
+	const name=event===al.AL_POSITION?"audioPosition":event===al.AL_PLAYING?"audioPlay":
+		event===al.AL_MAX_DISTANCE?"audioAttenuation":null;
+	if (!name || (!hasRegisteredHooks(ctx,name) && !(name==="audioAttenuation" && hasRegisteredHooks(ctx,"audioAttenuationEnd")))) return;
+	const peer=source.peer || (source.peer=ctx.makeObj(_B3+"audio/Channel",{_sourceId:source.id,source:source.id}));
+	const ev={_ctorReceiver:peer,value:name==="audioPosition"?makeVec3Obj(ctx,x,y,z):x};
+	fireHooks(ctx,name,ev);
+	if (name==="audioAttenuation") {
+		const distance=ev.returnValue;
+		if (Number.isFinite(distance) && distance>0) {
+			source.panner.maxDistance=distance;
+			ev.value=distance;
+		}
+		fireHooks(ctx,"audioAttenuationEnd",ev);
+	}
+},
 dispatchSoundPlay(soundId,volume,pitch,x,y,z,sourceName){
 if(!activeBridgeCtx||!hasRegisteredHooks(activeBridgeCtx,"soundPlay")){return false;}
 var ctx0=activeBridgeCtx;

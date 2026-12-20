@@ -108,6 +108,7 @@ PAGE_SCRIPTS = (
     "minecraft-web-auth-vault.js",
     "minecraft_blobstore.js",
     "minecraft-web-shell.js",
+    "minecraft-web-openal.js",
 )
 PACKED_SCRIPTS = (
     ("js_net", "minecraft-web-net.js"),
@@ -4357,7 +4358,7 @@ def shader_pack_bundle(folder):
 def _check_index_html():
     index_html = text(os.path.join(SRC, "index.html"))
     for needle in ("minecraft-web-auth-vault.js", "floatfloat(", "_frag_output_00", "classes263.wasm-runtime.js",
-                   "minecraft-web-mesh.js", "minecraft-web-simd-kernels.js",
+                   "minecraft-web-mesh.js", "minecraft-web-simd-kernels.js", "minecraft-web-openal.js",
                    "minecraft-web-jvm-translator.js", "minecraft-web-jvm-bridge.js",
                    "minecraft-web-modrinth.js", "WEAK_GPU_PIXEL_BUDGET",
                    "__minecraftEngineParts", "__minecraftEngineWanted", "engineBegin"):
