@@ -19543,17 +19543,16 @@ return p instanceof Uint8Array||p instanceof Int8Array||(Array.isArray(p)&&(p.le
 var sbPlayChRegEv=createFabricEvent(),sbPlayChUnregEv=createFabricEvent();
 var cbPlayChRegEv=createFabricEvent(),cbPlayChUnregEv=createFabricEvent();
 function makeNetPlayStatics(recvMap,sendTargetMap,isClient,isConfig){
+function storeReceiver(k,handler,inv,raw){
+recvMap[k]={modId:(rt&&rt.currentModId)?String(rt.currentModId):"",handler:handler,inv:inv,raw:!!raw};
+ctx._hookEpoch=((ctx._hookEpoch|0)+1)|0;
+return true;}
 function regRecv(a,b,c){
 var typeOrId=arguments.length>=3?b:a;
 var handler=arguments.length>=3?c:b;
 var k=netPayloadKey(typeOrId);
 if(!k||!handler){return false;}
-recvMap[k]={
-modId:(rt&&rt.currentModId)?String(rt.currentModId):"",
-handler:handler,
-inv:compileFastCallbackInvoker(rt,handler,["receive","accept"],null,2)};
-ctx._hookEpoch=((ctx._hookEpoch|0)+1)|0;
-return true;}
+return storeReceiver(k,handler,compileFastCallbackInvoker(rt,handler,["receive","accept"],null,2));}
 function unregRecv(a,b){
 var typeOrId=arguments.length>=2?b:a;
 var k=netPayloadKey(typeOrId);
@@ -19567,7 +19566,7 @@ return _O(_JU+"HashSet",{_arr:arr});}
 function parseIdStr(s){
 var idx=s.indexOf(":");
 return _O(_MRES+"Identifier",{_ns:idx>=0?s.slice(0,idx):"minecraft",_path:idx>=0?s.slice(idx+1):s});}
-return{
+var statics={
 registerGlobalReceiver:regRecv,
 unregisterGlobalReceiver:unregRecv,
 registerReceiver:regRecv,
@@ -19614,7 +19613,22 @@ var dec=decodePayloadFromBytes(codec,rtBytes);
 if(dec!=null){delivered=dec;}}}
 dispatchNetLoopback(sendTargetMap,delivered,targetCtx);}},
 getGlobalReceivers(){return mapKeysSet(recvMap);},
-getSendable(){return mapKeysSet(sendTargetMap);}};}
+getSendable(){return mapKeysSet(sendTargetMap);}};
+if(!isConfig){
+var channel=(isClient?_FC+"networking/v1/ClientPlayNetworking":_FA+"networking/v1/ServerPlayNetworking")+"$PlayChannelHandler";
+_R(channel,{isInterface:true,fallbackOnly:true});
+statics["registerGlobalReceiver(Lnet/minecraft/resources/Identifier;L"+channel+";)Z"]=function(id,handler){
+var k=netPayloadKey(id);
+if(!k||!handler||recvMap[k]){return false;}
+var receive=compileFastCallbackInvoker(rt,handler,"receive",null,isClient?4:5);
+return storeReceiver(k,handler,function(buf,context){
+if(isClient){
+var mc=context.client();
+receive(mc,mc.getConnection(),buf,context.responseSender());}
+else{
+var player=context.player();
+receive(context.server(),player,player.connection,buf,context.responseSender());}},true);};}
+return statics;}
 ctx._dispatchServerPacket=function(channelId,payloadOrBytes,senderInfo,senderUuid){
 if(!channelId){return false;}
 var key=String(channelId);
@@ -19623,7 +19637,7 @@ if(!rec||!rec.handler){return false;}
 var isCfg=!(ctx._netC2S&&ctx._netC2S[key]);
 var payloadObj=payloadOrBytes;
 if(isRawBytePayload(payloadOrBytes)){
-var codec=lookupPayloadCodec(true,isCfg,key);
+var codec=rec.raw?null:lookupPayloadCodec(true,isCfg,key);
 if(codec){
 var decoded=decodePayloadFromBytes(codec,payloadOrBytes);
 if(decoded==null){return false;}
@@ -19646,7 +19660,7 @@ if(!rec||!rec.handler){return false;}
 var isCfg=!(ctx._netS2C&&ctx._netS2C[key]);
 var payloadObj=payloadOrBytes;
 if(isRawBytePayload(payloadOrBytes)){
-var codec=lookupPayloadCodec(false,isCfg,key);
+var codec=rec.raw?null:lookupPayloadCodec(false,isCfg,key);
 if(codec){
 var decoded=decodePayloadFromBytes(codec,payloadOrBytes);
 if(decoded==null){return false;}
@@ -44695,7 +44709,7 @@ immuneTo:RET_THIS,eyeHeight:RET_THIS,passengerAttachments:RET_THIS,vehicleAttach
 disableSaving:RET_THIS,disableSummon:RET_THIS,spawnableFarFromPlayer:RET_THIS,notInPeaceful:RET_THIS,
 setTrackingRange(r){this._trackingRange=toInt(r);return this;},
 setUpdateInterval(u){this._updateInterval=toInt(u);return this;},
-setShouldReceiveVelocityUpdates:RET_THIS,alwaysUpdateVelocity(b){this._alwaysUpdateVelocity=toBool(b);return this;},
+alwaysUpdateVelocity(b){this._alwaysUpdateVelocity=toBool(b);return this;},
 canPotentiallyExecuteCommands(b){this._canPotentiallyExecuteCommands=toBool(b);return this;},
 fabric_setLivingEntityBuilder(b){this._fabricLivingBuilder=b||null;},
 fabric_setMobEntityBuilder(b){this._fabricMobBuilder=b||null;},
@@ -44709,6 +44723,7 @@ try{rt.invokeVirtual(this._fabricMobBuilder,"onBuild","(Lnet/minecraft/world/ent
 else if(this._fabricLivingBuilder&&rt&&typeof rt.invokeVirtual==="function"){
 try{rt.invokeVirtual(this._fabricLivingBuilder,"onBuild","(Lnet/minecraft/world/entity/EntityType;)V",[et]);}catch(eLivB){logHookErrorOnce(ctx,"FabricEntityType.livingBuild",idStr,eLivB);}}
 return et;}};
+entityTypeBuilderMethods.setShouldReceiveVelocityUpdates=entityTypeBuilderMethods.alwaysUpdateVelocity;
 var _fetApiPfx=_FA+"object/builder/v1/entity/FabricEntityType";
 var _fetImplPfx="net/fabricmc/fabric/impl/object/builder/FabricEntityTypeImpl";
 _R(_fetApiPfx,{isInterface:true,fallbackOnly:true});
@@ -44772,7 +44787,7 @@ getWidth(){return Math.fround(this._w||0.6);},
 getHeight(){return Math.fround(this._h||1.8);},
 clientTrackingRange(){return this._trackingRange!==undefined?(this._trackingRange|0):5;},
 updateInterval(){return this._updateInterval!==undefined?(this._updateInterval|0):3;},
-trackDeltas:RET_TRUE,
+trackDeltas:_B(function(){return this._alwaysUpdateVelocity!==false;}),
 canSummon:RET_TRUE,
 builtInRegistryHolder(){
 if(!this._holder){
@@ -47086,13 +47101,14 @@ _R(_MGC+"debug/DebugEntrySystemSpecs",{
 methods:{
 "<init>":NOOP_FN,
 display:NOOP_FN}});
+function setSaturationModifier(s){this._sat=Math.fround(toNum(s));return this;}
 _R(_MW+"food/FoodProperties$Builder",{
 methods:{
 "<init>"(){this._nut=0;this._sat=0;this._always=false;},
 nutrition(n){this._nut=toInt(n);return this;},
-saturationModifier(s){this._sat=toNum(s);return this;},
+saturationModifier:setSaturationModifier,saturationMod:setSaturationModifier,
 alwaysEdible(){this._always=true;return this;},
-build(){return _O(_MW+"food/FoodProperties",{_nutrition:this._nut|0,_saturation:Math.fround(this._sat||0),_canAlwaysEat:!!this._always});}}});
+build(){return _O(_MW+"food/FoodProperties",{_nutrition:this._nut|0,_saturation:Math.fround((this._nut|0)*(this._sat||0)*2),_canAlwaysEat:!!this._always});}}});
 _R(_MI+"component/Consumable",{
 statics:{CODEC:passthroughCodec,STREAM_CODEC:defaultStreamCodec},
 methods:{

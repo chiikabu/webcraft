@@ -75698,6 +75698,10 @@ if(c.methodDefs["tab"+tabD]===undefined){
 c.methodDefs["tab"+tabD]={name:"tab",descriptor:tabD,accessFlags:ACC_PUBLIC,code:null};
 here.set(c.name+".tab"+tabD,compiledFn(function(r,self){return self;}));}}
 if(c.name==="net/minecraft/world/food/FoodProperties$Builder"){
+const satD="(F)Lnet/minecraft/world/food/FoodProperties$Builder;";
+if(c.methodDefs["saturationMod"+satD]===undefined&&keysOf(ci).has("saturationModifier"+satD)){
+c.methodDefs["saturationMod"+satD]={name:"saturationMod",descriptor:satD,accessFlags:ACC_PUBLIC,code:null};
+here.set(c.name+".saturationMod"+satD,compiledFn(function(r,self,s){return r.invokeVirtual(self,"saturationModifier",satD,[s]);}));}
 const fbRet="()Lnet/minecraft/world/food/FoodProperties$Builder;";
 if(c.methodDefs["meat"+fbRet]===undefined){
 c.methodDefs["meat"+fbRet]={name:"meat",descriptor:fbRet,accessFlags:ACC_PUBLIC,code:null};
@@ -77339,6 +77343,15 @@ const regKey=r.getStatic("net/minecraft/core/registries/Registries","ENTITY_TYPE
 const rk=r.invokeStatic("net/minecraft/resources/ResourceKey","create","(Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/resources/Identifier;)Lnet/minecraft/resources/ResourceKey;",[regKey,ident]);
 return r.invokeVirtual(self,"build",bNew,[rk]);}));}
 const auvD="(Z)Lnet/minecraft/world/entity/EntityType$Builder;";
+if(c.methodDefs["setShouldReceiveVelocityUpdates"+auvD]===undefined){
+const noDeltas="()Lnet/minecraft/world/entity/EntityType$Builder;";
+c.methodDefs["setShouldReceiveVelocityUpdates"+auvD]={name:"setShouldReceiveVelocityUpdates",descriptor:auvD,accessFlags:ACC_PUBLIC,code:null};
+here.set(c.name+".setShouldReceiveVelocityUpdates"+auvD,compiledFn(function(r,self,enabled){
+// 26.3 defaults to tracking deltas. Use the field when exported so a later true can undo false.
+const field=c._engFields.get("trackDeltas\0Z");
+if(field!==undefined&&fGet[field]>=0&&fSet[field]>=0)r.putField(self,c.name,"trackDeltas","Z",enabled);
+else if(!enabled&&keysOf(ci).has("dontTrackDeltas"+noDeltas))r.invokeVirtual(self,"dontTrackDeltas",noDeltas,_EA);
+return self;}));}
 if(c.methodDefs["alwaysUpdateVelocity"+auvD]===undefined){
 c.methodDefs["alwaysUpdateVelocity"+auvD]={name:"alwaysUpdateVelocity",descriptor:auvD,accessFlags:ACC_PUBLIC,code:null};
 here.set(c.name+".alwaysUpdateVelocity"+auvD,compiledFn(function(r,self){return self;}));}}
@@ -82829,9 +82842,68 @@ const sc=rt._resolveClassNoInit(c.superName);
 if(sc&&walk(sc,d+1))return true;}
 return false;};
 return walk(clsObj,0);};
+// Before 1.20.5 a play channel carried the remaining packet bytes, without a length prefix.
+function bridgePlayChannel(cls,isClient){
+const owner=cls.name,channel=owner+"$PlayChannelHandler",handler=owner+"$PlayPayloadHandler",context=owner+"$Context";
+const net="net/fabricmc/fabric/api/networking/v1/",registry=net+"PayloadTypeRegistry";
+const payload="net/minecraft/network/protocol/common/custom/CustomPacketPayload",type=payload+"$Type";
+const codec="net/minecraft/network/codec/StreamCodec",buf="net/minecraft/network/FriendlyByteBuf";
+const legacy="(Lnet/minecraft/resources/Identifier;L"+channel+";)Z",modern="(L"+type+";L"+handler+";)Z";
+const name="registerGlobalReceiver";
+if(cls.methodDefs[name+legacy]||!cls.methodDefs[name+modern])return;
+const raw="webcraft/compat/PlayChannelPayload",rawCodec=raw+"$Codec";
+if(!rt.nativeClasses.has(raw)){
+rt.registerNativeClass(raw,{engine:true,interfaces:[payload],methods:{
+["type()L"+type+";"](){return this._type;}}});
+rt.registerNativeClass(rawCodec,{engine:true,interfaces:[codec],methods:{
+["cast()L"+codec+";"](){return this;},
+"decode(Ljava/lang/Object;)Ljava/lang/Object;"(input){
+// Fabric may dispatch after the network buffer has been released.
+const size=rt.invokeVirtual(input,"readableBytes","()I",_EA);
+const copy=rt.invokeVirtual(input,"readBytes","(I)Lio/netty/buffer/ByteBuf;",[size]);
+return{__cls:raw,_type:this._type,_buf:rt.newInstance(buf,"(Lio/netty/buffer/ByteBuf;)V",[copy])};},
+"encode(Ljava/lang/Object;Ljava/lang/Object;)V"(output,packet){
+const b=packet._buf;
+const start=rt.invokeVirtual(b,"readerIndex","()I",_EA),size=rt.invokeVirtual(b,"readableBytes","()I",_EA);
+rt.invokeVirtual(output,"writeBytes","(Lio/netty/buffer/ByteBuf;II)L"+buf+";",[b,start,size]);}}});}
+function channelType(r,id){
+const reg=r.invokeStatic(registry,isClient?"clientboundPlay":"serverboundPlay","()L"+registry+";",_EA);
+// PayloadTypeRegistryImpl retains codecs after unregistration. Only reuse our own raw codec.
+const entry=r.invokeVirtual(reg,"get","(Lnet/minecraft/resources/Identifier;)L"+payload+"$TypeAndCodec;",[id]);
+if(entry!=null){
+if(r.invokeVirtual(entry,"codec","()L"+codec+";",_EA).__cls!==rawCodec)return null;
+return r.invokeVirtual(entry,"type","()L"+type+";",_EA);}
+const t=r.newInstance(type,"(Lnet/minecraft/resources/Identifier;)V",[id]);
+r.invokeInterface(reg,registry,"register","(L"+type+";L"+codec+";)L"+payload+"$TypeAndCodec;",[t,{__cls:rawCodec,_type:t}]);
+return t;}
+const recv="(L"+payload+";L"+context+";)V";
+const oldRecv=(isClient?"(Lnet/minecraft/client/Minecraft;Lnet/minecraft/client/multiplayer/ClientPacketListener;":
+"(Lnet/minecraft/server/MinecraftServer;Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/server/network/ServerGamePacketListenerImpl;")+"L"+buf+";L"+net+"PacketSender;)V";
+cls.methodDefs[name+legacy]={name,descriptor:legacy,accessFlags:ACC_PUBLIC|ACC_STATIC,code:null};
+cls.methods[name+legacy]=_mkCompiledFn(function(r,id,listener){
+const t=channelType(r,id);
+if(t===null)return 0;
+const proxy={__cls:handler,__interfaces:[handler],__samName:"receive",__samMethodMap:{["receive"+recv]:true},__jsCallable:function(packet,ctx){
+const sender=r.invokeInterface(ctx,context,"responseSender","()L"+net+"PacketSender;",_EA);
+if(isClient){
+const mc=r.invokeInterface(ctx,context,"client","()Lnet/minecraft/client/Minecraft;",_EA);
+const conn=r.invokeVirtual(mc,"getConnection","()Lnet/minecraft/client/multiplayer/ClientPacketListener;",_EA);
+r.invokeInterface(listener,channel,"receive",oldRecv,[mc,conn,packet._buf,sender]);
+}else{
+const server=r.invokeInterface(ctx,context,"server","()Lnet/minecraft/server/MinecraftServer;",_EA);
+const player=r.invokeInterface(ctx,context,"player","()Lnet/minecraft/server/level/ServerPlayer;",_EA);
+const conn=r.getField(player,"net/minecraft/server/level/ServerPlayer","connection","Lnet/minecraft/server/network/ServerGamePacketListenerImpl;");
+r.invokeInterface(listener,channel,"receive",oldRecv,[server,player,conn,packet._buf,sender]);}}};
+return r.invokeStatic(owner,name,modern,[t,proxy]);});}
+const clientPlay="net/fabricmc/fabric/api/client/networking/v1/ClientPlayNetworking";
+const serverPlay="net/fabricmc/fabric/api/networking/v1/ServerPlayNetworking";
+for(const owner of [clientPlay,serverPlay]){
+const channel=owner+"$PlayChannelHandler";
+if(!rt.nativeClasses.has(channel))rt.registerNativeClass(channel,{engine:true,fallbackOnly:true,isInterface:true});}
 rt._onDefineClass=function(clsObj){
 if(!clsObj||clsObj.isNative||clsObj.isInterface||clsObj._eng!==undefined)return;
 const mDefs=clsObj.methodDefs||{};
+if(clsObj.name===clientPlay||clsObj.name===serverPlay)bridgePlayChannel(clsObj,clsObj.name===clientPlay);
 // 1.21 RecipeSerializer was an interface; 26.3 turned it into a final record. Strip from interfaces so WASM peer registration succeeds; Registry.register wraps it.
 const RS_CLS="net/minecraft/world/item/crafting/RecipeSerializer";
 const rsIdx=_IA(clsObj.interfaces)?clsObj.interfaces.indexOf(RS_CLS):-1;

@@ -330,6 +330,195 @@ test("adopted 1.20 CompoundTag, Identifier, Entity, and GuiGraphicsExtractor shi
     assert.deepEqual(blitCall.slice(2), [10, 20, 0, 0, 16, 16, 256, 256]);
 });
 
+test("Forge 1.20 builder calls preserve velocity tracking and pass the unscaled food modifier to 26.3", () => {
+    const T = makeCtx().EaglerJvmTranslator;
+    const entity = "net/minecraft/world/entity/EntityType$Builder";
+    const food = "net/minecraft/world/food/FoodProperties$Builder";
+    const table = {
+        allocs: [],
+        strings: [entity, "trackDeltas", "Z", food, "saturationModifier", "(F)L" + food + ";"],
+        classes: [
+            [0, -1, 1, 0, [], [], [1, 2, 2, 3]],
+            [3, -1, 1, 0, [], [4, 5, 1, 1], []],
+        ],
+    };
+    const rt = T.createRuntime({ engine: { table, classBytes: () => null, ported: {} } });
+    rt._engine.attach({
+        x_thread: () => ({}), c_0: () => ({}), x_initializeClass() {},
+        t__I_0(_slot, self) { return self.trackDeltas; },
+        t_I_V_0(_slot, self, value) { self.trackDeltas = value; },
+        t_F_L_0(_slot, self, value) { self.modifier = value; return self.builder; },
+    });
+    const builder = rt._engine.imports.wrap(0, { trackDeltas: 1 });
+    for (const enabled of [0, 1]) {
+        assert.equal(rt.invokeVirtual(builder, "setShouldReceiveVelocityUpdates", "(Z)L" + entity + ";", [enabled]), builder);
+        assert.equal(builder.__e.trackDeltas, enabled);
+    }
+    for (const name of ["saturationModifier", "saturationMod"]) {
+        const live = {};
+        live.builder = rt._engine.imports.wrap(1, live);
+        assert.equal(rt.invokeVirtual(live.builder, name, "(F)L" + food + ";", [0.375]), live.builder);
+        assert.equal(live.modifier, 0.375);
+    }
+});
+
+test("stand-in builders apply the legacy velocity flag and calculate food saturation once at build time", () => {
+    const ctx = makeCtx(true);
+    const rt = ctx.EaglerJvmTranslator.getSharedRuntime();
+    const entity = "net/minecraft/world/entity/EntityType";
+    const builder = rt.invokeStatic(entity + "$Builder", "createNothing",
+        "(Lnet/minecraft/world/entity/MobCategory;)L" + entity + "$Builder;", [null]);
+    for (const enabled of [0, 1]) {
+        assert.equal(rt.invokeVirtual(builder, "setShouldReceiveVelocityUpdates", "(Z)L" + entity + "$Builder;", [enabled]), builder);
+        const type = rt.invokeVirtual(builder, "build", "(Lnet/minecraft/resources/ResourceKey;)L" + entity + ";", [null]);
+        assert.equal(rt.invokeVirtual(type, "trackDeltas", "()Z", []), enabled);
+    }
+
+    const food = "net/minecraft/world/food/FoodProperties";
+    function saturation(name) {
+        const b = rt.newInstance(food + "$Builder", "()V", []);
+        assert.equal(rt.invokeVirtual(b, name, "(F)L" + food + "$Builder;", [0.375]), b);
+        rt.invokeVirtual(b, "nutrition", "(I)L" + food + "$Builder;", [6]);
+        const built = rt.invokeVirtual(b, "build", "()L" + food + ";", []);
+        return rt.invokeVirtual(built, "saturation", "()F", []);
+    }
+    assert.equal(saturation("saturationModifier"), 4.5);
+    assert.equal(saturation("saturationMod"), saturation("saturationModifier"));
+});
+
+test("Fabric 1.20 play receivers register through the 26.3 payload API and receive raw channel bytes", () => {
+    const T = makeCtx(true).EaglerJvmTranslator;
+    const rt = T.engineMods({ side: "client", table: { allocs: [], strings: [], classes: [] }, jars: [] }).runtime;
+    const api = "net/fabricmc/fabric/api/";
+    const net = api + "networking/v1/";
+    const payload = "net/minecraft/network/protocol/common/custom/CustomPacketPayload";
+    const codec = "net/minecraft/network/codec/StreamCodec";
+    const buf = "net/minecraft/network/FriendlyByteBuf";
+    const id = { __cls: "net/minecraft/resources/Identifier" };
+    const ptr = net + "PayloadTypeRegistry";
+    const clientbound = { __cls: ptr };
+    const serverbound = { __cls: ptr };
+    rt.registerNativeClass(payload + "$Type", { engine: true, methods: {
+        "<init>(Lnet/minecraft/resources/Identifier;)V"(channel) { this.channel = channel; },
+    } });
+    rt.registerNativeClass(ptr, { engine: true, staticMethods: {
+        clientboundPlay: () => clientbound, serverboundPlay: () => serverbound,
+    }, methods: {
+        get(channel) { return this.entry?.type.channel === channel ? this.entry : null; },
+        ["register(L" + payload + "$Type;L" + codec + ";)L" + payload + "$TypeAndCodec;"](type, stream) {
+            assert.equal(type.channel, id);
+            assert.equal(this.entry, undefined, "duplicate codec registration");
+            return this.entry = { __cls: payload + "$TypeAndCodec", type, stream };
+        },
+    } });
+    rt.registerNativeClass(payload + "$TypeAndCodec", { engine: true, methods: {
+        codec() { return this.stream; }, type() { return this.type; },
+    } });
+    rt.registerNativeClass(buf, { engine: true, methods: {
+        "<init>(Lio/netty/buffer/ByteBuf;)V"(copy) { this.bytes = copy.bytes; },
+        readableBytes() { return this.bytes.length; },
+        "readBytes(I)Lio/netty/buffer/ByteBuf;"(n) { return { __cls: "io/netty/buffer/ByteBuf", bytes: this.bytes.splice(0, n) }; },
+        readerIndex() { return 0; },
+        ["writeBytes(Lio/netty/buffer/ByteBuf;II)L" + buf + ";"](src, i, n) { this.bytes.push(...src.bytes.slice(i, i + n)); return this; },
+        readByte() { return this.bytes.shift(); },
+    } });
+    const mc = { __cls: "net/minecraft/client/Minecraft" };
+    const clientListener = { __cls: "net/minecraft/client/multiplayer/ClientPacketListener" };
+    rt.registerNativeClass(mc.__cls, { engine: true, methods: { getConnection: () => clientListener } });
+    const server = { __cls: "net/minecraft/server/MinecraftServer" };
+    const player = { __cls: "net/minecraft/server/level/ServerPlayer", connection: { __cls: "net/minecraft/server/network/ServerGamePacketListenerImpl" } };
+    const sender = { __cls: net + "PacketSender" };
+    for (const client of [true, false]) {
+        const owner = client ? api + "client/networking/v1/ClientPlayNetworking" : net + "ServerPlayNetworking";
+        const registry = client ? clientbound : serverbound;
+        const modern = "(L" + payload + "$Type;L" + owner + "$PlayPayloadHandler;)Z";
+        const legacy = T.remapCompatUtf8("(Lnet/minecraft/resources/ResourceLocation;L" + owner + "$PlayChannelHandler;)Z", true, false);
+        const cls = rt.defineClass({ name: owner, superName: "java/lang/Object", interfaces: [], accessFlags: 1,
+            fields: [], cp: [], methods: [{ name: "registerGlobalReceiver", descriptor: modern, accessFlags: 9 }] });
+        let receiver;
+        cls.methods["registerGlobalReceiver" + modern] = (type, handler) => {
+            assert.equal(type.channel, id);
+            assert.ok(registry.entry, "Fabric checks the payload type before accepting a handler");
+            if (receiver) return 0;
+            receiver = handler;
+            return 1;
+        };
+        const args = client ? [mc, clientListener] : [server, player, player.connection];
+        const receive = "receive(" + args.map(a => "L" + a.__cls + ";").join("") + "L" + buf + ";L" + sender.__cls + ";)V";
+        let received;
+        const handler = { __cls: owner + "$PlayChannelHandler", __samName: "receive",
+            __samMethodMap: { [receive]: true }, __jsCallable(...values) { received = values; } };
+        assert.equal(rt.invokeStatic(owner, "registerGlobalReceiver", legacy, [id, handler]), 1);
+        assert.equal(rt.invokeStatic(owner, "registerGlobalReceiver", legacy, [id, handler]), 0);
+        assert.equal(rt._resolveClassNoInit(handler.__cls).isInterface, true);
+
+        const wire = { __cls: buf, bytes: [42, 17] };
+        const packet = rt.invokeInterface(registry.entry.stream, codec, "decode", "(Ljava/lang/Object;)Ljava/lang/Object;", [wire]);
+        assert.equal(rt.invokeInterface(packet, payload, "type", "()L" + payload + "$Type;", []), registry.entry.type);
+        assert.equal(wire.bytes.length, 0);
+        rt.invokeInterface(registry.entry.stream, codec, "encode", "(Ljava/lang/Object;Ljava/lang/Object;)V", [wire, packet]);
+        assert.deepEqual(wire.bytes, [42, 17], "legacy channels have no extra length prefix");
+        const context = owner + "$Context";
+        rt.registerNativeClass(context, { engine: true, methods: {
+            client: () => mc, server: () => server, player: () => player, responseSender: () => sender,
+        } });
+        rt.invokeInterface(receiver, owner + "$PlayPayloadHandler", "receive", "(L" + payload + ";L" + context + ";)V", [packet, { __cls: context }]);
+        assert.deepEqual(received.slice(0, -2), args);
+        assert.equal(received.at(-1), sender);
+        assert.equal(rt.invokeVirtual(received.at(-2), "readByte", "()B", []), 42);
+        assert.equal(rt.invokeVirtual(received.at(-2), "readByte", "()B", []), 17);
+
+        // A channel already owned by a typed codec must not acquire a raw receiver.
+        receiver = null;
+        registry.entry.stream = { __cls: "test/TypedCodec" };
+        assert.equal(rt.invokeStatic(owner, "registerGlobalReceiver", legacy, [id, handler]), 0);
+        assert.equal(receiver, null);
+    }
+});
+
+test("stand-in Fabric play receivers dispatch the 1.20 arguments without changing modern callbacks", () => {
+    const rt = makeCtx(true).EaglerJvmTranslator.getSharedRuntime();
+    const api = "net/fabricmc/fabric/api/";
+    const client = api + "client/networking/v1/ClientPlayNetworking";
+    const server = api + "networking/v1/ServerPlayNetworking";
+    const ctx = rt.__bridgeCtx;
+    const id = ctx.parseIdentifier("compat:channel");
+    // A codec registered for configuration must not decode a raw play packet with the same ID.
+    const registry = api + "networking/v1/PayloadTypeRegistry";
+    const config = rt.invokeStatic(registry, "clientboundConfiguration", "()L" + registry + ";", []);
+    config.register({ _id: id }, { decode: () => ({ __cls: "test/ConfigPayload" }) });
+    for (const owner of [client, server]) {
+        const desc = "(Lnet/minecraft/resources/Identifier;L" + owner + "$PlayChannelHandler;)Z";
+        let args;
+        const handler = { __cls: owner + "$PlayChannelHandler", receive(...values) { args = values; } };
+        assert.equal(rt.invokeStatic(owner, "registerGlobalReceiver", desc, [id, handler]), 1);
+        assert.equal(rt.invokeStatic(owner, "registerGlobalReceiver", desc, [id, handler]), 0);
+        if (owner === client) {
+            assert.equal(ctx._dispatchClientPacket("compat:channel", [37]), true);
+            assert.equal(args.length, 4);
+            assert.equal(args[0].__cls, "net/minecraft/client/Minecraft");
+            assert.equal(args[1].__cls, "net/minecraft/client/multiplayer/ClientPacketListener");
+        } else {
+            const player = ctx.makeObj("net/minecraft/server/level/ServerPlayer", {});
+            assert.equal(ctx._dispatchServerPacket("compat:channel", [37], { player }), true);
+            assert.equal(args.length, 5);
+            assert.equal(args[1], player);
+            assert.equal(args[2], player.connection);
+        }
+        assert.equal(rt.invokeVirtual(args.at(-2), "readByte", "()B", []), 37);
+        assert.equal(args.at(-1).__cls, api + "networking/v1/PacketSender");
+    }
+    const modern = "(Lnet/minecraft/network/protocol/common/custom/CustomPacketPayload$Type;L" + client + "$PlayPayloadHandler;)Z";
+    let received;
+    const type = { _id: ctx.parseIdentifier("compat:modern") };
+    assert.equal(rt.invokeStatic(client, "registerGlobalReceiver", modern, [type, { receive(...args) { received = args; } }]), 1);
+    const packet = { __cls: "test/ModernPayload" };
+    assert.equal(ctx._dispatchClientPacket("compat:modern", packet), true);
+    assert.equal(received.length, 2);
+    assert.equal(received[0], packet);
+    assert.equal(received[1].__cls, client + "$Context");
+});
+
 test("1.20 EntityRenderer & EntityModel subclasses auto-bridge to 26.3 EntityRenderState", () => {
     const ctx = makeCtx(true);
     const T = ctx.EaglerJvmTranslator;
