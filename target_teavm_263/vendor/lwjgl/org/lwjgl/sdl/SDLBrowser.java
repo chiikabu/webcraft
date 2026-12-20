@@ -641,7 +641,7 @@ public final class SDLBrowser {
 
 	static void stopTextInput() {
 		if (textField != null) {
-			setTextInput(null);
+			clearTextInput();
 			textField = null;
 		}
 		textInputActive = false;
@@ -655,6 +655,11 @@ public final class SDLBrowser {
 	@JSBody(params = {"sink"}, script = "var web = window.MinecraftWeb;"
 		+ " return web && web.setTextInput ? web.setTextInput(sink) : null;")
 	private static native JSObject setTextInput(TextSink sink);
+
+	// Never pass null to a @JSFunctor parameter: TeaVM WASM-GC calls asFunction(null) and traps.
+	@JSBody(script = "var web = window.MinecraftWeb;"
+		+ " if (web && web.setTextInput) { web.setTextInput(null); }")
+	private static native void clearTextInput();
 
 	private static void onTextInput(String text, boolean editing) {
 		if (!active || !textInputActive) {
