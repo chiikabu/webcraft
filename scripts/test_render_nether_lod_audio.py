@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regression tests for shader clouds, Nether mob spawning, WebLOD masking,
+"""Regression tests for shader clouds and hand lighting, Nether mob spawning, WebLOD masking,
 audio voice management, and terrain/F3 crosshair/glint rendering fixes.
 """
 
@@ -111,6 +111,70 @@ class TestCloudQuant {{
             p = Path(tmp) / "TestCloudQuant.java"
             p.write_text(fixture, encoding="utf-8")
             subprocess.run([java, "-ea", str(p)], check=True)
+
+
+class ShaderHandLightTests(unittest.TestCase):
+    def test_hand_light_is_scoped_to_submission(self):
+        patch = patch_inserted_text("patches/twins/net/minecraft/client/renderer/GameRenderer.json")
+        # The submit call and finally keyword are copied from vanilla source.
+        save = patch.index("int savedLight = avatar.lightCoords;")
+        apply = patch.index("ShaderPacks.handLightCoords(savedLight);")
+        restore = patch.index("avatar.lightCoords = savedLight")
+        self.assertLess(save, apply)
+        self.assertLess(apply, restore)
+
+    def test_dynamic_hand_light_java(self):
+        java = find_java()
+        if not java:
+            self.skipTest("JDK required")
+        src = ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web/shaderpack"
+        uniforms = (src / "ShaderUniforms.java").read_text(encoding="utf-8")
+        packs = (src / "ShaderPacks.java").read_text(encoding="utf-8")
+        flags = re.findall(r"private boolean needs\w+ = true;", uniforms)
+        mark = re.search(r"private void markUniformNeeded\(.*?\n\t\}", uniforms, re.S)
+        light = re.search(r"\bint handLightCoords\(.*?\n\t\}", uniforms, re.S)
+        hook = re.search(r"public static int handLightCoords\(.*?\n\t\}", packs, re.S)
+        self.assertIsNotNone(mark)
+        self.assertIsNotNone(light)
+        self.assertIsNotNone(hook)
+        fixture = """
+class TestHandLight {
+    static boolean active = true;
+    static boolean isActive() { return active; }
+    static Uniforms uniforms = new Uniforms();
+    static class Slot { float[] value = new float[1]; }
+    static class Uniforms {
+        Slot s_heldBlockLightValue = new Slot(), s_heldBlockLightValue2 = new Slot();
+        """ + "\n".join([*flags, mark.group(0), light.group(0)]) + """
+    }
+    """ + hook.group(0) + """
+    public static void main(String[] args) {
+        uniforms.s_heldBlockLightValue2.value[0] = 14;
+        uniforms.needsHeldLight = false;
+        uniforms.markUniformNeeded("nightVision");
+        assert handLightCoords(0) == 0 : "unrelated player uniform";
+        uniforms.markUniformNeeded("heldBlockLightValue2");
+        assert handLightCoords(0) == 224 : "offhand torch, unlit main arm";
+        assert handLightCoords(0x00900030) == 0x009000E0 : "preserve sky light";
+        assert handLightCoords(0x005000F0) == 0x005000F0 : "brighter world light";
+        uniforms.s_heldBlockLightValue.value[0] = 15;
+        assert handLightCoords(0) == 240 : "strongest source wins, no addition";
+        uniforms.s_heldBlockLightValue2.value[0] = 0;
+        uniforms.needsHeldLight = false;
+        uniforms.markUniformNeeded("heldBlockLightValue");
+        assert handLightCoords(0) == 240 : "main hand only";
+        active = false;
+        assert handLightCoords(0) == 0 : "pack off or broken";
+        active = true;
+        uniforms.s_heldBlockLightValue.value[0] = 0;
+        assert handLightCoords(0) == 0 : "empty hands";
+    }
+}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "TestHandLight.java"
+            path.write_text(fixture, encoding="utf-8")
+            subprocess.run([java, "-ea", str(path)], check=True)
 
 
 class NetherMobSpawningTests(unittest.TestCase):

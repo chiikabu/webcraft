@@ -1283,7 +1283,7 @@
         {
           "path": "target_teavm_263/src/main/java/net/minecraft/client/renderer/GameRenderer.java",
           "edits": "twins/net/minecraft/client/renderer/GameRenderer.json",
-          "sha256": "fc712dfa4ded51118dcfee3d6303c2c68f4b95e148ea98ab5cf94827ec501fe0"
+          "sha256": "885ee822c290d7c12394b485aafc73d33472b660b994587ce9ebf232fe2dc058"
         }
       ]
     },

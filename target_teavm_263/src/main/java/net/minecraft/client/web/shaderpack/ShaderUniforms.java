@@ -372,6 +372,7 @@ public final class ShaderUniforms {
 	private boolean needsEyeLight = true;
 	private boolean needsAtlasSize = true;
 	private boolean needsPlayerUniforms = true;
+	private boolean needsHeldLight = true;
 
 	// 20 Hz throttle for centerDepthSmooth raycast + block-pos cache for biome lookup
 	private long lastCenterDepthNanos;
@@ -622,6 +623,7 @@ public final class ShaderUniforms {
 		this.needsEyeLight = false;
 		this.needsAtlasSize = false;
 		this.needsPlayerUniforms = false;
+		this.needsHeldLight = false;
 		if (activeNames != null) {
 			for (String name : activeNames) {
 				this.markUniformNeeded(name);
@@ -725,9 +727,11 @@ public final class ShaderUniforms {
 			case "nightVision":
 			case "blindness":
 			case "darknessFactor":
+				this.needsPlayerUniforms = true;
+				break;
 			case "heldBlockLightValue":
 			case "heldBlockLightValue2":
-				this.needsPlayerUniforms = true;
+				this.needsHeldLight = true;
 				break;
 			default:
 				break;
@@ -1012,6 +1016,16 @@ public final class ShaderUniforms {
 		return current + (target - current) * k;
 	}
 
+	/** The vanilla hand pass uses packed UV2, while the pack takes light levels in 0..15. */
+	int handLightCoords(final int lightCoords) {
+		if (!this.needsHeldLight) {
+			return lightCoords;
+		}
+		int held = (int) Math.max(this.s_heldBlockLightValue.value[0], this.s_heldBlockLightValue2.value[0]);
+		int block = Math.min(15, held) << 4;
+		return block > (lightCoords & 0xFF) ? (lightCoords & ~0xFF) | block : lightCoords;
+	}
+
 	private static float heldBlockLight(final ItemStack stack) {
 		if (stack == null || stack.isEmpty()) {
 			return 0.0F;
@@ -1277,8 +1291,6 @@ public final class ShaderUniforms {
 			float nightVision = 0.0F;
 			float blindness = 0.0F;
 			float darkness = 0.0F;
-			float heldLightMain = 0.0F;
-			float heldLightOff = 0.0F;
 			if (player != null) {
 				MobEffectInstance nv = player.getEffect(MobEffects.NIGHT_VISION);
 				if (nv != null) {
@@ -1292,8 +1304,6 @@ public final class ShaderUniforms {
 				if (dk != null) {
 					darkness = dk.getBlendFactor(player, partial);
 				}
-				heldLightMain = heldBlockLight(player.getMainHandItem());
-				heldLightOff = heldBlockLight(player.getOffhandItem());
 				write1(this.s_is_on_ground, player.onGround() ? 1.0F : 0.0F);
 				write1(this.s_is_sneaking, player.isShiftKeyDown() ? 1.0F : 0.0F);
 				write1(this.s_is_sprinting, player.isSprinting() ? 1.0F : 0.0F);
@@ -1323,8 +1333,10 @@ public final class ShaderUniforms {
 			write1(this.s_nightVision, nightVision);
 			write1(this.s_blindness, blindness);
 			write1(this.s_darknessFactor, darkness);
-			write1(this.s_heldBlockLightValue, heldLightMain);
-			write1(this.s_heldBlockLightValue2, heldLightOff);
+		}
+		if (this.needsHeldLight) {
+			write1(this.s_heldBlockLightValue, player == null ? 0.0F : heldBlockLight(player.getMainHandItem()));
+			write1(this.s_heldBlockLightValue2, player == null ? 0.0F : heldBlockLight(player.getOffhandItem()));
 		}
 		write1(this.s_darknessLightFactor, 0.0F);
 		write1(this.s_screenBrightness, mc.options.gamma().get().floatValue());

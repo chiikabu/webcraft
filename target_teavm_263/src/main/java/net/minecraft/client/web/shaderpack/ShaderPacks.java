@@ -435,6 +435,11 @@ public final class ShaderPacks {
 		return runtime != null && !runtime.broken();
 	}
 
+	/** Hands draw after the pack's final pass, so carry its held light into the vanilla lightmap. */
+	public static int handLightCoords(final int lightCoords) {
+		return isActive() && uniforms != null ? uniforms.handLightCoords(lightCoords) : lightCoords;
+	}
+
 	public static boolean active() {
 		return isActive();
 	}
