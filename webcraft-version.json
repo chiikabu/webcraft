@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.50",
+  "version": "26.3.3-beta.51",
   "minecraftVersion": "26.3",
   "releaseDate": "2026-12-19",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
@@ -8,6 +8,14 @@
   "offlineHtmlUrl": "https://chiikabu.moe/minecraft/download",
   "offlineSilentHtmlUrl": "https://chiikabu.moe/minecraft/download-silent",
   "releases": [
+    {
+      "version": "26.3.3-beta.51",
+      "date": "2026-12-19",
+      "changes": [
+        "Added a 45-second timeout to WebGL2 shader linking so stalled shader loads return to vanilla instead of hanging.",
+        "Cached reflection proxy method lookups and default-method dispatch to reduce per-frame overhead in Punchy."
+      ]
+    },
     {
       "version": "26.3.3-beta.50",
       "date": "2026-12-19",
