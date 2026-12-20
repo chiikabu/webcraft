@@ -14672,6 +14672,10 @@ const _ihInvokeDefault=function(proxy,method,args){
 if(proxy==null)throw _mEx(_NPE,"proxy is null");
 if(method==null)throw _mEx(_NPE,"method is null");
 if(!proxy.__proxyHandler)throw _mEx(_IAE,"not a proxy instance");
+const pClsKey=proxy.__cls||"";
+let mCache=method._ihDefCache;
+let entry=mCache&&pClsKey?mCache.get(pClsKey):null;
+if(!entry){
 const owner=method._owner?rt.resolveClassName(method._owner):null;
 const ownerCls=owner?rt._resolveClassNoInit(owner):null;
 if(!ownerCls||!ownerCls.isInterface||(((method._accessFlags||0)&(0x0001|ACC_ABSTRACT|ACC_STATIC))!==0x0001)){
@@ -14679,20 +14683,25 @@ throw _mEx(_IAE,"not a default method: "+(owner||"")+"."+(method._name||""));}
 if(!_iio(proxy,owner)){
 throw _mEx(_IAE,"proxy does not implement "+owner);}
 const desc=method._descriptor||"()V";
-const pd=parseMethodDescriptor(desc);
-const argLen=args?args.length:0;
-if(argLen!==pd.params.length){
-throw _mEx(_IAE,"wrong number of arguments: expected "+pd.params.length+", got "+argLen);}
-const callArgs=unboxReflectArgs(desc,args);
+const pd=method._cachedPd||(method._cachedPd=parseMethodDescriptor(desc));
 let targetIface=owner;
 const pIfaces=proxy.__proxyInterfaces;
 if(pIfaces){
 for(let i=0;i<pIfaces.length;i++){
 const pi=rt.resolveClassName(pIfaces[i]);
 if(pi&&rt._isAssignableFrom(pi,targetIface))targetIface=pi;}}
-const res=_isp(proxy,targetIface,method._name,desc,callArgs);
-if(pd.ret==="V")return null;
-let out=rt._adaptValue(res,pd.ret,_LO);
+entry={targetIface,name:method._name,desc,pd,nParams:pd.params.length};
+if(pClsKey){
+if(!mCache)mCache=method._ihDefCache=new Map();
+mCache.set(pClsKey,entry);}}
+const argLen=args?args.length:0;
+if(argLen!==entry.nParams){
+throw _mEx(_IAE,"wrong number of arguments: expected "+entry.nParams+", got "+argLen);}
+const callArgs=entry.nParams===0?_EA:unboxReflectArgs(entry.desc,args);
+const res=_isp(proxy,entry.targetIface,entry.name,entry.desc,callArgs);
+const ret=entry.pd.ret;
+if(ret==="V")return null;
+let out=rt._adaptValue(res,ret,_LO);
 if(typeof out==="boolean")out=out?rt._boolTrue:rt._boolFalse;
 else if(typeof out==="number")out=rt._boxDouble(out);
 else if(typeof out==="bigint")out=rt._boxLong(out);
@@ -51572,12 +51581,13 @@ for(let i=0;i<ifacesArr.length;i++){
 const c=ifacesArr[i];
 if(c)ifaceNames.push(this.resolveClassName(classObjInternalName(c)));}
 const pCls=this._getOrCreateProxyClass(ifaceNames);
+const mCache=pCls._proxyMethodCache||(pCls._proxyMethodCache=Object.create(null));
 return{
 __cls:pCls.name,
 __interfaces:ifaceNames,
 __proxyHandler:handler,
 __proxyInterfaces:ifaceNames,
-__methodCache:Object.create(null),
+__methodCache:mCache,
 h:handler};},
 _invokeReflectProxy(proxy,owner,name,desc,rawArgs){
 const cacheKey=name+desc;
@@ -51610,12 +51620,14 @@ break;}}}
 if(!mDef&&ic&&ic.interfaces){
 for(let i=0;i<ic.interfaces.length;i++)queue.push(ic.interfaces[i]);}}}
 methodObj=this._makeReflectMethod(declOwner,mDef||{name,descriptor:desc,accessFlags:0x0401,annotations:[]});
+methodObj._cachedPd=parseMethodDescriptor(desc);
 if(proxy.__methodCache)proxy.__methodCache[cacheKey]=methodObj;}
-const pd=parseMethodDescriptor(desc);
+const pd=methodObj._cachedPd||(methodObj._cachedPd=parseMethodDescriptor(desc));
 let boxedArgs=null;
-if(pd.params.length>0){
-boxedArgs=this._newObjectArray(_OBJ,pd.params.length);
-for(let i=0;i<pd.params.length;i++){
+const nParams=pd.params.length;
+if(nParams>0){
+boxedArgs=this._newObjectArray(_OBJ,nParams);
+for(let i=0;i<nParams;i++){
 boxedArgs[i]=this._adaptValue(rawArgs[i],pd.params[i],_LO);}}
 const res=this.invokeInterface(
 proxy.__proxyHandler,

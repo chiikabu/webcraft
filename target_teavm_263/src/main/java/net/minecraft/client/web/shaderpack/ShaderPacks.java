@@ -1027,6 +1027,7 @@ public final class ShaderPacks {
 		boolean streamingStarted;
 		boolean userSetShadowRes;
 		boolean userSetShadowDist;
+		long phase2StartedMs;
 	}
 
 	private static Job job;
@@ -1046,6 +1047,7 @@ public final class ShaderPacks {
 	private static final int RAM_CACHE_MAX_ENTRIES = 3;
 	private static final int IDB_MAX_ENTRIES = 12;
 	private static final long IDB_LOOKUP_TIMEOUT_MS = 1500L;
+	private static final long LINK_TIMEOUT_MS = 45_000L;
 	private static int nextIdbToken;
 
 	/** Small in-memory LRU cache (Overworld/Nether/End; capped to 1 on low-end/Chromebook) so dimension switches hit RAM in ~1 ms. */
@@ -1359,8 +1361,20 @@ public final class ShaderPacks {
 					j.phase = 2;
 				}
 			} else if (j.phase == 2) {
+				if (j.phase2StartedMs == 0L) {
+					j.phase2StartedMs = System.currentTimeMillis();
+				}
 				int started = j.runtime.linksStarted();
 				int done = j.runtime.linksDone();
+				if (done < started && System.currentTimeMillis() - j.phase2StartedMs >= LINK_TIMEOUT_MS) {
+					job = null;
+					j.runtime.log().add("shader link timed out after " + (LINK_TIMEOUT_MS / 1000L) + "s (" + done + "/" + started + ")");
+					lastLog.addAll(j.runtime.log());
+					j.runtime.close();
+					maybeResyncGlState();
+					fail(j.name, "shader link timed out (" + done + "/" + started + " programs)");
+					return;
+				}
 				progress(j, "Loading: the graphics driver has built " + done + " of " + started + " programs");
 				if (ShaderPackRuntime.parallelRepair && !j.repaired && (j.repairing || done >= started)) {
 					// repair the programs the driver rejected, a few per frame; their new links then run together
