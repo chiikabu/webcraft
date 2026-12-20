@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.53",
+  "version": "26.3.3-beta.54",
   "minecraftVersion": "26.3",
   "releaseDate": "2026-12-20",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
@@ -8,6 +8,15 @@
   "offlineHtmlUrl": "https://chiikabu.moe/minecraft/download",
   "offlineSilentHtmlUrl": "https://chiikabu.moe/minecraft/download-silent",
   "releases": [
+    {
+      "version": "26.3.3-beta.54",
+      "date": "2026-12-20",
+      "changes": [
+        "Added OpenAL EFX support (EXTEfx, ALC_EXT_EFX, 4 auxiliary sends) on top of WebAudio with biquad filters and stereo ConvolverNode reverb buses.",
+        "Unblocked Sound Physics Remastered so it can be installed in the browser.",
+        "Added CJK (Chinese, Japanese, Korean) IME composition support for chat and text fields on desktop and mobile."
+      ]
+    },
     {
       "version": "26.3.3-beta.53",
       "date": "2026-12-20",
