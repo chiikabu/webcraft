@@ -2268,7 +2268,14 @@ def check_css_and_java_mod_sources() -> list:
     assert "pendingTagKeys" in sbids_src and "short_grass" in sbids_src, "ShaderBlockIds.java missing Phase-9 legacy aliases / pendingTagKeys rebuild"
 
     # Phase 6, 7, 8 & 9 TitleScreen, Chromebook defaults, Shader/WebGPU depth & scissor, Image 4/5 & Touch fixes
-    ts_twin = (REPO / "target_teavm_263" / "src" / "main" / "java" / "net" / "minecraft" / "client" / "gui" / "screens" / "TitleScreen.java").read_text(encoding="utf-8")
+    def _read_twin_or_patch(java_rel: str, patch_rel: str) -> str:
+        p = REPO / java_rel
+        return (p if p.is_file() else REPO / patch_rel).read_text(encoding="utf-8")
+
+    ts_twin = _read_twin_or_patch(
+        "target_teavm_263/src/main/java/net/minecraft/client/gui/screens/TitleScreen.java",
+        "patches/twins/net/minecraft/client/gui/screens/TitleScreen.json",
+    )
     assert "/ webcraft " not in ts_twin, "TitleScreen.java must NOT display repo version suffix '/ webcraft '"
     for cs_sym in ("CreditsScreen.authorButton", "CreditsScreen.guard", "CreditsScreen.line"):
         assert cs_sym in ts_twin, f"TitleScreen.java must preserve {cs_sym}"
@@ -2277,9 +2284,15 @@ def check_css_and_java_mod_sources() -> list:
         assert wmain_sym in webmain_src, f"WebMain.java missing Phase-6/7/9 symbol: {wmain_sym}"
     wcbq_src = (MODS_JAVA_DIR.parent / "WebChunkBuildQueue.java").read_text(encoding="utf-8")
     assert "MAX_BUDGET_MS = 12" in wcbq_src, "WebChunkBuildQueue.java missing restored MAX_BUDGET_MS = 12"
-    cl_twin = (REPO / "target_teavm_263" / "src" / "main" / "java" / "net" / "minecraft" / "client" / "resources" / "language" / "ClientLanguage.java").read_text(encoding="utf-8")
+    cl_twin = _read_twin_or_patch(
+        "target_teavm_263/src/main/java/net/minecraft/client/resources/language/ClientLanguage.java",
+        "patches/twins/net/minecraft/client/resources/language/ClientLanguage.json",
+    )
     assert "web263DefaultDeprecated" in cl_twin and ".renamed()" in cl_twin, "ClientLanguage.java missing guarded deprecated.renamed() handling (selectWorld.allowCommands)"
-    cm_twin = (REPO / "target_teavm_263" / "src" / "main" / "java" / "net" / "minecraft" / "client" / "renderer" / "texture" / "CubeMapTexture.java").read_text(encoding="utf-8")
+    cm_twin = _read_twin_or_patch(
+        "target_teavm_263/src/main/java/net/minecraft/client/renderer/texture/CubeMapTexture.java",
+        "patches/twins/net/minecraft/client/renderer/texture/CubeMapTexture.json",
+    )
     assert "pendingEvictForWorld" in cm_twin and "tickDeferredWorldEvict" in cm_twin, "CubeMapTexture.java missing deferred world panorama eviction"
     llt_patch = (REPO / "patches" / "port263" / "net" / "minecraft" / "client" / "multiplayer" / "LevelLoadTracker.json").read_text(encoding="utf-8")
     assert "hasExplicitFocus" in llt_patch, "LevelLoadTracker.json missing explicit chunk-cache center guard"
