@@ -7,6 +7,9 @@
 	if (!root || root.WebcraftUpdater) { return; }
 
 	var LS_IGNORED = "webcraft.updater.ignoredVersion";
+	var LS_PENDING = "webcraft.ota.pendingBoot";
+	var DEFAULT_OTA = "https://chiikabu.moe/dl/ota/manifest.json";
+	var DEFAULT_GITHUB = "https://github.com/chiikabu/webcraft";
 	var DEFAULT_FEED = "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json";
 	var DEFAULT_DOWNLOAD = "https://chiikabu.moe/minecraft/download";
 	var DEFAULT_OFFLINE_HTML = "https://chiikabu.moe/minecraft/download";
@@ -136,10 +139,25 @@
 		return out;
 	}
 
+	function isHostedHttp() {
+		return typeof location !== "undefined" && (location.protocol === "http:" || location.protocol === "https:");
+	}
+
+	function isFileProtocol() {
+		return typeof location !== "undefined" && location.protocol === "file:";
+	}
+
+	function canUpdateInPlace() {
+		try {
+			return !!(isFileProtocol() && readMeta("webcraft-ota-pubkey") && root.__webcraftOtaCrypto &&
+				typeof indexedDB !== "undefined" && indexedDB && state.otaManifestUrl);
+		} catch (e) { return false; }
+	}
+
 	function isOfflineBuild() {
 		try {
 			if (root.__minecraftOfflineMode) { return true; }
-			if (typeof location !== "undefined" && location.protocol === "file:") { return true; }
+			if (isFileProtocol()) { return true; }
 			if (typeof document !== "undefined" && document.getElementById && (document.getElementById("p-wasm") || document.getElementById("p-xz"))) {
 				return true;
 			}
@@ -149,6 +167,8 @@
 
 	function isSilentBuild() {
 		try {
+			// The bootloader chooses the variant before any sound index is decoded.
+			if (canUpdateInPlace()) { return !readMeta("minecraft-has-sfx"); }
 			if (root.__minecraftHasSounds === false) { return true; }
 			if (root.__minecraftHasSounds === true) { return false; }
 			var buildMeta = readMeta("minecraft-build", "").toLowerCase();
@@ -170,13 +190,32 @@
 		if (ctrl) { opts.signal = ctrl.signal; }
 		// Publish the shared check promise before calling any host-provided fetch shim.
 		return Promise.resolve().then(function () { return fetch(url, opts); }).then(function (resp) {
-			if (timer) { clearTimeout(timer); }
 			if (!resp || !resp.ok) { throw new Error("HTTP " + (resp ? resp.status : 0)); }
 			return resp.json();
-		}, function (err) {
+		}).finally(function () {
 			if (timer) { clearTimeout(timer); }
-			throw err;
 		});
+	}
+
+	async function configuredRelay() {
+		try {
+			if (!root.MinecraftWebModrinth && typeof root.__minecraftEnsureModrinth === "function") {
+				await root.__minecraftEnsureModrinth();
+			}
+			var module = root.MinecraftWebModrinth;
+			if (module && typeof module.hasConfiguredRelay === "function" && module.hasConfiguredRelay() &&
+				typeof module.relayFetchOtaBytes === "function") return module;
+		} catch (e) {}
+		return null;
+	}
+
+	function httpsUrl(value, fallback, host) {
+		try {
+			var url = new URL(value);
+			if (url.protocol === "https:" && !url.username && !url.password &&
+				(!host || url.host === host)) return url.href;
+		} catch (e) {}
+		return fallback;
 	}
 
 	var currentVersion = root.__webcraftVersion || readMeta("webcraft-version", "26.3.1");
@@ -184,6 +223,8 @@
 	var configuredDownload = root.__webcraftDownloadUrl || readMeta("webcraft-download-url", DEFAULT_DOWNLOAD);
 	var configuredOfflineHtml = root.__webcraftOfflineHtmlUrl || readMeta("webcraft-offline-url", DEFAULT_OFFLINE_HTML);
 	var configuredOfflineSilentHtml = root.__webcraftOfflineSilentHtmlUrl || readMeta("webcraft-offline-silent-url", DEFAULT_OFFLINE_SILENT_HTML);
+	var configuredOta = httpsUrl(readMeta("webcraft-ota-url"), DEFAULT_OTA);
+	var configuredGithub = httpsUrl(readMeta("webcraft-github-url"), DEFAULT_GITHUB, "github.com");
 
 	var state = {
 		checked: false,
@@ -196,6 +237,8 @@
 		downloadUrl: configuredDownload,
 		offlineHtmlUrl: configuredOfflineHtml,
 		offlineSilentHtmlUrl: configuredOfflineSilentHtml,
+		otaManifestUrl: configuredOta,
+		githubUrl: configuredGithub,
 		ignored: false,
 		error: ""
 	};
@@ -208,6 +251,7 @@
 	var promptRequested = false;
 	// What a started update is doing, shown on that screen.
 	var statusNote = "";
+	var applying = false;
 
 	function syncGlobals() {
 		root.__webcraftUpdateAvailable = !!state.available;
@@ -246,6 +290,8 @@
 			return false;
 		}
 		var remoteVer = manifest.version.trim();
+		state.otaManifestUrl = httpsUrl(manifest.otaManifestUrl, configuredOta);
+		state.githubUrl = httpsUrl(manifest.githubUrl, configuredGithub, "github.com");
 		var cmp = compareVersions(remoteVer, currentVersion);
 		if (!(cmp > 0)) {
 			state.available = false;
@@ -280,11 +326,7 @@
 		var custom = getQueryParam("updateurl");
 		if (custom) { return [custom]; }
 		var urls = [];
-		var hosted = false;
-		try {
-			hosted = typeof location !== "undefined" && (location.protocol === "http:" || location.protocol === "https:");
-		} catch (e) {}
-		if (hosted && !isOfflineBuild()) {
+		if (isHostedHttp()) {
 			try {
 				var localUrl = new URL("webcraft-version.json", location.href);
 				localUrl.searchParams.set("t", String(Date.now()));
@@ -324,20 +366,34 @@
 		forcePrompt = !!forceShow;
 		state.error = "";
 
-		function tryIndex(idx) {
-			if (idx >= urls.length) { return null; }
-			return fetchJsonWithTimeout(urls[idx], FETCH_TIMEOUT_MS).then(function (data) {
-				if (data && typeof data.version === "string" && parseVersion(data.version)) {
-					return data;
+		async function fetchFeed() {
+			// Checks are direct first. Load the optional tunnel only after all feeds fail.
+			for (var pass = 0; pass < 2; pass++) {
+				var relay = pass ? await configuredRelay() : null;
+				if (pass && !relay) break;
+				for (var url of urls) {
+					try {
+						var data;
+						if (relay) {
+							var res = await relay.relayFetchOtaBytes(url, { timeoutMs: FETCH_TIMEOUT_MS, maxBytes: 1048576 });
+							if (!(res.status >= 200 && res.status < 300)) continue;
+							data = JSON.parse(new TextDecoder().decode(res.bytes));
+						} else {
+							data = await fetchJsonWithTimeout(url, FETCH_TIMEOUT_MS);
+						}
+						if (data && typeof data.version === "string" && parseVersion(data.version)) {
+							state.error = "";
+							return data;
+						}
+					} catch (err) {
+						state.error = err && err.message ? String(err.message) : "Network error";
+					}
 				}
-				return tryIndex(idx + 1);
-			}, function (err) {
-				state.error = err && err.message ? String(err.message) : "Network error";
-				return tryIndex(idx + 1);
-			});
+			}
+			return null;
 		}
 
-		checkingPromise = tryIndex(0).then(function (manifest) {
+		checkingPromise = fetchFeed().then(function (manifest) {
 			state.checking = false;
 			state.checked = true;
 			checkingPromise = null;
@@ -376,56 +432,200 @@
 		});
 	}
 
+	async function fetchOtaResource(url, opts) {
+		var relay = await configuredRelay();
+		var progress = opts.onProgress || function () {};
+		if (relay) {
+			try {
+				progress("relay", 0);
+				var result = await relay.relayFetchOtaBytes(url, {
+					maxBytes: opts.maxBytes, timeoutMs: opts.timeoutMs,
+					onProgress: function (n) { progress("relay", n); }
+				});
+				if (result.status >= 200 && result.status < 300 && result.bytes.length <= opts.maxBytes) {
+					progress("relay", result.bytes.length);
+					return result.bytes;
+				}
+			} catch (e) {}
+		}
+		progress("direct", 0);
+		var ctrl = typeof AbortController === "function" ? new AbortController() : null;
+		var timer = ctrl && setTimeout(function () { ctrl.abort(); }, opts.timeoutMs);
+		try {
+			var resp = await fetch(url, { mode: "cors", cache: "no-store", signal: ctrl && ctrl.signal });
+			if (!resp.ok) throw new Error("HTTP " + resp.status);
+			if (!resp.body || typeof resp.body.getReader !== "function") {
+				var bytes = new Uint8Array(await resp.arrayBuffer());
+				if (bytes.length > opts.maxBytes) throw new Error("oversized response");
+				progress("direct", bytes.length);
+				return bytes;
+			}
+			var reader = resp.body.getReader(), out = new Uint8Array(opts.maxBytes), offset = 0;
+			for (;;) {
+				var part = await reader.read();
+				if (part.done) return out.subarray(0, offset);
+				if (offset + part.value.length > out.length) {
+					if (ctrl) ctrl.abort();
+					throw new Error("oversized response");
+				}
+				out.set(part.value, offset);
+				offset += part.value.length;
+				progress("direct", offset);
+			}
+		} finally { clearTimeout(timer); }
+	}
+
+	function writeTransaction(db, stores, write) {
+		return new Promise(function (resolve, reject) {
+			var tx = db.transaction(stores, "readwrite");
+			tx.oncomplete = function () { resolve(); };
+			tx.onabort = function () { reject(tx.error || new Error("OTA storage transaction aborted")); };
+			try { write(tx); } catch (e) { tx.abort(); reject(e); }
+		});
+	}
+
+	async function installChunks(db, manifest, variant, chunks, baseUrl) {
+		var crypto = root.__webcraftOtaCrypto, store = root.__webcraftOtaStore;
+		var active = root.__webcraftOtaActive;
+		var embedded = active ? active.embeddedHashes : JSON.parse(readMeta("webcraft-ota-hashes", "{}"));
+		var needed = new Map(), total = 0, done = 0;
+		for (const [id, chunk] of Object.entries(chunks)) {
+			const hash = chunk.sha256;
+			const current = active && active.chunks[id] ? active.chunks[id].sha256 : embedded[id];
+			// Only the original HTML survives storage eviction. Recheck cached
+			// chunks even when the currently running version used the same hash.
+			if (hash === embedded[id] || needed.has(hash)) continue;
+			needed.set(hash, chunk);
+			const cached = await store.get(db, "chunks", hash);
+			if (cached) {
+				const bytes = cached instanceof Uint8Array ? cached : new Uint8Array(cached);
+				if (bytes.length === chunk.size && crypto.sha256Hex(bytes) === hash) {
+					needed.set(hash, null);
+					continue;
+				}
+			}
+			if (current === hash) statusNote = "Restoring missing update data...";
+			total += chunk.size;
+		}
+		function progress(via, n) {
+			statusNote = (via === "relay" ? "Updating via relay" : "Updating directly") +
+				" (" + ((done + n) / 1e6).toFixed(1) + " / " + (total / 1e6).toFixed(1) + " MB)...";
+		}
+		for (const [digest, part] of needed) {
+			if (!part) continue;
+			const raw = await fetchOtaResource(new URL(part.path, baseUrl).href, {
+				maxBytes: part.size, timeoutMs: 120000, onProgress: progress
+			});
+			if (raw.length !== part.size) throw new Error("chunk size mismatch");
+			if (crypto.sha256Hex(raw) !== digest) throw new Error("chunk SHA-256 mismatch");
+			await writeTransaction(db, "chunks", function (tx) {
+				tx.objectStore("chunks").put(raw, digest);
+			});
+			done += raw.length;
+		}
+
+		// Activation and pruning must commit together. Recheck the key set
+		// inside the transaction in case another tab also finished an update.
+		await writeTransaction(db, ["meta", "chunks"], function (tx) {
+			var cache = tx.objectStore("chunks"), keys = cache.getAllKeys();
+			keys.onsuccess = function () {
+				var present = new Set(keys.result);
+				for (var key of needed.keys()) {
+					if (!present.has(key)) { tx.abort(); return; }
+				}
+				for (var old of present) {
+					if (!needed.has(old)) cache.delete(old);
+				}
+				tx.objectStore("meta").put({ ...manifest, variant }, "active");
+			};
+		});
+	}
+
+	function openDownload(url, filename) {
+		try {
+			var a = document.createElement("a");
+			a.href = url;
+			a.target = "_blank";
+			a.rel = "noopener noreferrer";
+			if (filename) a.download = filename;
+			document.body.appendChild(a);
+			try { a.click(); } finally { document.body.removeChild(a); }
+		} catch (e) {
+			try { root.open(url, "_blank", "noopener,noreferrer"); } catch (e2) {}
+		}
+	}
+
+	function reloadUpdated(url) {
+		var shell = root.MinecraftWeb;
+		if (shell && shell.inWorld) {
+			statusNote = "Update ready. Exit the world and reload to finish.";
+			return;
+		}
+		if (shell && typeof shell.allowUnload === "function") shell.allowUnload();
+		if (url) location.replace(url);
+		else location.reload();
+	}
+
+	async function applyInPlaceOtaUpdate() {
+		applying = true;
+		try {
+			statusNote = "Checking signed update...";
+			var baseUrl = state.otaManifestUrl;
+			var bytes = await fetchOtaResource(baseUrl, { maxBytes: 65536, timeoutMs: FETCH_TIMEOUT_MS });
+			var manifest = JSON.parse(new TextDecoder().decode(bytes));
+			var parsed = root.__webcraftOtaCrypto.verifyManifest(manifest, readMeta("webcraft-ota-pubkey"));
+			if (!parsed) throw new Error("invalid Ed25519 signature");
+			var variant = isSilentBuild() ? "silent" : "sound";
+			var store = root.__webcraftOtaStore;
+			var data = store.variantData(parsed, variant, currentVersion);
+			var db = await store.open();
+			try {
+				await installChunks(db, manifest, variant, data.chunks, baseUrl);
+			} finally { db.close(); }
+			setIgnoredVersion("");
+			try {
+				localStorage.removeItem(LS_PENDING);
+				localStorage.removeItem("minecraft-offline-cache.shards_v1");
+			} catch (e) {}
+			await clearCacheStore("minecraft-offline-cache");
+			statusNote = "Updated to v" + parsed.version + "! Reloading...";
+			reloadUpdated();
+		} catch (err) {
+			var reason = String(err && err.message || "unknown error").slice(0, 80);
+			statusNote = "In-place update failed (" + reason + "). Opening GitHub page...";
+			applying = false;
+			openDownload(state.githubUrl || DEFAULT_GITHUB);
+		}
+	}
+
 	function applyUpdate() {
-		var offline = isOfflineBuild();
-		if (offline) {
+		if (applying) return;
+		if (canUpdateInPlace()) return applyInPlaceOtaUpdate();
+		if (!isHostedHttp() && isOfflineBuild()) {
 			var silent = isSilentBuild();
 			var targetUrl = silent
 				? (state.offlineSilentHtmlUrl || DEFAULT_OFFLINE_SILENT_HTML)
 				: (state.offlineHtmlUrl || state.downloadUrl || DEFAULT_DOWNLOAD);
 			statusNote = "Replace the existing HTML file (same name and folder) to keep saves and Microsoft login.";
-			try {
-				var a = document.createElement("a");
-				a.href = targetUrl;
-				a.target = "_blank";
-				a.rel = "noopener noreferrer";
-				if (/\.html(?:[?#]|$)/i.test(targetUrl)) {
-					a.download = (silent ? "webcraft-silent-" : "webcraft-") + state.latestVersion + ".html";
-				}
-				document.body.appendChild(a);
-				a.click();
-				document.body.removeChild(a);
-			} catch (e) {
-				try { window.open(targetUrl, "_blank", "noopener,noreferrer"); } catch (e2) {}
-			}
+			var filename = /\.html(?:[?#]|$)/i.test(targetUrl)
+				? (silent ? "webcraft-silent-" : "webcraft-") + state.latestVersion + ".html" : "";
+			openDownload(targetUrl, filename);
 			return;
 		}
+		applying = true;
 		statusNote = "Clearing cached assets and reloading v" + state.latestVersion + "...";
 		try {
-			if (typeof localStorage !== "undefined") {
-				localStorage.removeItem("minecraft-web.shards_v1");
-				localStorage.removeItem("minecraft-offline-cache.shards_v1");
-				localStorage.removeItem(LS_IGNORED);
-			}
+			localStorage.removeItem("minecraft-web.shards_v1");
+			localStorage.removeItem("minecraft-offline-cache.shards_v1");
+			localStorage.removeItem(LS_IGNORED);
 		} catch (e) {}
-		Promise.all([
+		return Promise.all([
 			clearCacheStore("minecraft-web"),
 			clearCacheStore("minecraft-offline-cache")
 		]).then(function () {
-			try {
-				if (window.MinecraftWeb && typeof window.MinecraftWeb.allowUnload === "function") {
-					window.MinecraftWeb.allowUnload();
-				} else {
-					window.__minecraftUnloadArmed = false;
-				}
-			} catch (e0) {}
-			try {
-				var u = new URL(location.href);
-				u.searchParams.set("updated", state.latestVersion || String(Date.now()));
-				location.replace(u.href);
-			} catch (e) {
-				location.reload();
-			}
+			var u = new URL(location.href);
+			u.searchParams.set("updated", state.latestVersion || String(Date.now()));
+			reloadUpdated(u.href);
 		});
 	}
 
@@ -461,7 +661,12 @@
 				offlineSilentHtmlUrl: state.offlineSilentHtmlUrl,
 				isSilent: isSilentBuild(),
 				ignored: state.ignored,
-				isOffline: isOfflineBuild(),
+				isOffline: isOfflineBuild() && !isHostedHttp() && !canUpdateInPlace(),
+				isOfflineFile: isOfflineBuild(),
+				canInPlaceUpdate: canUpdateInPlace(),
+				otaActive: !!root.__webcraftOtaActive,
+				otaManifestUrl: state.otaManifestUrl,
+				githubUrl: state.githubUrl,
 				note: statusNote,
 				error: state.error
 			};
@@ -485,7 +690,12 @@
 			setTimeout(function () { checkNow(false); }, 150);
 		};
 		if (root.MinecraftWeb && typeof root.MinecraftWeb.on === "function") {
-			root.MinecraftWeb.on("title", runInitialCheck);
+			root.MinecraftWeb.on("title", function () {
+				if (root.__webcraftOtaActive) {
+					try { localStorage.removeItem(LS_PENDING); } catch (e) {}
+				}
+				runInitialCheck();
+			});
 		}
 		if (typeof setTimeout === "function") {
 			setTimeout(runInitialCheck, 4500);

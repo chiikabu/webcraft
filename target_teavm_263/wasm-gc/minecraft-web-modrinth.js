@@ -36,6 +36,10 @@
 		"cdn.modrinth.com": 1,
 		"cdn-raw.modrinth.com": 1
 	};
+	var ALLOWED_OTA_HOSTS = new Set([
+		"chiikabu.moe", "www.chiikabu.moe", "raw.githubusercontent.com",
+		"github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"
+	]);
 	var ALLOWED_MRPACK_HOSTS = {
 		"cdn.modrinth.com": 1,
 		"cdn-raw.modrinth.com": 1,
@@ -3035,6 +3039,30 @@
 			}
 			return res;
 		});
+	}
+
+	function hasConfiguredRelay() {
+		return listRelays().length > 0;
+	}
+
+	async function relayFetchOtaBytes(urlStr, opts) {
+		var url = new URL(urlStr);
+		var limits = {
+			timeoutMs: opts && opts.timeoutMs,
+			maxBytes: opts && opts.maxBytes,
+			onProgress: opts && opts.onProgress
+		};
+		for (var hop = 0; ; hop++) {
+			if (url.protocol !== "https:" || url.port || url.username || url.password || !ALLOWED_OTA_HOSTS.has(url.hostname)) {
+				throw new Error("Blocked OTA relay destination");
+			}
+			var res = await api._crypto.relayHttpGetOnce(url.href, limits);
+			if ([301, 302, 303, 307, 308].indexOf(res.status) < 0 || !res.headers.location) {
+				return { status: res.status, bytes: toUint8Array(res.body), headers: res.headers };
+			}
+			if (hop === 3) { throw new Error("Too many OTA redirects"); }
+			url = new URL(res.headers.location, url);
+		}
 	}
 
 	function relayOnlyHttpGet(urlStr, opts, redirectsLeft) {
@@ -8584,6 +8612,8 @@
 	}
 
 	var api = {
+		hasConfiguredRelay: hasConfiguredRelay,
+		relayFetchOtaBytes: relayFetchOtaBytes,
 		getRelayStatus: getRelayStatus,
 		getRouteMode: getRouteMode,
 		setRouteMode: setRouteMode,

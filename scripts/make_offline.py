@@ -99,6 +99,7 @@ import wsc03
 import wsc04
 import wsc05
 import offline_lang
+import ota_sign
 from mod_engine import offline as offline_engine
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -645,34 +646,306 @@ CRITICAL_BOOT_CSS = (
 
 P_BOOT_BOOTSTRAP = r""""use strict";
 (async function () {
+	// FIPS 180-4. SHA-256 uses the high halves of the first 64 SHA-512
+	// constants. Keep its hot path in 32-bit arithmetic for large game packs.
+	const IV = [
+		0x6a09e667f3bcc908n, 0xbb67ae8584caa73bn, 0x3c6ef372fe94f82bn, 0xa54ff53a5f1d36f1n,
+		0x510e527fade682d1n, 0x9b05688c2b3e6c1fn, 0x1f83d9abfb41bd6bn, 0x5be0cd19137e2179n
+	];
+	const K = [
+		0x428a2f98d728ae22n, 0x7137449123ef65cdn, 0xb5c0fbcfec4d3b2fn, 0xe9b5dba58189dbbcn,
+		0x3956c25bf348b538n, 0x59f111f1b605d019n, 0x923f82a4af194f9bn, 0xab1c5ed5da6d8118n,
+		0xd807aa98a3030242n, 0x12835b0145706fben, 0x243185be4ee4b28cn, 0x550c7dc3d5ffb4e2n,
+		0x72be5d74f27b896fn, 0x80deb1fe3b1696b1n, 0x9bdc06a725c71235n, 0xc19bf174cf692694n,
+		0xe49b69c19ef14ad2n, 0xefbe4786384f25e3n, 0x0fc19dc68b8cd5b5n, 0x240ca1cc77ac9c65n,
+		0x2de92c6f592b0275n, 0x4a7484aa6ea6e483n, 0x5cb0a9dcbd41fbd4n, 0x76f988da831153b5n,
+		0x983e5152ee66dfabn, 0xa831c66d2db43210n, 0xb00327c898fb213fn, 0xbf597fc7beef0ee4n,
+		0xc6e00bf33da88fc2n, 0xd5a79147930aa725n, 0x06ca6351e003826fn, 0x142929670a0e6e70n,
+		0x27b70a8546d22ffcn, 0x2e1b21385c26c926n, 0x4d2c6dfc5ac42aedn, 0x53380d139d95b3dfn,
+		0x650a73548baf63den, 0x766a0abb3c77b2a8n, 0x81c2c92e47edaee6n, 0x92722c851482353bn,
+		0xa2bfe8a14cf10364n, 0xa81a664bbc423001n, 0xc24b8b70d0f89791n, 0xc76c51a30654be30n,
+		0xd192e819d6ef5218n, 0xd69906245565a910n, 0xf40e35855771202an, 0x106aa07032bbd1b8n,
+		0x19a4c116b8d2d0c8n, 0x1e376c085141ab53n, 0x2748774cdf8eeb99n, 0x34b0bcb5e19b48a8n,
+		0x391c0cb3c5c95a63n, 0x4ed8aa4ae3418acbn, 0x5b9cca4f7763e373n, 0x682e6ff3d6b2b8a3n,
+		0x748f82ee5defb2fcn, 0x78a5636f43172f60n, 0x84c87814a1f0ab72n, 0x8cc702081a6439ecn,
+		0x90befffa23631e28n, 0xa4506cebde82bde9n, 0xbef9a3f7b2c67915n, 0xc67178f2e372532bn,
+		0xca273eceea26619cn, 0xd186b8c721c0c207n, 0xeada7dd6cde0eb1en, 0xf57d4f7fee6ed178n,
+		0x06f067aa72176fban, 0x0a637dc5a2c898a6n, 0x113f9804bef90daen, 0x1b710b35131c471bn,
+		0x28db77f523047d84n, 0x32caab7b40c72493n, 0x3c9ebe0a15c9bebcn, 0x431d67c49c100d4cn,
+		0x4cc5d4becb3e42b6n, 0x597f299cfc657e2an, 0x5fcb6fab3ad6faecn, 0x6c44198c4a475817n
+	];
+	const hi = x => Number(x >> 32n);
+	const K32 = Uint32Array.from(K.slice(0, 64), hi);
+	function sha256Hex(bytes) {
+		const state = Uint32Array.from(IV, hi), w = new Uint32Array(64);
+		const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+		const tail = new Uint8Array(bytes.length % 64 < 56 ? 64 : 128);
+		const end = bytes.length - bytes.length % 64;
+		tail.set(bytes.subarray(end));
+		tail[bytes.length - end] = 128;
+		const pad = new DataView(tail.buffer);
+		pad.setBigUint64(tail.length - 8, BigInt(bytes.length) * 8n);
+		function rr(x, n) { return (x >>> n) | (x << (32 - n)); }
+		for (let off = 0; off < end + tail.length; off += 64) {
+			const src = off < end ? view : pad, base = off < end ? off : off - end;
+			for (let i = 0; i < 16; i++) w[i] = src.getUint32(base + i * 4);
+			for (let i = 16; i < 64; i++) {
+				const x = w[i-15], y = w[i-2];
+				w[i] = w[i-16] + (rr(x, 7) ^ rr(x, 18) ^ (x >>> 3))
+					+ w[i-7] + (rr(y, 17) ^ rr(y, 19) ^ (y >>> 10));
+			}
+			let a = state[0], b = state[1], c = state[2], d = state[3];
+			let e = state[4], f = state[5], g = state[6], h = state[7];
+			for (let i = 0; i < 64; i++) {
+				const t = h + (rr(e, 6) ^ rr(e, 11) ^ rr(e, 25)) + ((e & f) ^ (~e & g)) + K32[i] + w[i];
+				const u = (rr(a, 2) ^ rr(a, 13) ^ rr(a, 22)) + ((a & b) ^ (b & c) ^ (a & c));
+				h = g; g = f; f = e; e = (d + t) | 0; d = c; c = b; b = a; a = (t + u) | 0;
+			}
+			state[0] += a; state[1] += b; state[2] += c; state[3] += d;
+			state[4] += e; state[5] += f; state[6] += g; state[7] += h;
+		}
+		return Array.from(state, x => x.toString(16).padStart(8, "0")).join("");
+	}
+	function sha512(bytes) {
+		const mask = (1n << 64n) - 1n, state = IV.slice(), w = [];
+		const buf = new Uint8Array(Math.ceil((bytes.length + 17) / 128) * 128);
+		const view = new DataView(buf.buffer);
+		buf.set(bytes);
+		buf[bytes.length] = 128;
+		view.setBigUint64(buf.length - 8, BigInt(bytes.length) * 8n);
+		function rr(x, n) { return (x >> n) | ((x << (64n - n)) & mask); }
+		for (let off = 0; off < buf.length; off += 128) {
+			for (let i = 0; i < 16; i++) w[i] = view.getBigUint64(off + i * 8);
+			for (let i = 16; i < 80; i++) {
+				const x = w[i-15], y = w[i-2];
+				w[i] = (w[i-16] + (rr(x, 1n) ^ rr(x, 8n) ^ (x >> 7n))
+					+ w[i-7] + (rr(y, 19n) ^ rr(y, 61n) ^ (y >> 6n))) & mask;
+			}
+			let [a,b,c,d,e,f,g,h] = state;
+			for (let i = 0; i < 80; i++) {
+				const t = h + (rr(e, 14n) ^ rr(e, 18n) ^ rr(e, 41n)) + ((e & f) ^ (~e & g)) + K[i] + w[i];
+				const u = (rr(a, 28n) ^ rr(a, 34n) ^ rr(a, 39n)) + ((a & b) ^ (b & c) ^ (a & c));
+				h = g; g = f; f = e; e = (d + t) & mask; d = c; c = b; b = a; a = (t + u) & mask;
+			}
+			[a,b,c,d,e,f,g,h].forEach((v, i) => { state[i] = (state[i] + v) & mask; });
+		}
+		state.forEach((v, i) => view.setBigUint64(i * 8, v));
+		return buf.subarray(0, 64);
+	}
+
+	// RFC 8032, extended Edwards coordinates (X:Y:Z:T).
+	const P = (1n << 255n) - 19n, L = (1n << 252n) + 27742317777372353535851937790883648493n;
+	const mod = x => ((x % P) + P) % P;
+	function pow(x, n) {
+		let r = 1n;
+		for (; n; n >>= 1n) {
+			if (n & 1n) r = r * x % P;
+			x = x * x % P;
+		}
+		return r;
+	}
+	const D = mod(-121665n * pow(121666n, P - 2n)), I = pow(2n, (P - 1n) / 4n);
+	const identity = [0n, 1n, 1n, 0n];
+	function le(bytes) {
+		let n = 0n;
+		for (let i = bytes.length - 1; i >= 0; i--) n = (n << 8n) | BigInt(bytes[i]);
+		return n;
+	}
+	function point(n) {
+		const sign = n >> 255n, y = n & ((1n << 255n) - 1n);
+		if (y >= P) return null;
+		const yy = y * y % P, xx = mod((yy - 1n) * pow(D * yy + 1n, P - 2n));
+		let x = pow(xx, (P + 3n) / 8n);
+		if (x * x % P !== xx) x = x * I % P;
+		if (x * x % P !== xx || (!x && sign)) return null;
+		if ((x & 1n) !== sign) x = P - x;
+		return [x, y, 1n, x * y % P];
+	}
+	function add([x,y,z,t], [u,v,w,s]) {
+		const a = (y-x)*(v-u) % P, b = (y+x)*(v+u) % P;
+		const c = 2n*D*t*s % P, d = 2n*z*w % P;
+		const e = b-a, f = d-c, g = d+c, h = b+a;
+		return [e*f % P, g*h % P, f*g % P, e*h % P];
+	}
+	function mul(p, n) {
+		let r = identity;
+		for (; n; n >>= 1n) {
+			if (n & 1n) r = add(r, p);
+			p = add(p, p);
+		}
+		return r;
+	}
+	function equal(p, q) {
+		return (p[0]*q[2] - q[0]*p[2]) % P === 0n && (p[1]*q[2] - q[1]*p[2]) % P === 0n;
+	}
+	function verifyEd25519(message, signature, key) {
+		if (signature.length !== 64 || key.length !== 32) return false;
+		const s = le(signature.subarray(32)), rBytes = signature.subarray(0, 32);
+		const a = point(le(key)), r = point(le(rBytes));
+		if (s >= L || !a || !r || equal(mul(a, 8n), identity)) return false;
+		const input = new Uint8Array(64 + message.length);
+		input.set(rBytes); input.set(key, 32); input.set(message, 64);
+		const k = le(sha512(input)) % L, base = point(4n * pow(5n, P - 2n) % P);
+		return equal(mul(base, s), add(r, mul(a, k)));
+	}
+	function unbase64(s) {
+		if (typeof Uint8Array.fromBase64 === "function") return Uint8Array.fromBase64(s);
+		return Uint8Array.from(atob(s), c => c.charCodeAt(0));
+	}
+	function verifyManifest(manifest, key) {
+		try {
+			if (typeof manifest.payload !== "string") return null;
+			const msg = new TextEncoder().encode("webcraft-ota-v1\n" + manifest.payload);
+			if (!verifyEd25519(msg, unbase64(manifest.signature), unbase64(key))) return null;
+			const p = JSON.parse(manifest.payload);
+			for (const field of ["schemaVersion", "version", "minecraftVersion", "releaseDate"]) {
+				if (manifest[field] !== p[field]) return null;
+			}
+			return p.schemaVersion === 1 ? p : null;
+		} catch (e) { return null; }
+	}
+	function compareVersions(a, b) {
+		const re = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
+		const x = re.exec(a), y = re.exec(b);
+		if (!x || !y) return NaN;
+		for (let i = 1; i <= 3; i++) {
+			if (+x[i] !== +y[i]) return +x[i] > +y[i] ? 1 : -1;
+		}
+		if (!x[4] || !y[4]) return Number(!!y[4]) - Number(!!x[4]);
+		const lhs = x[4].split("."), rhs = y[4].split(".");
+		for (let i = 0; i < Math.min(lhs.length, rhs.length); i++) {
+			const l = lhs[i], r = rhs[i];
+			if (l === r) continue;
+			const ln = /^\d+$/.test(l), rn = /^\d+$/.test(r);
+			if (ln !== rn) return ln ? -1 : 1;
+			return (ln ? +l > +r : l > r) ? 1 : -1;
+		}
+		return Math.sign(lhs.length - rhs.length);
+	}
+	Object.defineProperty(window, "__webcraftOtaCrypto", {
+		value: Object.freeze({ sha256Hex, verifyEd25519, verifyManifest, compareVersions })
+	});
+
+	function meta(name) {
+		const el = document.querySelector('meta[name="' + name + '"]');
+		return el ? el.content || el.getAttribute("content") : "";
+	}
+	function openOtaDb() {
+		return new Promise((resolve, reject) => {
+			const req = indexedDB.open("webcraft_ota_v1", 1);
+			let failed = false;
+			const timer = setTimeout(fail, 1000);
+			function fail() {
+				failed = true;
+				clearTimeout(timer);
+				reject(new Error("OTA storage unavailable"));
+			}
+			req.onblocked = req.onerror = fail;
+			req.onupgradeneeded = () => {
+				req.result.createObjectStore("chunks");
+				req.result.createObjectStore("meta");
+			};
+			req.onsuccess = () => {
+				clearTimeout(timer);
+				const db = req.result;
+				if (failed) { db.close(); return; }
+				db.onversionchange = () => db.close();
+				resolve(db);
+			};
+		});
+	}
+	function get(db, store, key) {
+		return new Promise((resolve, reject) => {
+			const req = db.transaction(store, "readonly").objectStore(store).get(key);
+			const timer = setTimeout(() => reject(new Error("OTA read timeout")), store === "meta" ? 1000 : 30000);
+			req.onsuccess = () => { clearTimeout(timer); resolve(req.result); };
+			req.onerror = () => { clearTimeout(timer); reject(req.error); };
+		});
+	}
+	function variantData(parsed, variant, version) {
+		const mc = version.split(".").slice(0, 2).join(".");
+		if (parsed.schemaVersion !== 1 || parsed.minecraftVersion !== mc ||
+			!parsed.version.startsWith(mc + ".") || !(compareVersions(parsed.version, version) > 0)) {
+			throw new Error("incompatible OTA version");
+		}
+		const data = parsed.variants && parsed.variants[variant], chunks = data && data.chunks;
+		if (!chunks || !chunks["p-boot"] || !chunks["p-wasm"] || !chunks["p-rest"] ||
+			typeof data.cacheKey !== "string" || !data.cacheKey) throw new Error("invalid OTA variant");
+		for (const [id, c] of Object.entries(chunks)) {
+			if (!/^p-[a-z-]+$/.test(id) || !/^[a-f0-9]{64}$/.test(c.sha256) ||
+				!Number.isSafeInteger(c.size) || c.size < 0 || c.path !== "chunks/" + c.sha256 + ".bin" ||
+				c.enc !== (id === "p-boot" ? "raw-deflate" : "bin")) throw new Error("invalid OTA chunk");
+			Object.freeze(c);
+		}
+		Object.freeze(chunks);
+		return data;
+	}
+	Object.defineProperty(window, "__webcraftOtaStore", {
+		value: Object.freeze({ open: openOtaDb, get, variantData })
+	});
+
+	const pendingKey = "webcraft.ota.pendingBoot";
+	async function loadActive() {
+		const db = await openOtaDb();
+		let keep = false;
+		try {
+			const rec = await get(db, "meta", "active");
+			const variant = meta("minecraft-has-sfx") ? "sound" : "silent";
+			const version = meta("webcraft-version");
+			if (!rec || rec.variant !== variant || !(compareVersions(rec.version, version) > 0)) return null;
+			const previous = localStorage.getItem(pendingKey);
+			if (previous === rec.version + ":2") return null;
+			const parsed = verifyManifest(rec, meta("webcraft-ota-pubkey"));
+			if (!parsed) throw new Error("invalid OTA signature");
+			const {cacheKey, chunks} = variantData(parsed, variant, version);
+			const embeddedHashes = Object.freeze(JSON.parse(meta("webcraft-ota-hashes")));
+			async function readChunk(id) {
+				const chunk = chunks[id];
+				if (!chunk || chunk.sha256 === embeddedHashes[id]) return null;
+				const value = await get(db, "chunks", chunk.sha256);
+				const bytes = value instanceof Uint8Array ? value : new Uint8Array(value);
+				if (!value || bytes.length !== chunk.size || sha256Hex(bytes) !== chunk.sha256) {
+					throw new Error("missing or corrupt OTA " + id);
+				}
+				return bytes;
+			}
+			localStorage.setItem(pendingKey, rec.version + (previous === rec.version + ":1" ? ":2" : ":1"));
+			const raw = await readChunk("p-boot");
+			const parts = raw && await inflateBoot(raw);
+			keep = true;
+			window.__webcraftVersion = parsed.version;
+			window.__webcraftOtaActive = Object.freeze({version: parsed.version, cacheKey, variant, chunks, embeddedHashes, readChunk});
+			return parts;
+		} finally {
+			if (!keep) db.close();
+		}
+	}
+	async function inflateBoot(raw) {
+		const input = new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+		const buf = new Uint8Array(await new Response(input).arrayBuffer());
+		const dv = new DataView(buf.buffer), count = dv.getUint32(0, true), parts = [];
+		let off = 4 + count * 4;
+		for (let k = 0; k < count; k++) {
+			const len = dv.getUint32(4 + k * 4, true);
+			parts.push(buf.subarray(off, off + len));
+			off += len;
+		}
+		if (off !== buf.length || count < 3) throw new Error("invalid p-boot table");
+		return parts;
+	}
 	try {
-		var el = document.getElementById("p-boot");
-		if (!el) { throw new Error("missing p-boot payload"); }
-		var s = el.textContent;
-		try { el.textContent = ""; } catch (e0) {}
-		if (el.parentNode) { el.parentNode.removeChild(el); }
-		if (/\s/.test(s)) { s = s.replace(/\s+/g, ""); }
-		var raw;
-		if (typeof Uint8Array.fromBase64 === "function") {
-			raw = Uint8Array.fromBase64(s);
-		} else {
-			var bin = atob(s), n = bin.length;
-			raw = new Uint8Array(n);
-			for (var i = 0; i < n; i++) { raw[i] = bin.charCodeAt(i); }
+		const el = document.getElementById("p-boot");
+		if (!el) throw new Error("missing p-boot payload");
+		let parts;
+		try {
+			if (location.protocol === "file:" && !/[?&]noota=1(?:[&]|$)/.test(location.search || "") &&
+				typeof indexedDB !== "undefined") parts = await loadActive();
+		} catch (err) {
+			console.warn("[26.3-offline] OTA unavailable, starting embedded bundle", err);
 		}
-		s = null;
-		var ds = new DecompressionStream("deflate-raw");
-		var w = ds.writable.getWriter();
-		w.write(raw);
-		w.close();
-		var buf = new Uint8Array(await new Response(ds.readable).arrayBuffer());
-		var dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
-		var cnt = dv.getUint32(0, true), off = 4 + cnt * 4, parts = [];
-		for (var k = 0; k < cnt; k++) {
-			var ln = dv.getUint32(4 + k * 4, true);
-			parts.push(buf.subarray(off, off + ln));
-			off += ln;
-		}
+		if (!parts) parts = await inflateBoot(unbase64(el.textContent.replace(/\s+/g, "")));
+		el.textContent = "";
+		if (el.parentNode) el.parentNode.removeChild(el);
 		window.__minecraftLoaderWasmBytes = (parts[0] && parts[0].byteLength) ? parts[0].slice() : null;
 		var td = new TextDecoder();
 		if (parts[1] && parts[1].byteLength) {
@@ -682,6 +955,15 @@ P_BOOT_BOOTSTRAP = r""""use strict";
 		}
 		for (var j = 2; j < parts.length; j++) {
 			if (parts[j] && parts[j].byteLength) { (0, eval)(td.decode(parts[j])); }
+		}
+		const shell = window.MinecraftWeb;
+		if (window.__webcraftOtaActive && shell) {
+			const healthy = () => {
+				try { localStorage.removeItem(pendingKey); } catch (e) {}
+			};
+			if (shell.on) shell.on("title", healthy);
+			// Also catch a title event that fired before the listener was attached.
+			setTimeout(() => { if (shell.titleSeen) healthy(); }, 15000);
 		}
 	} catch (e) {
 		var stEl = document.getElementById("stage");
@@ -1512,8 +1794,23 @@ BOOT_SHELL = r""""use strict";
 		return out.subarray(0, n);
 	}
 	function getCacheKey() {
+		if (window.__webcraftOtaActive) return window.__webcraftOtaActive.cacheKey;
 		var m = document.querySelector('meta[name="minecraft-cache-key"]');
 		return m ? (m.getAttribute("content") || "") : "";
+	}
+	var ota = window.__webcraftOtaActive;
+	function hasPayload(id) {
+		return !!(ota ? ota.chunks[id] : document.getElementById(id));
+	}
+	async function readOtaPayload(id) {
+		if (!ota) return null;
+		var bytes = await ota.readChunk(id);
+		if (bytes || !ota.chunks[id]) removeEl(document.getElementById(id));
+		return bytes;
+	}
+	async function unpackInput(id) {
+		var bytes = await readOtaPayload(id);
+		return bytes ? { textContent: bytes, enc: "bin" } : hasPayload(id) && document.getElementById(id);
 	}
 	function isWasmMagic(b) {
 		return b && b.byteLength >= 8 && b[0] === 0 && b[1] === 97 && b[2] === 115 && b[3] === 109;
@@ -1533,7 +1830,8 @@ BOOT_SHELL = r""""use strict";
 			var restEl = document.getElementById("p-rest");
 			var ppmdEl = document.getElementById("p-ppmd");
 			var td = new TextDecoder();
-			var engineMeta = document.getElementById("p-engine");
+			var engineBytes = await readOtaPayload("p-engine");
+			var engineMeta = engineBytes ? { textContent: td.decode(engineBytes) } : document.getElementById("p-engine");
 			var engineOff = /[?&]nomods=1(?:[&]|$)/.test(location.search || "");
 			var engineWanted = false;
 			if (engineMeta) {
@@ -1554,18 +1852,19 @@ BOOT_SHELL = r""""use strict";
 			var warmExtraAssets = null, warmExtraIndex = null;
 			var sfxLoaderB64 = null, pendingOfflineCacheWrite = null, offlineCache = null, structKey = null;
 			var hasSfxMeta = !!document.querySelector('meta[name="minecraft-has-sfx"]');
-			var hasLangMeta = !!document.querySelector('meta[name="minecraft-has-langs"]');
+			var hasLangMeta = ota ? hasPayload("p-lang") : !!document.querySelector('meta[name="minecraft-has-langs"]');
 			// Compact mod payloads are decoded on demand, including on warm starts
 			// where the vanilla streams and sounds may both be cached or absent.
 			var engineStream = engineWanted && !engineOff && document.getElementById("p-engine-wasm");
 			var needEngineLoader = engineStream && engineStream.getAttribute("data-enc") !== "b64";
-			var needLoaderLater = !!(needEngineLoader || hasSfxMeta || document.getElementById("p-sfx") || document.getElementById("p-limg") || hasLangMeta || document.getElementById("p-lang"));
+			var needLoaderLater = !!(needEngineLoader || hasSfxMeta || hasPayload("p-sfx") || hasPayload("p-limg") || hasLangMeta || hasPayload("p-lang"));
 
+			var cacheKey = getCacheKey();
+			var engineMetaObj = engineMeta && JSON.parse(engineMeta.textContent);
+			var engineTag = engineMetaObj && engineMetaObj.cacheTag;
+			var engineCacheKey = cacheKey && engineTag ? (cacheKey + ":engine2:" + engineTag) : null;
+			var skipCache = /[?&]nocache=1(?:[&]|$)/.test(location.search || "");
 			if (wasmEl && restEl) {
-				var cacheKey = getCacheKey();
-				var engineTag = engineMeta && JSON.parse(engineMeta.textContent).cacheTag;
-				var engineCacheKey = cacheKey && engineTag ? (cacheKey + ":engine2:" + engineTag) : null;
-				var skipCache = /[?&]nocache=1(?:[&]|$)/.test(location.search || "");
 				offlineCache = (!skipCache && cacheKey && window.__minecraftInstallOfflineCache)
 					? window.__minecraftInstallOfflineCache() : null;
 				var wasmKey = cacheKey + ":wasm";
@@ -1683,7 +1982,7 @@ BOOT_SHELL = r""""use strict";
 					removeEl(wasmEl); removeEl(restEl); removeEl(ppmdEl);
 					if (rest.assets && (rest.index || rest.index_bin)) {
 						removeEl(document.getElementById("p-limg"));
-						needLoaderLater = !!(needEngineLoader || hasSfxMeta || document.getElementById("p-sfx") || hasLangMeta || document.getElementById("p-lang"));
+						needLoaderLater = !!(needEngineLoader || hasSfxMeta || hasPayload("p-sfx") || hasLangMeta || hasPayload("p-lang"));
 					}
 					if (needLoaderLater) { sfxLoaderB64 = getLoaderInput(); }
 					else { window.__minecraftLoaderWasmBytes = null; removeEl(document.getElementById("p-loader")); }
@@ -1695,6 +1994,9 @@ BOOT_SHELL = r""""use strict";
 					var loaderB64 = getLoaderInput();
 					if (needLoaderLater) { sfxLoaderB64 = loaderB64; }
 					var rawRestToCache = null, rawPpmdToCache = null;
+					if (ota) {
+						[wasmEl, restEl, ppmdEl] = await Promise.all(["p-wasm", "p-rest", "p-ppmd"].map(unpackInput));
+					}
 					var unpack = window.__minecraftParallelUnpack(wasmEl, restEl, loaderB64, function (kind, data, rawRestBytes, rawPpmdBytes) {
 						if (kind === "wasm") {
 							wasm = data;
@@ -1775,13 +2077,14 @@ BOOT_SHELL = r""""use strict";
 			var bootMain = window.__minecraftBootMain;
 			try { delete window.__minecraftBootMain; } catch (e) { window.__minecraftBootMain = null; }
 			await bootMain({
+				readOtaPayload: readOtaPayload, hasPayload: hasPayload, engineMeta: engineMetaObj,
 				engineWanted: engineWanted, engineOff: engineOff,
 				wasm: wasm, wasmReadyPromise: typeof wasmReadyPromise !== "undefined" ? wasmReadyPromise : null,
 				rest: rest, compilePromise: compilePromise,
 				extraAssets: warmExtraAssets, extraIndex: warmExtraIndex,
 				sfxLoaderB64: sfxLoaderB64, offlineCache: offlineCache,
 				pendingOfflineCacheWrite: pendingOfflineCacheWrite,
-				structKey: structKey, engineCacheKey: typeof engineCacheKey !== "undefined" ? engineCacheKey : null, warmHit: warmHit
+				structKey: structKey, engineCacheKey: engineCacheKey, warmHit: warmHit
 			});
 		} catch (error) {
 			shell.bootFailed(error);
@@ -1816,6 +2119,7 @@ window.__minecraftBootMain = async function (__ctx) {
 	var stage = shell.bootStage;
 	var td = new TextDecoder();
 	var engineWanted = __ctx.engineWanted, engineOff = __ctx.engineOff;
+	var engineMetaObj = __ctx.engineMeta, readOtaPayload = __ctx.readOtaPayload, hasPayload = __ctx.hasPayload;
 	var wasm = __ctx.wasm, wasmReadyPromise = __ctx.wasmReadyPromise || null;
 	var rest = __ctx.rest, compilePromise = __ctx.compilePromise;
 	var warmExtraAssets = __ctx.extraAssets || null, warmExtraIndex = __ctx.extraIndex || null;
@@ -2821,10 +3125,10 @@ window.__minecraftBootMain = async function (__ctx) {
 
 			var limgEl = document.getElementById("p-limg");
 			var limgReadyPromise = null;
-			if (limgEl) {
+			if (hasPayload("p-limg") && !(warmHit && rest.assets && (rest.index || rest.index_bin))) {
 				limgReadyPromise = (async function () {
 					var loaderSrc = getLoaderModPromise();
-					var sidecar = await window.__minecraftPayloadDecodeAsync(limgEl, null, loaderSrc);
+					var sidecar = await readOtaPayload("p-limg") || await window.__minecraftPayloadDecodeAsync(limgEl, null, loaderSrc);
 					removeEl(limgEl);
 					limgEl = null;
 					if (!sidecar || sidecar.byteLength < 24 || td.decode(sidecar.subarray(0, 8)) !== "LMGS02\0\0") {
@@ -3442,14 +3746,11 @@ window.__minecraftBootMain = async function (__ctx) {
 			var ensureOgvp = null;
 			var createOgvpFn = window.createOgvpV7Decoder || window.createOgvpV6Decoder || window.createOgvpV5Decoder;
 			var ogvpLabel = window.createOgvpV7Decoder ? "OGVP-V7" : (window.createOgvpV6Decoder ? "OGVP-V6" : "OGVP-V5");
-			function getReadySfxEl() {
-				var el = document.getElementById("p-sfx");
-				if (el && document.readyState !== "loading") { return Promise.resolve(el); }
-				return new Promise(function (resolve) {
-					var done = function () { resolve(document.getElementById("p-sfx")); };
-					if (document.readyState !== "loading") { done(); return; }
-					document.addEventListener("DOMContentLoaded", done, { once: true });
-				});
+			async function getReadySfxEl() {
+				if (document.readyState === "loading") {
+					await new Promise(function (resolve) { document.addEventListener("DOMContentLoaded", resolve, { once: true }); });
+				}
+				return await readOtaPayload("p-sfx") || document.getElementById("p-sfx");
 			}
 			function makeB64SfxSlicer(b64Str, sMapRef, sCount) {
 				if (b64Str.indexOf("\n") !== -1 || b64Str.indexOf("\r") !== -1 || b64Str.indexOf(" ") !== -1 || b64Str.indexOf("\t") !== -1 || b64Str.indexOf("\f") !== -1) {
@@ -3486,7 +3787,7 @@ window.__minecraftBootMain = async function (__ctx) {
 				sfxIdxParsed = null;
 				var initRawSfx = function (el) {
 					if (!el) { return null; }
-					var enc = (el.getAttribute && el.getAttribute("data-enc")) || "b64";
+					var enc = el instanceof Uint8Array ? "bin" : (el.getAttribute && el.getAttribute("data-enc")) || "b64";
 					if (enc === "b64" || enc === "base64") {
 						var txt = el.textContent || "";
 						removeEl(el);
@@ -3496,7 +3797,7 @@ window.__minecraftBootMain = async function (__ctx) {
 					}
 					var sfxT0 = performance.now();
 					var loaderSrc = getLoaderModPromise();
-					var decodeP = window.__minecraftDecodePayloadInWorker
+					var decodeP = enc === "bin" ? Promise.resolve(el) : window.__minecraftDecodePayloadInWorker
 						? window.__minecraftDecodePayloadInWorker(el, enc, loaderSrc, "")
 						: window.__minecraftPayloadDecodeAsync(el, enc, loaderSrc).then(function (b) { removeEl(el); return b; });
 					return decodeP.then(function (sfxBin) {
@@ -3512,7 +3813,7 @@ window.__minecraftBootMain = async function (__ctx) {
 						return ogvp;
 					});
 				};
-				var immediateSfxEl = (document.readyState !== "loading") ? document.getElementById("p-sfx") : null;
+				var immediateSfxEl = (!window.__webcraftOtaActive && document.readyState !== "loading") ? document.getElementById("p-sfx") : null;
 				if (immediateSfxEl && ((immediateSfxEl.getAttribute && immediateSfxEl.getAttribute("data-enc")) === "b64" || (immediateSfxEl.getAttribute && immediateSfxEl.getAttribute("data-enc")) === "base64")) {
 					initRawSfx(immediateSfxEl);
 				} else {
@@ -3534,7 +3835,7 @@ window.__minecraftBootMain = async function (__ctx) {
 							if (!el) { return null; }
 							var sfxT0 = performance.now();
 							var loaderSrc = getLoaderModPromise();
-							var ogvpAudio = window.__minecraftDecodePayloadInWorker
+							var ogvpAudio = el instanceof Uint8Array ? el : window.__minecraftDecodePayloadInWorker
 								? await window.__minecraftDecodePayloadInWorker(el, null, loaderSrc, "")
 								: await window.__minecraftPayloadDecodeAsync(el, null, loaderSrc);
 							loaderSrc = null;
@@ -3560,10 +3861,10 @@ window.__minecraftBootMain = async function (__ctx) {
 							var sfxT0 = performance.now();
 							var loaderSrc = getLoaderModPromise();
 							var sfxBin;
-							if (window.__minecraftDecodePayloadInWorker) {
+							if (!(el instanceof Uint8Array) && window.__minecraftDecodePayloadInWorker) {
 								sfxBin = await window.__minecraftDecodePayloadInWorker(el, null, loaderSrc, "sfx_bin");
 							} else {
-								var packedSfx = await window.__minecraftPayloadDecodeAsync(el, null, loaderSrc);
+								var packedSfx = el instanceof Uint8Array ? el : await window.__minecraftPayloadDecodeAsync(el, null, loaderSrc);
 								removeEl(el);
 								var loaderResolved = await loaderSrc;
 								var unpackedSfx = await window.__minecraftXZDecode(packedSfx, loaderResolved);
@@ -3600,7 +3901,9 @@ window.__minecraftBootMain = async function (__ctx) {
 			var langInitFailed = false;
 			var langCacheOrder = [];
 			var langCacheMap = Object.create(null);
-			var hasLangTag = !!(meta.hasLangs || document.getElementById("p-lang"));
+			// Language lookups are synchronous. Fetch only a changed stream up front.
+			var otaLang = await readOtaPayload("p-lang");
+			var hasLangTag = !!(meta.hasLangs || hasPayload("p-lang"));
 			function decodeLangElBytes(el) {
 				var enc = String((el.getAttribute("data-enc") || "b64")).toLowerCase();
 				var text = el.textContent || "";
@@ -3623,8 +3926,9 @@ window.__minecraftBootMain = async function (__ctx) {
 					if (!langReader) {
 						try {
 							var lEl = document.getElementById("p-lang");
-							if (!lEl) { langInitFailed = true; return null; }
-							var packedLang = decodeLangElBytes(lEl);
+							if (!lEl && !otaLang) { langInitFailed = true; return null; }
+							var packedLang = otaLang || decodeLangElBytes(lEl);
+							otaLang = null;
 							var rawLang = decodeLangContainerSync(packedLang, compiledLoaderMod);
 							packedLang = null;
 							langReader = createLangD01Reader(rawLang);
@@ -3652,6 +3956,7 @@ window.__minecraftBootMain = async function (__ctx) {
 			} : null;
 			function needLangLoaderMod() {
 				if (!hasLangTag || compiledLoaderMod) { return false; }
+				if (otaLang) return meta.langFormat === "xz";
 				var lEl = document.getElementById("p-lang");
 				if (!lEl) { return false; }
 				var enc = String(lEl.getAttribute("data-enc") || "b64").toLowerCase();
@@ -3682,6 +3987,8 @@ window.__minecraftBootMain = async function (__ctx) {
 			var engineWasmPrefetch = null, engineWasmBytes = null;
 			async function engineData(name) {
 				var id = "p-engine-" + name;
+				var bytes = await readOtaPayload(id);
+				if (bytes) return bytes;
 				var el = document.getElementById(id);
 				var enc = el && el.getAttribute("data-enc");
 				var s = payload(id);
@@ -3722,7 +4029,6 @@ window.__minecraftBootMain = async function (__ctx) {
 				if (!await window.__minecraftEnsureJvmMods() || typeof window.EaglerJvmTranslator.engineBegin !== "function") {
 					throw new Error("The embedded Java mod runtime did not load");
 				}
-				var engineMetaObj = JSON.parse(payload("p-engine"));
 				var parts = { wasm: "embedded:classes263m.wasm", sizes: engineMetaObj.sizes };
 				var rawEngine = null;
 				if (!engineOff) {
@@ -5717,6 +6023,12 @@ def _strip_legacy_loader_decoders(source):
     )
 
 def _strip_site_only_loader(source):
+    # The parallel unpacker serializes this same function into workers. Accept
+    # verified binary input before it tries to read an encoded DOM string.
+    needle = "globalThis.__minecraftPayloadDecodeAsync = async function (el, explicitEnc, loaderInput) {"
+    if source.count(needle) != 1:
+        raise ValueError("offline loader payload decoder changed")
+    source = source.replace(needle, needle + "\n  if (el instanceof Uint8Array) return el;")
     return re.sub(
         r"/\*\s*SITE_ONLY_START\s*\*/.*?/\*\s*SITE_ONLY_END\s*\*/",
         "",
@@ -5836,7 +6148,16 @@ def _encode_stream(archive, key, fmt, html_encoding="uutf4", xml_encoding="xutf3
     archive[cache_field] = encoded
     return encoded, enc
 
-def render(fmt, parts, archive, variant, html_encoding="uutf4", xml_encoding="xutf3", zig="zig", experiments=()):
+def _app_version_info():
+    for root in (SRC, REPO):
+        candidate = os.path.join(root, "webcraft-version.json")
+        if os.path.isfile(candidate):
+            return json.loads(text(candidate))
+    return {}
+
+
+def render(fmt, parts, archive, variant, html_encoding="uutf4", xml_encoding="xutf3", zig="zig", experiments=(),
+           *, ota_pubkey=ota_sign.DEFAULT_OTA_PUBKEY_B64, ota_manifest_url=None, ota_variants=None, version_info=None):
     xml = fmt != "html"
     use_win1252 = (fmt == "html" and html_encoding == "win1252")
     active_exps = tuple(experiments) if experiments else tuple(archive.get("experiments") or ())
@@ -5888,14 +6209,7 @@ def render(fmt, parts, archive, variant, html_encoding="uutf4", xml_encoding="xu
     def _xml_attr(val):
         return str(val).replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;").replace(">", "&gt;")
 
-    app_ver_info = {}
-    for candidate in (os.path.join(SRC, "webcraft-version.json"), os.path.join(REPO, "webcraft-version.json")):
-        if os.path.isfile(candidate):
-            try:
-                app_ver_info = json.loads(text(candidate))
-            except Exception:
-                app_ver_info = {}
-            break
+    app_ver_info = _app_version_info() if version_info is None else version_info
 
     head = [
         '<meta charset="%s" />' % charset,
@@ -5966,7 +6280,30 @@ def render(fmt, parts, archive, variant, html_encoding="uutf4", xml_encoding="xu
                     source = _strip_legacy_wsc01_decoder(source)
             p_boot_slots.append(_minify_inline_js(source).encode("utf-8"))
         p_boot_slots.append(_minify_inline_js(BOOT_SHELL).encode("utf-8"))
+        boot_b64 = _pack_p_boot(p_boot_slots)
+        chunks = {"p-boot": base64.b64decode(boot_b64)}
+        for key in ("wasm", "rest", "ppmd", "limg", "langs", "sfx"):
+            raw = archive.get(key + "_packed")
+            if raw or key in ("wasm", "rest"):
+                chunks["p-lang" if key == "langs" else "p-" + key] = raw
+        if parts.get("mod_engine"):
+            engine_meta, engine_payloads = parts["mod_engine"]
+            chunks["p-engine"] = engine_meta.encode("utf-8")
+            chunks.update(("p-engine-" + key, raw) for key, raw in engine_payloads.items())
+        hashes = {key: sha256(raw) for key, raw in chunks.items()}
+        manifest_url = ota_manifest_url or app_ver_info.get("otaManifestUrl") or "https://chiikabu.moe/dl/ota/manifest.json"
+        github_url = app_ver_info.get("githubUrl") or "https://github.com/chiikabu/webcraft"
+        head.extend([
+            '<meta name="webcraft-ota-pubkey" content="%s" />' % _xml_attr(ota_pubkey),
+            '<meta name="webcraft-ota-url" content="%s" />' % _xml_attr(manifest_url),
+            '<meta name="webcraft-ota-hashes" content="%s" />' % _xml_attr(json.dumps(hashes, separators=(",", ":"))),
+            '<meta name="webcraft-github-url" content="%s" />' % _xml_attr(github_url),
+        ])
+        if ota_variants is not None and (fmt == "html" or variant not in ota_variants):
+            ota_variants[variant] = {"cacheKey": cache_key, "chunks": chunks}
     else:
+        if ota_variants is not None:
+            raise ValueError("OTA requires a split offline archive with p-boot")
         for name, source in parts["scripts"]:
             if name == "minecraft_xz_loader.js":
                 source = _strip_site_only_loader(source)
@@ -6024,7 +6361,7 @@ def render(fmt, parts, archive, variant, html_encoding="uutf4", xml_encoding="xu
             limg_text, limg_enc = _encode_stream(archive, "limg", fmt, html_encoding, xml_encoding, zig=zig)
             body.append(data("p-limg", limg_text, limg_enc))
         # Place p-boot BEFORE huge p-sfx so engine unpack + WebAssembly.compile start immediately while the parser streams p-sfx.
-        body.append(data("p-boot", _pack_p_boot(p_boot_slots)))
+        body.append(data("p-boot", boot_b64))
         body.append(script(P_BOOT_BOOTSTRAP, "p-boot"))
         if archive.get("sfx_packed"):
             sfx_text, sfx_enc = _encode_stream(archive, "sfx", fmt, html_encoding, xml_encoding, zig=zig)
@@ -6091,6 +6428,11 @@ def _main():
     parser.add_argument("--web", help="the staged site folder to pack (default: site)")
     parser.add_argument("--minecraft-dir", help="launcher folder for fallback sound, language and lazy assets")
     parser.add_argument("--out-dir", default=os.path.join(REPO, "dist"))
+    parser.add_argument("--ota-out", metavar="DIR", help="publish signed OTA manifest.json and chunks/")
+    parser.add_argument("--ota-key", metavar="PATH", help="JSON signing key with base64 seed (default WEBCRAFT_OTA_KEY)")
+    parser.add_argument("--ota-pubkey", metavar="B64", default=ota_sign.DEFAULT_OTA_PUBKEY_B64,
+                        help="trusted Ed25519 public key embedded in offline files")
+    parser.add_argument("--ota-manifest-url", metavar="URL", help="override the offline OTA manifest URL")
     parser.add_argument("--out", metavar="FILE",
                         help="write a single output file to this exact path (requires one format and one variant)")
     parser.add_argument("--formats", nargs="+", choices=FORMATS, default=list(FORMATS))
@@ -6149,6 +6491,16 @@ def _main():
         args.shaderpacks = None
     if args.web:
         SRC = os.path.abspath(args.web)
+    version_info = _app_version_info()
+    ota_variants = {} if args.ota_out else None
+    try:
+        pubkey = base64.b64decode(args.ota_pubkey, validate=True)
+        if len(pubkey) != 32:
+            parser.error("--ota-pubkey must be a base64 32-byte Ed25519 public key")
+        if args.ota_out and ota_sign.public_key(ota_sign.load_signing_key(args.ota_key)) != pubkey:
+            parser.error("signing key does not match --ota-pubkey")
+    except (OSError, ValueError) as err:
+        parser.error(str(err))
     if args.minecraft_dir:
         MC_OBJECTS = os.path.join(os.path.abspath(args.minecraft_dir), "assets", "objects")
     staged_exps = []
@@ -6248,7 +6600,9 @@ def _main():
                 out = os.path.join(
                     args.out_dir, "minecraft-%s-offline-%s.%s" % (archive["version"], variant, fmt))
             document = render(fmt, parts, archive, variant, html_encoding=html_encoding,
-                              xml_encoding=xml_encoding, zig=args.zig, experiments=active_exps)
+                              xml_encoding=xml_encoding, zig=args.zig, experiments=active_exps,
+                              version_info=version_info, ota_pubkey=args.ota_pubkey,
+                              ota_manifest_url=args.ota_manifest_url, ota_variants=ota_variants)
             with io_utils.atomic_path(out) as tmp:
                 if isinstance(document, bytes):
                     tmp.write_bytes(document)
@@ -6257,6 +6611,9 @@ def _main():
                 if fmt != "html":
                     check_xml(tmp)
             print("wrote %s (%.1f MB)" % (_display_path(out), os.path.getsize(out) / 1e6), flush=True)
+    if args.ota_out:
+        ota_sign.write_ota_release(args.ota_out, version_info, ota_variants, args.ota_key)
+        print("wrote signed OTA release to %s" % _display_path(args.ota_out), flush=True)
     return 0
 
 if __name__ == "__main__":

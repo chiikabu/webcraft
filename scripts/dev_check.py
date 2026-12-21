@@ -245,7 +245,7 @@ def checks(files: list[str], workers: int = DEFAULT_WORKERS, timeout: float = DE
                               for batch in python_batches(files, workers)],
         "offline-selfchecks": [
             partial(python, f"scripts/{name}.py", "--selfcheck")
-            for name in ("gen_asset_index", "gen_lang_index", "gen_sound_index", "webgpu_generate_wgsl")
+            for name in ("gen_asset_index", "gen_lang_index", "gen_sound_index", "webgpu_generate_wgsl", "ota_sign")
         ] + [partial(python, "scripts/webgpu_shader_audit.py", "--selftest")],
         "node-selfchecks": [
             partial(node, "scripts/auth_redteam_selfcheck.mjs", "--strict", "--pass2"),

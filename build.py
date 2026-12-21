@@ -539,6 +539,10 @@ def step_package(inputs):
     cmd = [sys.executable, os.path.join(ROOT, "scripts", "make_offline.py"),
            "--web", site, "--minecraft-dir", inputs.minecraft_dir, "--formats", "html", "--variants", "sound", "silent",
            "--profile", "extreme", "--xz-preset", "9", "--zig", find_zig(), "--no-relays"]
+    if inputs.ota_out:
+        cmd.extend(["--ota-out", inputs.ota_out])
+    if inputs.ota_key:
+        cmd.extend(["--ota-key", inputs.ota_key])
     if inputs.force:
         cmd.append("--no-cache")
     run(cmd)
@@ -588,6 +592,8 @@ def main():
                         help="site: exclude all built-in relay entries")
     parser.add_argument("--mod-engine", metavar="DIR",
                         help="site: include the linked Java mod engine and packs from scripts/mod_engine/prepare.py")
+    parser.add_argument("--ota-out", metavar="DIR", help="package: publish signed offline OTA artifacts here")
+    parser.add_argument("--ota-key", metavar="PATH", help="package: signing key JSON (default WEBCRAFT_OTA_KEY)")
     parser.add_argument("--experiment", action="append", default=[], metavar="TAG[,TAG...]",
                         help="opt-in experimental lossy/altering optimizations (use --list-experiments)")
     parser.add_argument("--list-experiments", action="store_true",
@@ -601,6 +607,8 @@ def main():
     if args.brotli_quality is None:
         args.brotli_quality = 4 if args.fast else 11
     if args.step == "package":
+        if args.ota_out and not (args.ota_key or os.environ.get("WEBCRAFT_OTA_KEY")):
+            parser.error("--ota-out requires --ota-key or WEBCRAFT_OTA_KEY")
         if (args.fast or args.no_wasm_opt or args.size or args.experiment or args.brotli_quality != 11
                 or args.relays):
             parser.error("package uses verified -O3 engines, Brotli 11, extreme defaults and no relays")
@@ -621,6 +629,8 @@ def main():
     inputs.force = args.force
     inputs.relays = args.relays
     inputs.no_relays = args.no_relays
+    inputs.ota_out = os.path.abspath(args.ota_out) if args.ota_out else None
+    inputs.ota_key = os.path.abspath(args.ota_key) if args.ota_key else None
     inputs.mod_engine = os.path.abspath(args.mod_engine) if args.mod_engine else None
     inputs.experiments = experiments
     for name in (ALL_STEPS if args.step == "all" else [args.step]):

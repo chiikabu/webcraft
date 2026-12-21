@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
+import { deflateRawSync } from "node:zlib";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
@@ -433,6 +435,339 @@ test("offline update failure settles the shared check and permits a later retry"
 	ctx.fetch = async () => ({ ok: true, json: async () => ({ version: "26.3.2" }) });
 	assert.equal(await api.checkNow(true), true);
 	assert.equal(api.takePromptRequest(), true);
+});
+
+const packager = readFileSync(new URL("make_offline.py", import.meta.url), "utf8");
+const bootstrap = packager.match(/P_BOOT_BOOTSTRAP = r"""([\s\S]*?)"""/)[1];
+const hash = data => createHash("sha256").update(data).digest("hex");
+const {privateKey, publicKey} = generateKeyPairSync("ed25519");
+const pubkey = publicKey.export({type: "spki", format: "der"}).subarray(-32).toString("base64");
+const otaUrl = "https://chiikabu.moe/dl/ota/manifest.json";
+const github = "https://github.com/chiikabu/webcraft";
+const pendingBoot = "webcraft.ota.pendingBoot";
+
+function bootBytes(script) {
+	const code = Buffer.from(script), table = Buffer.alloc(16);
+	table.writeUInt32LE(3);
+	table.writeUInt32LE(code.length, 12);
+	return deflateRawSync(Buffer.concat([table, code]));
+}
+
+function otaFixture({route = "relay", variant = "sound", badSig = false, corrupt = false,
+	quota = false, feedBlocked = false, mc = "26.3", version = "26.3.3-beta.60"} = {}) {
+	const embeddedBoot = bootBytes("window.booted = 'embedded'");
+	const parts = {
+		"p-boot": bootBytes("window.booted = 'updated'"),
+		"p-rest": Buffer.from("new rest"),
+		"p-wasm": Buffer.from("cached wasm"),
+		"p-limg": Buffer.from("images")
+	};
+	if (variant === "sound") parts["p-sfx"] = Buffer.from("sounds");
+	const chunks = {}, embedded = {}, resources = new Map();
+	for (const [id, raw] of Object.entries(parts)) {
+		const sha256 = hash(raw), path = "chunks/" + sha256 + ".bin";
+		chunks[id] = {sha256, size:raw.length, path, enc:id === "p-boot" ? "raw-deflate" : "bin"};
+		resources.set(new URL(path, otaUrl).href, id === "p-rest" && corrupt ? Buffer.from("bad rest") : raw);
+		embedded[id] = id === "p-boot" ? hash(embeddedBoot) : id === "p-rest" || id === "p-wasm" ? hash("old") : sha256;
+	}
+	const info = {schemaVersion:1, minecraftVersion:mc, version, releaseDate:"2026-12-20"};
+	const payload = JSON.stringify({...info, variants:{[variant]:{cacheKey:"new", chunks}}});
+	const sig = sign(null, Buffer.from("webcraft-ota-v1\n" + payload), privateKey);
+	if (badSig) sig[0] ^= 1;
+	const manifest = {...info, payload, signature:sig.toString("base64")};
+	resources.set(otaUrl, Buffer.from(JSON.stringify(manifest)));
+	const tags = {
+		"webcraft-ota-hashes": JSON.stringify(embedded), "webcraft-ota-pubkey": pubkey,
+		"webcraft-version":"26.3.3-beta.59", "webcraft-ota-url":otaUrl
+	};
+	if (variant === "sound") tags["minecraft-has-sfx"] = "1";
+	const meta = new Map(), cache = new Map([["stale", new Uint8Array(1)], [chunks["p-wasm"].sha256, parts["p-wasm"]]]);
+	const actions = [], calls = [], notes = [], links = [], opened = [];
+	const storage = new Map();
+	const localStorage = {
+		getItem: key => storage.get(key) ?? null, setItem: (key, val) => storage.set(key, val),
+		removeItem: key => storage.delete(key)
+	};
+	// Copy-on-write transactions let a quota abort happen after put returned.
+	const db = {
+		close: noop,
+		transaction(names, mode) {
+			const updates = [];
+			const tx = {
+				abort() { tx.aborted = true; },
+				objectStore(name) {
+					const store = {meta, chunks:cache}[name];
+					function read(result) {
+						const req = {result};
+						queueMicrotask(() => req.onsuccess());
+						return req;
+					}
+					return {
+						get: key => read(store.get(key)), getAllKeys: () => read([...store.keys()]),
+						put(value, key) {
+							if (quota && name === "meta") {
+								tx.error = new Error("quota exceeded");
+								tx.abort();
+							}
+							updates.push(() => store.set(key, structuredClone(value)));
+						},
+						delete: key => updates.push(() => store.delete(key))
+					};
+				}
+			};
+			if (mode === "readwrite") queueMicrotask(() => queueMicrotask(() => {
+				if (tx.aborted) return tx.onabort();
+				for (const update of updates) update();
+				tx.oncomplete();
+			}));
+			return tx;
+		}
+	};
+	const indexedDB = {
+		open(name) {
+			opened.push(name);
+			const req = {result:db};
+			queueMicrotask(() => req.onsuccess());
+			return req;
+		},
+		deleteDatabase(name) {
+			actions.push(name);
+			const req = {};
+			queueMicrotask(() => req.onsuccess());
+			return req;
+		}
+	};
+
+	async function boot(search = "", overrides = {}) {
+		const title = [], warnings = [], errors = [];
+		const ctx = browser({
+			indexedDB, localStorage, Uint8Array, TextEncoder, TextDecoder, Blob, DecompressionStream, Response, atob,
+			console: {error: (...args) => errors.push(args), warn: (...args) => warnings.push(args)},
+			location: {protocol:"file:", search, reload: () => actions.push("reload")},
+			document: {
+				querySelector(selector) {
+					const content = tags[selector.match(/name="([^"]+)"/)[1]];
+					return content && {content};
+				},
+				getElementById: id => id === "p-boot" ? {textContent:embeddedBoot.toString("base64")} : null,
+				body: {appendChild:noop, removeChild:noop},
+				createElement: () => ({click() { links.push([this.href, this.target, this.rel]); }})
+			},
+			MinecraftWeb: {
+				on(name, fn) { if (name === "title") title.push(fn); },
+				allowUnload() { actions.push("allow"); }
+			},
+			fetch: () => { actions.push("unexpected network"); throw new Error("offline"); },
+			...overrides
+		});
+		await vm.runInContext(bootstrap, ctx);
+		assert.deepEqual(errors, []);
+		return {ctx, healthy: () => title.forEach(fn => fn()), warnings};
+	}
+	async function updater() {
+		const {ctx, healthy} = await boot();
+		const feed = {version, otaManifestUrl:otaUrl, githubUrl:github};
+		ctx.__minecraftEnsureModrinth = async () => {
+			ctx.MinecraftWebModrinth = {
+				hasConfiguredRelay: () => route !== "none",
+				async relayFetchOtaBytes(url, opts) {
+					calls.push(["relay", url]);
+					if (!resources.has(url)) return {status:200, bytes:Buffer.from(JSON.stringify(feed))};
+					if (route === "offline") throw new Error("blocked");
+					if (route === "fallback") return {status:503};
+					const bytes = resources.get(url);
+					opts.onProgress(bytes.length);
+					notes.push(ctx.WebcraftUpdater.getStatus().note);
+					return {status:200, bytes};
+				}
+			};
+		};
+		ctx.fetch = async (url, opts) => {
+			assert.equal(opts.cache, "no-store");
+			assert.equal(opts.mode, "cors");
+			if (!resources.has(url)) {
+				if (feedBlocked) throw new Error("blocked");
+				return {ok:true, json:async () => feed};
+			}
+			calls.push(["direct", url]);
+			if (route === "offline") throw new Error("offline");
+			notes.push(ctx.WebcraftUpdater.getStatus().note);
+			return new Response(resources.get(url));
+		};
+		ctx.AbortController = AbortController;
+		run(ctx, "updater");
+		const api = ctx.WebcraftUpdater;
+		assert.equal(await api.checkNow(false), true);
+		assert.equal(api.getStatus().canInPlaceUpdate, true);
+		assert.equal(api.getStatus().isOffline, false);
+		assert.equal(api.getStatus().isOfflineFile, true);
+		assert.equal(api.getStatus().isSilent, variant === "silent");
+		return {ctx, healthy, api};
+	}
+	return {boot, updater, cache, meta, storage, actions, calls, notes, links, opened, tags, chunks, parts, manifest, variant};
+}
+
+test("hosted HTML with p-wasm clears both asset caches and replaces its own URL", async () => {
+	const actions = [];
+	const ctx = browser({
+		__minecraftOfflineMode:true,
+		location: {protocol:"https:", search:"?testupdate=1", href:"https://chiikabu.moe/minecraft/?testupdate=1",
+			replace: href => actions.push(href)},
+		MinecraftWeb: {allowUnload: () => actions.push("allow")},
+		document: {getElementById: id => id === "p-wasm" ? {} : null},
+		indexedDB: {deleteDatabase(name) {
+			actions.push(name);
+			const req = {};
+			queueMicrotask(() => req.onsuccess());
+			return req;
+		}}
+	});
+	run(ctx, "updater");
+	const api = ctx.WebcraftUpdater;
+	await api.checkNow(false);
+	assert.equal(api.getStatus().isOffline, false);
+	assert.equal(api.getStatus().canInPlaceUpdate, false);
+	await api.applyUpdate();
+	assert.deepEqual(actions, ["minecraft-web", "minecraft-offline-cache", "allow",
+		"https://chiikabu.moe/minecraft/?testupdate=1&updated=" + api.getAvailableVersion()]);
+});
+
+for (const route of ["relay", "fallback", "none"]) {
+	test("signed file OTA downloads only missing chunks, route " + route, async () => {
+		const f = otaFixture({route, variant:route === "none" ? "silent" : "sound"});
+		const {api} = await f.updater();
+		api.ignoreUpdate();
+		f.storage.set(pendingBoot, "previous:1");
+		const pending = api.applyUpdate();
+		assert.equal(api.applyUpdate(), undefined);
+		await pending;
+		const urls = [otaUrl, ...["p-boot", "p-rest"].map(id => new URL(f.chunks[id].path, otaUrl).href)];
+		const transports = route === "relay" ? ["relay"] : route === "none" ? ["direct"] : ["relay", "direct"];
+		assert.deepEqual(f.calls, urls.flatMap(url => transports.map(via => [via, url])));
+		assert.ok(f.notes.some(note => note.includes(route === "relay" ? "Updating via relay" : "Updating directly")));
+		assert.deepEqual(f.meta.get("active"), {...f.manifest, variant:f.variant});
+		assert.equal(f.cache.size, 3);
+		assert.equal(f.cache.has("stale"), false);
+		assert.equal(f.storage.size, 0);
+		assert.deepEqual(f.links, []);
+		assert.deepEqual(f.actions, ["minecraft-offline-cache", "allow", "reload"]);
+		assert.deepEqual([...new Set(f.opened)], ["webcraft_ota_v1"]);
+		assert.match(api.getStatus().note, /Updated to v26\.3\.3-beta\.60/);
+	});
+}
+
+test("feed falls back to configured relay only after direct failure", async () => {
+	const f = otaFixture({feedBlocked:true});
+	const {api} = await f.updater();
+	assert.equal(api.getStatus().error, "");
+	assert.equal(f.calls.length, 1);
+	assert.equal(f.calls[0][0], "relay");
+	assert.match(f.calls[0][1], /webcraft-version\.json/);
+});
+
+for (const [name, opts, reason, count] of [
+	["both routes offline", {route:"offline"}, /offline/, 2],
+	["bad signature", {badSig:true}, /Ed25519/, 1],
+	["wrong Minecraft version", {mc:"26.4"}, /incompatible/, 1],
+	["corrupt chunk", {corrupt:true}, /SHA-256/, 3],
+	["quota abort", {quota:true}, /quota/, 3]
+]) {
+	test("file OTA preserves active version and opens GitHub on " + name, async () => {
+		const f = otaFixture(opts);
+		const {api} = await f.updater();
+		const old = {version:"26.3.1"};
+		f.meta.set("active", old);
+		await api.applyUpdate();
+		assert.equal(f.calls.length, count);
+		assert.deepEqual(f.links, [[github, "_blank", "noopener noreferrer"]]);
+		assert.match(api.getStatus().note, /In-place update failed .*Opening GitHub page/);
+		assert.match(api.getStatus().note, reason);
+		assert.equal(f.meta.get("active"), old);
+		assert.equal(f.cache.has("stale"), true);
+		assert.deepEqual(f.actions, []);
+		await api.applyUpdate();
+		assert.equal(f.links.length, 2);
+	});
+}
+
+test("offline boot swaps signed code, checks every override and rolls back after two failed starts", async () => {
+	const f = otaFixture();
+	await (await f.updater()).api.applyUpdate();
+	f.actions.length = 0;
+	const {ctx, healthy} = await f.boot();
+	assert.equal(ctx.booted, "updated");
+	assert.equal(ctx.__webcraftVersion, f.manifest.version);
+	const active = ctx.__webcraftOtaActive;
+	assert.equal(active.cacheKey, "new");
+	assert.equal(active.variant, "sound");
+	assert.equal(await active.readChunk("p-sfx"), null);
+	assert.deepEqual([...await active.readChunk("p-rest")], [...f.parts["p-rest"]]);
+	f.cache.set(f.chunks["p-rest"].sha256, Buffer.from("bad rest"));
+	await assert.rejects(active.readChunk("p-rest"), /corrupt/);
+	assert.equal(f.storage.get(pendingBoot), f.manifest.version + ":1");
+	healthy();
+	assert.equal(f.storage.has(pendingBoot), false);
+	assert.equal((await f.boot()).ctx.booted, "updated");
+	assert.equal((await f.boot()).ctx.booted, "updated");
+	assert.equal(f.storage.get(pendingBoot), f.manifest.version + ":2");
+	const rolledBack = await f.boot();
+	assert.equal(rolledBack.ctx.booted, "embedded");
+	run(rolledBack.ctx, "updater");
+	rolledBack.healthy();
+	assert.equal(f.storage.get(pendingBoot), f.manifest.version + ":2");
+	assert.deepEqual(f.actions, []);
+});
+
+test("offline boot yields to newer HTML, noota, blocked storage and untrusted bytes", async () => {
+	const f = otaFixture();
+	await (await f.updater()).api.applyUpdate();
+	f.actions.length = 0;
+	for (const version of ["26.3.3", f.manifest.version]) {
+		f.tags["webcraft-version"] = version;
+		assert.equal((await f.boot()).ctx.booted, "embedded");
+	}
+	f.tags["webcraft-version"] = "26.3.3-beta.59";
+	assert.equal((await f.boot("?noota=1")).ctx.booted, "embedded");
+	assert.equal((await f.boot("", {indexedDB:{open() { throw new Error("blocked"); }}})).ctx.booted, "embedded");
+	const rec = f.meta.get("active");
+	rec.variant = "silent";
+	assert.equal((await f.boot()).ctx.booted, "embedded");
+	rec.variant = "sound";
+	rec.payload += " ";
+	assert.equal((await f.boot()).ctx.booted, "embedded");
+	rec.payload = f.manifest.payload;
+	f.cache.set(f.chunks["p-boot"].sha256, bootBytes("window.booted = 'bad'"));
+	const {ctx, warnings} = await f.boot();
+	assert.equal(ctx.booted, "embedded");
+	assert.equal(ctx.__webcraftOtaActive, undefined);
+	assert.equal(warnings.length, 1);
+	assert.deepEqual(f.actions, []);
+});
+
+test("OTA tunnel validates every destination and limits redirects", async () => {
+	const ctx = browser({TextDecoder, TextEncoder, Uint8Array});
+	run(ctx, "modrinth");
+	const api = ctx.MinecraftWebModrinth, calls = [];
+	assert.equal(api.hasConfiguredRelay(), false);
+	const limits = {timeoutMs:123, maxBytes:512, onProgress:noop};
+	let next = "https://objects.githubusercontent.com/asset";
+	api._crypto.relayHttpGetOnce = async (url, opts) => {
+		calls.push(url);
+		assert.deepEqual({...opts}, limits);
+		if (url === otaUrl) return {status:302, headers:{location:next}};
+		return {status:200, headers:{}, body:new Uint8Array([1,2])};
+	};
+	assert.deepEqual([...(await api.relayFetchOtaBytes(otaUrl, limits)).bytes], [1,2]);
+	assert.deepEqual(calls, [otaUrl, next]);
+	for (next of ["http://chiikabu.moe/", "https://github.com.invalid/", "https://login.live.com/",
+		"https://github.com:1234/", "https://x@github.com/"]) {
+		await assert.rejects(api.relayFetchOtaBytes(next, limits), /Blocked/);
+		await assert.rejects(api.relayFetchOtaBytes(otaUrl, limits), /Blocked/);
+	}
+	next = otaUrl;
+	calls.length = 0;
+	await assert.rejects(api.relayFetchOtaBytes(otaUrl, limits), /redirects/);
+	assert.equal(calls.length, 4);
 });
 
 function inlineSection(ctx, start, end) {
