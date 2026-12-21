@@ -1493,6 +1493,8 @@ return"net"+sep+"minecraft"+sep+"advancements"+sep+"predicates"+sep+crit;}
 if(caul)return"net"+sep+"minecraft"+sep+"core"+sep+"cauldron"+sep+"CauldronInteraction$Dispatcher";
 if(scrs)return"net"+sep+"minecraft"+sep+"world"+sep+"item"+sep+"crafting"+sep+"RecipeSerializer";
 return m;});}
+if(out.indexOf("BlockPathTypes")>=0){
+out=out.replace(/(net([/.])minecraft\2world\2level\2pathfinder\2)BlockPathTypes\b/g,"$1PathType");}
 if(out.indexOf("ModConfigEvents")>=0){
 out=out.replace(REMAP_121_CFG_RE,function(_m,sep,sfx){
 return"fuzs"+sep+"forgeconfigapiport"+sep+"fabric"+sep+"api"+sep+"v5"+sep+"ModConfigEvents"+(sfx||"");});}
@@ -1530,7 +1532,7 @@ function remap262ClassBytes(b,is121,isSrg){
 if(!b||b.length<12||b[0]!==0xCA||b[1]!==0xFE||b[2]!==0xBA||b[3]!==0xBE)return b;
 const has262=bytesContainAscii(b,"com/mojang/blaze3d/")||bytesContainAscii(b,"com.mojang.blaze3d.");
 const hasSrg=!!isSrg&&SRG_METHODS.size>0&&(bytesContainAscii(b,"m_")||bytesContainAscii(b,"f_"));
-const has121=bytesContainAscii(b,"class_")||bytesContainAscii(b,"ResourceLocation")||bytesContainAscii(b,"GuiGraphics")||bytesContainAscii(b,"itemgroup")||bytesContainAscii(b,"keybinding")||bytesContainAscii(b,"EntityModelLayerRegistry")||bytesContainAscii(b,"TooltipComponentCallback")||bytesContainAscii(b,"ParticleFactoryRegistry")||bytesContainAscii(b,"LootTableEvents")||bytesContainAscii(b,"screenhandler")||bytesContainAscii(b,"ServerEntityWorldChangeEvents")||bytesContainAscii(b,"ClientCommandManager")||bytesContainAscii(b,"FabricServerConfigurationNetworkHandler")||bytesContainAscii(b,"AbstractPackResources")||bytesContainAscii(b,"CompositePackResources")||bytesContainAscii(b,"MetadataSectionSerializer")||bytesContainAscii(b,"ItemTransform")||bytesContainAscii(b,"FastColor")||bytesContainAscii(b,"LightTexture")||bytesContainAscii(b,"BlockAndTintGetter")||bytesContainAscii(b,"criterion")||bytesContainAscii(b,"HolderSetCodec")||bytesContainAscii(b,"InteractionMap")||bytesContainAscii(b,"RenderType")||bytesContainAscii(b,"SimpleCraftingRecipeSerializer")||bytesContainAscii(b,"ModConfigEvents")||(is121&&(bytesContainAscii(b,"method_")||bytesContainAscii(b,"field_")||bytesContainAscii(b,"comp_")||bytesContainAscii(b,"registerKeyBinding")||bytesContainAscii(b,"modifyEntries")||bytesContainAscii(b,"playS2C")||bytesContainAscii(b,"playC2S")||bytesContainAscii(b,"configurationS2C")||bytesContainAscii(b,"configurationC2S")||bytesContainAscii(b,"createModelData")||bytesContainAscii(b,"AFTER_ENTITY_CHANGE_WORLD")||bytesContainAscii(b,"AFTER_PLAYER_CHANGE_WORLD")||bytesContainAscii(b,"afterChangeWorld")));
+const has121=bytesContainAscii(b,"class_")||bytesContainAscii(b,"BlockPathTypes")||bytesContainAscii(b,"ResourceLocation")||bytesContainAscii(b,"GuiGraphics")||bytesContainAscii(b,"itemgroup")||bytesContainAscii(b,"keybinding")||bytesContainAscii(b,"EntityModelLayerRegistry")||bytesContainAscii(b,"TooltipComponentCallback")||bytesContainAscii(b,"ParticleFactoryRegistry")||bytesContainAscii(b,"LootTableEvents")||bytesContainAscii(b,"screenhandler")||bytesContainAscii(b,"ServerEntityWorldChangeEvents")||bytesContainAscii(b,"ClientCommandManager")||bytesContainAscii(b,"FabricServerConfigurationNetworkHandler")||bytesContainAscii(b,"AbstractPackResources")||bytesContainAscii(b,"CompositePackResources")||bytesContainAscii(b,"MetadataSectionSerializer")||bytesContainAscii(b,"ItemTransform")||bytesContainAscii(b,"FastColor")||bytesContainAscii(b,"LightTexture")||bytesContainAscii(b,"BlockAndTintGetter")||bytesContainAscii(b,"criterion")||bytesContainAscii(b,"HolderSetCodec")||bytesContainAscii(b,"InteractionMap")||bytesContainAscii(b,"RenderType")||bytesContainAscii(b,"SimpleCraftingRecipeSerializer")||bytesContainAscii(b,"ModConfigEvents")||(is121&&(bytesContainAscii(b,"method_")||bytesContainAscii(b,"field_")||bytesContainAscii(b,"comp_")||bytesContainAscii(b,"registerKeyBinding")||bytesContainAscii(b,"modifyEntries")||bytesContainAscii(b,"playS2C")||bytesContainAscii(b,"playC2S")||bytesContainAscii(b,"configurationS2C")||bytesContainAscii(b,"configurationC2S")||bytesContainAscii(b,"createModelData")||bytesContainAscii(b,"AFTER_ENTITY_CHANGE_WORLD")||bytesContainAscii(b,"AFTER_PLAYER_CHANGE_WORLD")||bytesContainAscii(b,"afterChangeWorld")));
 if(!has262&&!has121&&!hasSrg)return b;
 const count=(b[8]<<8)|b[9];
 let pos=10,changed=false;
@@ -1545,7 +1547,7 @@ const len=(b[pos+1]<<8)|b[pos+2];
 const end=pos+3+len;
 if(end>b.length)return b;
 const raw=decodeUtf8Bytes(b.subarray(pos+3,end));
-if(raw.indexOf("blaze3d")>=0||raw.indexOf("class_")>=0||raw.indexOf("ResourceLocation")>=0||raw.indexOf("GuiGraphics")>=0||raw.indexOf("itemgroup")>=0||raw.indexOf("keybinding")>=0||raw.indexOf("EntityModelLayerRegistry")>=0||raw.indexOf("TooltipComponentCallback")>=0||raw.indexOf("ParticleFactoryRegistry")>=0||raw.indexOf("LootTableEvents")>=0||raw.indexOf("screenhandler")>=0||raw.indexOf("ServerEntityWorldChangeEvents")>=0||raw.indexOf("ClientCommandManager")>=0||raw.indexOf("FabricServerConfigurationNetworkHandler")>=0||raw.indexOf("AbstractPackResources")>=0||raw.indexOf("CompositePackResources")>=0||raw.indexOf("MetadataSectionSerializer")>=0||raw.indexOf("ItemTransform")>=0||raw.indexOf("FastColor")>=0||raw.indexOf("LightTexture")>=0||raw.indexOf("BlockAndTintGetter")>=0||raw.indexOf("criterion")>=0||raw.indexOf("HolderSetCodec")>=0||raw.indexOf("InteractionMap")>=0||raw.indexOf("RenderType")>=0||raw.indexOf("SimpleCraftingRecipeSerializer")>=0||raw.indexOf("ModConfigEvents")>=0||(is121&&(raw.indexOf("method_")>=0||raw.indexOf("field_")>=0||raw.indexOf("comp_")>=0||REMAP_121_FAPI_MEM_RE.test(raw)))||(hasSrg&&(raw.indexOf("m_")>=0||raw.indexOf("f_")>=0))){
+if(raw.indexOf("blaze3d")>=0||raw.indexOf("class_")>=0||raw.indexOf("BlockPathTypes")>=0||raw.indexOf("ResourceLocation")>=0||raw.indexOf("GuiGraphics")>=0||raw.indexOf("itemgroup")>=0||raw.indexOf("keybinding")>=0||raw.indexOf("EntityModelLayerRegistry")>=0||raw.indexOf("TooltipComponentCallback")>=0||raw.indexOf("ParticleFactoryRegistry")>=0||raw.indexOf("LootTableEvents")>=0||raw.indexOf("screenhandler")>=0||raw.indexOf("ServerEntityWorldChangeEvents")>=0||raw.indexOf("ClientCommandManager")>=0||raw.indexOf("FabricServerConfigurationNetworkHandler")>=0||raw.indexOf("AbstractPackResources")>=0||raw.indexOf("CompositePackResources")>=0||raw.indexOf("MetadataSectionSerializer")>=0||raw.indexOf("ItemTransform")>=0||raw.indexOf("FastColor")>=0||raw.indexOf("LightTexture")>=0||raw.indexOf("BlockAndTintGetter")>=0||raw.indexOf("criterion")>=0||raw.indexOf("HolderSetCodec")>=0||raw.indexOf("InteractionMap")>=0||raw.indexOf("RenderType")>=0||raw.indexOf("SimpleCraftingRecipeSerializer")>=0||raw.indexOf("ModConfigEvents")>=0||(is121&&(raw.indexOf("method_")>=0||raw.indexOf("field_")>=0||raw.indexOf("comp_")>=0||REMAP_121_FAPI_MEM_RE.test(raw)))||(hasSrg&&(raw.indexOf("m_")>=0||raw.indexOf("f_")>=0))){
 const rep=remapCompatUtf8(raw,!!is121,hasSrg);
 if(rep!==raw){
 const enc=encodeUtf8Bytes(rep);
@@ -76260,6 +76262,11 @@ const gtD="()Lnet/minecraft/client/DeltaTracker;",gtK="getTimer"+gtD;
 if(c.methodDefs[gtK]===undefined&&keysOf(ci).has("getDeltaTracker"+gtD)){
 c.methodDefs[gtK]={name:"getTimer",descriptor:gtD,accessFlags:ACC_PUBLIC,code:null};
 here.set(c.name+"."+gtK,compiledFn(function(r,self){return r.invokeVirtual(self,"getDeltaTracker",gtD,_EA);}));}
+if(c.methodDefs["getFrameTime()F"]===undefined&&keysOf(ci).has("getDeltaTracker"+gtD)){
+c.methodDefs["getFrameTime()F"]={name:"getFrameTime",descriptor:"()F",accessFlags:ACC_PUBLIC,code:null};
+here.set(c.name+".getFrameTime()F",compiledFn(function(r,self){
+const timer=r.invokeVirtual(self,"getDeltaTracker",gtD,_EA);
+return r.invokeInterface(timer,"net/minecraft/client/DeltaTracker","getGameTimeDeltaPartialTick","(Z)F",[0]);}));}
 const rbD="()Lnet/minecraft/client/renderer/RenderBuffers;",rbK="renderBuffers"+rbD;
 if(c.methodDefs[rbK]===undefined){
 c.methodDefs[rbK]={name:"renderBuffers",descriptor:rbD,accessFlags:ACC_PUBLIC,code:null};
@@ -76735,7 +76742,7 @@ const GLV=[
 ["enableDepthTest","()V"],["disableDepthTest","()V"],["depthMask","(Z)V"],["depthFunc","(I)V"],
 ["colorMask","(ZZZZ)V"],["enableCull","()V"],["disableCull","()V"],
 ["enableScissor","(IIII)V"],["disableScissor","()V"],
-["setShaderColor","(FFFF)V"],["setShaderTexture","(II)V"],["setShaderTexture","(ILnet/minecraft/resources/Identifier;)V"],
+["setShaderColor","(FFFF)V"],
 ["setShader","(Ljava/util/function/Supplier;)V"],["setupShaderLights","(Lcom/mojang/blaze3d/opengl/GlProgram;)V"],
 ["applyModelViewMatrix","()V"],["activeTexture","(I)V"],
 ["clear","(IZ)V"],["clearColor","(FFFF)V"],["clearDepth","(D)V"],["clearStencil","(I)V"],
@@ -76746,7 +76753,16 @@ const GLV=[
 ["assertOnRenderThread","()V"]];
 for(const [nm,desc] of GLV)rsAdd(nm,desc,_NOOP);
 rsAdd("isOnRenderThread","()Z",function(){return 1;});
-rsAdd("getShaderTexture","(I)I",function(){return 0;});
+// Legacy renderers save and restore integer texture slots. Actual drawing uses
+// the texture on the submitted RenderType, independent of the graphics backend.
+const textureSlots=new Int32Array(12);
+rsAdd("setShaderTexture","(II)V",function(r,slot,id){textureSlots[slot]=id;});
+rsAdd("setShaderTexture","(ILnet/minecraft/resources/Identifier;)V",function(r,slot,id){
+const mc=r.invokeStatic("net/minecraft/client/Minecraft","getInstance","()Lnet/minecraft/client/Minecraft;",_EA);
+const manager=r.invokeVirtual(mc,"getTextureManager","()Lnet/minecraft/client/renderer/texture/TextureManager;",_EA);
+const texture=r.invokeVirtual(manager,"getTexture","(Lnet/minecraft/resources/Identifier;)Lnet/minecraft/client/renderer/texture/AbstractTexture;",[id]);
+textureSlots[slot]=r.invokeVirtual(texture,"getId","()I",_EA);});
+rsAdd("getShaderTexture","(I)I",function(r,slot){return textureSlots[slot]|0;});
 rsAdd("getShader","()Lcom/mojang/blaze3d/opengl/GlProgram;",function(){return null;});
 rsAdd("getVertexSorting","()Lcom/mojang/blaze3d/vertex/VertexSorting;",function(){return null;});
 rsAdd("recordRenderCall","(Lcom/mojang/blaze3d/pipeline/RenderCall;)V",function(r,call){
@@ -76964,6 +76980,18 @@ if(lastMat!=null)r.invokeVirtual(armPs,"mulPose","(Lorg/joml/Matrix4fc;)V",[last
 r.invokeVirtual(self,hm,ar263,[armPs,col,light|0,tex,1]);}
 }catch(_eArm){}}));}}}
 if(c.name==="net/minecraft/client/renderer/texture/AbstractTexture"){
+const gpuDesc="()Lcom/mojang/renderpearl/api/textures/GpuTexture;";
+if(c.methodDefs["getId()I"]===undefined&&keysOf(ci).has("getTexture"+gpuDesc)){
+// Scope legacy handles to the lifetime of the backing GPU texture, including reloads.
+const handles=new WeakMap();
+let nextHandle=1;
+c.methodDefs["getId()I"]={name:"getId",descriptor:"()I",accessFlags:ACC_PUBLIC,code:null};
+here.set(c.name+".getId()I",compiledFn(function(r,self){
+const texture=r.invokeVirtual(self,"getTexture",gpuDesc,_EA);
+const key=texture.__e||texture;
+let id=handles.get(key);
+if(id===undefined){id=nextHandle++;handles.set(key,id);}
+return id;}));}
 if(c.methodDefs["setFilter(ZZ)V"]===undefined){
 c.methodDefs["setFilter(ZZ)V"]={name:"setFilter",descriptor:"(ZZ)V",accessFlags:ACC_PUBLIC,code:null};
 here.set(c.name+".setFilter(ZZ)V",compiledFn(_NOOP));}}
@@ -77070,15 +77098,16 @@ if(c.methodDefs["addVertex"+avOld]===undefined&&keysOf(ci).has("addVertex"+avNew
 c.methodDefs["addVertex"+avOld]={name:"addVertex",descriptor:avOld,accessFlags:ACC_PUBLIC,code:null};
 here.set(c.name+".addVertex"+avOld,compiledFn(function(r,self,m,x,y,z){return r.invokeInterface(self,c.name,"addVertex",avNew,[m,x,y,z]);}));}
 const vf14="(FFFFFFFFFIIFFF)V";
-if(c.methodDefs["vertex"+vf14]===undefined&&keysOf(ci).has("addVertex(FFFIFFIIFFF)V")){
-c.methodDefs["vertex"+vf14]={name:"vertex",descriptor:vf14,accessFlags:ACC_PUBLIC,code:null};
-here.set(c.name+".vertex"+vf14,compiledFn(function(r,self,x,y,z,cr,cg,cb,ca,u,v,ov,lt,nx,ny,nz){
+for(const name of ["vertex","addVertex"]){
+if(c.methodDefs[name+vf14]===undefined&&keysOf(ci).has("addVertex(FFFIFFIIFFF)V")){
+c.methodDefs[name+vf14]={name,descriptor:vf14,accessFlags:ACC_PUBLIC,code:null};
+here.set(c.name+"."+name+vf14,compiledFn(function(r,self,x,y,z,cr,cg,cb,ca,u,v,ov,lt,nx,ny,nz){
 const ri=Math.max(0,Math.min(255,Math.round(cr*255)));
 const gi=Math.max(0,Math.min(255,Math.round(cg*255)));
 const bi=Math.max(0,Math.min(255,Math.round(cb*255)));
 const ai=Math.max(0,Math.min(255,Math.round(ca*255)));
 const argb=((ai<<24)|(ri<<16)|(gi<<8)|bi)|0;
-return r.invokeInterface(self,c.name,"addVertex","(FFFIFFIIFFF)V",[x,y,z,argb,u,v,ov,lt,nx,ny,nz]);}));}
+return r.invokeInterface(self,c.name,"addVertex","(FFFIFFIIFFF)V",[x,y,z,argb,u,v,ov,lt,nx,ny,nz]);}));}}
 const vcEnd="()V";
 if(c.methodDefs["endVertex"+vcEnd]===undefined){
 c.methodDefs["endVertex"+vcEnd]={name:"endVertex",descriptor:vcEnd,accessFlags:ACC_PUBLIC,code:null};
@@ -77100,6 +77129,14 @@ here.set(c.name+"."+meiOld,compiledFn(function(r,self,eff,dur,amp){
 const h=(eff!=null&&r.isInstanceOf(eff,"net/minecraft/core/Holder"))?eff:(eff!=null?r.invokeStatic("net/minecraft/core/Holder","direct","(Ljava/lang/Object;)Lnet/minecraft/core/Holder;",[eff]):null);
 return r.invokeSpecial(self,c.name,"<init>",meiNew,[h,dur,amp]);}));}}
 if(c.name==="net/minecraft/world/level/block/state/BlockBehaviour$BlockStateBase"){
+if(c.methodDefs["blocksMotion()Z"]===undefined&&keysOf(ci).has("isSolid()Z")){
+c.methodDefs["blocksMotion()Z"]={name:"blocksMotion",descriptor:"()Z",accessFlags:ACC_PUBLIC,code:null};
+here.set(c.name+".blocksMotion()Z",compiledFn(function(r,self){
+if(!r.invokeVirtual(self,"isSolid","()Z",_EA))return 0;
+// The legacy motion predicate excluded these two solid blocks.
+const block=r.invokeVirtual(self,"getBlock","()Lnet/minecraft/world/level/block/Block;",_EA);
+const blocks="net/minecraft/world/level/block/Blocks",desc="Lnet/minecraft/world/level/block/Block;";
+return block===r.getStatic(blocks,"COBWEB",desc)||block===r.getStatic(blocks,"BAMBOO_SAPLING",desc)?0:1;}));}
 const isrOld="(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)Z";
 if(c.methodDefs["isSolidRender"+isrOld]===undefined&&keysOf(ci).has("isSolidRender()Z")){
 c.methodDefs["isSolidRender"+isrOld]={name:"isSolidRender",descriptor:isrOld,accessFlags:ACC_PUBLIC,code:null};
@@ -77187,9 +77224,13 @@ if(st!=null){const em=r.invokeVirtual(st,"getLightEmission","()I",_EA)|0;if(blk<
 return((sky<<20)|(blk<<4))|0;}));}}
 if(c.name==="net/minecraft/client/renderer/entity/EntityRenderer"){
 const erOldD="(Lnet/minecraft/world/entity/Entity;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V";
-if(c.methodDefs["render"+erOldD]===undefined){
-c.methodDefs["render"+erOldD]={name:"render",descriptor:erOldD,accessFlags:ACC_PUBLIC,code:null};
-here.set(c.name+".render"+erOldD,compiledFn(_NOOP));}}
+// Intermediary/SRG mappings may rename the old super.render call to submit
+// while retaining the entity-based descriptor. Forward it to the live collector.
+for(const name of ["render","submit"]){
+if(c.methodDefs[name+erOldD]===undefined){
+c.methodDefs[name+erOldD]={name,descriptor:erOldD,accessFlags:ACC_PUBLIC,code:null};
+here.set(c.name+"."+name+erOldD,compiledFn(function(r,self,ent,yaw,pt,ps,buffers){
+if(buffers&&buffers._submitBase)buffers._submitBase();}));}}}
 if(c.name==="net/minecraft/client/gui/screens/MenuScreens"||c.name==="net/minecraft/client/renderer/blockentity/BlockEntityRenderers"||c.name==="net/minecraft/client/renderer/entity/EntityRenderers"){
 for(const mk in c.methodDefs){if(mk.startsWith("register("))c.methodDefs[mk].accessFlags=(c.methodDefs[mk].accessFlags&~ACC_PRIVATE)|ACC_PUBLIC;}}
 if(c.name==="net/minecraft/core/Registry"){
@@ -81519,6 +81560,11 @@ const errors=[];
 let json=parseModDescriptorFromZip(dir,errors);
 if(_IA(json))json=json[0];
 for(let i=0;i<errors.length;i++)say(file+": "+errors[i]);
+// Forge JarJar also declares plain libraries. Keep these on the owning mod's
+// class path, without turning a library into a mod or running entrypoints.
+if(!json&&!errors.length&&parent&&(parent.loader==="forge"||parent.loader==="neoforge")){
+if(!parent.libraries)parent.libraries=[];
+parent.libraries.push({id:parent.id,dir,file});}
 if(!json||!json.id)return null;
 const other=String(json._loader||json.loader||"fabric").toLowerCase();
 const isForgeLike=other==="forge"||other==="neoforge";
@@ -81597,7 +81643,7 @@ contact:j.contact||{},license:j.license||"",provides:_IA(j.provides)?j.provides:
 fileName:m.file,parentModId:m.parent!==null?m.parent.id:null,nestedModIds:nestedOf(m).filter(function(n){return byId.get(n.id)===n;}).map(function(n){return n.id;}),
 _isTopLevel:m.parent===null,_batchToken:0};}
 function register(m){
-const inf=info(m),jarBase=m.file,classes=new Map();
+const inf=info(m),classes=new Map();
 rt.mods.set(m.id,inf);
 rt._modsEpoch=(rt._modsEpoch|0)+1;
 const isFapi=isEngineFabricApiMod(m);
@@ -81615,14 +81661,15 @@ if(is121Mod&&!rt._compatMcVersion){
 const depS=String(_IA(depMc)?depMc.join(" "):depMc||"");
 const m121=depS.match(/\b1\.21(?:\.\d+)?\b/),m120=depS.match(/\b1\.20(?:\.\d+)?\b/);
 rt._compatMcVersion=m121?(m121[0]==="1.21"?"1.21.1":m121[0]):(m120?(m120[0]==="1.20"?"1.20.1":m120[0]):(isSrgMod?"1.20.1":"1.21.1"));}
-for(const[path,meta]of m.dir.entries){
+for(const source of m.libraries?[m,...m.libraries]:[m]){
+for(const[path,meta]of source.dir.entries){
 if(path.endsWith(".class")){
 const c=parseClassEntryPath(path);
 if(!c)continue;
 const had=classes.get(c.internalName);
-if(had===undefined||c.ver>had.ver)classes.set(c.internalName,{ver:c.ver,meta});
+if(had===undefined||(had.source===source&&c.ver>had.ver))classes.set(c.internalName,{ver:c.ver,meta,source});
 continue;}
-let f=engineModFile(m,meta,jarBase);
+let f=engineModFile(source,meta,source.file);
 if(!isFapi&&(is121Mod||isSrgMod)&&(path.endsWith("-refmap.json")||path.endsWith(".refmap.json"))){
 try{
 const rawTxt=decodeUtf8Bytes(materializeLazyBuffer(f));
@@ -81630,7 +81677,7 @@ const remappedTxt=remapCompatUtf8(rawTxt,is121Mod,isSrgMod);
 if(remappedTxt!==rawTxt)f=encodeUtf8Bytes(remappedTxt);
 }catch(eRm){say(m.id+": refmap remap warning for "+path,eRm);}}
 rt._registerResource(path,f,m.id);
-if(path.startsWith("META-INF/services/"))services(m,path.slice(18).trim(),decodeUtf8Bytes(materializeLazyBuffer(f)));}
+if(path.startsWith("META-INF/services/"))services(m,path.slice(18).trim(),decodeUtf8Bytes(materializeLazyBuffer(f)));}}
 const distMatchesEngineSide=function(dists){
 if(!dists||dists.length===0)return true;
 if(side==="server")return dists.indexOf("DEDICATED_SERVER")>=0||dists.indexOf("SERVER")>=0;
@@ -81649,10 +81696,10 @@ for(const[name,c]of classes){
 // What the game and its libraries bring comes first on the class path, then the mods in their order.
 if(classOwner.has(name))continue;
 classOwner.set(name,m);
-const ef=engineModFile(m,c.meta,jarBase);
+const ef=engineModFile(c.source,c.meta,c.source.file);
 if(!isFapi){ef.remap263=true;if(is121Mod)ef.remap121=true;if(isSrgMod)ef.remapSrg=true;}
 rt._registerLazyClass(name,ef,m.id);
-if(isForgeLike&&c.meta.uncompSize>=24&&scannedForge++<8192&&!/\$\d+(?:$|\$)/.test(name)){
+if(isForgeLike&&c.source===m&&c.meta.uncompSize>=24&&scannedForge++<8192&&!/\$\d+(?:$|\$)/.test(name)){
 try{
 const data=materializeLazyBuffer(ef);
 if(data&&data.length>=24&&data[0]===0xCA&&data[1]===0xFE&&data[2]===0xBA&&data[3]===0xBE){
@@ -81788,6 +81835,9 @@ const par=typeof j.parent==="string"?j.parent:"";
 let outJson=null;
 if(par==="builtin/entity"||par==="minecraft:builtin/entity"){
 outJson='{"model":{"type":"minecraft:empty"}}';
+}else if(par==="minecraft:item/template_spawn_egg"||par==="item/template_spawn_egg"){
+// 26.3 ships individual egg models. The old two tint layers no longer exist.
+outJson='{"model":{"type":"minecraft:model","model":"minecraft:item/silverfish_spawn_egg"}}';
 }else if(!par&&!j.elements&&_IA(j.overrides)&&j.overrides.length>0){
 let picked=null;
 for(let oi=0;oi<j.overrides.length;oi++){
@@ -83267,15 +83317,16 @@ finally{self._compatDataProxy=prev;}});}}
 const isLivingRen=_isSubclassOfAny(clsObj,["net/minecraft/client/renderer/entity/MobRenderer","net/minecraft/client/renderer/entity/LivingEntityRenderer"]);
 const isEntityRen=isLivingRen||_isSubclassOfAny(clsObj,["net/minecraft/client/renderer/entity/EntityRenderer"]);
 if(isEntityRen){
-let legacyTexDesc=null,legacyEntRenDesc=null;
+let legacyTexDesc=null,legacyEntRenDesc=null,legacyEntRenName=null;
 const _entRenSuffix=";FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V";
 for(const k in mDefs){
 const md=mDefs[k];
 if(!md||!md.descriptor)continue;
 if(md.name==="getTextureLocation"&&md.descriptor.endsWith(")Lnet/minecraft/resources/Identifier;")&&md.descriptor.indexOf("RenderState;")<0){
 if(!legacyTexDesc||md.descriptor.indexOf("(Lnet/minecraft/world/entity/Entity;)")<0)legacyTexDesc=md.descriptor;}
-if(!isLivingRen&&md.name==="render"&&md.descriptor.endsWith(_entRenSuffix)){
-if(!legacyEntRenDesc||md.descriptor.indexOf("(Lnet/minecraft/world/entity/Entity;")<0)legacyEntRenDesc=md.descriptor;}}
+if(!isLivingRen&&(md.name==="render"||md.name==="submit")&&md.descriptor.endsWith(_entRenSuffix)){
+if(!legacyEntRenDesc||md.descriptor.indexOf("(Lnet/minecraft/world/entity/Entity;")<0){
+legacyEntRenDesc=md.descriptor;legacyEntRenName=md.name;}}}
 const LRS="net/minecraft/client/renderer/entity/state/LivingEntityRenderState";
 const ERS="net/minecraft/client/renderer/entity/state/EntityRenderState";
 const stateCls=isLivingRen?LRS:ERS;
@@ -83306,12 +83357,15 @@ return r.invokeVirtual(self,"getTextureLocation",legacyTexDesc,[ent]);});}}
 if(legacyEntRenDesc){
 const subD="(L"+ERS+";Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V";
 if(!mDefs["submit"+subD]){
-let _erWarned=false,_erSuperWarned=false;
+let _erWarned=false;
 clsObj.methodDefs["submit"+subD]={name:"submit",descriptor:subD,accessFlags:ACC_PUBLIC,code:null};
 clsObj.methods["submit"+subD]=_mkCompiledFn(function(r,self,st,ps,col,cam){
-try{r.invokeSpecial(self,superRen,"submit",subD,[st,ps,col,cam]);}
-catch(eSs){if(!_erSuperWarned){_erSuperWarned=true;if(typeof console!=="undefined"&&console.warn)console.warn("[mods] legacy EntityRenderer super.submit failed ("+clsObj.name+"): "+formatErrorShort(eSs));}}
-if(!st||!st._legacyEntity||col==null)return;
+let submitted=false;
+const submitBase=function(){
+if(submitted)return;
+submitted=true;
+r.invokeSpecial(self,superRen,"submit",subD,[st,ps,col,cam]);};
+if(!st||!st._legacyEntity||col==null)return submitBase();
 try{
 const ent=st._legacyEntity;
 const pt=Number(st._legacyPt)||0;
@@ -83320,8 +83374,9 @@ const light=typeof lv==="number"?lv|0:15728880;
 const yv=r.invokeVirtual(ent,"getYRot","()F",_EA);
 const yaw=typeof yv==="number"&&isFinite(yv)?yv:0;
 const localPs=r.newInstance("com/mojang/blaze3d/vertex/PoseStack",_EA);
-const mbs={__cls:"webcraft/compat/BirrMbs",_buckets:new Map()};
-r.invokeVirtual(self,"render",legacyEntRenDesc,[ent,yaw,pt,localPs,mbs,light]);
+const mbs={__cls:"webcraft/compat/BirrMbs",_buckets:new Map(),_submitBase:submitBase};
+r.invokeVirtual(self,legacyEntRenName,legacyEntRenDesc,[ent,yaw,pt,localPs,mbs,light]);
+submitBase();
 for(const[rtObj,vc]of mbs._buckets){
 if(vc._hasCur){vc._verts.push(vc._x,vc._y,vc._z,vc._col,vc._u,vc._v,vc._ov,vc._li,vc._nx,vc._ny,vc._nz);vc._hasCur=false;}
 if(rtObj==null||vc._verts.length===0)continue;
@@ -84126,6 +84181,14 @@ const addVertMat=function(m,x,y,z){
 let tx=x,ty=y,tz=z;
 if(m!=null){try{const v=rt.newInstance("org/joml/Vector3f","(FFF)V",[x,y,z]);rt.invokeVirtual(v,"mulPosition","(Lorg/joml/Matrix4fc;)Lorg/joml/Vector3f;",[m]);tx=rt.getField(v,"org/joml/Vector3f","x","F");ty=rt.getField(v,"org/joml/Vector3f","y","F");tz=rt.getField(v,"org/joml/Vector3f","z","F");}catch(_eM){}}
 return this["addVertex(FFF)Lcom/mojang/blaze3d/vertex/VertexConsumer;"](tx,ty,tz);};
+// The 1.20 float-color overload can arrive under either name after remapping.
+const recordFloatVertex=function(x,y,z,cr,cg,cb,ca,u,v,ov,li,nx,ny,nz){
+const ri=Math.max(0,Math.min(255,Math.round(cr*255)));
+const gi=Math.max(0,Math.min(255,Math.round(cg*255)));
+const bi=Math.max(0,Math.min(255,Math.round(cb*255)));
+const ai=Math.max(0,Math.min(255,Math.round(ca*255)));
+const argb=((ai<<24)|(ri<<16)|(gi<<8)|bi)|0;
+flushCur(this);this._verts.push(x,y,z,argb,u,v,ov|0,li|0,nx,ny,nz);};
 rt.registerNativeClass("webcraft/compat/BirrRecVc",{engine:true,interfaces:[_VC_C],methods:{
 "addVertex(FFFIFFIIFFF)V":function(x,y,z,col,u,v,ov,li,nx,ny,nz){
 flushCur(this);this._verts.push(x,y,z,col|0,u,v,ov|0,li|0,nx,ny,nz);},
@@ -84150,14 +84213,8 @@ this._col=((cl(a)<<24)|(cl(r)<<16)|(cl(g)<<8)|cl(b))|0;return this;},
 "setNormal(FFF)Lcom/mojang/blaze3d/vertex/VertexConsumer;":function(nx,ny,nz){this._nx=nx;this._ny=ny;this._nz=nz;return this;},
 "setNormal(Lcom/mojang/blaze3d/vertex/PoseStack$Pose;FFF)Lcom/mojang/blaze3d/vertex/VertexConsumer;":function(_p,nx,ny,nz){this._nx=nx;this._ny=ny;this._nz=nz;return this;},
 "setLineWidth(F)Lcom/mojang/blaze3d/vertex/VertexConsumer;":function(){return this;},
-"addVertex(FFFIFFIIFFF)V":function(x,y,z,col,u,v,ov,li,nx,ny,nz){flushCur(this);this._verts.push(x,y,z,col|0,u,v,ov|0,li|0,nx,ny,nz);},
-"vertex(FFFFFFFFFIIFFF)V":function(x,y,z,cr,cg,cb,ca,u,v,ov,li,nx,ny,nz){
-const ri=Math.max(0,Math.min(255,Math.round(cr*255)));
-const gi=Math.max(0,Math.min(255,Math.round(cg*255)));
-const bi=Math.max(0,Math.min(255,Math.round(cb*255)));
-const ai=Math.max(0,Math.min(255,Math.round(ca*255)));
-const argb=((ai<<24)|(ri<<16)|(gi<<8)|bi)|0;
-flushCur(this);this._verts.push(x,y,z,argb,u,v,ov|0,li|0,nx,ny,nz);},
+"addVertex(FFFFFFFFFIIFFF)V":recordFloatVertex,
+"vertex(FFFFFFFFFIIFFF)V":recordFloatVertex,
 "_flush()V":function(){flushCur(this);}}});}
 if(side==="client"&&!rt.nativeClasses.has("webcraft/compat/BirrMbs")){
 rt.registerNativeClass("webcraft/compat/BirrMbs",{engine:true,interfaces:["net/minecraft/client/renderer/MultiBufferSource"],methods:{

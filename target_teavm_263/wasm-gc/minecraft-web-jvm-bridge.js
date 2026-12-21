@@ -23443,6 +23443,11 @@ addListener(){if(this&&this._busImpl){return this._busImpl.addListener.apply(thi
 addGenericListener(){if(this&&this._busImpl){return this._busImpl.addGenericListener.apply(this,arguments);}},
 register(){if(this&&this._busImpl){return this._busImpl.register.apply(this,arguments);}},
 unregister(){if(this&&this._busImpl){return this._busImpl.unregister.apply(this,arguments);}},
+// Forge 1.20 checks this boolean before drawing. NeoForge returns the event itself.
+"post(Lnet/minecraftforge/eventbus/api/Event;)Z":function(e){
+this._busImpl.post.call(this,e);
+return e._canceled?1:0;},
+"post(Lnet/neoforged/bus/api/Event;)Lnet/neoforged/bus/api/Event;":function(e){return this._busImpl.post.call(this,e);},
 post(e){return(this&&this._busImpl)?this._busImpl.post.apply(this,arguments):e;},
 start:NOOP,shutdown:NOOP}});
 ctx.regAlias("net/minecraftforge/eventbus/api/IEventBus","net/neoforged/bus/api/IEventBus");
@@ -24155,20 +24160,23 @@ newEventChannel(id){return _O("net/minecraftforge/network/simple/SimpleChannel",
 acceptMissingOr:RET_1,ABSENT:"ABSENT",ACCEPTVANILLA:"ACCEPTVANILLA"}});
 // Forge 1.20.1 Event$Result, DistExecutor, ObfuscationReflectionHelper, ForgeHooks, ForgeEventFactory, Tags$Blocks, VanillaGuiOverlay.
 ctx.regEnum("net/minecraftforge/eventbus/api/Event$Result",["DENY","DEFAULT","ALLOW"],{fallbackOnly:true});
+// The integrated server has its own JVM. Never resolve a client-only supplier there.
+function forgeDistTask(dist,sup){
+if(!dist||dist._enumName!==curDistVal()._enumName||!sup)return null;
+return invokeJavaCallback(rt,sup,"get","()Ljava/lang/Object;",[]);}
+function forgeRunWhenOn(dist,sup){
+var fn=forgeDistTask(dist,sup);
+if(fn)invokeJavaCallback(rt,fn,"run","()V",[]);}
 fb("net/minecraftforge/fml/DistExecutor",{staticMethods:{
-unsafeRunWhenOn(dist,sup){
-var dNm=dist&&dist._enumName?String(dist._enumName):"CLIENT";
-if(dNm==="CLIENT"&&sup){var fn=invokeJavaCallback(rt,sup,"get","()Ljava/lang/Object;",[]);if(fn&&typeof fn.run==="function"){fn.run();}else if(fn){invokeJavaCallback(rt,fn,"run","()V",[]);}}},
-safeRunWhenOn(dist,sup){
-var dNm=dist&&dist._enumName?String(dist._enumName):"CLIENT";
-if(dNm==="CLIENT"&&sup){var fn=invokeJavaCallback(rt,sup,"get","()Ljava/lang/Object;",[]);if(fn){invokeJavaCallback(rt,fn,"run","()V",[]);}}},
-runWhenOn(dist,sup){
-var dNm=dist&&dist._enumName?String(dist._enumName):"CLIENT";
-if(dNm==="CLIENT"&&sup){var fn=invokeJavaCallback(rt,sup,"get","()Ljava/lang/Object;",[]);if(fn){invokeJavaCallback(rt,fn,"run","()V",[]);}}},
+unsafeRunWhenOn:forgeRunWhenOn,
+safeRunWhenOn:forgeRunWhenOn,
+runWhenOn:forgeRunWhenOn,
 unsafeCallWhenOn(dist,sup){
-var dNm=dist&&dist._enumName?String(dist._enumName):"CLIENT";
-if(dNm==="CLIENT"&&sup){var fn=invokeJavaCallback(rt,sup,"get","()Ljava/lang/Object;",[]);if(fn){return invokeJavaCallback(rt,fn,"call","()Ljava/lang/Object;",[]);}}return null;},
-unsafeRunForDist(cliSup){if(cliSup){var fn=invokeJavaCallback(rt,cliSup,"get","()Ljava/lang/Object;",[]);if(fn){return invokeJavaCallback(rt,fn,"get","()Ljava/lang/Object;",[]);}}return null;}}});
+var fn=forgeDistTask(dist,sup);
+return fn?invokeJavaCallback(rt,fn,"call","()Ljava/lang/Object;",[]):null;},
+unsafeRunForDist(cliSup,serverSup){
+var fn=forgeDistTask(curDistVal(),ctx._envSide==="SERVER"?serverSup:cliSup);
+return fn?invokeJavaCallback(rt,fn,"get","()Ljava/lang/Object;",[]):null;}}});
 fb("net/minecraftforge/fml/util/ObfuscationReflectionHelper",{staticMethods:{
 getPrivateValue(cls,inst,fieldName){
 if(!inst||!fieldName){return null;}

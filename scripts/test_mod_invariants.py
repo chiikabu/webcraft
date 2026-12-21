@@ -67,6 +67,18 @@ class ModInvariants(unittest.TestCase):
         cls.ids = obj(re.sub(r'IMPOSSIBLE_MODS_BY_SLUG\[("[a-z0-9_-]+")\]', r"\1",
                              cls.catalog["IMPOSSIBLE_MODS_BY_ID"]))
 
+    def test_client_resource_manager_precedes_mod_initializers(self):
+        root = WASM.parents[1]
+        client = root / "port263/java/net/minecraft/client/Minecraft.java"
+        if not client.is_file():
+            self.skipTest("Requires reconstructed game sources")
+        rules = (root / "scripts/mod_engine/engine.txt").read_text(encoding="utf-8")
+        self.assertIn("start net/minecraft/client/Minecraft <java/lang/Thread.currentThread 0", rules)
+        source = client.read_text(encoding="utf-8")
+        ctor = source.index("public Minecraft(")
+        self.assertLess(source.index("this.resourceManager = new ReloadableResourceManager(", ctor),
+                        source.index("Thread.currentThread()", ctor))
+
     def test_impossible_mods_and_reasons(self):
         mods = normalized(array(self.engine["ENGINE_IMPOSSIBLE_MODS"]))
         self.assertEqual(mods, normalized(self.slugs.items()))

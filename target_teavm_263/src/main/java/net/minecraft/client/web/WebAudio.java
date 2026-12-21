@@ -2,12 +2,15 @@
 
 package net.minecraft.client.web;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import net.minecraft.client.Minecraft;
+import net.minecraft.resources.Identifier;
 import org.jspecify.annotations.Nullable;
 import org.teavm.jso.JSBody;
 import org.teavm.jso.JSFunctor;
@@ -16,6 +19,7 @@ import org.teavm.jso.JSProperty;
 import org.teavm.jso.ajax.XMLHttpRequest;
 import org.teavm.jso.core.JSArrayReader;
 import org.teavm.jso.core.JSString;
+import org.teavm.jso.typedarrays.Int8Array;
 import org.teavm.jso.webaudio.AudioBuffer;
 import org.teavm.jso.webaudio.AudioContext;
 
@@ -66,6 +70,7 @@ public final class WebAudio {
 	}
 	private static final Map<String, List<Consumer<@Nullable AudioBuffer>>> pending = new HashMap<>();
 	private static final Map<String, String> deferredLoads = new LinkedHashMap<>();
+	private static final Map<String, String> packStreams = new HashMap<>();
 
 	private static int decodeCount;
 	private static int playCount;
@@ -136,8 +141,33 @@ public final class WebAudio {
 
 	public static @Nullable String url(String soundKey) {
 		String path = objectPath(soundKey);
-		return path == null ? null : objectUrl(path);
+		return path == null ? packStreams.computeIfAbsent(soundKey, WebAudio::packUrl) : objectUrl(path);
 	}
+
+	// The vanilla object index cannot contain sounds supplied by a mod resource pack.
+	private static @Nullable String packUrl(String key) {
+		int slash = key.indexOf('/');
+		if (slash <= 0 || !key.startsWith("sounds/", slash + 1) || !key.endsWith(".ogg")) {
+			return null;
+		}
+		Identifier id = Identifier.fromNamespaceAndPath(key.substring(0, slash), key.substring(slash + 1));
+		var resource = Minecraft.getInstance().getResourceManager().getResource(id);
+		if (resource.isEmpty()) {
+			return null;
+		}
+		try (var stream = resource.get().open()) {
+			return createPackUrl(Int8Array.copyFromJavaArray(stream.readAllBytes()));
+		} catch (IOException e) {
+			System.err.println("[26.3-web] Cannot read sound " + id + ": " + e);
+			return null;
+		}
+	}
+
+	@JSBody(params = "data", script = "return URL.createObjectURL(new Blob([data], {type:'audio/ogg'}));")
+	private static native String createPackUrl(Int8Array data);
+
+	@JSBody(params = "url", script = "URL.revokeObjectURL(url);")
+	private static native void revokePackUrl(String url);
 
 	private static @Nullable String objectPath(String soundKey) {
 		String sha1 = hashes().get(soundKey);
@@ -215,9 +245,7 @@ public final class WebAudio {
 
 	public static void load(String soundKey, Consumer<@Nullable AudioBuffer> done) {
 		ensureArmed();
-		// Use the raw object path so installObjectShim serves arraybuffer directly without creating unrevoked Blob URLs.
-		String path = audioAvailable ? objectPath(soundKey) : null;
-		if (path == null) {
+		if (!audioAvailable) {
 			done.accept(null);
 			return;
 		}
@@ -230,6 +258,14 @@ public final class WebAudio {
 		if (waiting != null) {
 			waiting.add(done);
 			return;
+		}
+		String path = objectPath(soundKey);
+		if (path == null) {
+			path = packUrl(soundKey);
+			if (path == null) {
+				done.accept(null);
+				return;
+			}
 		}
 		waiting = new ArrayList<>();
 		waiting.add(done);
@@ -245,6 +281,9 @@ public final class WebAudio {
 	private static void startFetchAndDecode(AudioContext context, String soundKey, String path) {
 		final int gen = loadGeneration;
 		fetchAndDecode(context, path, buffer -> {
+			if (path.startsWith("blob:")) {
+				revokePackUrl(path);
+			}
 			if (gen != loadGeneration) {
 				return;
 			}
@@ -280,6 +319,11 @@ public final class WebAudio {
 			return;
 		}
 		List<String> keys = new ArrayList<>(deferredLoads.keySet());
+		for (String path : deferredLoads.values()) {
+			if (path.startsWith("blob:")) {
+				revokePackUrl(path);
+			}
+		}
 		deferredLoads.clear();
 		for (String key : keys) {
 			List<Consumer<@Nullable AudioBuffer>> callbacks = pending.remove(key);
@@ -297,6 +341,8 @@ public final class WebAudio {
 
 	public static void forget() {
 		loadGeneration++;
+		packStreams.values().forEach(WebAudio::revokePackUrl);
+		packStreams.clear();
 		decoded.clear();
 		flushDeferredLoadsAsNull();
 		if (!pending.isEmpty()) {

@@ -107,6 +107,173 @@ function makeSimpleClassBytes(internalName, superName, utf8Extras = []) {
     return new Uint8Array(Buffer.concat([hdr, ...cpParts, tail]));
 }
 
+test("legacy egg parents resolve to a complete vanilla egg model without replacing explicit definitions", () => {
+    const T = makeCtx(true).EaglerJvmTranslator;
+    const model = parent => JSON.stringify({ parent });
+    const explicit = '{"model":{"type":"minecraft:model","model":"example:item/custom"}}';
+    const bytes = makeZip({
+        "fabric.mod.json": JSON.stringify({ schemaVersion: 1, id: "example", version: "1.0.0" }),
+        "assets/example/models/item/foo_spawn_egg.json": model("minecraft:item/template_spawn_egg"),
+        "assets/example/models/item/sub/egg.json": model("item/template_spawn_egg"),
+        "assets/example/models/item/custom_spawn_egg.json": model("example:item/template_spawn_egg"),
+        "assets/example/models/item/explicit.json": model("item/template_spawn_egg"),
+        "assets/example/items/explicit.json": explicit,
+    });
+    const engine = T.engineMods({
+        side: "client", table: { allocs: [], classes: [], strings: [] },
+        jars: [{ filename: "example.jar", bytes }],
+    });
+    engine.attach({ x_thread: () => ({}) });
+    engine.load();
+    const files = engine.runtime._modFiles;
+    const read = name => JSON.parse(new TextDecoder().decode(files.read("example", "assets/example/items/" + name + ".json")));
+    const egg = read("foo_spawn_egg");
+    assert.deepEqual(egg, { model: { type: "minecraft:model", model: "minecraft:item/silverfish_spawn_egg" } });
+    assert.deepEqual(read("sub/egg"), egg);
+    assert.equal(read("custom_spawn_egg").model.model, "example:item/custom_spawn_egg");
+    assert.deepEqual(read("explicit"), JSON.parse(explicit));
+
+    // Bootstrapped checkouts can also verify the entire model chain against the real client.
+    const client = process.env.CLIENT_JAR || path.join(process.env.APPDATA || process.env.HOME || "",
+        ".minecraft", "versions", "26.3", "26.3.jar");
+    if (fs.existsSync(client)) {
+        const assets = T.unzipJar(fs.readFileSync(client));
+        const vanilla = (dir, id) => "assets/minecraft/" + dir + "/" + id.replace(/^minecraft:/, "");
+        const resolve = id => JSON.parse(new TextDecoder().decode(assets.get(vanilla("models", id) + ".json")));
+        const base = resolve(egg.model.model);
+        assert.equal(base.parent, "minecraft:item/generated");
+        assert.equal(resolve(base.parent).parent, "builtin/generated");
+        assert.ok(assets.has(vanilla("textures", base.textures.layer0) + ".png"));
+    }
+});
+
+test("Forge JarJar libraries supply real classes and resources without registering a mod", () => {
+    const T = makeCtx(true).EaglerJvmTranslator;
+    const library = makeZip({
+        "example/MathBase.class": Buffer.from(makeSimpleClassBytes("example/MathBase", "java/lang/Object")),
+        "example/MathBuilder.class": Buffer.from(makeSimpleClassBytes("example/MathBuilder", "example/MathBase")),
+        "example/constants.txt": "pi",
+    });
+    const path = "META-INF/jarjar/math.jar";
+    const bytes = makeZip({
+        "META-INF/mods.toml": 'modLoader="javafml"\nloaderVersion="[47,)"\n[[mods]]\nmodId="animator"\nversion="1.0"',
+        "META-INF/jarjar/metadata.json": JSON.stringify({ jars: [{ path }] }),
+        [path]: Buffer.from(library),
+    });
+    const engine = T.engineMods({
+        side: "client", table: { allocs: [], classes: [], strings: [] },
+        jars: [{ filename: "animator.jar", bytes }],
+    });
+    engine.attach({ x_thread: () => ({}) });
+    engine.load();
+    const rt = engine.runtime;
+    assert.equal(rt._resolveClassNoInit("example/MathBuilder").superName, "example/MathBase");
+    assert.equal(new TextDecoder().decode(rt.getResourceBytes("example/constants.txt")), "pi");
+    assert.equal(rt.mods.get("animator").nestedModIds.length, 0);
+});
+
+function legacyEngineMethods(rows) {
+    const table = { strings: [], classes: [], allocs: [] };
+    const intern = str => table.strings.push(str) - 1;
+    for (const [name, methods] of rows) {
+        const entries = methods.flatMap(([method, desc]) => [intern(method), intern(desc), 1, 1]);
+        table.classes.push([intern(name), -1, 1, 0, [], entries, []]);
+    }
+    const rt = makeCtx().EaglerJvmTranslator.createRuntime({ engine: { table } });
+    return (name, key) => {
+        const c = rt._resolveClassNoInit(name);
+        return rt._engine.compile(c, c.methodDefs[key]).__direct;
+    };
+}
+
+test("legacy entity motion and renderer frame time delegate to 26.3 block state and delta tracker", () => {
+    const state = "net/minecraft/world/level/block/state/BlockBehaviour$BlockStateBase";
+    const client = "net/minecraft/client/Minecraft";
+    const tracker = "net/minecraft/client/DeltaTracker";
+    const legacy = legacyEngineMethods([[state, [["isSolid", "()Z"]]], [client, [["getDeltaTracker", "()L" + tracker + ";"]]]]);
+    const blocksMotion = legacy(state, "blocksMotion()Z");
+    const frameTime = legacy(client, "getFrameTime()F");
+    const calls = {
+        invokeVirtual: (self, name) => self[name](),
+        getStatic: (_, name) => name,
+        invokeInterface: (self, owner, name, desc, args) => {
+            assert.equal(owner, tracker);
+            assert.equal(desc, "(Z)F");
+            return self[name](...args);
+        },
+    };
+    for (const [block, solid, expected] of [["AIR", false, 0], ["STONE", true, 1], ["COBWEB", true, 0], ["BAMBOO_SAPLING", true, 0]]) {
+        assert.equal(blocksMotion(calls, { isSolid: () => solid, getBlock: () => block }), expected);
+    }
+    const timer = { getGameTimeDeltaPartialTick: frozen => frozen ? 1 : 0.375 };
+    assert.equal(frameTime(calls, { getDeltaTracker: () => timer }), 0.375);
+});
+
+test("legacy shader slots track backing GPU textures through reloads", () => {
+    const texture = "net/minecraft/client/renderer/texture/AbstractTexture";
+    const rs = "com/mojang/blaze3d/systems/RenderSystem";
+    const legacy = legacyEngineMethods([[texture, [["getTexture", "()Lcom/mojang/renderpearl/api/textures/GpuTexture;"]]], [rs, []]]);
+    const getId = legacy(texture, "getId()I");
+    const set = legacy(rs, "setShaderTexture(II)V");
+    const get = legacy(rs, "getShaderTexture(I)I");
+    const calls = { invokeVirtual: (self, method) => self[method]() };
+    let gpu = {};
+    const image = { getTexture: () => ({ __e: gpu }) };
+    const id = getId(calls, image);
+    assert.ok(id > 0);
+    assert.equal(getId(calls, image), id);
+    set(calls, 0, id);
+    assert.equal(get(calls, 0), id);
+    assert.equal(get(calls, 1), 0);
+    gpu = {};
+    assert.notEqual(getId(calls, image), id);
+});
+
+test("both legacy names record float-color vertices in the entity geometry buffer", () => {
+    const rt = makeCtx(true).EaglerJvmTranslator.engineMods({
+        side: "client", table: { allocs: [], classes: [], strings: [] }, jars: [],
+    }).runtime;
+    const vc = { __cls: "webcraft/compat/BirrRecVc", _verts: [] };
+    const args = [1, 2, 3, 1, 0.5, 0, 1, 0.25, 0.75, 10, 20, 0, 0, 1];
+    for (const name of ["vertex", "addVertex"]) {
+        rt.invokeInterface(vc, "com/mojang/blaze3d/vertex/VertexConsumer", name, "(FFFFFFFFFIIFFF)V", args);
+    }
+    const vertex = [1, 2, 3, 0xffff8000 | 0, 0.25, 0.75, 10, 20, 0, 0, 1];
+    assert.deepEqual(vc._verts, [...vertex, ...vertex]);
+});
+
+test("an intermediary-mapped legacy submit forwards the entity and submits its base exactly once", () => {
+    const renderer = "net/minecraft/client/renderer/entity/EntityRenderer";
+    const desc = "(Lnet/minecraft/world/entity/Entity;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V";
+    const legacy = legacyEngineMethods([[renderer, []]]);
+    const base = legacy(renderer, "submit" + desc);
+    const rt = makeCtx(true).EaglerJvmTranslator.engineMods({
+        side: "client", table: { allocs: [], classes: [], strings: [] }, jars: [],
+    }).runtime;
+    const cls = rt.defineClass({
+        name: "example/LegacyRenderer", superName: renderer, fields: [], interfaces: [], accessFlags: 1,
+        methods: [{ name: "submit", descriptor: desc, accessFlags: 1, code: null }],
+        cp: [], bootstrapMethods: [], annotations: [],
+    }, false);
+    const entity = {}, state = { _legacyEntity: entity, _legacyPt: 0.25 }, collector = {};
+    const draws = [], parents = [];
+    const calls = {
+        getField: () => 123, newInstance: () => ({}),
+        invokeSpecial: (...args) => parents.push(args),
+        invokeVirtual(self, name, signature, args) {
+            if (name === "getYRot") return 40;
+            draws.push([name, signature, ...args]);
+            base(calls, self, ...args);
+        },
+    };
+    const submit = Object.keys(cls.methods).find(k => k.startsWith("submit(Lnet/minecraft/client/renderer/entity/state/"));
+    cls.methods[submit].__direct(calls, {}, state, {}, collector, {});
+    assert.equal(draws.length, 1);
+    assert.deepEqual(draws[0].slice(0, 5), ["submit", desc, entity, 40, 0.25]);
+    assert.equal(parents.length, 1);
+    assert.equal(parents[0][4][2], collector);
+});
+
 test("loadIntermediaryPack parses C/M/F/S/G sections and remaps 1.20 Intermediary + Forge SRG bytecode", () => {
     const ctx = makeCtx(false);
     const T = ctx.EaglerJvmTranslator;
@@ -151,6 +318,13 @@ test("loadIntermediaryPack parses C/M/F/S/G sections and remaps 1.20 Intermediar
         "net/fabricmc/fabric/api/client/rendering/v1/ModelLayerRegistry$TexturedLayerDefinitionProvider",
     );
     assert.equal(T.remapCompatUtf8("createModelData", true, false), "createLayerDefinition");
+    const pathfinder = "net/minecraft/world/level/pathfinder/";
+    const mob = makeSimpleClassBytes("example/Mob", "java/lang/Object",
+        [pathfinder + "BlockPathTypes", "(L" + pathfinder + "BlockPathTypes;F)V"]);
+    const updated = Buffer.from(T.remap262ClassBytes(mob, true, true));
+    assert.ok(updated.includes("(L" + pathfinder + "PathType;F)V"));
+    assert.ok(!updated.includes("BlockPathTypes"));
+    assert.equal(T.remapCompatUtf8("example/BlockPathTypes", true, true), "example/BlockPathTypes");
     assert.equal(
         T.remapCompatUtf8("net/fabricmc/fabric/api/loot/v2/LootTableEvents", true, false),
         "net/fabricmc/fabric/api/loot/v3/LootTableEvents",
@@ -606,6 +780,43 @@ test("1.20 EntityRenderer & EntityModel subclasses auto-bridge to 26.3 EntityRen
     const model = { __cls: "com/example/LegacySpiderModel" };
     rt.invokeVirtual(model, "setupAnim", "(L" + ERS + ";)V", [state]);
     assert.deepEqual(animArgs, [spiderEnt, 3.5, 0.8, 120.25, 15.0, -7.5]);
+});
+
+test("Forge post returns a cancellation flag for pre-render events while NeoForge returns the event", () => {
+    const rt = makeCtx(true).EaglerJvmTranslator.getSharedRuntime();
+    rt.__bridgeCtx._ensureForgeLoaderShims();
+    const api = "net/minecraftforge/eventbus/api/";
+    const neo = "net/neoforged/bus/api/";
+    const bus = rt.getStatic("net/minecraftforge/common/MinecraftForge", "EVENT_BUS", "L" + api + "IEventBus;");
+    const event = { __cls: api + "Event" };
+    const post = () => rt.invokeInterface(bus, api + "IEventBus", "post", "(L" + api + "Event;)Z", [event]);
+    assert.equal(post(), 0);
+    bus.addListener(e => rt.invokeVirtual(e, "setCanceled", "(Z)V", [1]));
+    assert.equal(post(), 1);
+    assert.equal(rt.invokeInterface(bus, neo + "IEventBus", "post", "(L" + neo + "Event;)L" + neo + "Event;", [event]), event);
+});
+
+test("Forge DistExecutor resolves reload listener suppliers only in the requested JVM", () => {
+    const T = makeCtx(true).EaglerJvmTranslator;
+    const executor = "net/minecraftforge/fml/DistExecutor";
+    const dist = "net/minecraftforge/api/distmarker/Dist";
+    const signature = "(L" + dist + ";Ljava/util/function/Supplier;)V";
+    for (const [rt, side] of [[T.getSharedRuntime(), "CLIENT"], [T.getServerRuntime(), "DEDICATED_SERVER"]]) {
+        rt.__bridgeCtx._ensureForgeLoaderShims();
+        const events = [];
+        for (const name of ["CLIENT", "DEDICATED_SERVER"]) {
+            const value = rt.getStatic(dist, name, "L" + dist + ";");
+            rt.invokeStatic(executor, "safeRunWhenOn", signature, [value, () => {
+                events.push("resolve " + name);
+                return () => events.push("run " + name);
+            }]);
+        }
+        assert.deepEqual(events, ["resolve " + side, "run " + side]);
+        const selected = rt.invokeStatic(executor, "unsafeRunForDist",
+            "(Ljava/util/function/Supplier;Ljava/util/function/Supplier;)Ljava/lang/Object;",
+            [() => () => "CLIENT", () => () => "DEDICATED_SERVER"]);
+        assert.equal(selected, side);
+    }
 });
 
 test("Forge bridge wires DeferredRegister, attributes, renderers, and layer definitions into WASM-GC engine", () => {
@@ -1085,7 +1296,6 @@ test("Forge 1.20.1 entity ticking, EntityRenderer.submit, RenderTypes, LevelRend
     // Legacy EntityRenderer.render(...) -> submit(...) bridge + BirrRecVc 14-arg vertex
     assert.ok(translatorSource.includes('if(legacyEntRenDesc){'));
     assert.ok(translatorSource.includes('clsObj.methods["submit"+subD]='));
-    assert.ok(translatorSource.includes('"vertex(FFFFFFFFFIIFFF)V":function(x,y,z,cr,cg,cb,ca,u,v,ov,li,nx,ny,nz)'));
     assert.ok(translatorSource.includes('c.name==="net/minecraft/client/renderer/entity/EntityRenderers"'));
     // RegisterCommandsEvent -> Fabric API CommandRegistrationCallback.EVENT
     assert.ok(bridgeSource.includes('CommandRegistrationCallback'));

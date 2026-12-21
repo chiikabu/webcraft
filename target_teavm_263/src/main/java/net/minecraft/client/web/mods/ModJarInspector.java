@@ -38,7 +38,7 @@ public final class ModJarInspector {
 	/** Format revision stamped into extracted mod datapack {@code pack.mcmeta} for cache auto-healing. */
 	public static final int DATA_PACK_REVISION = 18;
 	/** Format revision stamped into extracted mod resource-pack {@code pack.mcmeta} for cache auto-healing. */
-	public static final int ASSET_PACK_REVISION = 17;
+	public static final int ASSET_PACK_REVISION = 18;
 
 	private static boolean isNestedJarPath(final String pathLower) {
 		return pathLower != null
@@ -2248,10 +2248,13 @@ public final class ModJarInspector {
 				continue;
 			}
 			String modelId = ns + ":item/" + rel;
-			if (!itemBaseModelHasRenderableGeometry(modelId, ns, ctx)) {
-				continue;
-			}
-			if (!isStandaloneRenderableItemModel(modelMap, ns, ctx)) {
+			// Like synthFiles in the translator, bypass the removed, textureless egg template
+			// before the normal standalone geometry checks would reject the legacy model.
+			Object parent = modelMap.get("parent");
+			if ("minecraft:item/template_spawn_egg".equals(parent) || "item/template_spawn_egg".equals(parent)) {
+				modelId = "minecraft:item/silverfish_spawn_egg";
+			} else if (!itemBaseModelHasRenderableGeometry(modelId, ns, ctx)
+					|| !isStandaloneRenderableItemModel(modelMap, ns, ctx)) {
 				continue;
 			}
 			if (written.add(itemDefPath)) {

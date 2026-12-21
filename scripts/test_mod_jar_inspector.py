@@ -354,6 +354,26 @@ public final class ModJarInspectorTest {
             "Non-block/item model texture createair:rail/air_rail not auto-stitched into blocks.json: " + blocksAtlas);
     }
 
+    private static void testLegacySpawnEggModels() throws Exception {
+        Map<String, byte[]> jar = new LinkedHashMap<>();
+        jar.put("assets/example/models/item/foo_spawn_egg.json", utf8("{\"parent\":\"minecraft:item/template_spawn_egg\"}"));
+        jar.put("assets/example/models/item/sub/egg.json", utf8("{\"parent\":\"item/template_spawn_egg\"}"));
+        jar.put("assets/example/models/item/custom.json", utf8("{\"parent\":\"other:item/template_spawn_egg\"}"));
+        jar.put("assets/example/models/item/bare.json", utf8("{\"parent\":\"minecraft:item/generated\"}"));
+        jar.put("assets/example/models/item/explicit.json", utf8("{\"parent\":\"item/template_spawn_egg\"}"));
+        String explicit = "{\"model\":{\"type\":\"minecraft:model\",\"model\":\"minecraft:item/apple\"}}";
+        jar.put("assets/example/items/explicit.json", utf8(explicit));
+        byte[] archive = makeZip(jar);
+        ModJarInspector.ModInfo info = ModJarInspector.inspect("example.jar", archive);
+        Map<String, byte[]> out = readZip(ModJarInspector.buildResourcePackZip(archive, info, 97, 1, true));
+        String expected = "{\"model\":{\"type\":\"minecraft:model\",\"model\":\"minecraft:item/silverfish_spawn_egg\"}}";
+        check(expected.equals(str(out, "assets/example/items/foo_spawn_egg.json")), "Missing vanilla egg fallback");
+        check(expected.equals(str(out, "assets/example/items/sub/egg.json")), "Unqualified egg parent was missed");
+        check(explicit.equals(str(out, "assets/example/items/explicit.json")), "Explicit item definition was replaced");
+        check(!out.containsKey("assets/example/items/custom.json"), "Foreign template treated as a vanilla egg");
+        check(!out.containsKey("assets/example/items/bare.json"), "Textureless template became a standalone item");
+    }
+
     private static void testLegacy120PluralFoldersAndRecipeUpgrades() throws Exception {
         Map<String, byte[]> jar = new LinkedHashMap<>();
         jar.put("pack.mcmeta", utf8("{\"pack\":{\"description\":\"Legacy 1.20\",\"pack_format\":15}}"));
@@ -469,6 +489,7 @@ public final class ModJarInspectorTest {
         testLegacyLootTableUpgrade();
         testTectonicBuiltinPackLoweringAndMaterialRulePruning();
         testAssetOverlaysNestedJarsAtlasesAndCustomModels();
+        testLegacySpawnEggModels();
         testLegacy120PluralFoldersAndRecipeUpgrades();
         System.out.println("ALL_MOD_JAR_INSPECTOR_TESTS_PASSED");
     }
@@ -520,7 +541,7 @@ class BootHint {
         mji = MOD_JAR_INSPECTOR.read_text(encoding="utf-8")
         wm = WEB_MODS.read_text(encoding="utf-8")
         self.assertIn("DATA_PACK_REVISION = 18;", mji)
-        self.assertIn("ASSET_PACK_REVISION = 17;", mji)
+        self.assertIn("ASSET_PACK_REVISION = 18;", mji)
         self.assertIn("int resourceMinor = currentPackMinor(PackType.CLIENT_RESOURCES, 0);", wm)
         self.assertIn("buildResourcePackZip(bytes, mod.info, resourceMajor, resourceMinor, sanitizeAssets)", wm)
 

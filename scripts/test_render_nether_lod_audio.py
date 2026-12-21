@@ -274,6 +274,65 @@ class TestMacroDist {{
 
 
 class AudioVoiceManagementTests(unittest.TestCase):
+    def test_pack_sounds_decode_once_and_release_urls(self):
+        java = find_java()
+        if not java:
+            self.skipTest("JDK required")
+        src = (ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web/WebAudio.java").read_text(encoding="utf-8")
+        # Run WebAudio's cache and lifetime logic on the JVM with an observable browser boundary.
+        methods = []
+        for name in ("url", "load", "startFetchAndDecode", "drainDeferredLoads", "flushDeferredLoadsAsNull", "forget"):
+            method = re.search(r"\t(?:public|private) static [^\n]+ " + name + r"\(.*?\n\t\}", src, re.S)
+            self.assertIsNotNone(method, name)
+            methods.append(method.group().replace("@Nullable ", ""))
+        fixture = """
+import java.util.*;
+import java.util.function.Consumer;
+class WebAudio {
+    record AudioBuffer(String path) {}
+    record AudioContext() {}
+    static AudioContext ctx;
+    static boolean audioAvailable;
+    static int loadGeneration, decodeCount, failCount, opened;
+    static Map<String, AudioBuffer> decoded = new HashMap<>();
+    static Map<String, String> packStreams = new HashMap<>(), deferredLoads = new HashMap<>();
+    static Map<String, List<Consumer<AudioBuffer>>> pending = new HashMap<>();
+    static List<String> revoked = new ArrayList<>();
+    static void ensureArmed() { audioAvailable = true; }
+    static String objectPath(String key) { return key.startsWith("minecraft/") ? "objects/ab/abc" : null; }
+    static String objectUrl(String path) { return "https://example.org/" + path; }
+    static String packUrl(String key) { return key.startsWith("example/") ? "blob:" + (++opened) : null; }
+    static void revokePackUrl(String path) { revoked.add(path); }
+    static void fetchAndDecode(AudioContext c, String path, Consumer<AudioBuffer> done) {
+        done.accept(new AudioBuffer(path));
+    }
+    public static void main(String[] args) {
+        String key = "example/sounds/noise.ogg";
+        List<AudioBuffer> results = new ArrayList<>();
+        load(key, results::add);
+        load(key, results::add);
+        assert opened == 1 && results.isEmpty();
+        drainDeferredLoads(ctx = new AudioContext());
+        load(key, results::add);
+        assert results.equals(Collections.nCopies(3, new AudioBuffer("blob:1")));
+        assert decodeCount == 1 && revoked.equals(List.of("blob:1"));
+        load("minecraft/sounds/click.ogg", results::add);
+        assert results.get(3).path().equals("objects/ab/abc");
+        load("missing/sounds/absent.ogg", results::add);
+        assert results.get(4) == null;
+        assert url(key).equals("blob:2") && url(key).equals("blob:2");
+        ctx = null;
+        load("example/sounds/deferred.ogg", results::add);
+        forget();
+        assert results.get(5) == null && revoked.equals(List.of("blob:1", "blob:2", "blob:3"));
+        assert url(key).equals("blob:4");
+    }
+""" + "\n".join(methods) + "\n}"
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "WebAudio.java"
+            p.write_text(fixture, encoding="utf-8")
+            subprocess.run([java, "-ea", str(p)], check=True)
+
     def test_library_channel_and_webaudio_invariants(self):
         lib_patch = patch_inserted_text("patches/twins/com/mojang/blaze3d/audio/Library.json")
         ch_patch = patch_inserted_text("patches/twins/com/mojang/blaze3d/audio/Channel.json")
