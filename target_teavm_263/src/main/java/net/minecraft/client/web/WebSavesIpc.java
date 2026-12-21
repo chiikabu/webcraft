@@ -9,6 +9,7 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import org.teavm.jso.browser.Window;
 
 public final class WebSavesIpc {
 
@@ -45,6 +46,8 @@ public final class WebSavesIpc {
 
 	public static void attach(final Pipe out) {
 		pipe = out;
+		listGeneration++;
+		waitingForList = false;
 	}
 
 	public static byte[] listRequest() {
@@ -151,6 +154,9 @@ public final class WebSavesIpc {
 						}
 						msg.extras.add(extra);
 					}
+					if (in.available() != 0) {
+						return null;
+					}
 					break;
 				}
 				case DELETE:
@@ -237,7 +243,52 @@ public final class WebSavesIpc {
 	private static final java.util.Map<String, byte[]> listed = new java.util.HashMap<>();
 	private static boolean listKnown;
 
-	/** True once the worker has said which worlds it holds. Before that, an empty saves folder here says nothing. */
+	private static final int LIST_TIMEOUT_MS = 10000;
+	private static int listGeneration;
+	private static boolean waitingForList;
+	private static boolean retriedList;
+
+	// READY is followed by an unsolicited list. Only the page waits for it.
+	static void expectInitialList() {
+		listKnown = false;
+		waitingForList = true;
+		retriedList = false;
+		scheduleListTimeout();
+	}
+
+	private static void scheduleListTimeout() {
+		int generation = ++listGeneration;
+		Window.setTimeout(() -> {
+			if (generation == listGeneration) {
+				initialListFailed("timed out");
+			}
+		}, LIST_TIMEOUT_MS);
+	}
+
+	private static void initialListFailed(final String reason) {
+		if (!waitingForList) {
+			return;
+		}
+		if (!retriedList) {
+			retriedList = true;
+			System.out.println("[26.3-web] initial world list " + reason + ", requesting it again");
+			scheduleListTimeout();
+			try {
+				request(listRequest());
+				return;
+			} catch (Throwable error) {
+				System.err.println("[26.3-web] world list request failed: " + error);
+			}
+		}
+		waitingForList = false;
+		listKnown = true;
+		System.err.println("[26.3-web] initial world list unavailable: " + reason);
+		WebWorlds.refreshWorldList();
+		net.minecraft.client.web.mods.WebMods.toast("Could not load saved worlds",
+			"The integrated server did not return a valid list. Reload the page to retry.");
+	}
+
+	/** The initial wait ended. A valid late reply can still populate the list. */
 	public static boolean listKnown() {
 		return listKnown;
 	}
@@ -269,6 +320,7 @@ public final class WebSavesIpc {
 	public static void receive(final byte[] reply) {
 		Msg msg = decode(reply);
 		if (msg == null) {
+			initialListFailed("was malformed");
 			return;
 		}
 		switch (msg.op) {
@@ -299,6 +351,7 @@ public final class WebSavesIpc {
 					}
 				}
 				System.out.println("[26.3-web] worker reports " + msg.ids.size() + " worlds");
+				waitingForList = false;
 				listKnown = true;
 				WebWorlds.refreshWorldList();
 				break;

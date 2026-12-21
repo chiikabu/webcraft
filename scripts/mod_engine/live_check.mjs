@@ -667,11 +667,16 @@ try {
 	await shot("title");
 	// 4. create a world (mods are on by default for a new world)
 	t = Date.now();
-	// A fresh profile has no saves. The world list opens creation itself
-	// when its scan completes. A second queued click can land on Cancel.
 	if (profileCreate) await startProfile("create");
 	await click(512, 366);
-	await waitEv(`/CreateWorld/i.test(${SCREEN} || '')`, Number(process.env.TITLE_MS || 240000), "Create World screen");
+	const picker = await waitEv(`(s => ["SelectWorldScreen", "CreateWorldScreen"].includes(s) && s)(${SCREEN})`,
+		titleMs, "world selection or creation");
+	if (picker === "SelectWorldScreen") {
+		const point = await waitEv(`(b => b?.active && b.point)((${screenProbe})("createButton")?.createButton)`,
+			titleMs, "enabled Create New World button");
+		await click(...point);
+	}
+	await waitEv(`${SCREEN} === "CreateWorldScreen"`, titleMs, "Create World screen");
 	if (profileCreate) await finishProfiling();
 	await sleep(500);
 	await click(512, 420); await sleep(600); // Allow Commands: ON

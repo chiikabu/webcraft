@@ -127,8 +127,13 @@ export function screenProbe(mode, r = globalThis.__minecraftEngineSite.engine.ru
         const b = r.getField(screen, gui + "screens/PauseScreen", "disconnectButton", "L" + gui + "components/Button;");
         return {...info, disconnect:button(b)};
     }
-    if (mode === "worlds") {
+    if (mode === "worlds" || mode === "createButton") {
         const owner = gui + "screens/worldselection/SelectWorldScreen";
+        if (!r.isInstanceOf(screen, owner)) return null;
+        if (mode === "createButton") {
+            const createButton = r.getField(screen, owner, "createButton", "L" + gui + "components/Button;");
+            return {...info, createButton:button(createButton)};
+        }
         const list = r.getField(screen, owner, "list", "L" + gui + "screens/worldselection/WorldSelectionList;");
         const entries = call(list, "children", "()Ljava/util/List;");
         const size = r.invokeInterface(entries, "java/util/List", "size", "()I", []);

@@ -1,1 +1,1 @@
-[{"start":5405,"delete":0,"insert":"\n      if (WebLoginHooks.beginRelayJoin(packet, this::setEncryption, error -> this.connection.disconnect(error))) {\n         return;\n      }\n"}]
+[{"start":5405,"delete":0,"insert":"\n      if (WebLoginHooks.beginRelayJoin(packet, this::setEncryption, error -> this.connection.disconnect(error))) {\n         return;\n      }\n"},{"start":10589,"delete":0,"insert":["      LOGGER.warn(\"Remote login disconnect (",{"copy":2145,"length":32},"): {}\", packet.reason().getString());\n"]}]

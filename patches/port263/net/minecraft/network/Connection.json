@@ -27,6 +27,23 @@
     ]
   },
   {
+    "start": 5306,
+    "delete": 0,
+    "insert": [
+      "         ",
+      {
+        "copy": 5765,
+        "length": 46
+      },
+      "\n         LOGGER.warn(\"Local connection exception: side={}, protocol={}, listener={}, cause={}\",\n            this.getReceiving(), listener == null ? \"unknown\" : listener.protocol(),\n            listener == null ? \"none\" : listener.getClass().getName(), cause.toString());\n"
+    ]
+  },
+  {
+    "start": 5750,
+    "delete": 62,
+    "insert": ""
+  },
+  {
     "start": 13074,
     "delete": 0,
     "insert": [

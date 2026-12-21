@@ -573,7 +573,7 @@ public final class WebWorkerServer extends MinecraftServer {
 
 	public static void stop() {
 		openGeneration++;
-		awaitingOpenStructures = false;
+		awaitingOpenStructures = null;
 		PendingOpen pending = pendingOpen;
 		pendingOpen = null;
 		if (pending != null) {
@@ -925,7 +925,30 @@ public final class WebWorkerServer extends MinecraftServer {
 		}
 	}
 
-	private static boolean awaitingOpenStructures;
+	// Keep the pack payload out of timer and Promise closures, even if the fetch never resolves.
+	private static WebLifecycleMsg.OpenSpec awaitingOpenStructures;
+	private static final int OPEN_STRUCTURES_TIMEOUT_MS = 15000;
+
+	@org.teavm.jso.JSBody(params = {"cb", "ms"}, script = "self.setTimeout(function() { cb(); }, ms);")
+	private static native void scheduleStructureTimeout(YieldCallback cb, int ms);
+
+	private static void finishStructureWait(final int generation, final boolean timedOut) {
+		WebLifecycleMsg.OpenSpec spec = awaitingOpenStructures;
+		if (generation != openGeneration || spec == null) {
+			return;
+		}
+		awaitingOpenStructures = null;
+		if (timedOut || WebPackResources.structuresPending()) {
+			WebPackResources.allowStructureRetry();
+			pendingServerMods = null;
+			reply(WebLifecycleMsg.encodeFatal(timedOut
+				? "Timed out waiting for world structures. Check your connection and try again."
+				: "Could not load world structures. Check your connection and try again."));
+		} else {
+			handleOpenSpec(spec);
+		}
+		WebServerMain.wake();
+	}
 
 	private static void handleOpenSpec(final WebLifecycleMsg.OpenSpec spec) {
 		try {
@@ -1002,16 +1025,10 @@ public final class WebWorkerServer extends MinecraftServer {
 				}
 				pendingHostModBlobs = java.util.Collections.emptyMap();
 				if (WebPackResources.structuresPending()) {
-					final int gen = openGeneration;
-					awaitingOpenStructures = true;
-					WebPackResources.awaitStructures(() -> {
-						awaitingOpenStructures = false;
-						if (gen != openGeneration) {
-							return;
-						}
-						handleOpenSpec(spec);
-						WebServerMain.wake();
-					});
+					final int gen = ++openGeneration;
+					awaitingOpenStructures = spec;
+					scheduleStructureTimeout(() -> finishStructureWait(gen, true), OPEN_STRUCTURES_TIMEOUT_MS);
+					WebPackResources.awaitStructures(() -> finishStructureWait(gen, false));
 					return;
 				}
 				handleOpenSpec(spec);
@@ -1434,7 +1451,7 @@ public final class WebWorkerServer extends MinecraftServer {
 	private static native void clearFallbackPrewarmTimer();
 
 	static void scheduleFallbackPrewarm(final int delayMs) {
-		if (current != null || pendingOpen != null || awaitingOpenStructures || prewarm != null) {
+		if (current != null || pendingOpen != null || awaitingOpenStructures != null || prewarm != null) {
 			return;
 		}
 		if (WebWorkerTransport.queryInt("prewarm", 1) == 0) {
@@ -1450,7 +1467,7 @@ public final class WebWorkerServer extends MinecraftServer {
 	}
 
 	static void startPrewarm() {
-		if (current != null || pendingOpen != null || awaitingOpenStructures || prewarm != null) {
+		if (current != null || pendingOpen != null || awaitingOpenStructures != null || prewarm != null) {
 			return;
 		}
 		if (WebWorkerTransport.queryInt("prewarm", 1) == 0) {
@@ -1468,7 +1485,9 @@ public final class WebWorkerServer extends MinecraftServer {
 				prewarmAwaitingStructures = true;
 				WebPackResources.awaitStructures(() -> {
 					prewarmAwaitingStructures = false;
-					startPrewarm();
+					if (!WebPackResources.structuresPending()) {
+						startPrewarm();
+					}
 					WebServerMain.wake();
 				});
 			}

@@ -106,5 +106,45 @@
     "start": 12678,
     "delete": 59,
     "insert": ""
+  },
+  {
+    "start": 13233,
+    "delete": 0,
+    "insert": "            long generation = this.screen.generation();\n"
+  },
+  {
+    "start": 13749,
+    "delete": 0,
+    "insert": "() -> "
+  },
+  {
+    "start": 13753,
+    "delete": 2,
+    "insert": "."
+  },
+  {
+    "start": 13771,
+    "delete": 0,
+    "insert": "(generation)"
+  },
+  {
+    "start": 21702,
+    "delete": 0,
+    "insert": "this.updateServerList("
+  },
+  {
+    "start": 21716,
+    "delete": 8,
+    "insert": "neration"
+  },
+  {
+    "start": 21726,
+    "delete": 6,
+    "insert": ""
+  },
+  {
+    "start": 21734,
+    "delete": 0,
+    "insert": "\n      }\n\n      private void updateServerList(final long generation) {\n         if (this.screen.canSaveIcon(generation)) {\n            ServerList.saveSingleServer(this.serverData);\n         }"
   }
 ]

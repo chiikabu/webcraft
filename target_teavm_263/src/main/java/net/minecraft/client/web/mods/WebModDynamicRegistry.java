@@ -972,15 +972,15 @@ public final class WebModDynamicRegistry {
 				}
 			}
 		} finally {
-			if (soundReg != null) soundReg.webSetFrozen(true);
-			if (fluidReg != null) fluidReg.webSetFrozen(true);
-			if (entityReg != null) entityReg.webSetFrozen(true);
-			if (blockReg != null) blockReg.webSetFrozen(true);
-			if (itemReg != null) itemReg.webSetFrozen(true);
-			if (tabReg != null) tabReg.webSetFrozen(true);
-			if (attrReg != null) attrReg.webSetFrozen(true);
-			if (customStatReg != null) customStatReg.webSetFrozen(true);
-			if (triggerTypeReg != null) triggerTypeReg.webSetFrozen(true);
+			safeRefreeze(soundReg, "SOUND_EVENT");
+			safeRefreeze(fluidReg, "FLUID");
+			safeRefreeze(entityReg, "ENTITY_TYPE");
+			safeRefreeze(blockReg, "BLOCK");
+			safeRefreeze(itemReg, "ITEM");
+			safeRefreeze(tabReg, "CREATIVE_MODE_TAB");
+			safeRefreeze(attrReg, "ATTRIBUTE");
+			safeRefreeze(customStatReg, "CUSTOM_STAT");
+			safeRefreeze(triggerTypeReg, "TRIGGER_TYPES");
 		}
 		if (tabsChanged) {
 			net.minecraft.world.item.WebModCreativeTabHelper.invalidateTabCache();
@@ -989,6 +989,17 @@ public final class WebModDynamicRegistry {
 			net.minecraft.client.web.WebMeshWorker.bumpRegistryEpoch();
 		}
 		return added;
+	}
+
+	private static void safeRefreeze(final @Nullable MappedRegistry<?> reg, final String name) {
+		if (reg == null) {
+			return;
+		}
+		try {
+			reg.webSetFrozen(true);
+		} catch (Throwable error) {
+			System.err.println("[WebModDynamicRegistry] Failed to refreeze " + name + ": " + error);
+		}
 	}
 
 	private static void bindDynamicItemComponents(final Item item, final Identifier loc, final @Nullable JsonObject props) {

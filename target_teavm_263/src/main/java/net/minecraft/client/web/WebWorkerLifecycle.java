@@ -180,7 +180,7 @@ public final class WebWorkerLifecycle {
 	private static WebLifecycleMsg.OpenSpec resumedSpec;
 	private static WebLifecycleMsg.OpenSpec confirmedSpec;
 	private static WebLifecycleMsg.OpenSpec queuedOpen;
-	private static boolean queuedHasUserPacks;
+	private static WebLifecycleMsg.OpenSpec pendingAfterStop;
 
 	private static boolean hasUserDataPacks() {
 		java.nio.file.Path dir = net.minecraft.client.gui.screens.worldselection.CreateWorldScreen.webDataPackDir;
@@ -220,7 +220,7 @@ public final class WebWorkerLifecycle {
 			why = detail.isEmpty() ? "The game was reloaded for this world's mods, and other ones started" : detail;
 		} else if ("off".equals(net.minecraft.client.web.mods.WebMods.engineMode())) {
 			why = "Mods are switched off by this page's address";
-		} else if (spec.create && hasUserDataPacks()) {
+		} else if (spec.create && (!spec.packNames.isEmpty() || hasUserDataPacks())) {
 			why = "Starting this world's mods takes a reload, which would lose the data packs you added";
 		}
 		if (why == null) {
@@ -344,26 +344,43 @@ public final class WebWorkerLifecycle {
 	static void onWorkerFailed(final String detail) {
 		WebLifecycleMsg.OpenSpec spec = queuedOpen;
 		queuedOpen = null;
-		queuedHasUserPacks = false;
-		if (spec == null) {
-			return;
+		if (spec != null) {
+			showWorkerUnavailable(detail);
 		}
-		showWorkerUnavailable(detail);
+	}
+
+	static boolean hasPendingOpen() {
+		return pending != null && !open && !stopping;
+	}
+
+	static void onWorkerCrashed(final String detail) {
+		if (hasPendingOpen()) {
+			onFatal(detail + " Reload the page to retry.");
+		}
 	}
 
 	public static void requestOpen(final WebLifecycleMsg.OpenSpec spec) {
-		if (net.minecraft.client.web.mods.WebMods.isReloading() || stopping) {
+		if (net.minecraft.client.web.mods.WebMods.isReloading()) {
 			return;
 		}
-		if (stopFailure != null) {
-			// Finish persisting the previous world before allowing a new session.
-			requestStop();
+		if (stopping || stopFailure != null) {
+			// The creation screen removes its temporary packs as soon as we return.
+			if (spec.create && spec.packNames.isEmpty()) {
+				collectUserDataPacks(spec);
+			}
+			pendingAfterStop = spec;
+			Minecraft minecraft = Minecraft.getInstance();
+			if (minecraft != null) {
+				minecraft.setScreenAndShow(new GenericMessageScreen(Component.literal("Finishing saving previous world...")));
+			}
+			if (!stopping) {
+				requestStop();
+			}
 			return;
 		}
 		if (WebWorkerNet.hasFailed()) {
 			System.out.println("[26.3-web] cannot open a singleplayer world: server worker failed");
 			queuedOpen = null;
-			queuedHasUserPacks = false;
 			showWorkerUnavailable(WebWorkerNet.failureReason());
 			return;
 		}
@@ -374,9 +391,8 @@ public final class WebWorkerLifecycle {
 		}
 		if (!WebWorkerNet.pageStarted()) {
 			System.out.println("[26.3-web] server worker is still starting; queuing open for " + spec.levelId);
-			if (spec.create && !queuedHasUserPacks && spec.packNames.isEmpty()) {
+			if (spec.create && spec.packNames.isEmpty()) {
 				collectUserDataPacks(spec);
-				queuedHasUserPacks = true;
 			}
 			queuedOpen = spec;
 			Minecraft minecraft = Minecraft.getInstance();
@@ -386,11 +402,9 @@ public final class WebWorkerLifecycle {
 			return;
 		}
 		queuedOpen = null;
-		boolean hadUserPacks = queuedHasUserPacks;
-		queuedHasUserPacks = false;
 		WorldModProfile.setActiveWorldProfile(spec.levelId);
 		if (spec.create) {
-			if (!hadUserPacks && spec.packNames.isEmpty()) {
+			if (spec.packNames.isEmpty()) {
 				collectUserDataPacks(spec);
 			}
 			net.minecraft.client.web.mods.WebMods.appendDataPacksTo(spec, WorldModProfile.getAllowedDataPackModFiles(spec.levelId));
@@ -408,10 +422,15 @@ public final class WebWorkerLifecycle {
 			minecraft.setScreenAndShow(new LevelLoadingScreen(loadTracker, LevelLoadingScreen.Reason.OTHER));
 		}
 		pending = spec;
-		pushServerSideModsForWorld(spec.levelId);
-		System.out.println("[26.3-web] -> worker: asking the worker to " + (spec.create ? "create " : "open ") + spec.levelId
-			+ (spec.packNames.isEmpty() ? "" : " (" + spec.packNames.size() + " data pack(s))"));
-		post(WebLifecycleMsg.encodeOpen(spec));
+		try {
+			pushServerSideModsForWorld(spec.levelId);
+			System.out.println("[26.3-web] -> worker: asking the worker to " + (spec.create ? "create " : "open ") + spec.levelId
+				+ (spec.packNames.isEmpty() ? "" : " (" + spec.packNames.size() + " data pack(s))"));
+			post(WebLifecycleMsg.encodeOpen(spec));
+		} catch (Throwable error) {
+			onFatal("Could not send the world request to the integrated server. " + error);
+			return;
+		}
 		spec.packData.clear();
 		spec.packNames.clear();
 	}
@@ -883,12 +902,19 @@ public final class WebWorkerLifecycle {
 		WorldModProfile.clearActiveWorldProfile();
 		pauseSent = -1;
 		System.out.println("[26.3-web] worker stopped; world kept " + (ramOnly ? "in memory" : "in browser storage"));
-		Screen next = afterStop;
+		Screen destination = afterStop;
 		afterStop = null;
+		WebLifecycleMsg.OpenSpec next = pendingAfterStop;
+		pendingAfterStop = null;
+		if (net.minecraft.client.web.mods.WebMods.isReloading()) {
+			return;
+		}
 		Minecraft minecraft = Minecraft.getInstance();
-		if (next != null && minecraft != null && !net.minecraft.client.web.mods.WebMods.isReloading()
-				&& minecraft.gui.screen() instanceof GenericMessageScreen) {
-			minecraft.setScreenAndShow(next);
+		if (destination != null && minecraft != null && minecraft.gui.screen() instanceof GenericMessageScreen) {
+			minecraft.setScreenAndShow(destination);
+		}
+		if (next != null) {
+			requestOpen(next);
 		}
 	}
 
@@ -898,6 +924,7 @@ public final class WebWorkerLifecycle {
 			stopFailure = message == null ? "The server could not confirm the save." : message;
 		}
 		afterStop = null;
+		pendingAfterStop = null;
 		pending = null;
 		current = null;
 		stopping = false;

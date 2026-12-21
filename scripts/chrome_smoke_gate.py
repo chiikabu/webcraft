@@ -120,6 +120,7 @@ def main() -> int:
         page_errors: list[str] = []
         console_errors: list[str] = []
         screen = ""
+        worlds_ready = False
         in_world = False
         t0 = time.time()
 
@@ -128,8 +129,10 @@ def main() -> int:
             page = browser.new_page(viewport={"width": 854, "height": 480})
 
             def on_console(msg):
-                nonlocal screen, in_world
+                nonlocal screen, in_world, worlds_ready
                 txt = msg.text
+                if re.search(r"worker reports \d+ worlds", txt):
+                    worlds_ready = True
                 low = txt.lower()
                 status = re.search(r"\bscreen=(\S+)", txt)
                 if status:
@@ -201,6 +204,17 @@ def main() -> int:
                 browser.close()
                 return 1
 
+            # A loaded list enables creation during picker initialization, even on a fresh profile.
+            if args.enter_world:
+                for _ in range(900):
+                    if worlds_ready:
+                        break
+                    page.wait_for_timeout(100)
+                if not worlds_ready:
+                    print("FAIL: no world list before Create New World", file=sys.stderr)
+                    browser.close()
+                    return 1
+
             # Click Singleplayer (854x480 TitleScreen)
             page.wait_for_timeout(800)
             page.mouse.click(427, 236)
@@ -212,8 +226,7 @@ def main() -> int:
             page.wait_for_timeout(1500)
 
             if not args.enter_world:
-                # A fresh profile can open creation directly. Back out of
-                # both screens if cancellation leads to the world picker.
+                # Back out of creation too when checking a build that opened it directly.
                 if screen not in ("CreateWorldScreen", "SelectWorldScreen"):
                     print(f"FAIL: unexpected screen before Escape: {screen}", file=sys.stderr)
                     browser.close()
@@ -230,7 +243,7 @@ def main() -> int:
 
             if args.enter_world:
                 if screen == "SelectWorldScreen":
-                    page.mouse.click(427, 434)  # Create New World
+                    page.mouse.click(585, 396)  # Top-right footer button at 854x480
                 if not wait_screen("CreateWorldScreen"):
                     print(f"FAIL: never reached CreateWorldScreen (screen={screen})", file=sys.stderr)
                     browser.close()

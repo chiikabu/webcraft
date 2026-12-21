@@ -922,7 +922,7 @@
         {
           "path": "target_teavm_263/src/main/java/net/minecraft/client/gui/screens/multiplayer/JoinMultiplayerScreen.java",
           "edits": "twins/net/minecraft/client/gui/screens/multiplayer/JoinMultiplayerScreen.json",
-          "sha256": "4ae1d8629938c2b738e6e9310a5821f28d90dd536f13dfaed8d6587bdb35cbab"
+          "sha256": "cf02802a458bbc35925454601e8307bc0646274a45c1e97ddef26024ab8a5db7"
         }
       ]
     },
@@ -937,7 +937,7 @@
         {
           "path": "target_teavm_263/src/main/java/net/minecraft/client/gui/screens/multiplayer/ServerSelectionList.java",
           "edits": "twins/net/minecraft/client/gui/screens/multiplayer/ServerSelectionList.json",
-          "sha256": "4cd2282cac63a5c62e018f7b909fed0c76bc470d7286486f030f88d662189b65"
+          "sha256": "ff97a0951f919cec0b94ef807f2f93e68d03d3844f7e3748201464d8d56aeb3b"
         }
       ]
     },
@@ -1012,7 +1012,7 @@
         {
           "path": "port263/java/net/minecraft/client/gui/screens/worldselection/CreateWorldScreen.java",
           "edits": "port263/net/minecraft/client/gui/screens/worldselection/CreateWorldScreen.json",
-          "sha256": "eb462666fd9783a62cabac2edf502d642cdf0746149e01611322dfd801a41e7c"
+          "sha256": "ff557095fb3a943ee3ad013e9bbe9d01530c826a26f7a5b65a036ceaea5ed01e"
         }
       ]
     },
@@ -1052,7 +1052,7 @@
         {
           "path": "port263/java/net/minecraft/client/gui/screens/worldselection/WorldSelectionList.java",
           "edits": "port263/net/minecraft/client/gui/screens/worldselection/WorldSelectionList.json",
-          "sha256": "a02370ae8e32eb8bfb6dc013804a6030c430bc31e06e1232317c2608b7164cd0"
+          "sha256": "5ceb374859b4231c2e912e765e4b604031757180c55da4cca54041268eb5502e"
         }
       ]
     },
@@ -1093,7 +1093,7 @@
         {
           "path": "port263/java/net/minecraft/client/multiplayer/ClientHandshakePacketListenerImpl.java",
           "edits": "port263/net/minecraft/client/multiplayer/ClientHandshakePacketListenerImpl.json",
-          "sha256": "2a9892a40705b49fcf0b5806c49fe6e6686e75b7ae7a87003007686652180218"
+          "sha256": "8dd7d70cb44a8cb940e80d048a4305f3966052d2e4522de91644e901a26d3c39"
         }
       ]
     },
@@ -1123,7 +1123,7 @@
         {
           "path": "port263/java/net/minecraft/client/multiplayer/LevelLoadTracker.java",
           "edits": "port263/net/minecraft/client/multiplayer/LevelLoadTracker.json",
-          "sha256": "bd634ce0286562af98bf46652327f5376b87f2142745d16c8af289fa3129c2ae"
+          "sha256": "f717a3442fe09bd6b983de558e3871ece9c0134dfe70641e941177d9509b8646"
         }
       ]
     },
@@ -1154,7 +1154,7 @@
         {
           "path": "port263/java/net/minecraft/client/multiplayer/ServerList.java",
           "edits": "port263/net/minecraft/client/multiplayer/ServerList.json",
-          "sha256": "99b24263a16da2ceb634af6f7fc47308f4ca31923268f2c5a4fceae5e4fc53ba"
+          "sha256": "b48cf440b973df2a37cf9687295348b9456b9608b322e3f63b5abf269168a6f2"
         }
       ]
     },
@@ -1924,7 +1924,7 @@
         {
           "path": "port263/java/net/minecraft/core/MappedRegistry.java",
           "edits": "port263/net/minecraft/core/MappedRegistry.json",
-          "sha256": "5c189d6cdeeab773c90d99ebe3ab11b6ed3b034bff79e81f9a57c765bbf61723"
+          "sha256": "d870326bd7a21e4261fcc4c2c3fe99de74eda0ce139bb12ae746d920de5bc09e"
         }
       ]
     },
@@ -1954,7 +1954,7 @@
         {
           "path": "port263/java/net/minecraft/network/Connection.java",
           "edits": "port263/net/minecraft/network/Connection.json",
-          "sha256": "38e598c725726f16d6f897ee66cc29508ab12682efe7066c263c6ad8eb2ea616"
+          "sha256": "f520ab803ab16d97244aa374e67b59e1e809231daf2e2c8259b815707b57f9eb"
         }
       ]
     },

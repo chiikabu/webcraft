@@ -100,7 +100,14 @@ public final class WebWorkerNet {
 	}
 
 	public static boolean savesOwnedByWorker() {
-		return WebWorkerTransport.supported() && !failed;
+		return !failed && WebWorkerTransport.supported();
+	}
+
+	static void markStartupFailed(final String reason) {
+		failed = true;
+		failureReason = reason;
+		System.out.println("[26.3-web] " + reason + "; singleplayer is unavailable");
+		WebWorkerLifecycle.onWorkerFailed(reason);
 	}
 
 	public static void startPage() {
@@ -178,6 +185,7 @@ public final class WebWorkerNet {
 		lifecycleInbound = WebWorkerLifecycle::receive;
 		lodInbound = WebWorkerLodBridge::receiveOnClient;
 		pageReady = true;
+		WebSavesIpc.expectInitialList();
 		System.out.println("[26.3-web] worker READY: server realm owns integrated-server worlds");
 	}
 
@@ -243,10 +251,17 @@ public final class WebWorkerNet {
 	}
 
 	private static void onWorkerError() {
+		if (WebWorkerLifecycle.hasPendingOpen()) {
+			failureReason = "The integrated server worker crashed while preparing the world.";
+			disableWorker();
+			WebWorkerLifecycle.onWorkerCrashed(failureReason);
+			return;
+		}
 		if (WebWorkerLifecycle.active()) {
 			System.out.println("[26.3-web] worker crashed with a world open; cannot recover on the page thread");
 			return;
 		}
+		failureReason = "The integrated server worker crashed. Reload the page to retry.";
 		disableWorker();
 	}
 

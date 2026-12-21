@@ -1233,6 +1233,7 @@ def run_app_benchmark(args: argparse.Namespace) -> dict:
                         )
                         page = ctx.pages[0] if ctx.pages else ctx.new_page()
                         logs: list[str] = []
+                        worlds_ready = False
                         page_errors: list[str] = []
                         t_nav = time.perf_counter()
                         t_constructed = None
@@ -1250,8 +1251,10 @@ def run_app_benchmark(args: argparse.Namespace) -> dict:
                         }
 
                         def on_console(msg):
-                            nonlocal t_constructed, t_server_reg, t_title, gl_identity
+                            nonlocal t_constructed, t_server_reg, t_title, gl_identity, worlds_ready
                             txt = msg.text
+                            if re.search(r"worker reports \d+ worlds", txt):
+                                worlds_ready = True
                             logs.append(txt)
                             now_ms = (time.perf_counter() - t_nav) * 1000.0
                             if ("[26.3-web] GL " in txt or "renderer=" in txt) and gl_identity is None:
@@ -1359,15 +1362,15 @@ def run_app_benchmark(args: argparse.Namespace) -> dict:
                             }}""")
                             page.wait_for_timeout(300)
 
-                            # Click Singleplayer (427, 236 at 854x480 guiScale=2)
+                            # Enter the picker after the list arrives so the create button starts enabled.
+                            if not wait_for_state(lambda s: worlds_ready, args.startup_timeout):
+                                raise TimeoutError("No world list before Create New World")
                             page.mouse.click(427, 236)
-                            # Fresh profile goes straight to CreateWorldScreen; if SelectWorldScreen appears, click Create New World
                             got_create_or_select = wait_for_state(
                                 lambda s: s["screen"] in ("CreateWorldScreen", "SelectWorldScreen") and s["overlay"] == "-",
                                 30.0,
                             )
                             if got_create_or_select and web_state["screen"] == "SelectWorldScreen":
-                                # Create New World button (top-right of footer: x=585, y=396)
                                 page.mouse.click(585, 396)
                                 wait_for_state(lambda s: s["screen"] == "CreateWorldScreen" and s["overlay"] == "-", 30.0)
 

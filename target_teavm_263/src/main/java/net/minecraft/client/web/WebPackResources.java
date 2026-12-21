@@ -343,11 +343,14 @@ public class WebPackResources implements PackResources {
 	@JSBody(params = { "cb" }, script =
 		"if (!globalThis.__minecraftStructuresPending || !globalThis.__minecraftStructuresPromise) { cb(); return; }"
 		+ "if (!globalThis.__minecraftStructuresRequested) {"
-		+ "  globalThis.__minecraftStructuresRequested = true;"
-		+ "  try { self.postMessage({ __minecraftNeedStructures: true }); } catch (e) {}"
+		+ "  try { self.postMessage({ __minecraftNeedStructures: true }); globalThis.__minecraftStructuresRequested = true; }"
+		+ "  catch (e) { cb(); return; }"
 		+ "}"
 		+ "Promise.resolve(globalThis.__minecraftStructuresPromise).then(function () { cb(); }, function () { cb(); });")
 	private static native void requestAndAwaitStructures(VoidCb cb);
+
+	@JSBody(script = "globalThis.__minecraftStructuresRequested = false;")
+	static native void allowStructureRetry();
 
 	private static void mergeExternal() {
 		merge(WebLang.assetPaths());

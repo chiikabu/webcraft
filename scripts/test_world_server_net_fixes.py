@@ -1,0 +1,592 @@
+"""World selection, integrated-server startup and servers.dat regression tests."""
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+from scripts.buildlib.tools import default_minecraft_dir
+from scripts.java_es5_audit import extract_jsbody_blocks
+
+
+ROOT = Path(__file__).resolve().parents[1]
+PORT = ROOT / "port263/java/net/minecraft"
+CLIENT = ROOT / "target_teavm_263/src/main/java/net/minecraft/client"
+WEB = CLIENT / "web"
+MULTI = CLIENT / "gui/screens/multiplayer"
+WORLDS = PORT / "client/gui/screens/worldselection"
+
+
+def read(path):
+    return path.read_text(encoding="utf-8")
+
+
+def between(text, start, end):
+    pos = text.index(start)
+    return text[pos:text.index(end, pos + len(start))]
+
+
+def run(command, *, cwd=ROOT, stdin=None):
+    result = subprocess.run(command, cwd=cwd, text=True, input=stdin, encoding="utf-8",
+                            errors="replace", stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=90)
+    if result.returncode:
+        raise AssertionError(f"{command[0]} returned {result.returncode}\n{result.stdout}")
+    return result.stdout
+
+
+class SourceTests(unittest.TestCase):
+    def test_patch_outputs(self):
+        # Also runs on CI without generated Mojang sources.
+        manifest = json.loads(read(ROOT / "patches/manifest.json"))
+        expected = {
+            "WorldSelectionList": "No worlds yet. Create or import a world.",
+            "CreateWorldScreen": "handleOpenFailure",
+            "ServerList": "loadChecked",
+            "LevelLoadTracker": "ServerTimedOut",
+            "MappedRegistry": "allTagsBound",
+            "Connection": "Local connection exception",
+            "ClientHandshakePacketListenerImpl": "Remote login disconnect",
+            "JoinMultiplayerScreen": "activeGeneration",
+            "ServerSelectionList": "saveSingleServer",
+        }
+        for name, marker in expected.items():
+            family, = (v for k, v in manifest["classes"].items() if k.endswith("/" + name))
+            twin = name in ("JoinMultiplayerScreen", "ServerSelectionList")
+            output, = (o for o in family["outputs"] if o["edits"].startswith("twins/") == twin)
+            self.assertIn(marker, read(ROOT / "patches" / output["edits"]), name)
+
+    def test_worker_boot_crash_and_save_handoff(self):
+        main = read(WEB / "WebMain.java")
+        start = between(main, "void ensureWorkerStarted()", "public static void main")
+        self.assertIn('markStartupFailed("Web Workers are unavailable in this browser")', start)
+        self.assertIn("markStartupFailed", start.split("catch (Throwable t)")[1])
+        net = read(WEB / "WebWorkerNet.java")
+        self.assertIn("failed = true", between(net, "void markStartupFailed", "public static void startPage"))
+        crash = between(net, "void onWorkerError()", "void disableWorker()")
+        self.assertLess(crash.index("hasPendingOpen()"), crash.index("WebWorkerLifecycle.active()"))
+        self.assertIn("disableWorker();", crash[:crash.index("onWorkerCrashed")])
+        life = read(WEB / "WebWorkerLifecycle.java")
+        self.assertIn("pending != null && !open && !stopping", life)
+        self.assertIn("onFatal(", between(life, "void onWorkerCrashed", "public static void requestOpen"))
+        fatal = between(life, "void onFatal(", "void onProgress(")
+        for statement in ("pendingAfterStop = null", "pending = null", "loadTracker = null", "new AlertScreen"):
+            self.assertIn(statement, fatal)
+        opening = between(life, "public static void requestOpen(", "public static void updateDistances")
+        self.assertLess(opening.index("WebWorkerNet.hasFailed()"), opening.index("queuedOpen = spec"))
+        self.assertIn("showWorkerUnavailable(WebWorkerNet.failureReason())", opening)
+        queue = between(opening, "if (stopping || stopFailure != null)", "if (WebWorkerNet.hasFailed())")
+        self.assertLess(queue.index("collectUserDataPacks(spec)"), queue.index("pendingAfterStop = spec"))
+        self.assertLess(queue.index("pendingAfterStop = spec"), queue.index("requestStop()"))
+        self.assertIn("Finishing saving previous world...", queue)
+        stopped = between(life, "void onStopped(", "void onFatal(")
+        self.assertLess(stopped.index("pendingAfterStop = null"), stopped.index("requestOpen(next)"))
+        self.assertLess(stopped.index("isReloading()"), stopped.index("requestOpen(next)"))
+
+    def test_structure_timeout_and_list_watchdog(self):
+        server = read(WEB / "WebWorkerServer.java")
+        self.assertIn("OPEN_STRUCTURES_TIMEOUT_MS = 15000", server)
+        self.assertIn("scheduleStructureTimeout(", between(server, "case WebLifecycleMsg.OPEN:", "case WebLifecycleMsg.STOP:"))
+        wait = between(server, "void finishStructureWait", "void handleOpenSpec")
+        self.assertLess(wait.index("generation != openGeneration"), wait.index("awaitingOpenStructures = null"))
+        self.assertIn("spec == null", wait)
+        self.assertIn("WebLifecycleMsg.encodeFatal", wait)
+        self.assertIn("allowStructureRetry()", wait)
+        self.assertIn("WebSavesIpc.expectInitialList()", read(WEB / "WebWorkerNet.java"))
+
+    def test_registry_cleanup_is_isolated(self):
+        src = read(WEB / "mods/WebModDynamicRegistry.java")
+        thawed = re.findall(r"(\w+)\.webSetFrozen\(false\)", src[:src.index("private static void safeRefreeze")])
+        self.assertIn("entityReg", thawed)
+        self.assertEqual(thawed, re.findall(r'safeRefreeze\((\w+), "', src))
+        helper = between(src, "void safeRefreeze", "void bindDynamicItemComponents")
+        self.assertRegex(helper, r"try \{\s*reg\.webSetFrozen\(true\);\s*} catch \(Throwable")
+
+    def test_driver_waits_for_button(self):
+        probe = read(ROOT / "scripts/mod_engine/screen_probe.mjs")
+        self.assertIn('createButton:button(createButton)', probe)
+        live = between(read(ROOT / "scripts/mod_engine/live_check.mjs"), "const picker =", "await shot(\"create\")")
+        self.assertLess(live.index("b?.active"), live.index("click(...point)"))
+        self.assertEqual(live.count("click(...point)"), 1)
+        for script in ("chrome_smoke_gate.py", "bench/neon_bench.py"):
+            src = read(ROOT / "scripts" / script)
+            self.assertIn("worlds_ready", src)
+            self.assertIn("page.mouse.click(585, 396)", src)
+
+
+@unittest.skipUnless((WORLDS / "WorldSelectionList.java").is_file(), "requires build.py sources")
+class ReplayedSourceTests(unittest.TestCase):
+    def test_empty_world_picker(self):
+        src = read(WORLDS / "WorldSelectionList.java")
+        body = between(src, "void handleNewLevels", "private CompletableFuture<List<LevelSummary>> loadLevels")
+        self.assertNotIn("CreateWorldScreen.openFresh", body)
+        self.assertLess(body.index("levels.isEmpty() && worldListPending()"), body.index("this.clearEntries()"))
+        self.assertLess(body.index("new WorldSelectionList.NoWorldsEntry"), body.index("this.currentlyDisplayedLevels = levels"))
+        for token in ("this.setSelected(null)", "this.notifyListUpdated()", "!this.currentlyDisplayedLevels.isEmpty()",
+                      'Component.translatable("mco.upload.select.world.none")'):
+            self.assertIn(token, body)
+        reload = between(src, "public void reloadWorldList", "void extractWidgetRenderState")
+        self.assertIn("this.hasPolled = false", reload)
+        self.assertIn("this.currentlyDisplayedLevels = null", reload)
+
+    def test_creation_uses_one_guarded_completion(self):
+        src = read(WORLDS / "CreateWorldScreen.java")
+        self.assertNotIn("delayCrash(", src)
+        opening = between(src, "void openCreateWorldScreen(", "void handleOpenFailure(")
+        self.assertIn("++web263OpenGen", opening)
+        self.assertIn("? pending : loadWorldContext(", opening)
+        callback = opening.split("loadResult.whenCompleteAsync")[1]
+        self.assertIn("generation != web263OpenGen", callback)
+        self.assertIn("minecraft.gui.screen() != loading", callback)
+        guarded = between(callback, "try {", "catch (Throwable t)")
+        for expr in ("error != null", "context == null", "context.withOptions", "minecraft.gui.setScreen(new CreateWorldScreen"):
+            self.assertIn(expr, guarded)
+        self.assertIn("handleOpenFailure(minecraft, onClose, t)", callback)
+        failure = between(src, "void handleOpenFailure(", "CompletableFuture<WorldCreationContext> loadWorldContext")
+        self.assertIn("clearCachedVanillaContext()", failure)
+        self.assertIn('LOGGER.error("Failed to prepare world data", error)', failure)
+        self.assertIn("new AlertScreen", failure)
+        clear = between(src, "void clearCachedVanillaContext()", "void prewarmVanillaContext(")
+        self.assertIn("web263VanillaContext = null", clear)
+        self.assertIn("web263VanillaPrewarm = null", clear)
+
+    def test_stale_ping_and_session_notice(self):
+        screen = read(MULTI / "JoinMultiplayerScreen.java")
+        self.assertIn("this.screenGeneration = ++activeGeneration", screen)
+        self.assertIn("this.screenRemoved = true", between(screen, "void removed()", "void refreshServerList()"))
+        guard = between(screen, "boolean canSaveIcon", "void removed()")
+        for token in ("!this.screenRemoved", "generation == this.screenGeneration", "this.screenGeneration == activeGeneration"):
+            self.assertIn(token, guard)
+        entries = read(MULTI / "ServerSelectionList.java")
+        self.assertIn("this.updateServerList(generation)", entries)
+        save = between(entries, "void updateServerList()", "void extractIcon(")
+        self.assertNotIn("getServers().save()", save)
+        self.assertLess(save.index("canSaveIcon(generation)"), save.index("ServerList.saveSingleServer(this.serverData)"))
+        self.assertIn("this.servers.saveChecked()", screen)
+        self.assertIn("SystemToast.add", screen)
+        self.assertIn("saved for this session only", screen)
+        for action, following in (("edit", "addServer"), ("add", "directJoin")):
+            body = between(screen, f"void {action}ServerCallback", f"void {following}Callback")
+            self.assertEqual(body.count("this.saveServerList()"), 1)
+
+
+@unittest.skipUnless(shutil.which("node"), "requires Node")
+class BrowserTests(unittest.TestCase):
+    def test_create_button_probe_without_any_world_rows(self):
+        run(["node", "--input-type=module", "-"], stdin=r"""
+import assert from "node:assert/strict";
+import {screenProbe} from "./scripts/mod_engine/screen_probe.mjs";
+globalThis.innerWidth=854;
+globalThis.innerHeight=480;
+const screen={width:427,height:240,title:"Worlds",createButton:{
+    visible:true,active:false,x:217,y:188,width:150,height:20,message:"Create New World"
+}};
+const runtime={
+    invokeStatic:()=>({gui:{screen}}),
+    getField:(o,owner,k)=>o[k],
+    invokeVirtual:(o,method)=>method==="screen" ? o.screen : o[method[3].toLowerCase()+method.slice(4)],
+    invokeInterface:o=>o,
+    isInstanceOf:(o,type)=>o===screen && type.endsWith("/SelectWorldScreen")
+};
+assert.equal(screenProbe("createButton",runtime).createButton.active,false);
+screen.createButton.active=true;
+assert.deepEqual(screenProbe("createButton",runtime).createButton,
+    {point:[584,396],active:true,label:"Create New World"});
+""")
+
+    def test_storage_failures_and_readback(self):
+        blocks = extract_jsbody_blocks(read(CLIENT / "OptionsStorage.java"))
+        persist, = (b for b in blocks if "setItem(" in b["script"])
+        run(["node", "-"], stdin="const save = Function(..."+json.dumps(persist["params"] + [persist["script"]])+");\n" + r"""
+const assert = require("node:assert/strict");
+global.window = {get localStorage() { throw Error("SecurityError"); }};
+assert.equal(save("k", "v"), false);
+global.window = {localStorage:{setItem(){throw Error("QuotaExceededError");}}};
+assert.equal(save("k", "v"), false);
+window.localStorage = {setItem(){}, getItem(){return "old";}};
+assert.equal(save("k", "v"), false);
+window.localStorage = {setItem(k,v){this[k]=v;}, getItem(k){return this[k];}};
+assert.equal(save("k", "v"), true);
+""")
+
+    def test_structure_failure_notification_retry_and_release(self):
+        src = read(WEB / "WebWorkerTransport.java")
+        # Run the actual shared-worker bootstrap and the page delivery closure together.
+        def literals(part):
+            return "".join(json.loads(x) for x in re.findall(r'"(?:[^"\\]|\\.)*"', part))
+        boot = literals(between(src, '"    self.__minecraftStructuresPending = true;', '"  }\\n"\n\t\t\t+ "  var loadOpts;'))
+        deliver = literals(between(src, '"  var structSent = false;', '"  if (globalThis.MinecraftWeb && globalThis.MinecraftWeb.titleSeen)'))
+        block, = (b for b in extract_jsbody_blocks(read(WEB / "WebPackResources.java")) if "__minecraftNeedStructures" in b["script"])
+        code = "const [boot, deliver, request] = " + json.dumps([boot, deliver, block["script"]]) + ";\n"
+        run(["node", "-"], stdin=code + r"""
+const assert = require("node:assert/strict");
+const tick = () => new Promise(resolve => setImmediate(resolve));
+(async function() {
+    let listener, attempts = 0, callbacks = 0, releases = 0, posts = 0;
+    global.self = global;
+    self.addEventListener = (n,f) => listener=f;
+    self.removeEventListener = () => listener=null;
+    Function(boot)();
+    const w = {postMessage(data) {
+        if (data.assets && ++posts === 1) throw Error("transfer failed");
+        listener({data});
+    }};
+    self.__minecraftEnsureStructures = function() {
+        if (++attempts === 1) throw Error("synchronous fetch failure");
+        if (attempts === 2) return Promise.reject(Error("offline"));
+        if (attempts === 3) return null;
+        return {bin:new Uint8Array([42]), index:"index"};
+    };
+    self.__minecraftReleaseStructures = () => ++releases;
+    Function("w",deliver)(w);
+    // A title-screen fetch can still be in flight when OPEN requests delivery.
+    const fetch = self.__minecraftEnsureStructures;
+    let rejectOld;
+    self.__minecraftEnsureStructures = () => new Promise((resolve,reject) => rejectOld=reject);
+    w.__minecraftDeliverStructures();
+    await tick();
+    self.__minecraftEnsureStructures = fetch;
+    const awaitAssets = Function("cb",request);
+    self.postMessage = () => { throw Error("worker post failed"); };
+    awaitAssets(() => ++callbacks);
+    assert.equal(callbacks,1);
+    assert.equal(self.__minecraftStructuresRequested,false);
+    self.postMessage = () => w.__minecraftDeliverStructures();
+    for (let i=0; i<5; ++i) {
+        awaitAssets(() => ++callbacks);
+        await tick();
+        assert.equal(callbacks,i+2);
+        assert.equal(self.__minecraftStructuresPending,i<4);
+        assert.equal(releases,i<4 ? 0 : 1);
+    }
+    rejectOld(Error("late failure"));
+    w.__minecraftDeliverStructures();
+    await tick();
+    assert.equal(self.__minecraftStructuresBinRaw[0],42);
+    assert.equal(attempts,5);
+    assert.equal(releases,1);
+})().catch(e=>{ console.error(e); process.exitCode=1; });
+""")
+
+
+# Replace only the game singleton, network endpoint and browser timer/UI for headless JVM tests.
+STUBS = {
+    "Minecraft": """package net.minecraft.client;
+        import net.minecraft.client.multiplayer.*;
+        public class Minecraft {
+            static final Minecraft INSTANCE = new Minecraft();
+            public static Minecraft getInstance() { return INSTANCE; }
+            public final java.io.File gameDirectory = new java.io.File(".");
+            public net.minecraft.client.player.LocalPlayer player;
+            public ClientLevel level;
+            public ClientPacketListener getConnection() { return new ClientPacketListener(); }
+        }""",
+    "ClientPacketListener": """package net.minecraft.client.multiplayer;
+        public class ClientPacketListener {
+            public net.minecraft.network.Connection getConnection() { return new net.minecraft.network.Connection(); }
+        }""",
+    "Connection": """package net.minecraft.network;
+        public class Connection {
+            public static int disconnects;
+            public boolean isConnected() { return true; }
+            public void disconnect(net.minecraft.network.chat.Component reason) { disconnects++; }
+        }""",
+    "Window": """package org.teavm.jso.browser;
+        public class Window {
+            public static final java.util.ArrayDeque<TimerHandler> timers = new java.util.ArrayDeque<>();
+            public static int setTimeout(TimerHandler callback, int delay) {
+                if (delay < 1000 || delay > 30000) throw new AssertionError(delay);
+                timers.add(callback);
+                return timers.size();
+            }
+        }""",
+    "WebWorlds": """package net.minecraft.client.web;
+        public class WebWorlds {
+            public static final String[] SHADOW_FILES = {};
+            public static void refreshWorldList() {}
+        }""",
+    "WebMods": """package net.minecraft.client.web.mods;
+        public class WebMods {
+            public static int warnings;
+            public static void toast(String title, String detail) { warnings++; }
+        }""",
+}
+
+HARNESS = r"""
+package net.minecraft.client.web;
+import com.mojang.serialization.Lifecycle;
+import java.io.*;
+import java.nio.file.Files;
+import java.util.*;
+import java.util.concurrent.*;
+import net.minecraft.SharedConstants;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.OptionsStorage;
+import net.minecraft.client.multiplayer.*;
+import net.minecraft.client.web.mods.WebMods;
+import net.minecraft.core.*;
+import net.minecraft.nbt.*;
+import net.minecraft.network.Connection;
+import net.minecraft.resources.*;
+import net.minecraft.tags.TagKey;
+import net.minecraft.util.Util;
+import net.minecraft.util.thread.ConsecutiveExecutor;
+import org.teavm.jso.browser.Window;
+import static net.minecraft.client.multiplayer.ServerList.LoadStatus.*;
+
+public class WorldServerCheck {
+    static void check(boolean ok, String why) {
+        if (!ok) throw new AssertionError(why);
+    }
+    static class Store implements ServerList.Storage {
+        byte[] data;
+        int reads, writes, quota = Integer.MAX_VALUE;
+        boolean broken;
+        public byte[] read(File file) throws IOException {
+            reads++;
+            if (broken) throw new IOException("failed read");
+            return data;
+        }
+        public boolean write(File file, byte[] bytes) {
+            writes++;
+            if (bytes.length > quota) return false;
+            data = bytes;
+            return true;
+        }
+    }
+    static ServerList list() { return new ServerList(Minecraft.getInstance()); }
+    static ServerData server(String name) { return new ServerData(name, name+".test", ServerData.Type.OTHER); }
+    static void single(ServerData data) throws Exception {
+        ServerList.saveSingleServer(data);
+        var field = ServerList.class.getDeclaredField("IO_EXECUTOR");
+        field.setAccessible(true);
+        var done = new CountDownLatch(1);
+        ((ConsecutiveExecutor)field.get(null)).schedule(done::countDown);
+        check(done.await(10, TimeUnit.SECONDS), "server list write timed out");
+    }
+    static void servers() throws Exception {
+        Store store = new Store();
+        ServerList.storage = store;
+        var list = list();
+        var a = server("visible");
+        var b = server("hidden");
+        list.add(a,false);
+        list.add(b,true);
+        check(list.loadChecked()==ABSENT && list.size()==1, "absent erased list");
+        single(a);
+        check(store.writes==0 && store.reads==2, "saved over absent storage");
+        store.broken = true;
+        single(a);
+        check(store.writes==0 && store.reads==3, "saved over failed read");
+        store.broken = false;
+        var tags = new ListTag();
+        tags.add(server("partial").write());
+        tags.add(new CompoundTag());
+        var root = new CompoundTag();
+        root.put("servers",tags);
+        var out = new ByteArrayOutputStream();
+        NbtIo.write(root,new DataOutputStream(out));
+        store.data = out.toByteArray();
+        check(list.loadChecked()==FAILED && list.size()==1 && list.get(0)==a && list.get(b.ip)==b, "partial decode");
+        single(a);
+        check(store.writes==0 && Arrays.equals(store.data,out.toByteArray()), "rewrote malformed list");
+        store.data = new byte[]{10,0};
+        list.load();
+        check(list.size()==1 && list.get(b.ip)==b,"truncated NBT erased list");
+        a.setIconBytes(new byte[65536]);
+        b.setIconBytes(new byte[32768]);
+        check(list.saveChecked() && store.writes==1, "oversized icon broke save");
+        var copy = list();
+        check(copy.loadChecked()==LOADED && copy.size()==1, "round trip");
+        check(copy.get(0).getIconBytes()==null && a.getIconBytes().length==65536, "oversized icon strip");
+        check(copy.get(b.ip).getIconBytes().length==32768, "valid hidden icon lost");
+        store.quota = 512;
+        a.setIconBytes(new byte[1024]);
+        check(list.saveChecked() && store.writes==3 && store.data.length<=512,"quota retry");
+        check(copy.loadChecked()==LOADED && copy.get(0).getIconBytes()==null && copy.get(b.ip).getIconBytes()==null,
+              "retry kept icons");
+        store.quota = Integer.MAX_VALUE;
+        single(server("missing"));
+        check(store.writes==3, "saved unmatched server");
+        copy.add(server("new"),false);
+        copy.save();
+        b.setIconBytes(new byte[]{1,2,3});
+        single(b);
+        check(list.loadChecked()==LOADED && list.size()==2 && list.get("new.test")!=null, "stale ping erased addition");
+        check(Arrays.equals(list.get(b.ip).getIconBytes(),b.getIconBytes()),"hidden icon update");
+    }
+    static void session() throws Exception {
+        File file = new File("fallback.dat");
+        Files.write(file.toPath(),new byte[]{1});
+        check(OptionsStorage.readBytes(file)[0]==1, "VFS read");
+        check(!OptionsStorage.writeBytesChecked(file,new byte[]{2}), "JVM reported browser persistence");
+        check(OptionsStorage.readBytes(file)[0]==2, "session lost to stale VFS");
+        OptionsStorage.writeBytes(file,new byte[]{3});
+        check(OptionsStorage.readBytesStatus(file)[0]==3, "legacy byte write");
+        OptionsStorage.write(file,"updated");
+        check(OptionsStorage.read(file).equals("updated"), "legacy text write");
+        ServerList.storage = new WebMain.BrowserServerStorage();
+        var list = list();
+        list.add(server("session"),false);
+        check(!list.saveChecked(), "reported session as durable");
+        var refreshed = list();
+        check(refreshed.loadChecked()==LOADED && refreshed.get(0).name.equals("session"), "refresh lost server");
+    }
+    static void timeout() {
+        Util.setTimeSource(() -> 0L);
+        var tracker = new LevelLoadTracker();
+        tracker.startClientLoad(null,null);
+        Util.setTimeSource(() -> 30_000_000_000L);
+        tracker.tickClientLoad();
+        check(!tracker.isLevelReady() && Connection.disconnects==0, "disconnected early");
+        Util.setTimeSource(() -> 30_001_000_000L);
+        tracker.tickClientLoad();
+        tracker.loadingPacketsReceived();
+        tracker.tickClientLoad();
+        check(Connection.disconnects==1 && !tracker.isLevelReady(), "late packet revived timed-out level");
+        check(tracker.getPlayerCompiledSectionCallback()==null, "timed-out level waits for chunks");
+        tracker.startClientLoad(null,null);
+        tracker.loadingPacketsReceived();
+        check(tracker.getPlayerCompiledSectionCallback()!=null, "normal packet did not advance state");
+    }
+    static void registry() throws Exception {
+        ResourceKey<Registry<String>> key = ResourceKey.createRegistryKey(Identifier.parse("test:registry"));
+        TagKey<String> tag = TagKey.create(key,Identifier.parse("test:unbound"));
+        var normal = new MappedRegistry<String>(key,Lifecycle.stable());
+        normal.createRegistrationLookup().getOrThrow(tag);
+        try {
+            normal.freeze();
+            throw new AssertionError("freeze swallowed unbound tag");
+        } catch (IllegalStateException e) {
+            check(e.getMessage().startsWith("Unbound tags in registry "),e.toString());
+        }
+        var dynamic = new MappedRegistry<String>(key,Lifecycle.stable());
+        dynamic.freeze();
+        dynamic.webSetFrozen(false);
+        var holder = dynamic.createRegistrationLookup().getOrThrow(tag);
+        check(!holder.isBound(), "tag already bound");
+        var refreeze = net.minecraft.client.web.mods.WebModDynamicRegistry.class
+            .getDeclaredMethod("safeRefreeze", MappedRegistry.class, String.class);
+        refreeze.setAccessible(true);
+        var broken = new MappedRegistry<String>(key,Lifecycle.stable()) {
+            @Override public void webSetFrozen(boolean freeze) { throw new AssertionError("broken registry"); }
+        };
+        refreeze.invoke(null,broken,"broken");
+        refreeze.invoke(null,dynamic,"dynamic");
+        check(holder.isBound() && holder.size()==0,"unbound tag after dynamic registration");
+    }
+    static void worker() throws Exception {
+        WebWorkerNet.markStartupFailed("no workers");
+        check(WebWorkerNet.hasFailed() && !WebWorkerNet.savesOwnedByWorker(), "unavailable worker owns saves");
+        check(WebWorkerNet.failureReason().equals("no workers"), "startup failure reason lost");
+        var pending = WebWorkerLifecycle.class.getDeclaredField("pending");
+        pending.setAccessible(true);
+        check(!WebWorkerLifecycle.hasPendingOpen(),"no request");
+        pending.set(null,new WebLifecycleMsg.OpenSpec());
+        check(WebWorkerLifecycle.hasPendingOpen(),"missing pending open");
+        for (String name : List.of("open","stopping")) {
+            var state = WebWorkerLifecycle.class.getDeclaredField(name);
+            state.setAccessible(true);
+            state.setBoolean(null,true);
+            check(!WebWorkerLifecycle.hasPendingOpen(),"unsafe recovery while " + name);
+            state.setBoolean(null,false);
+        }
+    }
+    static void worlds() {
+        List<byte[]> sent = new ArrayList<>();
+        WebSavesIpc.attach(sent::add);
+        WebSavesIpc.expectInitialList();
+        WebSavesIpc.receive(new byte[]{WebSavesIpc.LIST_RESULT,1});
+        check(sent.size()==1 && Arrays.equals(sent.get(0),WebSavesIpc.listRequest()),"missing list retry");
+        Window.timers.remove().onTimer();
+        check(!WebSavesIpc.listKnown(),"stale initial timer ended retry");
+        Window.timers.remove().onTimer();
+        check(WebSavesIpc.listKnown() && sent.size()==1 && WebMods.warnings==1,"retry hung");
+        WebSavesIpc.expectInitialList();
+        Window.timers.remove().onTimer();
+        check(sent.size()==2 && !WebSavesIpc.listKnown(),"timeout did not retry");
+        WebSavesIpc.receive(WebSavesIpc.listResult(List.of(),List.of()));
+        Window.timers.remove().onTimer();
+        check(WebSavesIpc.listKnown() && sent.size()==2 && WebMods.warnings==1,"valid empty list rejected");
+        WebSavesIpc.expectInitialList();
+        WebSavesIpc.receive(null);
+        WebSavesIpc.receive(null);
+        check(WebSavesIpc.listKnown() && sent.size()==3 && WebMods.warnings==2, "malformed retry hung");
+    }
+    public static void main(String[] args) throws Exception {
+        SharedConstants.tryDetectVersion();
+        switch (args[0]) {
+            case "servers" -> servers();
+            case "session" -> session();
+            case "timeout" -> timeout();
+            case "registry" -> registry();
+            case "worker" -> worker();
+            case "worlds" -> worlds();
+            default -> throw new AssertionError(args[0]);
+        }
+        System.out.println("PASS " + args[0]);
+    }
+}
+"""
+
+
+class CompiledTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        jar = ROOT / "build/client-26.3-patched.jar"
+        classes = ROOT / "target_teavm_263/build/classes/java/main"
+        if not jar.exists() or not (classes / "net/minecraft/client/OptionsStorage.class").is_file():
+            raise unittest.SkipTest("requires build.py jar and :target_teavm_263:compileJava")
+        for home in (os.getenv("JDK25_HOME"), Path.home() / "Tools/jdk-25", os.getenv("JAVA_HOME"), None):
+            javac = shutil.which("javac", path=str(Path(home) / "bin") if home else None)
+            if javac and int(re.search(r"javac (\d+)", run([javac, "-version"]))[1]) >= 25:
+                break
+        else:
+            raise unittest.SkipTest("requires JDK 25")
+        cls.java = str(Path(javac).with_name("java" + Path(javac).suffix))
+        temp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(temp.cleanup)
+        cls.directory = Path(temp.name)
+        libs = [classes, jar]
+        if (ROOT / "build/mclib-full").is_dir():
+            libs.append(ROOT / "build/mclib-full/*")
+        else:
+            game = Path(default_minecraft_dir())
+            libs.extend(game / "libraries" / path for path in json.loads(read(ROOT / "patches/manifest.json"))["libraries"])
+        libs.extend(p for p in (ROOT / "build/teavm/maven").rglob("teavm-jso*.jar")
+                    if not p.name.endswith(("-sources.jar", "-javadoc.jar")))
+        cls.cp = os.pathsep.join(map(str, [cls.directory, *libs]))
+        sources = []
+        for name, code in {**STUBS, "WorldServerCheck": HARNESS}.items():
+            source = cls.directory / (name + ".java")
+            source.write_text(code, encoding="utf-8")
+            sources.append(source)
+        run([javac, "-proc:none", "-encoding", "UTF-8", "-cp", cls.cp, "-d", cls.directory, *sources], cwd=cls.directory)
+
+    def exercise(self, name):
+        text = run([self.java, "-cp", self.cp, "net.minecraft.client.web.WorldServerCheck", name], cwd=self.directory)
+        self.assertIn("PASS " + name, text)
+
+    def test_servers_transactional_read_icon_limits_and_merged_writes(self):
+        self.exercise("servers")
+
+    def test_session_fallback_and_refresh(self):
+        self.exercise("session")
+
+    def test_server_timeout_is_terminal(self):
+        self.exercise("timeout")
+
+    def test_normal_and_dynamic_freeze(self):
+        self.exercise("registry")
+
+    def test_unavailable_worker_and_pending_open_safety(self):
+        self.exercise("worker")
+
+    def test_world_list_missing_malformed_retried_and_late(self):
+        self.exercise("worlds")
+
+
+if __name__ == "__main__":
+    unittest.main()

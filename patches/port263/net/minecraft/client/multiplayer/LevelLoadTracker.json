@@ -1,5 +1,10 @@
 [
   {
+    "start": 290,
+    "delete": 0,
+    "insert": "import net.minecraft.network.chat.Component;\n"
+  },
+  {
     "start": 712,
     "delete": 0,
     "insert": [
@@ -60,6 +65,43 @@
         "length": 52
       },
       "centerChunk) {\n         this.centerX = centerChunk.x();\n         this.centerZ = centerChunk.z();\n         this.hasExplicitFocus = true;\n      }\n\n      @Override\n      public ChunkStatus get(final int x, final int z) {\n         if (this.level == null) {\n            return ChunkStatus.EMPTY;\n         }\n         LevelChunk chunk = this.level.getChunkSource().getChunk(x + this.centerX - this.radius, z + this.centerZ - this.radius, ChunkStatus.FULL, false);\n         return chunk != null ? ChunkStatus.FULL : ChunkStatus.EMPTY;\n      }\n\n      @Override\n      public int radius() {\n         return this.radius;\n      }\n   }\n\n"
+    ]
+  },
+  {
+    "start": 3965,
+    "delete": 0,
+    "insert": ", LevelLoadTracker.ServerTimedOut"
+  },
+  {
+    "start": 5136,
+    "delete": 0,
+    "insert": [
+      "private enum ServerTimedOut",
+      {
+        "copy": 5225,
+        "length": 49
+      },
+      "INSTANCE\n   }\n\n   "
+    ]
+  },
+  {
+    "start": 5268,
+    "delete": 0,
+    "insert": [
+      "      ",
+      {
+        "copy": 4343,
+        "length": 56
+      },
+      {
+        "copy": 4571,
+        "length": 70
+      },
+      "LOGGER.warn(\"Timed out waiting for LEVEL_CHUNKS_LOAD_START\");\n            // Connection.tick handles disconnection after the listener tick, including worker channels.\n            Minecraft minecraft = Minecraft.getInstance();\n            if (minecraft != null && minecraft.player == this.player && minecraft.level == this.level) {\n               ClientPacketListener listener = minecraft.getConnection();\n               if (listener != null && listener.getConnection().isConnected()) {\n                  listener.getConnection().disconnect(Component.literal(\"Timed out waiting for the server to start sending chunks.\"));\n               }\n            }\n            return ServerTimedOut.INSTANCE;\n         }",
+      {
+        "copy": 4019,
+        "length": 32
+      }
     ]
   }
 ]

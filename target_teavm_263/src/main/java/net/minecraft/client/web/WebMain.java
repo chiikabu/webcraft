@@ -14,11 +14,13 @@ import java.util.OptionalInt;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.ClientBootstrap;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.OptionsStorage;
 import net.minecraft.client.PreferredGraphicsApi;
 import net.minecraft.client.User;
 import net.minecraft.client.web.mods.WebMods;
 import net.minecraft.client.gui.screens.options.VideoSettingsScreen;
 import net.minecraft.client.main.GameConfig;
+import net.minecraft.client.multiplayer.ServerList;
 import net.minecraft.client.telemetry.TelemetryProperty;
 import net.minecraft.client.telemetry.events.GameLoadTimesEvent;
 import net.minecraft.server.Bootstrap;
@@ -61,15 +63,17 @@ public class WebMain {
 			return;
 		}
 		workerStarted = true;
-		if (WebWorkerTransport.supported()) {
-			try {
-				WebWorkerNet.startPage();
-				System.out.println("[26.3-web] worker: waiting for server realm READY");
-			} catch (Throwable t) {
-				System.out.println("[26.3-web] worker spawn failed; singleplayer is unavailable: " + t);
+		try {
+			if (!WebWorkerTransport.supported()) {
+				WebWorkerNet.markStartupFailed("Web Workers are unavailable in this browser");
+				return;
 			}
-		} else {
-			System.out.println("[26.3-web] Web Workers are unavailable; singleplayer is unavailable");
+			WebWorkerNet.startPage();
+			if (!WebWorkerNet.hasFailed()) {
+				System.out.println("[26.3-web] worker: waiting for server realm READY");
+			}
+		} catch (Throwable t) {
+			WebWorkerNet.markStartupFailed("Could not start the integrated server worker: " + t);
 		}
 	}
 
@@ -167,8 +171,21 @@ public class WebMain {
 		afterContext(canvas);
 	}
 
+	static final class BrowserServerStorage implements ServerList.Storage {
+		@Override
+		public byte[] read(File file) throws java.io.IOException {
+			return OptionsStorage.readBytesStatus(file);
+		}
+
+		@Override
+		public boolean write(File file, byte[] contents) {
+			return OptionsStorage.writeBytesChecked(file, contents);
+		}
+	}
+
 	private static void afterContext(HTMLCanvasElement canvas) {
 		net.minecraft.client.Screenshot.saveHandler = WebScreenshot::save;
+		ServerList.storage = new BrowserServerStorage();
 
 		net.minecraft.client.Minecraft.workerWorldHost = WebWorkerLifecycle.HOST;
 		ensureWorkerStarted();
