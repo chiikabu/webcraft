@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.57",
+  "version": "26.3.3-beta.58",
   "minecraftVersion": "26.3",
   "releaseDate": "2026-12-20",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
@@ -8,6 +8,18 @@
   "offlineHtmlUrl": "https://chiikabu.moe/minecraft/download",
   "offlineSilentHtmlUrl": "https://chiikabu.moe/minecraft/download-silent",
   "releases": [
+    {
+      "version": "26.3.3-beta.58",
+      "date": "2026-12-20",
+      "changes": [
+        "Added .epk (Eaglercraft v1/v2 with legacy conversion) and .rar support to the Import World button.",
+        "Fixed save loss on GPU or mod reload by flushing IndexedDB world writes before reloading.",
+        "Fixed strict-mode library loading and background task stalls in the mod engine.",
+        "Expanded the browser-incompatible mods list across Modrinth search and the mod engine.",
+        "Reduced frame spikes and GPU memory growth with mesh backpressure and WebGPU bind-group eviction.",
+        "Fixed OpenAL context rebuilds, MixinExtras expression ordinals, and per-mod crash recovery."
+      ]
+    },
     {
       "version": "26.3.3-beta.57",
       "date": "2026-12-20",
