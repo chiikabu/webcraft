@@ -3,10 +3,13 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import vm from "node:vm";
 
-const src=readFileSync(new URL("../../target_teavm_263/wasm-gc/minecraft-web-jvm-translator.js",import.meta.url),"utf8");
+const path=new URL("../../target_teavm_263/wasm-gc/minecraft-web-jvm-translator.js",import.meta.url);
+const src=readFileSync(path,"utf8");
 const ctx=vm.createContext({console,TextEncoder,TextDecoder,performance,URL,setTimeout,clearTimeout,atob,btoa});
 ctx.self=ctx.window=ctx;
-vm.runInContext(src.replace("function planClass(","globalThis.plan=planClass; function planClass("),ctx);
+vm.runInContext(src
+    .replace("function planClass(","globalThis.plan=planClass; function planClass(")
+    .replace("function findAtMatches(","globalThis.matches=findAtMatches; function findAtMatches("),ctx);
 
 function fixture({side="A",mutate=()=>{}}={}) {
     const name="fixture/Host",descriptor="(J)I",key="work"+descriptor;
@@ -178,4 +181,68 @@ test("a constructor WrapOperation gets the live manager and listener exactly onc
     const missing=plan(()=>null);
     assert.equal(missing.site.length,0);
     assert.ok(missing.left.some(([,name])=>name===handler));
+});
+
+test("MixinMerged frames attribute failures across Wasm and recover only the crashing mod",()=>{
+    const session=new Map(),reports=[];
+    const tctx=vm.createContext({console,TextEncoder,TextDecoder,performance,URL,setTimeout,clearTimeout,atob,btoa,
+        sessionStorage:{getItem:k=>session.get(k),setItem:(k,v)=>session.set(k,v),removeItem:k=>session.delete(k)},
+        MinecraftWeb:{modFailure:x=>reports.push(x)}});
+    tctx.self=tctx.window=tctx;
+    vm.runInContext(src,tctx);
+    const host="fixture/Client",manager="fixture/Manager",sig="(L"+manager+";)V";
+    const handler="wrapOperation$abc000$example$register";
+    const cp=[null,{tag:10,owner:manager,name:"registerReloadListener",descriptor:"()V"}];
+    const merged={name:handler,descriptor:sig,accessFlags:1,
+        annotations:[{internalName:"org/spongepowered/asm/mixin/transformer/meta/MixinMerged",values:{mixin:"fixture.mixins.Register"}}],
+        code:{bytes:Uint8Array.from([0x2b,0xb6,0,1,0xb1]),maxLocals:2,maxStack:1,exceptionTable:[]}};
+    const table={allocs:[],strings:[host,handler,sig,manager,"registerReloadListener","()V"],
+        classes:[[0,-1,1,0,[],[1,2,1,3],[]],[3,-1,1,0,[],[4,5,1,1],[]]],sites:{}};
+    const r=tctx.EaglerJvmTranslator.createRuntime({engine:{table,keepStandIns:true,ported:{},notHere:()=>true}});
+    r._classResourceSlices.set("fixture/mixins/Register",{modId:"example"});
+    const mods=["example","other"].map(id=>({id,file:id+".jar",json:{name:id+" mod"}}));
+    r._modLoader={mods,byId:new Map(mods.map(m=>[m.id,m]))};
+    tctx.__minecraftEngineParts={wasm:"game.wasm"};
+    tctx.__minecraftEngineSite={mode:"engine",side:"client",asked:{"example.jar":true,"other.jar":true},engine:{runtime:r}};
+    const tag=new WebAssembly.Tag({parameters:["externref"]});
+    const em=r._engine;
+    em.attach({x_thread:()=>({}),"teavm.javaException":tag,x_js:x=>x,x_exception:(_c,_m,_k,j)=>j,x_flag(){},x_replace(){}});
+    const cls=r._resolveClassNoInit(host);
+    cls.cp=cp;
+    cls.methodDefs[handler+sig]=merged;
+    em.redirect(host,[handler+sig]);
+    assert.throws(()=>em.imports.r_L_V(0,{__cls:host,__e:{}},null),
+        e=>e.is?.(tag)&&e.getArg(tag,0).__cls==="java/lang/NullPointerException");
+    assert.equal(tctx.__minecraftLastModCulprit.userModId,"example");
+    const java=readFileSync(new URL("../../target_teavm_263/src/main/java/net/minecraft/client/web/mods/WebMods.java",import.meta.url),"utf8");
+    const prefix=java.slice(0,java.indexOf("private static native boolean jsEngineLeaveHeld("));
+    const body=prefix.slice(prefix.lastIndexOf('@JSBody(params = "why"')).split("script =")[1];
+    const js=body.match(/"(?:[^"\\]|\\.)*"/g).map(s=>JSON.parse(s)).join("");
+    const hold=vm.runInContext("(function(why){"+js+"})",tctx);
+    assert.equal(hold("java.lang.NullPointerException: Cannot invoke registerReloadListener()V on null"),true);
+    assert.equal(reports[0].mod,"example mod");
+    const saved=JSON.parse(session.get("minecraft.webmods.session"));
+    assert.deepEqual(saved.set,{"example.jar":false,"other.jar":true});
+    assert.deepEqual(Object.keys(saved.failedMods),["example.jar"]);
+});
+
+test("MIXINEXTRAS:EXPRESSION ordinal addresses the outer call independent of definition order",()=>{
+    const bridge=readFileSync(new URL("../../target_teavm_263/wasm-gc/minecraft-web-jvm-bridge.js",import.meta.url),"utf8");
+    vm.runInContext(bridge.replace("function extractDefinitions(",
+        "globalThis.specs=extractAtSpecs;globalThis.defs=extractDefinitions;function extractDefinitions("),ctx);
+    const rt=ctx.EaglerJvmTranslator.createRuntime();
+    const host="fixture/Client",manager="fixture/Manager",key="registerReloadListener()V";
+    const cp=[null,{tag:9,owner:host,name:"manager",descriptor:"L"+manager+";"},
+        {tag:10,owner:manager,name:"registerReloadListener",descriptor:"()V"}];
+    const prefix="com/llamalad7/mixinextras/expression/";
+    const defs=[{values:{id:"manager",field:["L"+host+";manager:L"+manager+";"]}},
+        {values:{id:"register",method:["L"+manager+";"+key]}}];
+    const insns=[{op:0xb5,idx:1},{op:0xb4,idx:1},{op:0xb6,idx:2},{op:0xb6,idx:2}];
+    for (const definitions of [defs,defs.slice().reverse()]) {
+        const meth={annotations:[{internalName:prefix+"Definitions",values:{value:definitions}},
+            {internalName:prefix+"Expression",values:{value:["this.manager.register(?)"]}}]};
+        const ann={values:{at:[{values:{value:"MIXINEXTRAS:EXPRESSION"}}]}};
+        const [at]=ctx.specs(ann,null,ctx.defs(meth,null),"WrapOperation",meth);
+        for (const ordinal of [0,1]) assert.deepEqual(Array.from(ctx.matches(rt,{...at,ordinal},insns,cp,null,0,4)),[2+ordinal]);
+    }
 });

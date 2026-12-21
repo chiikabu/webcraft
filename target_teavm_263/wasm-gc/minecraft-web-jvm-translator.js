@@ -3113,8 +3113,16 @@ for(let i=lo;i<hi;i++){
 if(insns[i].pc>=lpc){out.push(i);break;}}}}}
 }else if(val==="MIXINEXTRAS:EXPRESSION"){
 const defs=_IA(atSpec.definitions)?atSpec.definitions:[];
+// In a simple member expression only the outer operation is an injection
+// point. Definitions of its receiver or arguments are not ordinal candidates.
+const roots=[];
+for(const expr of atSpec.expressions||_EA){
+const match=/^\s*(?:[\w$?]+\s*\.\s*)*([\w$]+)\s*(\([^()]*\))?\s*$/.exec(expr);
+if(!match){roots.length=0;break;}
+roots.push({id:match[1],kind:match[2]?"method":"field"});}
 for(let di=0;di<defs.length;di++){
 const def=defs[di];
+if(roots.length&&!roots.some(root=>root.id===def.id&&def[root.kind]))continue;
 if(def.method){
 const sub=findAtMatches(rt,{value:"INVOKE",target:def.method},insns,cp,code,lo,hi);
 for(let k=0;k<sub.length;k++)out.push(sub[k]);
@@ -3124,6 +3132,10 @@ for(let k=0;k<sub.length;k++)out.push(sub[k]);
 }else if(def.type){
 const sub=findAtMatches(rt,{value:"NEW",target:def.type},insns,cp,code,lo,hi);
 for(let k=0;k<sub.length;k++)out.push(sub[k]);}}
+if(out.length>1){
+const ordered=Array.from(new Set(out)).sort((a,b)=>a-b);
+out.length=0;
+for(const index of ordered)out.push(index);}
 if(out.length===0&&target){
 const sub=findAtMatches(rt,{value:"INVOKE",target},insns,cp,code,lo,hi);
 for(let k=0;k<sub.length;k++)out.push(sub[k]);}}
@@ -5736,11 +5748,19 @@ const C=compiled.C.length>0?compiled.C:_EA;
 const hoistHeader=compiled.hoistHeader;
 const body=compiled.body;
 const fnTag="jvm__"+(++nextCompiledFnId);
+// Merged handlers compile on the game class. Attribute their frames to the
+// archive that supplied the mixin without changing ownership of the class.
+let frameOwner=cls._ownerModId||null;
+if(!frameOwner&&cls._eng!==undefined&&method.annotations){
+const merged=method.annotations.find(a=>a.internalName==="org/spongepowered/asm/mixin/transformer/meta/MixinMerged");
+const source=merged&&merged.values&&merged.values.mixin;
+const file=typeof source==="string"&&rt._classResourceSlices.get(source.replace(/\./g,"/"));
+if(file&&file.modId)frameOwner=file.modId;}
 compiledFnMeta.set(fnTag,{
 clsName:cls.name,
 methodName:method.name,
 sourceFile:(cls.parsed&&cls.parsed.sourceFile)||null,
-modId:cls._ownerModId||null});
+modId:frameOwner});
 if(typeof rt._trackCompiledFnTag==="function"){
 rt._trackCompiledFnTag(fnTag,cls._ownerModId||null);}
 const params=useDirectArgs?DIRECT_PARAM_LISTS[totalArgs]:"rt, args";
@@ -9810,6 +9830,11 @@ cur=(c&&c!==cur)?c:null;
 prefix="Caused by: ";}
 return lines.join("\n");};
 rt._fillThrowableTrace=thrFill;
+// By the time an exception crosses into Wasm its compiled JS frames have
+// unwound. Read the saved tags without exposing the host Error to Java.
+rt._throwableTags=function(tw){
+const snapshot=traces.get(tw);
+return snapshot?collectJvmFrameTags(0,48,snapshot):null;};
 rt._throwableCtorFill=thrCtorFill;
 rt._throwableTrace=thrTrace;
 rt._formatThrowable=thrFormat;
@@ -55856,14 +55881,13 @@ return;}}
 const inst=rt.newInstance(className);
 rt.invokeSpecial(inst,className,"<init>","()V",_EA);
 rt.invokeVirtual(inst,memberName,"()V",_EA);}
-function extractJvmStackInfo(err){
+function extractJvmStackInfo(err,savedTags){
 const frames=[],allFrames=[];
 let userModId=null,anyModId=null;
 const seen=new Set();
-const scanStack=function(st){
-if(!st||typeof st!=="string")return;
-const tags=st.match(/\bjvm__\d+\b/g)||[];
+const scanTags=function(tags){
 for(let i=0;i<tags.length;i++){
+if(tags[i]===BG_FIBER_TAG)break;
 const m=compiledFnMeta.get(tags[i]);
 if(!m)continue;
 const cls=String(m.clsName||""),meth=String(m.methodName||"");
@@ -55876,9 +55900,11 @@ if(!isInfra&&frames.length<3)frames.push(label);
 if(m.modId&&m.modId!==MIXIN_LIB&&m.modId!=="minecraft"&&m.modId!=="java"&&m.modId!=="fabricloader"){
 if(!anyModId)anyModId=m.modId;
 if(!userModId&&!String(m.modId).startsWith("fabric-")&&m.modId!=="fabric-api"&&m.modId!=="fabric"){userModId=m.modId;}}}};
+const scanStack=function(st){if(st&&typeof st==="string")scanTags(st.match(/\bjvm__\d+\b/g)||[]);};
 if(err&&typeof err==="object"){
-if(_IA(err._jvmFrames)&&err._jvmFrames.length){for(let i=0;i<err._jvmFrames.length&&frames.length<3;i++)frames.push(err._jvmFrames[i]);}
+if(_IA(err._jvmFrames)&&err._jvmFrames.length){for(let i=0;i<err._jvmFrames.length&&frames.length<3;i++){frames.push(err._jvmFrames[i]);seen.add(err._jvmFrames[i]);}}
 if(err._culpritModId){userModId=err._culpritModId;anyModId=anyModId||err._culpritModId;}
+if(savedTags)scanTags(savedTags);
 if(err._jsError&&err._jsError.stack)scanStack(String(err._jsError.stack));
 if(err.stack)scanStack(String(err.stack));}
 if(frames.length===0)scanStack(String(new Error().stack||""));
@@ -75278,7 +75304,7 @@ if(!(x&&typeof x==="object"&&typeof x.__cls==="string"&&isThrowable(x))){
 if(opts.onJsError)opts.onJsError(x);
 j=rt.wrapException(x);}
 try{
-const stInfo=extractJvmStackInfo(j);
+const stInfo=extractJvmStackInfo(j,rt._throwableTags(j));
 if(j&&typeof j==="object"){
 if(stInfo.frames.length>0&&(!_IA(j._jvmFrames)||!j._jvmFrames.length))j._jvmFrames=stInfo.frames.slice(0,3);
 if(stInfo.modId&&!j._culpritModId)j._culpritModId=stInfo.modId;}

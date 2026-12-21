@@ -8667,8 +8667,8 @@ public final class WebMods {
 	private static native String jsEngineTakeOpen();
 
 	/**
-	 * The game did not start with the mods of this page: the next start holds them back and the Mods screen says
-	 * why, and the start after that tries them again. False where no mods run.
+	 * Save the engine's per-file recovery plan before a construction failure reloads the page.
+	 * Older translators can only hold back the entire set for one launch.
 	 */
 	public static boolean engineHoldAndReload(final String why) {
 		if (!jsEngineAvailable() || !"engine".equals(engineMode()) || !jsEngineLeaveHeld(why == null ? "" : why)) {
@@ -8680,6 +8680,11 @@ public final class WebMods {
 
 	@JSBody(params = "why", script = ""
 		+ "try {"
+		+ "  var t = window.EaglerJvmTranslator;"
+		+ "  if (t && typeof t.engineRecoverFromFailure === 'function') {"
+		+ "    var plan = t.engineRecoverFromFailure(String(why), 'Mod failed to load', { persistHeld: true });"
+		+ "    return !!(plan && plan.persisted);"
+		+ "  }"
 		+ "  window.sessionStorage.setItem('minecraft.webmods.session', JSON.stringify({ held: String(why).slice(0, 400) }));"
 		+ "  return true;"
 		+ "} catch (e) { return false; }")

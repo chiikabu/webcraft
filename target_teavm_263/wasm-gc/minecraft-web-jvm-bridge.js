@@ -62877,7 +62877,7 @@ var out={value:val,target:mappedTarget,shift:shift,by:by,ordinal:ordinal,opcode:
 if(constant){out.constant=constant;}
 if(val==="MIXINEXTRAS:EXPRESSION"&&defs&&defs.length>0){out.definitions=defs;}
 return out;}
-function extractAtSpecs(ann,rmMap,defs,annKind){
+function extractAtSpecs(ann,rmMap,defs,annKind,meth){
 if(annKind==="ModifyConstant"){
 var cSpec=extractConstantSpec(ann,rmMap);
 return[{value:"CONSTANT",constant:cSpec,ordinal:(cSpec&&typeof cSpec.ordinal==="number")?cSpec.ordinal:-1,slice:(cSpec&&cSpec.slice)||""}];}
@@ -62886,7 +62886,21 @@ if(!at){return[{value:annKind==="ModifyReturnValue"?"RETURN":"HEAD"}];}
 var rawList=Array.isArray(at)?at:[at];
 var out=[];
 for(var i=0;i<rawList.length;i++){
-if(rawList[i]){out.push(parseAtObject(rawList[i],rmMap,defs));}}
+if(!rawList[i]){continue;}
+var spec=parseAtObject(rawList[i],rmMap,defs);
+if(spec.value==="MIXINEXTRAS:EXPRESSION"){
+var prefix="com/llamalad7/mixinextras/expression/";
+var expressions=findAllAnnotations(meth,prefix+"Expression");
+var containers=findAllAnnotations(meth,prefix+"Expressions");
+for(var ci=0;ci<containers.length;ci++){
+var nested=annoVal(containers[ci],"value");
+if(Array.isArray(nested)){expressions=expressions.concat(nested);}}
+var id=annoVal(rawList[i],"id")||"";
+spec.expressions=[];
+for(var ei=0;ei<expressions.length;ei++){
+var expr=expressions[ei];
+if((annoVal(expr,"id")||"")===id){spec.expressions=spec.expressions.concat(unwrapAnnoStrings(annoVal(expr,"value")));}}}
+out.push(spec);}
 return out.length>0?out:[{value:"HEAD"}];}
 function extractSliceMap(ann,rmMap){
 var sl=annoVal(ann,"slice");
@@ -66735,7 +66749,7 @@ var annKind=injAnn?"Inject":(mrvAnn?"ModifyReturnValue":(mevAnn?"ModifyExpressio
 (margAnn?"ModifyArg":(margsAnn?"ModifyArgs":(redAnn?"Redirect":
 (wopAnn?"WrapOperation":(wmAnn?"WrapMethod":(wwcAnn?"WrapWithCondition":"Overwrite")))))))))));
 var defs=extractDefinitions(meth,rmMap);
-var atSpecs=extractAtSpecs(activeAnn,rmMap,defs,annKind);
+var atSpecs=extractAtSpecs(activeAnn,rmMap,defs,annKind,meth);
 if(atSpecs.length>0){
 var ownerLoader=String((modRecord&&modRecord.loader)||"").toLowerCase();
 var isForgeFamily=(ownerLoader==="forge"||ownerLoader==="neoforge");
