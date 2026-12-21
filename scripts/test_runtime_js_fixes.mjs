@@ -378,6 +378,50 @@ test("concurrent forced update checks share the pending promise and reopen an ig
 	assert.equal(api.takePromptRequest(), false);
 });
 
+test("offline updates explain how to keep saves and Microsoft login", async () => {
+	let clicked = false;
+	const ctx = browser({
+		location: new URL("file:///webcraft.html?testupdate=1"),
+		document: {
+			body: { appendChild: noop, removeChild: noop },
+			createElement: () => ({ click() { clicked = true; } })
+		}
+	});
+	run(ctx, "updater");
+	assert.equal(await ctx.WebcraftUpdater.checkNow(false), true);
+	ctx.WebcraftUpdater.applyUpdate();
+	assert.equal(clicked, true);
+	const { note } = ctx.WebcraftUpdater.getStatus();
+	assert.match(note, /replace the existing HTML file/i);
+	assert.match(note, /same name and folder/i);
+	assert.match(note, /saves and Microsoft login/i);
+});
+
+test("hosted updates clear only asset caches before allowing navigation", async () => {
+	const removed = [], actions = [];
+	const ctx = browser({
+		location: {
+			href: "https://example.invalid/game?testupdate=1", protocol: "https:", search: "?testupdate=1",
+			replace(url) { actions.push(new URL(url).searchParams.get("updated")); }
+		},
+		MinecraftWeb: { allowUnload() { actions.push("allow"); } },
+		localStorage: { getItem: noop, removeItem: key => removed.push(key) },
+		indexedDB: { deleteDatabase(name) {
+			actions.push(name);
+			const req = {};
+			queueMicrotask(() => req.onsuccess());
+			return req;
+		} }
+	});
+	run(ctx, "updater");
+	const api = ctx.WebcraftUpdater;
+	assert.equal(await api.checkNow(false), true);
+	api.applyUpdate();
+	await new Promise(setImmediate);
+	assert.deepEqual(removed, ["minecraft-web.shards_v1", "minecraft-offline-cache.shards_v1", "webcraft.updater.ignoredVersion"]);
+	assert.deepEqual(actions, ["minecraft-web", "minecraft-offline-cache", "allow", api.getAvailableVersion()]);
+});
+
 test("offline update failure settles the shared check and permits a later retry", async () => {
 	const ctx = browser({ fetch() { throw new TypeError("offline"); } });
 	run(ctx, "updater");

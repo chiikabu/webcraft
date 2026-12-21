@@ -251,6 +251,10 @@
 	var getReGlobal = snapGetter(RegExp.prototype, "global");
 	var nativeEncodeURIComp = typeof root.encodeURIComponent === "function" ? root.encodeURIComponent : encodeURIComponent;
 	var nativeAddEventListener = typeof root.addEventListener === "function" ? fnBind.call(root.addEventListener, root) : null;
+	var vaultDocument = root.document;
+	var nativeDocumentListen = vaultDocument && typeof vaultDocument.addEventListener === "function"
+		? fnBind.call(vaultDocument.addEventListener, vaultDocument) : null;
+	var getDocumentHidden = snapGetter(vaultDocument, "hidden");
 	var nativeWindowOpen = typeof root.open === "function" ? fnBind.call(root.open, root) : null;
 	var nativePerf = root.performance || null;
 	var nativeClearResourceTimings = nativePerf && typeof nativePerf.clearResourceTimings === "function"
@@ -326,9 +330,11 @@
 	var callDomStrListContains = domStrListProto && typeof domStrListProto.contains === "function" ? uncurryThis(domStrListProto.contains) : null;
 	var idbTxProto = (typeof root.IDBTransaction === "function" && root.IDBTransaction.prototype) ? root.IDBTransaction.prototype : null;
 	var callIdbTxStore = idbTxProto && typeof idbTxProto.objectStore === "function" ? uncurryThis(idbTxProto.objectStore) : null;
+	var callIdbTxCommit = idbTxProto && typeof idbTxProto.commit === "function" ? uncurryThis(idbTxProto.commit) : null;
 	var getIdbTxError = snapGetter(idbTxProto, "error");
 	var setIdbTxOnComplete = snapSetter(idbTxProto, "oncomplete");
 	var setIdbTxOnError = snapSetter(idbTxProto, "onerror");
+	var setIdbTxOnAbort = snapSetter(idbTxProto, "onabort");
 	var idbStoreProto = (typeof root.IDBObjectStore === "function" && root.IDBObjectStore.prototype) ? root.IDBObjectStore.prototype : null;
 	var callIdbStoreGet = idbStoreProto && typeof idbStoreProto.get === "function" ? uncurryThis(idbStoreProto.get) : null;
 	var callIdbStorePut = idbStoreProto && typeof idbStoreProto.put === "function" ? uncurryThis(idbStoreProto.put) : null;
@@ -2701,7 +2707,11 @@
 	var cachedVaultDb = null;
 	var cachedPersistentRecord = null;
 	var cachedRuntimeSealedRecord = null;
-	var unloadHooksInstalled = false;
+	var lastSessionWrite = null;
+	var persistRevision = 0;
+	var persistentRequested = false;
+	var unloadResealTimer = 0;
+	var waitingForHandoff = false;
 
 	function getRuntimeSealKey() {
 		if (!subtleGenerateKey) { return promiseReject(new Error("WebCrypto unavailable")); }
@@ -2752,12 +2762,54 @@
 		return getIdbTxError ? getIdbTxError(tx) : tx.error;
 	}
 
+	function writeSessionRecord() {
+		var record = persistentRequested ? cachedPersistentRecord : cachedRuntimeSealedRecord;
+		if (!cachedVaultDb || !record || !hasActiveSession()) { return promiseResolve(false); }
+		// While we own the live seal, enqueue the unload put immediately, without
+		// waiting for a read or crypto. After handing off, another tab may have
+		// rotated, resealed or deleted the session. Compare the IV in the same
+		// transaction as the put before taking it back or saving a hidden refresh.
+		var previous = lastSessionWrite;
+		var expected = previous && !previous.ownsSeal ? previous.record : null;
+		var runtime = record === cachedRuntimeSealedRecord;
+		var write = { record: record, ownsSeal: runtime && !expected };
+		lastSessionWrite = write;
+		return callPromiseThen(idbPut(cachedVaultDb, "records", "session_v1", record, expected), function (written) {
+			write.ownsSeal = written && runtime;
+			if (lastSessionWrite === write) {
+				vault.persisted = written;
+				auditState.runtimeIdbSealed = write.ownsSeal;
+				if (!written && !persistentRequested) {
+					// A newer persistent snapshot may have arrived while we were hidden.
+					hydrateVaultFromIdb(false);
+				}
+			}
+			return written;
+		}, function () {
+			if (lastSessionWrite === write) {
+				lastSessionWrite = previous;
+				vault.persisted = false;
+			}
+			return false;
+		});
+	}
+
+	function cancelUnloadReseal() {
+		if (unloadResealTimer && nativeClearTimeout) { nativeClearTimeout(unloadResealTimer); }
+		unloadResealTimer = 0;
+	}
+
 	function resealRuntimeRecordNow() {
-		if (!cachedVaultDb || !cachedRuntimeSealedRecord || !hasActiveSession()) { return; }
-		try {
-			var tx = idbDbTx(cachedVaultDb, "records", "readwrite");
-			idbStorePut(idbTxStore(tx, "records"), cachedRuntimeSealedRecord, "session_v1");
-		} catch (e) {}
+		cancelUnloadReseal();
+		var wasPersistent = persistentRequested;
+		persistentRequested = false;
+		if (waitingForHandoff && !hasActiveSession()) {
+			// A background tab may have started before the old tab became hidden.
+			waitingForHandoff = false;
+			hydrateVaultFromIdb(false);
+		} else if (wasPersistent) {
+			writeSessionRecord();
+		}
 	}
 
 	function flushPersistentRecordOnUnload(ev) {
@@ -2774,15 +2826,18 @@
 			recordBlockedAttempt("untrusted_unload_event", String(evType || "unload"), "rejected synthetic unload event attempting to unseal runtime IDB");
 			return;
 		}
-		if (!cachedVaultDb || !cachedPersistentRecord || !hasActiveSession()) { return; }
-		try {
-			var tx = idbDbTx(cachedVaultDb, "records", "readwrite");
-			idbStorePut(idbTxStore(tx, "records"), cachedPersistentRecord, "session_v1");
-			// If user cancels a trusted beforeunload navigation prompt, automatically restore runtime seal.
-			if (evType === "beforeunload" && nativeSetTimeout) {
-				nativeSetTimeout(resealRuntimeRecordNow, 1500);
-			}
-		} catch (e) {}
+		if (evType !== "beforeunload") { cancelUnloadReseal(); }
+		if (persistentRequested) {
+			// Retry an aborted flush, but never repeat a completed handoff.
+			if (!lastSessionWrite || lastSessionWrite.record !== cachedPersistentRecord) { writeSessionRecord(); }
+			return;
+		}
+		persistentRequested = true;
+		writeSessionRecord();
+		// Only a cancelled navigation needs this fallback. Never undo a subsequent hide.
+		if (evType === "beforeunload" && nativeSetTimeout) {
+			unloadResealTimer = nativeSetTimeout(resealRuntimeRecordNow, 1500);
+		}
 	}
 
 	function resealRuntimeRecordOnShow(ev) {
@@ -2790,13 +2845,25 @@
 		resealRuntimeRecordNow();
 	}
 
+	function onVaultVisibilityChange(ev) {
+		if (!ev || ev.isTrusted !== true) {
+			recordBlockedAttempt("untrusted_unload_event", "visibilitychange", "rejected synthetic visibility change");
+			return;
+		}
+		if (getDocumentHidden ? getDocumentHidden(vaultDocument) : vaultDocument.hidden === true) {
+			flushPersistentRecordOnUnload(ev);
+		} else {
+			resealRuntimeRecordNow();
+		}
+	}
+
 	function ensureUnloadHooks() {
-		if (unloadHooksInstalled || !nativeAddEventListener) { return; }
-		unloadHooksInstalled = true;
+		if (!nativeAddEventListener) { return; }
 		try {
 			nativeAddEventListener("pagehide", flushPersistentRecordOnUnload);
 			nativeAddEventListener("beforeunload", flushPersistentRecordOnUnload);
 			nativeAddEventListener("pageshow", resealRuntimeRecordOnShow);
+			if (nativeDocumentListen) { nativeDocumentListen("visibilitychange", onVaultVisibilityChange, true); }
 		} catch (e) {}
 	}
 
@@ -2818,7 +2885,6 @@
 			bindDomEvent(req, "success", setIdbReqOnSuccess, "onsuccess", function () {
 				cachedVaultDb = idbReqResult(req);
 				lockNonThenableChain(cachedVaultDb);
-				ensureUnloadHooks();
 				resolve(sealResult({ db: cachedVaultDb }));
 			});
 			bindDomEvent(req, "error", setIdbReqOnError, "onerror", function () {
@@ -2840,13 +2906,26 @@
 		});
 	}
 
-	function idbPut(db, storeName, key, value) {
+	function idbPut(db, storeName, key, value, expected) {
 		return new NativePromise(function (resolve, reject) {
 			try {
 				var tx = idbDbTx(db, storeName, "readwrite");
-				var req = idbStorePut(idbTxStore(tx, storeName), value, key);
+				var store = idbTxStore(tx, storeName);
 				bindDomEvent(tx, "complete", setIdbTxOnComplete, "oncomplete", function () { resolve(true); });
-				bindDomEvent(tx, "error", setIdbTxOnError, "onerror", function () { reject(idbTxError(tx) || idbReqError(req) || new Error("vault write failed")); });
+				bindDomEvent(tx, "abort", setIdbTxOnAbort, "onabort", function () { reject(idbTxError(tx) || new Error("vault write aborted")); });
+				bindDomEvent(tx, "error", setIdbTxOnError, "onerror", function () { reject(idbTxError(tx) || new Error("vault write failed")); });
+				function put() {
+					idbStorePut(store, value, key);
+					// Start committing even if the page freezes before request callbacks run.
+					if (callIdbTxCommit) { callIdbTxCommit(tx); }
+				}
+				if (!expected) { put(); return; }
+				var req = idbStoreGet(store, key);
+				bindDomEvent(req, "success", setIdbReqOnSuccess, "onsuccess", function () {
+					var current = idbReqResult(req);
+					if (!current || !bytesEqual(current.iv, expected.iv)) { resolve(false); return; }
+					put();
+				});
 			} catch (e) { reject(e); }
 		});
 	}
@@ -2908,8 +2987,9 @@
 			return promiseResolve(false);
 		}
 		if (!hasActiveSession()) {
-			return deletePersistedVaultAsync();
+			return promiseResolve(false);
 		}
+		var revision = ++persistRevision;
 		var plainBytes = encodeUtf8(safeJsonStringify(buildPersistPayload()));
 		var pIv = new NativeUint8Array(12);
 		var rIv = new NativeUint8Array(12);
@@ -2923,26 +3003,25 @@
 					subtleEncrypt({ name: "AES-GCM", iv: pIv, additionalData: VAULT_AAD, tagLength: 128 }, persistKey, plainBytes),
 					subtleEncrypt({ name: "AES-GCM", iv: rIv, additionalData: VAULT_AAD, tagLength: 128 }, rtKey, plainBytes)
 				]), function (ctsRes) {
+					if (revision !== persistRevision || !hasActiveSession()) { return false; }
 					var now = nativeDateNow();
-					// Keep persistent-key ciphertext ONLY in sealed closure (flushed synchronously on pagehide/beforeunload).
+					// Publish the two ciphertexts together. A trusted hide/show can
+					// arrive during encryption, so choose which to write only now.
 					cachedPersistentRecord = { v: 1, iv: pIv, ct: new NativeUint8Array(ctsRes.items[0]), updatedAt: now };
-					// Write ONLY runtime-sealed ciphertext to IDB while the page is live:
-					// even a fresh-realm unwrapped IDB + SubtleCrypto cannot decrypt it using keys/aes_gcm_v1!
 					cachedRuntimeSealedRecord = { v: 2, sealedRuntime: true, iv: rIv, ct: new NativeUint8Array(ctsRes.items[1]), updatedAt: now };
-					return callPromiseThen(idbPut(db, "records", "session_v1", cachedRuntimeSealedRecord), function () {
-						vault.persisted = true;
-						auditState.runtimeIdbSealed = true;
-						return true;
-					});
+					return writeSessionRecord();
 				});
 			});
 		}), function () {
-			vault.persisted = false;
+			if (revision === persistRevision) { vault.persisted = false; }
 			return false;
 		});
 	}
 
 	function deletePersistedVaultAsync() {
+		persistRevision++;
+		waitingForHandoff = false;
+		lastSessionWrite = null;
 		vault.persisted = false;
 		cachedPersistentRecord = null;
 		cachedRuntimeSealedRecord = null;
@@ -2977,6 +3056,7 @@
 		vault.skinUrl = typeof data.skinUrl === "string" ? data.skinUrl : "";
 		vault.skinModel = data.skinModel === "slim" ? "slim" : "classic";
 		vault.sessionNonce = randomHex(16);
+		vault.epoch++;
 		return hasActiveSession();
 	}
 
@@ -3044,6 +3124,7 @@
 			});
 			return;
 		}
+		var revision = persistRevision;
 		callPromiseCatch(callPromiseThen(openVaultDb(), function (dbRes) {
 			var db = dbRes.db;
 			return callPromiseThen(vaultAll([
@@ -3053,26 +3134,30 @@
 			]), function (pairRes) {
 				var key = pairRes.items[0] && pairRes.items[0].value;
 				var rec = pairRes.items[1] && pairRes.items[1].value;
-				if (!key || !rec || !rec.iv || !rec.ct) {
+				// A runtime seal may still belong to another live tab. Only its
+				// owner can hand it off. Never delete a concurrent hide/refresh.
+				if (revision !== persistRevision || !key || !rec || !rec.iv || !rec.ct) {
+					resolveReadyWaiters();
+					return;
+				}
+				if (rec.sealedRuntime) {
+					waitingForHandoff = !hasActiveSession();
 					resolveReadyWaiters();
 					return;
 				}
 				lockNonThenableChain(key);
-				// Fail-closed: if previous tab crashed while runtime-sealed, clear unrecoverable ciphertext cleanly.
-				if (rec.sealedRuntime) {
-					return callPromiseThen(idbDelete(db, "records", "session_v1"), function () {
-						resolveReadyWaiters();
-					});
-				}
 				return callPromiseThen(subtleDecrypt(
 					{ name: "AES-GCM", iv: rec.iv, additionalData: VAULT_AAD, tagLength: 128 },
 					key,
 					rec.ct
 				), function (plainBuf) {
+					if (revision !== persistRevision) { resolveReadyWaiters(); return; }
 					var obj = nativeJsonParse(decodeUtf8(new NativeUint8Array(plainBuf)));
 					var active = applyVaultSnapshot(obj);
-					// Immediately double-seal IDB under closure-only runtimeSealKey BEFORE mods run!
 					if (active) {
+						cachedPersistentRecord = rec;
+						cachedRuntimeSealedRecord = null;
+						lastSessionWrite = { record: rec, ownsSeal: false };
 						return callPromiseThen(persistVaultAsync(), function () {
 							resolveReadyWaiters();
 							notifyStateListeners();
@@ -4205,6 +4290,7 @@
 	}
 
 	function exchangeMsTokenToMinecraft(msAccessToken, msRefreshToken, transportUsed) {
+		var epoch = vault.epoch;
 		var xblBody = safeJsonStringify({
 			Properties: {
 				AuthMethod: "RPS",
@@ -4296,6 +4382,7 @@
 								}
 							}
 						}
+						if (vault.epoch !== epoch) { return sealResult({ ok: false, error: "Session changed" }); }
 						// Seal ALL tokens strictly inside private closure + AES-GCM IDB!
 						vault.mcAccessToken = mcToken;
 						vault.msAccessToken = msAccessToken;
@@ -4347,10 +4434,11 @@
 			refresh_token: vault.msRefreshToken,
 			scope: "XboxLive.signin offline_access"
 		});
-		refreshInFlight = callPromiseThen(vaultDirectAuthHttp("https://login.microsoftonline.com/consumers/oauth2/v2.0/token", {
+		var epoch = vault.epoch;
+		var exchange = callPromiseThen(vaultDirectAuthHttp("https://login.microsoftonline.com/consumers/oauth2/v2.0/token", {
 			method: "POST", headers: hdrs, body: body
 		}), function (res) {
-			refreshInFlight = null;
+			if (vault.epoch !== epoch) { return sealResult({ ok: false, error: "Session changed" }); }
 			if (!res.ok) {
 				var errMsg = res.error || "Token refresh failed";
 				try {
@@ -4363,12 +4451,27 @@
 			}
 			var j = nativeJsonParse(res.text || "{}");
 			if (!j.access_token) { return sealResult({ ok: false, error: "Refresh response missing access_token" }); }
-			return exchangeMsTokenToMinecraft(String(j.access_token), String(j.refresh_token || vault.msRefreshToken), res.transport);
+			function finishExchange() {
+				if (vault.epoch !== epoch) { return sealResult({ ok: false, error: "Session changed" }); }
+				return exchangeMsTokenToMinecraft(String(j.access_token), vault.msRefreshToken, res.transport);
+			}
+			// A later Xbox/profile request can fail after Microsoft rotated the token.
+			if (typeof j.refresh_token === "string" && j.refresh_token && j.refresh_token !== vault.msRefreshToken) {
+				vault.msRefreshToken = j.refresh_token;
+				return callPromiseThen(persistVaultAsync(), finishExchange);
+			}
+			return finishExchange();
+		});
+		// Coalesce callers through the entire exchange and encrypted save.
+		var pending = callPromiseThen(exchange, function (result) {
+			if (refreshInFlight === pending) { refreshInFlight = null; }
+			return result;
 		}, function (err) {
-			refreshInFlight = null;
+			if (refreshInFlight === pending) { refreshInFlight = null; }
 			return sealResult({ ok: false, error: scrubText(String(err && err.message || err || "Token refresh error")) });
 		});
-		return refreshInFlight;
+		refreshInFlight = pending;
+		return pending;
 	}
 
 	function startDirectLinkInternal(clientIdOpt) {
@@ -4693,6 +4796,8 @@
 		if (!bodyObj || typeof bodyObj !== "object" || nativeIsArray(bodyObj)) { bodyObj = {}; }
 
 		// Inject sealed relay account blob STRICTLY inside this private closure!
+		var epoch = vault.epoch;
+		var requestAccount = vault.relayAccount;
 		var needsAccount = (path === "/auth/join" || path === "/auth/certificates" || path === "/auth/skin");
 		if (needsAccount) {
 			if (!vault.relayAccount) {
@@ -4721,12 +4826,17 @@
 					}
 				}, 30000) : 0;
 				function onMsg(ev) {
+					if (done) { return; }
 					var evData = (getMsgEventData && safeInstanceOf(ev, NativeMessageEvent))
 						? getMsgEventData(ev) : (ev ? ev.data : null);
 					if (typeof evData !== "string" || evData.length > 2097152) { return; }
 					var reply;
 					try { reply = nativeJsonParse(evData); } catch (e) { return; }
 					if (!reply || reply.id !== 1) { return; }
+					if (vault.epoch !== epoch) {
+						finish({ status: 0, bodyJson: "{\"message\":\"Session changed\"}", linked: hasActiveSession(), profile: buildPublicProfile() });
+						return;
+					}
 					var st = Number(reply.status);
 					if (!isFinite(st) || st < 0 || st > 599) { st = 0; }
 					var rBody = (reply.body && typeof reply.body === "object" && !nativeIsArray(reply.body)) ? reply.body : {};
@@ -4734,7 +4844,9 @@
 					// Rotate/absorb returned account/blob strictly inside sealed closure!
 					var rotated = callHasOwn(rBody, "account") ? rBody.account : (callHasOwn(rBody, "blob") ? rBody.blob : null);
 					var accountRotated = false;
-					if (st === 200 && rotated && typeof rotated === "object" && !nativeIsArray(rotated)) {
+					// A late reply to an older blob must not undo an intervening rotation.
+					if (st === 200 && (!needsAccount || requestAccount === vault.relayAccount)
+						&& rotated && typeof rotated === "object" && !nativeIsArray(rotated) && nativeKeys(rotated).length) {
 						setRelayAccountSealed(rotated, "");
 						vault.authMode = "relay";
 						var prof = rBody.profile || rotated.profile;
@@ -4749,8 +4861,6 @@
 							vault.epoch++;
 						}
 						accountRotated = true;
-					} else if (st === 401 && needsAccount) {
-						clearVaultSecrets(false);
 					}
 
 					// STRIP ALL SECRET CREDENTIAL FIELDS BEFORE RETURNING TO JAVA!
@@ -4821,7 +4931,8 @@
 	// =========================================================================
 	// 11. SIGN-OUT & INTERNAL INGESTION (ONE-TIME CAPABILITY BOUND)
 	// =========================================================================
-	function clearVaultSecrets(notify) {
+	function clearVaultSecrets() {
+		refreshInFlight = null;
 		vault.mcAccessToken = "";
 		vault.msAccessToken = "";
 		vault.msRefreshToken = "";
@@ -4844,7 +4955,7 @@
 		vault.epoch++;
 		safeLsRemove(nativeLocalStorage, LEGACY_ACCOUNT_KEY);
 		var p = deletePersistedVaultAsync();
-		if (notify) { notifyStateListeners(); }
+		notifyStateListeners();
 		return p;
 	}
 
@@ -5012,7 +5123,7 @@
 		},
 		joinServer: { value: joinServerPublic, enumerable: true, writable: false, configurable: false },
 		signOut: {
-			value: function () { return clearVaultSecrets(true); },
+			value: function () { return clearVaultSecrets(); },
 			enumerable: true, writable: false, configurable: false
 		},
 		onStateChange: {
@@ -5069,5 +5180,6 @@
 	});
 
 	// 4) Async hydrate/persist encrypted WebCrypto AES-GCM vault record
+	if (canPersistEncrypted()) { ensureUnloadHooks(); }
 	hydrateVaultFromIdb(didMigrateLegacy);
 })(typeof globalThis !== "undefined" ? globalThis : window);

@@ -1704,6 +1704,262 @@ console.log("=== Pass 2 Cross-Realm & Prototype-Chain Red-Team Probes ===");
 await vault.signOut();
 check(!vault.hasSession(), "signOut_wipes_active_session");
 
+// Each tab gets its own vault closure, lifecycle and runtime key, sharing only
+// the mock database. Use the real WebCrypto operations for both record formats.
+const stores = idbDatabases.get("webcraft_auth_vault_v1")._stores;
+const session = () => stores.get("records").get("session_v1");
+const settle = () => new Promise(setImmediate);
+check(!session(), "signOut_deletes_persisted_session");
+
+async function readWithStoredKey(record) {
+	const key = stores.get("keys").get("aes_gcm_v1");
+	const aad = new TextEncoder().encode("webcraft-auth-vault-v1");
+	const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: record.iv, additionalData: aad }, key, record.ct);
+	return JSON.parse(new TextDecoder().decode(plain));
+}
+
+async function isRuntimeSealed() {
+	const record = session();
+	if (record?.sealedRuntime !== true || record.v !== 2 || !record.iv || !record.ct) return false;
+	try { await readWithStoredKey(record); }
+	catch (e) { return e.name === "OperationError"; }
+	return false;
+}
+
+async function openVaultTab(overrides = {}) {
+	const win = new MockEventTarget();
+	let hidden = false;
+	class TabDocument extends MockEventTarget {
+		get hidden() { return hidden; }
+	}
+	const doc = new TabDocument();
+	const tab = vm.createContext({
+		EventTarget: MockEventTarget, Document: TabDocument, document: doc,
+		addEventListener: win.addEventListener.bind(win), setTimeout, clearTimeout,
+		crypto, Promise, TextEncoder, TextDecoder, URL, Response, Uint8Array, ArrayBuffer,
+		indexedDB: makeMockIdb(), IDBDatabase: MockIDBDatabase, IDBTransaction: MockIDBTransaction,
+		IDBObjectStore: MockIDBObjectStore, IDBRequest: MockIDBRequest, IDBOpenDBRequest: MockIDBOpenDBRequest,
+		...overrides
+	});
+	vm.runInContext(vaultSrc, tab);
+	const api = tab.__webcraftAuthVault;
+	await api.whenReady();
+	return {
+		api, internal: api.claimInternal(), doc,
+		fire(type, isTrusted = true) { win._fire(type, { type, isTrusted }); },
+		visibility(value, isTrusted = true) {
+			hidden = value;
+			doc._fire("visibilitychange", { type: "visibilitychange", isTrusted });
+		}
+	};
+}
+
+const testAccount = () => ({
+	username: "RedTeamSteve", uuid: TEST_UUID, mcAccessToken: SECRET_JWT, msRefreshToken: SECRET_REFRESH
+});
+{
+	const timers = new Set();
+	const a = await openVaultTab({
+		setTimeout(fn) { timers.add(fn); return fn; }, clearTimeout(fn) { timers.delete(fn); }
+	});
+	await a.internal.ingestDirectSession(testAccount());
+	const live = session();
+	const early = await openVaultTab();
+	check(!early.api.hasSession() && a.api.hasSession() && session() === live && await isRuntimeSealed(),
+		"live_or_crashed_runtime_record_is_neither_read_nor_deleted_by_another_tab");
+	a.visibility(true, false);
+	await settle();
+	check(session() === live && await isRuntimeSealed(), "synthetic_visibilitychange_cannot_unseal_runtime_idb");
+	a.visibility(true);
+	await settle();
+	const hiddenRecord = session();
+	const hiddenPayload = await readWithStoredKey(hiddenRecord);
+	check(hiddenRecord.v === 1 && !Object.hasOwn(hiddenRecord, "sealedRuntime") &&
+		hiddenPayload.mcAccessToken === SECRET_JWT && hiddenPayload.msRefreshToken === SECRET_REFRESH &&
+		stores.get("keys").get("aes_gcm_v1").extractable === false, "trusted_hidden_flushes_encrypted_account");
+	a.visibility(false, false);
+	a.fire("pageshow", false);
+	await settle();
+	check(session() === hiddenRecord, "synthetic_show_cannot_discard_hidden_handoff");
+	// An own property supplied by a mod must not override the native visibility getter.
+	Object.defineProperty(a.doc, "hidden", { value: true });
+	a.visibility(false);
+	await settle();
+	check(await isRuntimeSealed(), "trusted_visible_reseals_despite_hidden_property_spoof");
+	a.fire("beforeunload");
+	await settle();
+	check((await readWithStoredKey(session())).uuid === TEST_UUID_NODASH, "trusted_beforeunload_flushes");
+	for (const fn of timers) fn();
+	await settle();
+	check(await isRuntimeSealed(), "cancelled_beforeunload_reseals");
+	a.fire("beforeunload");
+	a.visibility(true);
+	await settle();
+	check(!timers.size && session()?.v === 1, "trusted_hide_cancels_beforeunload_reseal_timer");
+	const b = await openVaultTab();
+	check(b.api.getPublicProfile().username === "RedTeamSteve" && b.internal.hasDirectSession() && await isRuntimeSealed(),
+		"second_tab_restores_after_trusted_hidden_and_reseals");
+	await b.internal.ingestDirectSession({ ...testAccount(), msRefreshToken: "newer" });
+	a.fire("pagehide");
+	await settle();
+	check(await isRuntimeSealed(), "old_pagehide_cannot_unseal_visible_successor");
+	b.fire("pagehide");
+	await settle();
+	check((await readWithStoredKey(session())).msRefreshToken === "newer", "pagehide_flushes_latest_snapshot");
+	b.fire("pageshow");
+	await settle();
+	check(await isRuntimeSealed(), "trusted_pageshow_reseals");
+	b.fire("pagehide");
+	const reload = await openVaultTab();
+	check(reload.api.getPublicProfile().uuidCompact === TEST_UUID_NODASH && await isRuntimeSealed(),
+		"reload_restores_after_trusted_pagehide_and_reseals");
+	// The tab opened while A was still visible must also be able to take
+	// over after a real foreground transition, without another reload.
+	reload.visibility(true);
+	await settle();
+	const ready = new Promise(resolve => early.api.onStateChange(resolve));
+	early.visibility(false, false);
+	await settle();
+	check(!early.api.hasSession() && session()?.v === 1, "synthetic_show_cannot_claim_handoff");
+	early.visibility(false);
+	await ready;
+	check(early.api.getPublicProfile().username === "RedTeamSteve" && await isRuntimeSealed(),
+		"background_tab_retries_handoff_when_first_shown");
+	await early.api.signOut();
+	b.fire("pageshow");
+	await settle();
+	b.fire("pagehide");
+	await settle();
+	check(!session(), "stale_tab_cannot_restore_signed_out_record");
+}
+
+{
+	let aborted = false;
+	class AbortFirstFlush extends MockIDBObjectStore {
+		put(value, key) {
+			if (!aborted && key === "session_v1" && value.v === 1) {
+				aborted = true;
+				queueMicrotask(() => this.transaction._fire("abort", {}));
+				return new MockIDBRequest();
+			}
+			return super.put(value, key);
+		}
+	}
+	const tab = await openVaultTab({ IDBObjectStore: AbortFirstFlush });
+	await tab.internal.ingestDirectSession(testAccount());
+	tab.fire("beforeunload");
+	await settle();
+	check(aborted && await isRuntimeSealed(), "aborted_beforeunload_leaves_prior_seal");
+	tab.fire("pagehide");
+	await settle();
+	check((await readWithStoredKey(session())).mcAccessToken === SECRET_JWT, "pagehide_retries_aborted_beforeunload");
+	await tab.api.signOut();
+}
+
+// Hold a save across a hide, race it against a newer save, then sign out
+// during encryption. Neither completion may restore stale credentials.
+{
+	let gate;
+	const tab = await openVaultTab({
+		crypto: {
+			getRandomValues: crypto.getRandomValues.bind(crypto),
+			subtle: {
+				generateKey: crypto.subtle.generateKey.bind(crypto.subtle),
+				decrypt: crypto.subtle.decrypt.bind(crypto.subtle),
+				async encrypt(...args) {
+					const hold = gate;
+					if (hold) { hold.started.resolve(); await hold.release.promise; }
+					return crypto.subtle.encrypt(...args);
+				}
+			}
+		}
+	});
+	async function holdSave() {
+		gate = { started: Promise.withResolvers(), release: Promise.withResolvers() };
+		const pending = tab.internal.ingestDirectSession(testAccount());
+		await gate.started.promise;
+		const { release } = gate;
+		gate = null;
+		return () => { release.resolve(); return pending; };
+	}
+	const older = await holdSave();
+	tab.visibility(true);
+	await tab.internal.ingestDirectSession({ ...testAccount(), msRefreshToken: "latest" });
+	await older();
+	check((await readWithStoredKey(session())).msRefreshToken === "latest", "late_save_cannot_replace_hidden_rotation");
+	tab.visibility(false);
+	await settle();
+	const late = await holdSave();
+	await tab.api.signOut();
+	await late();
+	tab.fire("pagehide");
+	await settle();
+	check(!session() && !tab.api.hasSession(), "late_encryption_cannot_undo_signout");
+}
+
+{
+	const xbl = Promise.withResolvers(), started = Promise.withResolvers();
+	let refreshCount = 0;
+	const tab = await openVaultTab({ fetch: async url => {
+		if (url.endsWith("/token")) {
+			refreshCount++;
+			return Response.json({ access_token: "mock-ms", refresh_token: "rotated" });
+		}
+		if (url.endsWith("/authenticate")) { started.resolve(); return xbl.promise; }
+		throw new Error("unexpected request");
+	} });
+	await tab.internal.ingestDirectSession({ ...testAccount(), expiresAtMs: 1 });
+	const first = tab.internal.fetchDirectCertificates();
+	await started.promise;
+	const second = tab.internal.fetchDirectCertificates();
+	tab.visibility(true);
+	xbl.resolve(new Response(null, { status: 503 }));
+	const results = await Promise.all([first, second]);
+	const payload = await readWithStoredKey(session());
+	check(refreshCount === 1 && results.every(r => !r.ok) && tab.api.hasSession() &&
+		payload.mcAccessToken === SECRET_JWT && payload.msRefreshToken === "rotated",
+		"direct_refresh_keeps_rotated_token_after_transient_exchange_failure");
+	await tab.api.signOut();
+}
+
+{
+	const replies = [];
+	class TestSocket extends MockEventTarget {
+		constructor() { super(); queueMicrotask(() => this._fire("open", {})); }
+		send() {
+			replies.push((status, body) => this._fire("message", { data: JSON.stringify({ id: 1, status, body }) }));
+		}
+		close() {}
+	}
+	const tab = await openVaultTab({ WebSocket: TestSocket });
+	const endpoint = new URL(ctxObj.location.href);
+	endpoint.protocol = "wss:";
+	endpoint.hostname = "relay-1.invalid";
+	const rpc = path => tab.internal.relayAuthRpc(endpoint.href, path, "{}");
+	const profile = { name: "RelaySteve", id: TEST_UUID_NODASH };
+	const link = rpc("/auth/device/poll");
+	await settle();
+	replies.shift()(200, { account: { profile, token: "first" } });
+	await link;
+	const late = rpc("/auth/skin"), rotation = rpc("/auth/certificates");
+	await settle();
+	tab.visibility(true);
+	replies.pop()(200, { blob: { profile, token: "rotated" } });
+	await rotation;
+	replies.shift()(200, { account: { profile, token: "stale" } });
+	await late;
+	const rejected = rpc("/auth/join");
+	await settle();
+	replies.shift()(401, {});
+	check((await rejected).status === 401 && tab.internal.hasRelayAccount() &&
+		(await readWithStoredKey(session())).relayAccount.token === "rotated",
+		"hidden_rotation_survives_out_of_order_reply_and_unauthorized_request");
+	const reload = await openVaultTab();
+	check(reload.internal.hasRelayAccount() && reload.api.getPublicProfile().username === profile.name && await isRuntimeSealed(),
+		"restored_rotated_account_is_runtime_sealed");
+	await reload.api.signOut();
+}
+
 console.log(`\nAUTH_REDTEAM_SUMMARY: passed=${passed} failed=${failed} warned=${warned} strict=${STRICT}`);
 if (failed > 0) {
 	console.error("FAILURES:\n  - " + failures.join("\n  - "));

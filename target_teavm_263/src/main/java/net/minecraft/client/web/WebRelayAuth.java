@@ -236,8 +236,8 @@ public final class WebRelayAuth {
 				return;
 			}
 			if (status == 401) {
-				unlink();
-				error = "Relay sign-in expired -- link again to restore it";
+				// This request may have used a previous credential. Only explicit unlink clears the vault.
+				error = "Sign-in rejected. Retry or relink your Microsoft account.";
 				callback.done(JoinResult.fail(error));
 				return;
 			}
@@ -291,8 +291,7 @@ public final class WebRelayAuth {
 			}
 			certificatesInFlightEpoch = -1L;
 			if (status == 401) {
-				unlink();
-				error = "Relay sign-in expired -- link again to restore it";
+				error = "Sign-in rejected. Retry or relink your Microsoft account.";
 				System.out.println("[26.3-web] relay: " + error);
 				return;
 			}

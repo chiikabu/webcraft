@@ -383,7 +383,7 @@
 			var targetUrl = silent
 				? (state.offlineSilentHtmlUrl || DEFAULT_OFFLINE_SILENT_HTML)
 				: (state.offlineHtmlUrl || state.downloadUrl || DEFAULT_DOWNLOAD);
-			statusNote = "Opening download for v" + state.latestVersion + ". Open the downloaded file to finish updating.";
+			statusNote = "Replace the existing HTML file (same name and folder) to keep saves and Microsoft login.";
 			try {
 				var a = document.createElement("a");
 				a.href = targetUrl;
