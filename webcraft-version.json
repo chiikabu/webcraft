@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.59",
+  "version": "26.3.3-beta.60",
   "minecraftVersion": "26.3",
   "releaseDate": "2026-12-20",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
@@ -8,6 +8,15 @@
   "offlineHtmlUrl": "https://chiikabu.moe/minecraft/download",
   "offlineSilentHtmlUrl": "https://chiikabu.moe/minecraft/download-silent",
   "releases": [
+    {
+      "version": "26.3.3-beta.60",
+      "date": "2026-12-20",
+      "changes": [
+        "Fixed legacy 1.20/1.21 mod spawn eggs rendering as missing error blocks by mapping template_spawn_egg to the vanilla 26.3 silverfish spawn egg model.",
+        "Added WebAudio loading for mod-provided .ogg sound files outside the vanilla sound index.",
+        "Fixed Better Cave Dweller and GeckoLib 1.20/Forge compatibility across resource init ordering, pathfinding, entity rendering, texture slots, and event cancellation."
+      ]
+    },
     {
       "version": "26.3.3-beta.59",
       "date": "2026-12-20",
