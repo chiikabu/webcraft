@@ -1,13 +1,28 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.60",
+  "version": "26.3.3-beta.61",
   "minecraftVersion": "26.3",
-  "releaseDate": "2026-12-20",
+  "releaseDate": "2026-12-21",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
   "downloadUrl": "https://chiikabu.moe/minecraft/download",
   "offlineHtmlUrl": "https://chiikabu.moe/minecraft/download",
   "offlineSilentHtmlUrl": "https://chiikabu.moe/minecraft/download-silent",
+  "otaManifestUrl": "https://chiikabu.moe/dl/ota/manifest.json",
+  "githubUrl": "https://github.com/chiikabu/webcraft",
   "releases": [
+    {
+      "version": "26.3.3-beta.61",
+      "date": "2026-12-21",
+      "changes": [
+        "Added signed in-place offline updates using Ed25519 verification with relay, direct, and GitHub fallback.",
+        "Fixed empty world lists skipping the Select World screen and hiding the Import World button.",
+        "Fixed world creation and loading stalls with worker startup checks, timeouts, and error screens.",
+        "Fixed saved servers disappearing after refresh with verified browser storage and safe icon updates.",
+        "Fixed ImmediatelyFast warm-boot crashes by running mixin plugins on cached boots and clearing stale recovery.",
+        "Fixed stretched screens by retrying dropped resize events and preserving WebGPU blit aspect ratios.",
+        "Updated dynamic mod registry refreezing and added login disconnect origin logging."
+      ]
+    },
     {
       "version": "26.3.3-beta.60",
       "date": "2026-12-20",
