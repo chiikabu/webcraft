@@ -79872,6 +79872,7 @@ const EM=rt._engine,WM=MIXIN_NS+"WebMixin",HN=MIXIN_NS+"JsHost",pack=getMixinPac
 const targets=new Set(),dropped=[],prunedCompat=[],busy=[],early=new Set(),failedTargets=new Set(),times=Object.create(null);
 const modOf=new Map();
 const mc=o.mixinCache&&typeof o.mixinCache==="object"?o.mixinCache:null;
+let persistentCache=false;
 const cachedMap=new Map(),extrasMap=new Map(),rawBytesCache=new Map(),signedBytesCache=new Map(),incHitExtrasByCfg=new Map();
 let incSigByTarget=null,incIfacesByTarget=null,incSaveEntries=[];
 let owned=[],ready=false,applied=0,launcher=null,liveReady=false,configErrors=0,inArm=false,lastCacheRec=undefined,saveTimer=null,cacheDirty=false;
@@ -80091,6 +80092,19 @@ else if(op>=0x1A&&op<=0x2D){if(((op-0x1A)&3)>=minSlot)return true;}
 else if(op>=0x3B&&op<=0x4E){if(((op-0x3B)&3)>=minSlot)return true;}
 else if(op===0xC4){const sub=codeBytes[p+1];if((sub>=0x15&&sub<=0x19)||(sub>=0x36&&sub<=0x3A)||sub===0x84||sub===0xA9){if(u2At(codeBytes,p+2)>=minSlot)return true;}}}
 return false;}
+function readMixinConfig(c){
+if(c.json!==undefined)return c.json;
+const m=c.mod,b=rt.getResourceBytes(c.name)||(m&&m.dir&&m.dir.entries.has(c.name)?extractZipEntry(m.dir,m.dir.entries.get(c.name),false):null);
+return c.json=b?JSON.parse(decodeUtf8Bytes(b)):null;}
+// A plugin can initialize mod state, add mixins or change its decisions between launches.
+// Even a plugin scoped to one config can affect a class shared with other configs.
+function pluginFree(){
+try{
+for(const c of o.configs){
+const cfg=readMixinConfig(c);
+if(!cfg||cfg.parent||typeof cfg.plugin==="string"&&cfg.plugin.trim())return false;}
+return true;
+}catch(_e){return false;}}
 let refmapByMixin=null;
 function getMixinRefmap(mxName){
 if(refmapByMixin===null){
@@ -80099,9 +80113,7 @@ for(let ci=0;ci<o.configs.length;ci++){
 const c=o.configs[ci],m=c&&c.mod;
 if(!c||!c.name)continue;
 try{
-const cb=rt.getResourceBytes(c.name)||(m&&m.dir&&m.dir.entries.has(c.name)?extractZipEntry(m.dir,m.dir.entries.get(c.name),false):null);
-if(!cb)continue;
-const cj=JSON.parse(decodeUtf8Bytes(cb));
+const cj=readMixinConfig(c);
 const rf=cj&&typeof cj.refmap==="string"?cj.refmap:null;
 if(!rf)continue;
 const rb=rt.getResourceBytes(rf)||(m&&m.dir&&m.dir.entries.has(rf)?extractZipEntry(m.dir,m.dir.entries.get(rf),false):null);
@@ -80534,8 +80546,7 @@ return(cur&&cur.file&&mc.jarHashes[cur.file])||"";}
 function analyzeStaticTargets(){
 if(!mc||!mc.jarHashes)return null;
 try{
-const byTarget=new Map(),ifacesByTarget=new Map(),pluginSigs=[],atByTarget=new Map(),pkgList=[];
-let dynamicPlugins=0;
+const byTarget=new Map(),ifacesByTarget=new Map(),atByTarget=new Map(),pkgList=[];
 const loader=rt._modLoader;
 if(loader&&loader.mods){
 for(const m of loader.mods){
@@ -80553,36 +80564,16 @@ const tn=ps[2].replace(/\./g,"/");
 let arr=atByTarget.get(tn);
 if(!arr){arr=[];atByTarget.set(tn,arr);}
 arr.push(ln);}}}}
-const SCOPED_MIXIN_PLUGINS=new Set([
-"net.fabricmc.fabric.impl.client.indigo.IndigoMixinConfigPlugin",
-"xaero.lib.mixin.plugin.MixinPlugin",
-"net.blay09.mods.kuma.KumaMixinPlugin",
-"nl.enjarai.doabarrelroll.compat.modmenu.ModMenuPlugin",
-"me.jellysquid.mods.sodium.mixin.SodiumMixinPlugin",
-"net.caffeinemc.mods.sodium.mixin.SodiumMixinPlugin",
-"net.coderbot.iris.mixin.IrisMixinConfigPlugin",
-"net.irisshaders.iris.mixin.IrisMixinConfigPlugin"
-]);
-const modsSig=(loader&&loader.byId)?Array.from(loader.byId.keys()).sort().join(","):"";
 for(let i=0;i<o.configs.length;i++){
 const c=o.configs[i],m=c.mod,jh=jarHashOfMod(m);
 if(!jh)return null;
-const resB=rt.getResourceBytes(c.name)||(m&&m.dir&&m.dir.entries.has(c.name)?extractZipEntry(m.dir,m.dir.entries.get(c.name),false):null);
-if(!resB)return null;
-const cfgJson=JSON.parse(decodeUtf8Bytes(resB));
+const cfgJson=readMixinConfig(c);
+if(!cfgJson)return null;
 const pkg=String(cfgJson.package||"").replace(/\./g,"/");
 if(pkg){
 const pk=pkg.endsWith("/")?pkg:(pkg+"/");
 if(pkgList.indexOf(pk)<0)pkgList.push(pk);}
-let scopedPlug="";
-if(cfgJson.plugin){
-if(SCOPED_MIXIN_PLUGINS.has(cfgJson.plugin)){
-scopedPlug=":"+cfgJson.plugin+"@"+modsSig;
-}else{
-const pSig=c.name+"="+jh+":"+cfgJson.plugin;
-pluginSigs.push(pSig);
-dynamicPlugins++;}}
-const cSig=c.name+"="+jh+scopedPlug;
+const cSig=c.name+"="+jh;
 const mixList=[];
 if(_IA(cfgJson.mixins))for(const x of cfgJson.mixins)mixList.push(x);
 if(o.side==="client"&&_IA(cfgJson.client))for(const x of cfgJson.client)mixList.push(x);
@@ -80623,15 +80614,12 @@ if(!ifs){ifs=new Set();ifacesByTarget.set(norm,ifs);}
 ifs.add(mxInternal);}};
 if(_IA(ann.values.value))for(const v of ann.values.value)addTgt(v&&(v.className||v));
 if(_IA(ann.values.targets))for(const t of ann.values.targets)addTgt(t);}
-if(!foundTgt)dynamicPlugins++;}}
-if(dynamicPlugins>0)return null;
-pluginSigs.sort();
-const pHead=pluginSigs.join(",");
+if(!foundTgt)return null;}}
 const sigs=new Map();
 for(const[tn,cfgs]of byTarget){
 const cfgArr=Array.from(cfgs).sort().join(",");
 const atArr=atByTarget.has(tn)?atByTarget.get(tn).slice().sort().join(";"):"";
-sigs.set(tn,pHead+"|"+cfgArr+"|"+atArr);}
+sigs.set(tn,cfgArr+"|"+atArr);}
 return{sigs,pkgList,ifacesByTarget};
 }catch(_eAna){return null;}}
 function collectMixinInterfaceClasses(){
@@ -80640,9 +80628,8 @@ const seen=new Set();
 for(let i=0;i<o.configs.length;i++){
 const c=o.configs[i],m=c.mod;
 try{
-const resB=rt.getResourceBytes(c.name)||(m&&m.dir&&m.dir.entries.has(c.name)?extractZipEntry(m.dir,m.dir.entries.get(c.name),false):null);
-if(!resB)continue;
-const cfgJson=JSON.parse(decodeUtf8Bytes(resB));
+const cfgJson=readMixinConfig(c);
+if(!cfgJson)continue;
 const pkg=String(cfgJson.package||"").replace(/\./g,"/");
 const mixList=[];
 if(_IA(cfgJson.mixins))for(const x of cfgJson.mixins)mixList.push(x);
@@ -80684,7 +80671,7 @@ out.push([cn,mxBytes,ifaceTargets,true]);}}
 }catch(_eIf){}}
 return out;}
 function flushCache(){
-if(!mc||typeof mc.save!=="function"||early.size!==0||configErrors!==0)return;
+if(!persistentCache||typeof mc.save!=="function"||early.size!==0||configErrors!==0)return;
 if(!cacheDirty)return;
 cacheDirty=false;
 collectExtras();
@@ -80695,7 +80682,7 @@ if(v===null)transformed.push([k,null]);
 else transformed.push([k,v.bytes,v.edits,v.base,v.restored]);}
 const extras=[];
 for(const[k,v]of extrasMap)extras.push([k,v]);
-mc.save(mc.key,{v:4,side:o.side,ts:Date.now(),targets:Array.from(targets),owned:owned.slice(),
+mc.save(mc.key,{v:4,side:o.side,ts:Date.now(),pluginFree:true,targets:Array.from(targets),owned:owned.slice(),
 dropped:dropped.slice(),launcher:launcher?Array.from(launcher):null,transformed,extras});
 if(mc.incKey&&incSigByTarget){
 const prevByKey=new Map();
@@ -80718,7 +80705,7 @@ if(rows.length>1500){rows.sort(function(a,b){return(b[2]||0)-(a[2]||0);});rows=r
 mc.save(mc.incKey,{v:4,side:o.side,ts:nowTs,byKey:rows});}
 }catch(_e){}}
 function scheduleSaveCache(now){
-if(!mc||typeof mc.save!=="function"||early.size!==0||configErrors!==0)return;
+if(!persistentCache||typeof mc.save!=="function"||early.size!==0||configErrors!==0)return;
 cacheDirty=true;
 if(now){if(saveTimer!==null){clearTimeout(saveTimer);saveTimer=null;}flushCache();return;}
 if(saveTimer!==null)return;
@@ -80757,7 +80744,10 @@ try{install();}finally{
 rt._deferInvalidate=defer;
 rt._invalidateCaches();}
 const hit=mc&&mc.hit&&mc.hit.v===4&&mc.hit.side===o.side&&_IA(mc.hit.targets)&&_IA(mc.hit.owned)&&_IA(mc.hit.transformed)?mc.hit:null;
-if(hit!==null){
+// Only the full key binds this decision to the side and every JAR digest.
+// Otherwise check before importing *any* cached class, including incremental entries.
+persistentCache=!!mc&&(hit&&hit.pluginFree===true||pluginFree());
+if(persistentCache&&hit!==null){
 for(let i=0;i<hit.targets.length;i++)targets.add(hit.targets[i]);
 owned=hit.owned.slice();
 if(_IA(hit.dropped))for(let i=0;i<hit.dropped.length;i++)dropped.push(hit.dropped[i]);
@@ -80786,7 +80776,7 @@ times.apply=clock()-t1;
 if(typeof console!=="undefined"&&console.log)console.log("[mods] "+o.side+" mixin cache hit ("+applied+" classes in "+Math.round(times.apply)+" ms)");
 return;}
 let incPartialHits=0;
-const analyzed=analyzeStaticTargets();
+const analyzed=persistentCache?analyzeStaticTargets():null;
 if(analyzed){
 incSigByTarget=analyzed.sigs;
 incIfacesByTarget=analyzed.ifacesByTarget;
@@ -80959,9 +80949,8 @@ _mxByTarget=new Map();
 for(let i=0;i<o.configs.length;i++){
 const c=o.configs[i],m=c.mod;
 try{
-const resB=rt.getResourceBytes(c.name)||(m&&m.dir&&m.dir.entries.has(c.name)?extractZipEntry(m.dir,m.dir.entries.get(c.name),false):null);
-if(!resB)continue;
-const cfgJson=JSON.parse(decodeUtf8Bytes(resB));
+const cfgJson=readMixinConfig(c);
+if(!cfgJson)continue;
 const pkg=String(cfgJson.package||"").replace(/\./g,"/");
 const mixList=[];
 if(_IA(cfgJson.mixins))for(const x of cfgJson.mixins)mixList.push(x);
@@ -84873,8 +84862,8 @@ if(jarHashes.some(function(h){return!h;}))return{cache:null,digests:pd};
 const spec="mcweb-mxcache-v1|"+side+"|"+pd[0]+"|"+pd[1]+"|"+pd[2]+"|"+sorted.map(function(j,i){return j.filename+":"+j.bytes.length+":"+jarHashes[i];}).join(",");
 const keyHex=await sha256Hex(new TextEncoder().encode(spec));
 if(!keyHex)return{cache:null,digests:pd};
-const key="v11:"+side+":"+keyHex;
-const incKey="v12:"+side+":"+pd[0]+":"+pd[1]+":"+pd[2];
+const key="v13:"+side+":"+keyHex;
+const incKey="v14:"+side+":"+pd[0]+":"+pd[1]+":"+pd[2];
 const both=await Promise.all([readMixinCache(key),readMixinCache(incKey)]);
 const jarMap=Object.create(null);
 for(let i=0;i<sorted.length;i++)jarMap[sorted[i].filename]=jarHashes[i];
@@ -84892,19 +84881,20 @@ function engineTitle(){
 const s=engineSiteNow();
 if(s!==null&&s.side==="client")engineTries(0);}
 function readEngineSession(g){
-let s=null;
+for(const fallback of [false,true]){
 try{
-const raw=g.sessionStorage.getItem(ENGINE_SESSION_KEY);
-if(raw){g.sessionStorage.removeItem(ENGINE_SESSION_KEY);s=JSON.parse(raw);}
-}catch(_e){s=null;}
-if(!s)try{
-const fb=g.localStorage.getItem(ENGINE_SESSION_KEY+".fb");
-if(fb){
-g.localStorage.removeItem(ENGINE_SESSION_KEY+".fb");
-const parsed=JSON.parse(fb);
-if(parsed&&(!parsed._ts||(Date.now()-parsed._ts)<60000))s=parsed;}
-}catch(_e2){}
-return s;}
+const storage=fallback?g.localStorage:g.sessionStorage,key=ENGINE_SESSION_KEY+(fallback?".fb":"");
+const raw=storage.getItem(key);
+if(!raw)continue;
+storage.removeItem(key);
+const s=JSON.parse(raw);
+if(!s||typeof s!=="object")continue;
+if(s._ts!==undefined&&(!Number.isFinite(s._ts)||Date.now()-s._ts>=60000))continue;
+// A successful primary read consumes the one-launch fallback too.
+if(!fallback)try{g.localStorage.removeItem(ENGINE_SESSION_KEY+".fb");}catch(_e){}
+return s;
+}catch(_e){}}
+return null;}
 function writeEngineSession(g,obj){
 if(!obj||typeof obj!=="object")return false;
 const text=JSON.stringify(_OA({},obj,{_ts:Date.now()}));
@@ -84913,9 +84903,25 @@ try{g.sessionStorage.setItem(ENGINE_SESSION_KEY,text);ok=true;try{g.localStorage
 if(!ok)try{g.localStorage.setItem(ENGINE_SESSION_KEY+".fb",text);ok=true;}catch(_e2){}
 return ok;}
 function clearEngineSession(g){
-let ssOk=false;
-try{g.sessionStorage.removeItem(ENGINE_SESSION_KEY);ssOk=true;}catch(_e){}
-if(!ssOk)try{g.localStorage.removeItem(ENGINE_SESSION_KEY+".fb");}catch(_e2){}}
+try{g.sessionStorage.removeItem(ENGINE_SESSION_KEY);}catch(_e){}
+try{g.localStorage.removeItem(ENGINE_SESSION_KEY+".fb");}catch(_e2){}}
+// Use the ordinary enabled list, before the one-launch recovery exclusions.
+// Older held messages can lack filenames. Attributed failures still identify their JARs.
+function currentEngineRecovery(session,jars){
+const enabled=new Set(jars.map(function(j){return j.filename;}));
+const origins=session.originFiles||session.jars;
+if(_IA(origins)&&!origins.some(function(fn){return enabled.has(fn);}))return null;
+const current=_OA({},session);
+if(session.failedMods){
+const failed=_OK(session.failedMods),kept=Object.create(null);
+for(const fn of failed)if(enabled.has(fn))kept[fn]=session.failedMods[fn];
+if(failed.length&&!_OK(kept).length)return null;
+current.failedMods=kept;}
+if(session.set){
+const set=Object.create(null);
+for(const fn of enabled)if(typeof session.set[fn]==="boolean")set[fn]=session.set[fn];
+current.set=set;}
+return current;}
 function extractProvidedByModId(err){
 let cur=err,depth=0;
 while(cur&&depth<5){
@@ -85039,6 +85045,8 @@ failedMods[culprit.filename]={id:culprit.id,mod:culprit.name,version:culprit.ver
 site.failedMods=failedMods;
 const remaining=askedFiles.filter(function(fn){return!failedMods[fn];});
 const recoverTries=(site.recoverTries|0);
+// Include earlier culprits that were already isolated on this attempt.
+const originFiles=Array.from(new Set(askedFiles.concat(_OK(failedMods))));
 if(culprit.filename){
 reportModIssue(site.side,{id:culprit.id,name:culprit.name,version:culprit.version},stageStr,detail);
 }else{
@@ -85048,7 +85056,7 @@ if(culprit.filename&&remaining.length>0&&recoverTries<2){
 const nextSet=_OA({},site.set||{});
 for(let i=0;i<askedFiles.length;i++)nextSet[askedFiles[i]]=true;
 for(const fn in failedMods)nextSet[fn]=false;
-const saved=writeEngineSession(g,{set:nextSet,failedMods,recoverTries:recoverTries+1,open:site.open||""});
+const saved=writeEngineSession(g,{set:nextSet,originFiles,failedMods,recoverTries:recoverTries+1,open:site.open||""});
 if(saved){engineTries(0);return{action:"reload",isolated:true,persisted:true,culprit:culprit.name,filename:culprit.filename,detail,failedMods};}}
 const heldMsg=scrubAuthText(culprit.name?(culprit.name+" failed to start: "+detail):detail).slice(0,1024);
 engineAbandon(site,error,stageStr,true);
@@ -85056,7 +85064,7 @@ site.detail=heldMsg;
 site.failedMods=failedMods;
 let persisted=false;
 if(opts&&opts.persistHeld===true){
-persisted=writeEngineSession(g,{held:heldMsg,failedMods,recoverTries:recoverTries+1,open:site.open||""});
+persisted=writeEngineSession(g,{held:heldMsg,originFiles,failedMods,recoverTries:recoverTries+1,open:site.open||""});
 if(persisted)engineTries(0);
 }else{
 engineTries(0);
@@ -85103,7 +85111,17 @@ const t0=Date.now(),say=function(text){if(typeof console!=="undefined"&&console.
 // What this page load alone was asked to do: a choice of mods, and a world to go on with.
 let session=o.session||null;
 if(!worker)session=readEngineSession(g)||session;
-const states=session&&session.set&&typeof session.set==="object"?session.set:null;
+const recovery=!worker&&session&&(typeof session.held==="string"||!!session.failedMods);
+let states=session&&session.set&&typeof session.set==="object"?session.set:null;
+const last=function(on){if(!worker)try{if(on)g.localStorage.setItem(ENGINE_LAST_KEY,"1");else g.localStorage.removeItem(ENGINE_LAST_KEY);}catch(_e){}};
+const raw=o.raw&&typeof o.raw==="object"?o.raw:null;
+// Read the JARs just once, even for a stale hold.
+const prep=(o.off===true?Promise.resolve([]):worker&&raw&&_IA(raw.jars)?Promise.resolve(raw.jars.slice()):storedMods(recovery?null:states)).then(function(jars){
+if(o.off===true){site.mode="off";site.detail="Started without mods, as the address asks";return null;}
+if(recovery){
+session=currentEngineRecovery(session,jars);
+states=session&&session.set||null;
+if(states)jars=jars.filter(function(j){return states[j.filename]!==false;});}
 if(!worker&&states)site.set=states;
 if(!worker&&session&&typeof session.open==="string")site.open=session.open;
 if(!worker&&session&&session.failedMods&&typeof session.failedMods==="object"){
@@ -85113,10 +85131,6 @@ for(const fn in session.failedMods){
 const fm=session.failedMods[fn];
 if(fm&&fm.detail)reportModIssue(side,{id:fm.id||fn,name:fm.mod||fn,version:fm.version||""},fm.stage||"Mod failed to load",fm.detail);}}
 const held=!worker&&session&&typeof session.held==="string"?session.held:null;
-const last=function(on){if(!worker)try{if(on)g.localStorage.setItem(ENGINE_LAST_KEY,"1");else g.localStorage.removeItem(ENGINE_LAST_KEY);}catch(_e){}};
-const raw=o.raw&&typeof o.raw==="object"?o.raw:null;
-const prep=(o.off===true||held!==null?Promise.resolve([]):worker&&raw&&_IA(raw.jars)?Promise.resolve(raw.jars.slice()):storedMods(states)).then(function(jars){
-if(o.off===true){site.mode="off";site.detail="Started without mods, as the address asks";return null;}
 if(held!==null){site.mode="failed";site.detail=held;if(!site.failedMods||!_OK(site.failedMods).length){const hm=extractHeldModName(held);reportModIssue(side,hm?{id:hm,name:hm}:null,"Mod failed to load",held);}return null;}
 const hasFabric=typeof parts.fabric==="string"||!!(raw&&raw.fabric);
 if(!worker){

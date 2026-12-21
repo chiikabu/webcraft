@@ -2,20 +2,27 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
+import io
+from itertools import zip_longest
+import json
 import os
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
+import zipfile
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 TARGET = REPO / "target_teavm_263"
 sys.path.insert(0, str(HERE.parent))
 from buildlib import artifacts
+from mod_engine.engine_pack import SIZES
 
 OPT_FLAGS = ("--no-traps-never-happen",)
+MINECRAFT_INIT = "net/minecraft/client/Minecraft.<init>(Lnet/minecraft/client/main/GameConfig;)V"
 
 
 def run(*args, **kwargs):
@@ -43,6 +50,134 @@ def _record(key, module, funcmap):
     return (key + " " + _digest(module) + " " + _digest(funcmap)).encode("ascii")
 
 
+def _method_code(data, owner, method):
+    """Read just the constant pool and Code needed to check a woven method."""
+    stream = io.BytesIO(data)
+
+    def u2():
+        return struct.unpack(">H", stream.read(2))[0]
+
+    if stream.read(4) != b"\xca\xfe\xba\xbe":
+        raise ValueError(f"Invalid class file for {owner}")
+    stream.seek(8)
+    pool = [None] * u2()
+    index = 1
+    while index < len(pool):
+        tag = stream.read(1)[0]
+        if tag == 1:
+            pool[index] = stream.read(u2()).decode("utf-8", "replace")
+        elif tag in (7, 8, 16, 19, 20):
+            pool[index] = u2()
+        elif tag in (9, 10, 11, 12):
+            pool[index] = (u2(), u2())
+        elif tag in (3, 4, 17, 18):
+            stream.read(4)
+        elif tag in (5, 6):
+            stream.read(8)
+            index += 1
+        elif tag == 15:
+            stream.read(3)
+        else:
+            raise ValueError(f"Bad constant pool tag {tag} in {owner}")
+        index += 1
+    stream.read(2)
+    if pool[pool[u2()]] != owner:
+        raise ValueError(f"Wrong class file for {owner}")
+    stream.read(2)
+    stream.read(2 * u2())
+    for methods in (False, True):  # fields precede methods
+        for _ in range(u2()):
+            stream.read(2)
+            key = pool[u2()] + pool[u2()]
+            for _ in range(u2()):
+                attr, size = struct.unpack(">HI", stream.read(6))
+                if methods and key == method and pool[attr] == "Code":
+                    _, _, length = struct.unpack(">HHI", stream.read(8))
+                    return pool, stream.read(length)
+                stream.seek(size, io.SEEK_CUR)
+    raise ValueError(f"Missing code for {owner}.{method}")
+
+
+def _instructions(code):
+    """Yield instruction boundaries, including the variable-width JVM opcodes."""
+    pos = 0
+    while pos < len(code):
+        op = code[pos]
+        if op in (0xaa, 0xab):  # tableswitch / lookupswitch, aligned after the opcode
+            start = (pos + 4) & ~3
+            if op == 0xaa:
+                low, high = struct.unpack_from(">ii", code, start + 4)
+                size = start + 12 + 4 * (high - low + 1) - pos
+            else:
+                size = start + 8 + 8 * struct.unpack_from(">i", code, start + 4)[0] - pos
+        elif op == 0xc4:
+            size = 6 if code[pos + 1] == 0x84 else 4
+        else:
+            size = SIZES.get(op, 1)
+        if size <= 0 or pos + size > len(code):
+            raise ValueError(f"Invalid instruction at byte {pos}")
+        yield pos, op, pos + size
+        pos += size
+
+
+def _method_sites(data, owner, method):
+    """Match EngineWeaver.sites and the translator's before/store/after numbering."""
+    pool, code = _method_code(data, owner, method)
+    sites = []
+    ready = not method.startswith("<init>(")
+    pending = 0
+    for pos, op, after in _instructions(code):
+        if not 0xb2 <= op <= 0xbb or op == 0xba:  # invokedynamic has no site
+            continue
+        ref = pool[struct.unpack_from(">H", code, pos + 1)[0]]
+        if op == 0xbb:
+            if ready:
+                sites.append("BN" + pool[ref])
+            else:
+                pending += 1
+            continue
+        cls, nt = ref
+        name, desc = pool[nt]
+        if not ready:
+            # Nested allocations in arguments precede the actual super/this call.
+            if op == 0xb7 and pool[name] == "<init>":
+                pending -= 1
+                ready = pending < 0
+            continue
+        member = pool[pool[cls]] + "." + pool[name]
+        key = "F" + member + ":" + pool[desc] if op < 0xb6 else "M" + member + pool[desc]
+        sites.append("B" + key)
+        if op >= 0xb6 and after < len(code):
+            if 0x36 <= code[after] <= 0x4e or code[after] == 0xc4 and 0x36 <= code[after + 1] <= 0x3a:
+                sites.append("S" + key)
+        sites.append("A" + key)
+    return sites
+
+
+def _check_class_pack(pack, table):
+    """Reject mismatched class packs before they silently lose in-method mixin hooks."""
+    sites = json.loads(table.read_bytes()).get("sites", {})
+    if not sites.get(MINECRAFT_INIT):
+        raise ValueError(f"Missing {MINECRAFT_INIT} sites in {table.name}")
+    with zipfile.ZipFile(pack) as archive:
+        try:
+            ported = json.loads(archive.read("port/classes.json"))
+        except KeyError as exc:
+            raise ValueError(f"Missing port/classes.json in {pack.name}") from exc
+        for key, row in sites.items():
+            owner, method = key.split(".", 1)
+            path = ("port/" if owner in ported else "") + owner + ".class"
+            try:
+                actual = _method_sites(archive.read(path), owner, method)
+            except (KeyError, IndexError, TypeError, struct.error) as exc:
+                raise ValueError(f"Missing or malformed {path} in {pack.name}") from exc
+            expected = row[1:]  # row[0] names the synthetic hook
+            for index, (found, wanted) in enumerate(zip_longest(actual, expected, fillvalue="<end>")):
+                if found != wanted:
+                    raise ValueError(f"{pack.name} and {table.name} disagree on {key} at site {index}: "
+                                     f"{found} vs {wanted}. Rebuild the port classes and relink the mod engine together.")
+
+
 def check_prepared_module(out):
     tool = _optimizer()
     source = TARGET / "javascript-wasm-gc/wasm-gc/classes263m.wasm"
@@ -65,6 +200,7 @@ def check_prepared_module(out):
         write_bytes_atomic(stamp, _record(key, target, symbols))
     if _digest(TARGET / "build/mod-engine/engine-table.json") != _digest(Path(out) / "engine-table.json"):
         raise ValueError("stale mod engine table, rerun scripts/mod_engine/prepare.py")
+    _check_class_pack(Path(out) / "engine-classes.zip", Path(out) / "engine-table.json")
 
 
 def _prepare_module(source, out, work, tool, cache_dir=None):
@@ -148,11 +284,13 @@ def prepare(args):
         # both jobs succeed, even if javac or V8 rejects a candidate.
         module_out = work / "module"
         module_out.mkdir()
+        packed_table = work / table.name
+        shutil.copyfile(table, packed_table)
         tool = None if args.no_wasm_opt else _optimizer()
         if tool:
             try:
                 check_prepared_module(args.out)
-            except (OSError, ValueError):
+            except (OSError, ValueError, zipfile.BadZipFile):
                 pass
             else:
                 for suffix in ("", ".funcmap", ".sha256"):
@@ -181,20 +319,23 @@ def prepare(args):
             with changes.open("wb") as output:
                 run(*launch, "Ported", paths, classes, game, stdout=output)
             run(*launch, "PortPack", args.jar, changes, port, HERE / "engine.txt", classes, game)
-            run(sys.executable, HERE / "engine_pack.py", "--jar", args.jar, "--table", table,
+            run(sys.executable, HERE / "engine_pack.py", "--jar", args.jar, "--table", packed_table,
                 "--jdk-names", names,
                 "--browser-classes", classes,
                 "--ported", port, "--out", work / "engine-classes.zip",
                 *(opt for path in game_libs for opt in ("--lib", path)))
+            _check_class_pack(work / "engine-classes.zip", packed_table)
             optimize.result()
+            if _digest(table) != _digest(packed_table):
+                raise ValueError("mod engine table changed during preparation")
         for suffix in ("", ".funcmap", ".sha256"):
             name = wasm.name + suffix
             if (module_out / name).exists():
                 os.replace(module_out / name, args.out / name)
             else:
                 (args.out / name).unlink(missing_ok=True)
-        for path in [table, work / "engine-classes.zip", work / "mixin-classes.zip"]:
-            shutil.copyfile(path, args.out / path.name)
+        for path in [packed_table, work / "engine-classes.zip", work / "mixin-classes.zip"]:
+            os.replace(path, args.out / path.name)
         if args.fabric_api:
             shutil.copyfile(args.fabric_api, args.out / "fabric-api.jar")
         try:

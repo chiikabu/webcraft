@@ -164,8 +164,8 @@ test("Mixin incremental cache hasSessionSynth rejects $md$ entries and cache key
         /bytesContainAscii\(b,"\$mixinextras\$"\)\|\|bytesContainAscii\(b,"\$md\$"\)/,
         "hasSessionSynth must reject cached classes containing per-session $md$ symbols"
     );
-    assert.match(translatorSrc, /const key="v11:"\+side\+":"\+keyHex;/);
-    assert.match(translatorSrc, /const incKey="v12:"\+side\+":"\+pd\[0\]\+":"\+pd\[1\]\+":"\+pd\[2\];/);
+    assert.match(translatorSrc, /const key="v13:"\+side\+":"\+keyHex;/);
+    assert.match(translatorSrc, /const incKey="v14:"\+side\+":"\+pd\[0\]\+":"\+pd\[1\]\+":"\+pd\[2\];/);
 });
 
 test("sun.misc.Unsafe supports object-offset and static-offset primitive/object access plus array parity", () => {

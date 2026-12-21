@@ -1,10 +1,50 @@
 """Mod link selection and cache invalidation, without a game or Binaryen."""
+import json
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
+import zipfile
 
+from scripts.jvm_translator_selfcheck import CodeBuilder, JvmClassBuilder
 from scripts.mod_engine import prepare
+
+
+class PreparedClassPack(unittest.TestCase):
+    def test_minecraft_constructor_sites_must_match_in_order(self):
+        owner, method = prepare.MINECRAFT_INIT.split(".", 1)
+
+        def minecraft(order):
+            cls = JvmClassBuilder(owner)
+            code = CodeBuilder(cls)
+            code.emit(0x2a)
+            code.invokespecial("java/lang/Object", "<init>", "()V")
+            for name in order:
+                code.invokestatic("fixture/Actions", name, "()I")
+                code.emit(0x3d)  # istore_2 adds a store site between before and after
+            code.emit(0xb1)
+            cls.add_method(cls.ACC_PUBLIC, "<init>", method[len("<init>"):], code)
+            return cls.to_bytes()
+
+        with tempfile.TemporaryDirectory() as directory:
+            table = Path(directory) / "engine-table.json"
+            pack = Path(directory) / "engine-classes.zip"
+            expected = [f"{prefix}Mfixture/Actions.{name}()I"
+                        for name in ("one", "two") for prefix in ("B", "S", "A")]
+            table.write_text(json.dumps({"sites": {prepare.MINECRAFT_INIT: ["web$site0(I)V", *expected]}}),
+                             encoding="utf-8")
+            def write_pack(order):
+                with zipfile.ZipFile(pack, "w") as archive:
+                    archive.writestr("port/classes.json", json.dumps({owner: [[method], [], {}, 0]}))
+                    archive.writestr(owner + ".class", minecraft(["one", "two"]))
+                    archive.writestr("port/" + owner + ".class", minecraft(order))
+
+            write_pack(["one", "two"])
+            prepare._check_class_pack(pack, table)
+            # A correct vanilla copy must not mask a stale port with just as many sites.
+            write_pack(["two", "one"])
+            with self.assertRaisesRegex(ValueError, r"Minecraft\.<init>.*site 0"):
+                prepare._check_class_pack(pack, table)
 
 
 class PreparedModule(unittest.TestCase):

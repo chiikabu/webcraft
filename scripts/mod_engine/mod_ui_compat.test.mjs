@@ -421,7 +421,7 @@ test("mixins.txt stays sorted and includes first-person hand & animation hooks",
     }
 });
 
-function buildInterfaceClassBytes(name, superInterfaces, methodsSpec) {
+function buildInterfaceClassBytes(name, superInterfaces, methodsSpec, mixinTarget = null) {
     const cp = [];
     const u2 = (v) => [(v >> 8) & 0xff, v & 0xff];
     const u4 = (v) => [(v >>> 24) & 0xff, (v >>> 16) & 0xff, (v >>> 8) & 0xff, v & 0xff];
@@ -489,6 +489,15 @@ function buildInterfaceClassBytes(name, superInterfaces, methodsSpec) {
         }
     }
 
+    const attrs = [];
+    if (mixinTarget) {
+        // @Mixin(targets = {mixinTarget}) for the incremental target scanner.
+        const annotation = [
+            ...u2(1), ...u2(addUtf8("Lorg/spongepowered/asm/mixin/Mixin;")), ...u2(1),
+            ...u2(addUtf8("targets")), 0x5b, ...u2(1), 0x73, ...u2(addUtf8(mixinTarget))
+        ];
+        attrs.push(...u2(addUtf8("RuntimeVisibleAnnotations")), ...u4(annotation.length), ...annotation);
+    }
     const out = [
         0xca, 0xfe, 0xba, 0xbe,
         ...u2(0), ...u2(61),
@@ -502,10 +511,95 @@ function buildInterfaceClassBytes(name, superInterfaces, methodsSpec) {
         ...u2(0), // fields
         ...u2(methodsSpec.length),
         ...methodBytes,
-        ...u2(0), // class attrs
+        ...u2(attrs.length ? 1 : 0), ...attrs,
     ];
     return new Uint8Array(out);
 }
+
+test("mixin plugins initialize on every boot and re-evaluate cached targets", () => {
+    const ctx = vm.createContext({ TextEncoder, TextDecoder, Uint8Array, performance, setTimeout, clearTimeout });
+    ctx.window = ctx.self = ctx;
+    vm.runInContext(translatorSrc.replace("function createEngineMixins(",
+        "globalThis.createEngineMixins=createEngineMixins; function createEngineMixins("), ctx);
+    ctx.__minecraftMixinPack = Uint8Array.of(87, 67, 80, 1, 0, 0, 0, 0, 0, 0, 0, 0); // empty WCP
+    const target = "example/Game";
+    const mixin = buildInterfaceClassBytes("example/mixins/Hook", [], [], target);
+    const json = value => new TextEncoder().encode(JSON.stringify(value));
+
+    function boot(pluginName, apply, hit, incHit) {
+        const resources = new Map([
+            ["hooks.json", json({ package: "example.mixins", client: ["Hook"] })],
+            ["example/mixins/Hook.class", mixin],
+            ["options.json", json({ package: "example.options", plugin: pluginName })]
+        ]);
+        const state = { loads: 0, starts: 0, reads: 0, config: null };
+        const plugin = {
+            onLoad() { state.loads++; state.config = { apply }; },
+            shouldApplyMixin() { return state.config.apply; }
+        };
+        const mod = { id: "example", file: "example.jar", errors: [] };
+        const configs = ["hooks.json", "options.json"].map(name => ({ name, mod, level: 0 }));
+        const mixinCache = {
+            key: "full", incKey: "partial", hit, incHit, jarHashes: { "example.jar": "hash" },
+            save(key, value) { state[key] = structuredClone(value); }
+        };
+        // Substitute only the library/engine boundary. The real arm, target discovery,
+        // cache serialization, replay and class transform dispatch run in the translator.
+        const host = {
+            options: {}, isTable: name => name === target, restoreCallers() {},
+            classBytes: () => Uint8Array.of(1)
+        };
+        const rt = {
+            _engine: host, nativeClasses: new Map(), _registerServiceProvider() {}, addMethod() {},
+            _invalidateCaches() {}, newInstance: () => ({}), isAuthProtectedClass: () => false,
+            getResourceBytes(name) { state.reads++; return resources.get(name); },
+            _resolveClassNoInit(name) {
+                if (name === target) state.bytes = host.options.transform(name, host.classBytes(name));
+            },
+            invokeStatic(owner, method, desc, args) {
+                switch (method) {
+                    case "start": state.starts++; break;
+                    case "addConfig": {
+                        const cfg = JSON.parse(new TextDecoder().decode(resources.get(args[0])));
+                        if (cfg.plugin?.trim()) plugin.onLoad();
+                        break;
+                    }
+                    case "targets": return [target];
+                    case "packages": return ["example.mixins."];
+                    case "transform":
+                        if (args[0] !== "example.Game") return args[1];
+                        return !pluginName?.trim() || plugin.shouldApplyMixin() ? Uint8Array.of(2) : args[1];
+                }
+                return null;
+            }
+        };
+        ctx.createEngineMixins(rt, { side: "client", configs, mixinCache, say: assert.fail }).arm();
+        return state;
+    }
+
+    const plain = boot(undefined, true);
+    assert.equal(plain.partial.byKey.length, 1);
+    const fast = boot(undefined, true, plain.full);
+    assert.equal(fast.starts, 0);
+    assert.equal(fast.reads, 0, "full hits need no config reads for a plugin-free mod set");
+    assert.equal(fast.bytes[0], 2);
+    assert.equal(boot("  ", true, null, plain.partial).starts, 0);
+
+    for (const name of ["example.DynamicPlugin", "net.fabricmc.fabric.impl.client.indigo.IndigoMixinConfigPlugin"]) {
+        const cold = boot(name, true);
+        assert.equal(cold.loads, 1);
+        assert.equal(cold.bytes[0], 2);
+        assert.equal(cold.full, undefined, "plugin decisions must not enter persistent caches");
+        // Simulate a pre-fix full entry with the actual cold output, then an
+        // incremental entry for a shared class from a plugin-free launch.
+        const old = { v: 4, side: "client", targets: [target], owned: [], transformed: [[target, cold.bytes]] };
+        for (const warm of [boot(name, false, old), boot(name, false, null, plain.partial)]) {
+            assert.equal(warm.loads, 1);
+            assert.equal(warm.config.apply, false);
+            assert.equal(warm.bytes[0], 1, "shouldApplyMixin changed since the previous launch");
+        }
+    }
+});
 
 test("InvocationHandler.invokeDefault executes interface default methods on Proxy instances", () => {
     const { ctx, rt } = makeTranslatorRuntime(false);
@@ -785,6 +879,137 @@ test("narrow auth-protected ProfileScreen resolves its Screen hierarchy while ke
     rt.invokeVirtual(wrapped, "init", "(II)V", [427, 240]);
     assert.deepEqual(inited, [427, 240]);
     assert.equal(rt.getField(wrapped, PROFILE, "width", "I"), 427);
+});
+
+const recoveryKey = "minecraft.webmods.session";
+function recoveryFixture() {
+    function storage() {
+        const data = new Map();
+        return {
+            getItem: key => data.get(key) ?? null,
+            setItem: (key, value) => data.set(key, String(value)),
+            removeItem: key => data.delete(key)
+        };
+    }
+    const ss = storage(), ls = storage(), reports = [], files = new Map();
+    const reply = result => {
+        const request = { result };
+        queueMicrotask(() => request.onsuccess());
+        return request;
+    };
+    const store = {
+        getAllKeys: prefix => reply(prefix === "/config/mods/" ? [...files.keys()] : []),
+        getAll: prefix => reply(prefix === "/config/mods/" ? [...files.values()] : [])
+    };
+    const db = { transaction: () => ({ objectStore: () => store }), close() {} };
+    const ctx = vm.createContext({
+        TextEncoder, TextDecoder, Uint8Array, performance, URL, setTimeout, clearTimeout,
+        sessionStorage: ss, localStorage: ls, MinecraftWeb: { modFailure: issue => reports.push(issue) },
+        indexedDB: { open: () => reply(db) }, IDBKeyRange: { bound: prefix => prefix }
+    });
+    ctx.self = ctx.window = ctx;
+    vm.runInContext(translatorSrc, ctx);
+    const translator = ctx.EaglerJvmTranslator;
+    ctx.__minecraftEngineParts = {};
+    const fail = (names, persistHeld = true) => {
+        ctx.__minecraftEngineSite = {
+            side: "client", mode: "engine", asked: Object.fromEntries(names.map(name => [name, true])),
+            engine: { records: [{ filename: "broken.jar", id: "broken", name: "Broken", errors: ["failure"] }] }
+        };
+        const result = translator.engineRecoverFromFailure("failure", "Starting mod", { persistHeld });
+        reports.length = 0;
+        return result;
+    };
+    async function boot(off = false) {
+        await translator.engineBegin({ parts: {}, off });
+        return translator.engineSite();
+    }
+    return { ss, ls, reports, files, fail, boot };
+}
+
+test("in-place vanilla recovery clears both session storage and the local fallback independently", () => {
+    const { ss, ls, fail } = recoveryFixture();
+    ss.setItem(recoveryKey, "{}");
+    ls.setItem(recoveryKey + ".fb", "{}");
+    assert.equal(fail(["broken.jar"], false).persisted, false);
+    assert.equal(ss.getItem(recoveryKey), null);
+    assert.equal(ls.getItem(recoveryKey + ".fb"), null);
+    ss.removeItem = () => { throw new Error("storage unavailable"); };
+    ls.setItem(recoveryKey + ".fb", "{}");
+    fail(["broken.jar"], false);
+    assert.equal(ls.getItem(recoveryKey + ".fb"), null);
+});
+
+test("expired recovery records are consumed in both stores, including sessionStorage", async () => {
+    const { ss, ls, reports, boot } = recoveryFixture();
+    const expired = JSON.stringify({ held: "stale", _ts: Date.now() - 61000 });
+    ss.setItem(recoveryKey, expired);
+    ls.setItem(recoveryKey + ".fb", expired);
+    assert.equal((await boot()).mode, "none");
+    assert.equal(ss.getItem(recoveryKey), null);
+    assert.equal(ls.getItem(recoveryKey + ".fb"), null);
+    assert.deepEqual(reports, []);
+    ss.setItem(recoveryKey, expired);
+    ls.setItem(recoveryKey + ".fb", JSON.stringify({ held: "fresh", _ts: Date.now() }));
+    assert.equal((await boot()).detail, "fresh");
+    assert.equal(reports.length, 1);
+});
+
+test("?nomods=1 consumes the hold without replaying failedMods or leaving a fallback", async () => {
+    const { ss, ls, files, reports, fail, boot } = recoveryFixture();
+    files.set("/config/mods/broken.jar", Uint8Array.of(1));
+    assert.ok(fail(["broken.jar"]).persisted);
+    ls.setItem(recoveryKey + ".fb", ss.getItem(recoveryKey));
+    const site = await boot(true);
+    assert.equal(site.mode, "off");
+    assert.equal(site.failedMods, undefined);
+    assert.deepEqual(reports, []);
+    assert.equal(ss.getItem(recoveryKey), null);
+    assert.equal(ls.getItem(recoveryKey + ".fb"), null);
+});
+
+test("removed and ordinarily disabled JARs invalidate held and isolated recovery plans", async () => {
+    const { ss, files, reports, fail, boot } = recoveryFixture();
+    for (const names of [["broken.jar"], ["broken.jar", "other.jar"]]) {
+        for (const disabled of [false, true]) {
+            files.clear();
+            if (disabled) {
+                files.set("/config/mods/broken.jar", Uint8Array.of(1));
+                files.set("/config/mods/state.txt", new TextEncoder().encode("disabled=broken.jar\n"));
+            }
+            assert.ok(fail(names).persisted);
+            assert.deepEqual(JSON.parse(ss.getItem(recoveryKey)).originFiles, names);
+            const site = await boot();
+            assert.equal(site.mode, "none");
+            assert.equal(site.failedMods, undefined);
+            assert.equal(site.set, undefined);
+            assert.deepEqual(reports, []);
+        }
+    }
+    ss.setItem(recoveryKey, JSON.stringify({ held: "unattributed", originFiles: ["removed.jar"] }));
+    assert.equal((await boot()).mode, "none");
+    assert.deepEqual(reports, []);
+});
+
+test("an installed culprit reports once even when temporarily isolated or held", async () => {
+    for (const isolated of [false, true]) {
+        const { ss, files, reports, fail, boot } = recoveryFixture();
+        files.set("/config/mods/broken.jar", Uint8Array.of(1));
+        const plan = fail(isolated ? ["broken.jar", "other.jar"] : ["broken.jar"]);
+        assert.equal(plan.action, isolated ? "reload" : "vanilla");
+        const saved = JSON.parse(ss.getItem(recoveryKey));
+        if (isolated) assert.equal(saved.set["broken.jar"], false);
+        else assert.match(saved.held, /Broken failed to start/);
+        const site = await boot();
+        assert.equal(site.mode, isolated ? "none" : "failed");
+        assert.equal(site.asked["broken.jar"], undefined);
+        assert.equal(site.failedMods["broken.jar"].detail, "failure");
+        assert.deepEqual(reports.map(issue => issue.mod), ["Broken"]);
+        assert.equal(ss.getItem(recoveryKey), null);
+        files.clear();
+        assert.equal((await boot()).mode, "none");
+        assert.equal(reports.length, 1);
+    }
 });
 
 test("mod error reporting attributes onStart and held failures to the offending mod", () => {
