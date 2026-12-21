@@ -513,7 +513,7 @@
         {
           "path": "target_teavm_263/src/main/java/com/mojang/renderpearl/frontend/shaders/GlslCompiler.java",
           "edits": "twins/com/mojang/renderpearl/frontend/shaders/GlslCompiler.json",
-          "sha256": "9a835eb0ac53ca5029465c811235d1f29829fd98ea0a48f4c721abd3925d06a1"
+          "sha256": "ad54496fb5fd87cca824d6ddd496552a47a8eadcc351eff56a1a50777188307e"
         }
       ]
     },
@@ -595,7 +595,7 @@
         {
           "path": "port263/java/net/minecraft/client/Minecraft.java",
           "edits": "port263/net/minecraft/client/Minecraft.json",
-          "sha256": "8d763ceeaf24aec0b557a79afff07f627e665938ae32f639569e0162b73b842c"
+          "sha256": "0e7d473dde43a1b5c91833ee0cf06df80a2862e05f5fffbd91efe8e63a2700f4"
         }
       ]
     },
@@ -615,7 +615,7 @@
         {
           "path": "port263/java/net/minecraft/client/Options.java",
           "edits": "port263/net/minecraft/client/Options.json",
-          "sha256": "1375af19ef2f7fde7cf8e02c013c00c4c3980f0644880c189a47b33cd8decdc2"
+          "sha256": "1920ff10199e3fb50808a72f6b813c00588ab8f626cc8f9dedbae1d5a9e6e2fe"
         }
       ]
     },
@@ -820,7 +820,7 @@
         {
           "path": "target_teavm_263/src/main/java/net/minecraft/client/gui/font/providers/TrueTypeGlyphProviderDefinition.java",
           "edits": "twins/net/minecraft/client/gui/font/providers/TrueTypeGlyphProviderDefinition.json",
-          "sha256": "eb4387d9fb3a73677d26f733d5e358c2a81cb25c34df135482a7d1e5b8d50298"
+          "sha256": "2caf22d0fb5d321569de09affc80ea810b38f7577a27e46a3f9cb254a1a6d580"
         }
       ]
     },
@@ -1841,7 +1841,7 @@
         {
           "path": "target_teavm_263/src/main/java/net/minecraft/client/sounds/SoundBufferLibrary.java",
           "edits": "twins/net/minecraft/client/sounds/SoundBufferLibrary.json",
-          "sha256": "62866053f41efd65d83ac7fb292a40e1a5a5661ef1fa5e74525a45b9831187f3"
+          "sha256": "ca73269ec237fe4a7069515f5b4de544ce22da2f80647be6b237979cb4904734"
         }
       ]
     },
@@ -2288,7 +2288,7 @@
         {
           "path": "target_teavm_263/src/main/java/net/minecraft/server/packs/FilePackResources.java",
           "edits": "twins/net/minecraft/server/packs/FilePackResources.json",
-          "sha256": "fad7261ac03c6250687756740b9206b289a6aca2abfd8d94d6d7b2a6ea38ca23"
+          "sha256": "7a37b42b36536202c2a023732a373104b81ac43ddb1a94974d80e71838affbfb"
         }
       ]
     },

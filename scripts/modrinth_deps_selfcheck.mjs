@@ -354,6 +354,44 @@ const hRaw = await api.resolveInstallPlan({
 	projectId: FRESH_RP.id, slug: FRESH_RP.slug, title: FRESH_RP.title,
 	projectType: "resourcepack", loader: "", installed: [],
 });
+check(hRaw.items.some(i => i.slug === EMF.slug && i.modId === "entity_model_features" && i.cachedBytes),
+	"H1: resource pack dependencies are inspected from their Fabric JARs", JSON.stringify(hRaw.items));
+const fresh = project("fresh-animations", { projectType: "resourcepack", loaders: ["minecraft"] });
+version(fresh, "legacy", ["1.21.1"], null);
+version(fresh, "1.11.2", ["26.1", "26.1.1", "26.1.2", "26.2"], null);
+const packPlan = (p, installed = []) => api.resolveInstallPlan({
+	projectId: p.id, slug: p.slug, title: p.title, projectType: "resourcepack", loader: "compatible", installed,
+});
+const freshPlan = await packPlan(fresh);
+check(freshPlan.items[0].versionNumber === "1.11.2", "H2: untagged 26.3 resource packs prefer 26.x", JSON.stringify(freshPlan));
+const exact = project("pack-exact", { projectType: "resourcepack", loaders: ["minecraft"] });
+version(exact, "fallback", ["26.2"], null);
+version(exact, "exact", ["26.3"], null);
+check((await packPlan(exact)).items[0].versionNumber === "exact", "H3: exact 26.3 pack still wins");
+const extension = project("fresh-animations-extensions", { projectType: "resourcepack", loaders: ["minecraft"] });
+version(extension, "1", ["26.3"], null, [fresh, EMF].map(p => ({project_id: p.id, dependency_type: "required"})));
+const localPack = { projectId: fresh.id, projectType: "resourcepack", filename: "FreshAnimations.zip", enabled: false };
+const localMod = { projectId: EMF.id, projectType: "mod", modId: "entity_model_features", filename: "emf.jar", enabled: false, running: false };
+const disabled = await packPlan(extension, [localPack, localMod]);
+check(disabled.items.length === 1 && disabled.requiredInstalled.length === 2
+	&& disabled.requiredInstalled.every(e => !e.enabled), "H4: disabled dependencies are returned for activation", JSON.stringify(disabled));
+const separate = await packPlan(extension, [{ ...localPack, projectId: extension.id, filename: "FreshAnimationsExtensions.zip" },
+	{...localMod, enabled:true, running:false}]);
+check(separate.items.some(i => i.projectId === fresh.id) && separate.requiredInstalled.length === 1
+	&& separate.requiredInstalled[0].running === false, "H5: extension identity and pending restart are distinct", JSON.stringify(separate));
+const broken = project("broken-required", { projectType: "resourcepack", loaders: ["minecraft"] });
+version(broken, "1", ["26.3"], null, [{ version_id: "absent-version", dependency_type: "required" },
+	{ project_id: "unknown-project", dependency_type: "required" },
+	{ file_name: "manual.jar", dependency_type: "required" }]);
+const unresolved = await packPlan(broken);
+check(unresolved.items.length === 1 && unresolved.missingUnresolved.includes("absent-version")
+	&& unresolved.missingUnresolved.includes("unknown-project") && unresolved.missingUnresolved.includes("manual.jar")
+	&& unresolved.warnings.length >= 3,
+	"H6: unresolved mandatory dependencies reach the pack install result", JSON.stringify(unresolved));
+const soft = await api.resolveInstallPlan({ projectId: UNLISTED_SODIUM_DEP.id, slug: UNLISTED_SODIUM_DEP.slug, projectType: "mod" });
+check(!soft.missingUnresolved.length && soft.warnings.some(w => /sodium/i.test(w)),
+	"H7: intentional renderer skips remain advisory", JSON.stringify(soft));
+
 const h = {
 	items: hRaw.items.map((i) => ({ slug: i.slug, version: i.versionNumber, type: i.projectType })),
 	text: JSON.stringify(hRaw.items.map((i) => i.slug + "@" + i.versionNumber)),

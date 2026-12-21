@@ -11,6 +11,8 @@ import java.util.Map;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.server.packs.resources.ResourceProvider;
 import org.jspecify.annotations.Nullable;
 import org.teavm.jso.JSBody;
 import org.teavm.jso.JSFunctor;
@@ -37,8 +39,9 @@ public final class WebAudio {
 	private static final long DEFAULT_CACHE_BYTES = 48L * 1024L * 1024L;
 	private static final long LOW_RAM_CACHE_BYTES = 16L * 1024L * 1024L;
 
+	private static long cacheCapBytes = defaultCacheCapBytes();
 	private static LruByteCache<String, AudioBuffer> decoded =
-		new LruByteCache<>(defaultCacheCapBytes(), WebAudio::pcmBytes);
+		new LruByteCache<>(cacheCapBytes, WebAudio::pcmBytes);
 
 	private static long defaultCacheCapBytes() {
 		return isLowRamDevice() ? LOW_RAM_CACHE_BYTES : DEFAULT_CACHE_BYTES;
@@ -54,14 +57,14 @@ public final class WebAudio {
 
 	public static void setLowEnd(final boolean lowEnd) {
 		long target = (lowEnd || isLowRamDevice()) ? LOW_RAM_CACHE_BYTES : DEFAULT_CACHE_BYTES;
-		if (decoded.size() == 0) {
-			decoded = new LruByteCache<>(target, WebAudio::pcmBytes);
-		} else if (target < DEFAULT_CACHE_BYTES && decoded.bytes() > target) {
+		if (target != cacheCapBytes) {
+			// Access order runs oldest to newest. Normal eviction keeps the most recent buffers.
 			LruByteCache<String, AudioBuffer> resized = new LruByteCache<>(target, WebAudio::pcmBytes);
 			for (Map.Entry<String, AudioBuffer> entry : decoded.asMap().entrySet()) {
 				resized.put(entry.getKey(), entry.getValue());
 			}
 			decoded = resized;
+			cacheCapBytes = target;
 		}
 	}
 
@@ -144,21 +147,31 @@ public final class WebAudio {
 		return path == null ? packStreams.computeIfAbsent(soundKey, WebAudio::packUrl) : objectUrl(path);
 	}
 
-	// The vanilla object index cannot contain sounds supplied by a mod resource pack.
-	private static @Nullable String packUrl(String key) {
+	// The audio context and its caches are shared. Never reuse a different library's winners.
+	private static @Nullable ResourceProvider provider;
+
+	public static void bind(ResourceProvider resources) {
+		if (provider != resources) {
+			forget();
+			provider = resources;
+		}
+	}
+
+	private static @Nullable Resource winner(String key) {
 		int slash = key.indexOf('/');
-		if (slash <= 0 || !key.startsWith("sounds/", slash + 1) || !key.endsWith(".ogg")) {
-			return null;
-		}
-		Identifier id = Identifier.fromNamespaceAndPath(key.substring(0, slash), key.substring(slash + 1));
-		var resource = Minecraft.getInstance().getResourceManager().getResource(id);
-		if (resource.isEmpty()) {
-			return null;
-		}
-		try (var stream = resource.get().open()) {
+		if (slash <= 0 || !key.startsWith("sounds/", slash + 1) || !key.endsWith(".ogg")) return null;
+		Identifier id = Identifier.tryBuild(key.substring(0, slash), key.substring(slash + 1));
+		ResourceProvider resources = provider != null ? provider : Minecraft.getInstance().getResourceManager();
+		return id == null ? null : resources.getResource(id).orElse(null);
+	}
+
+	private static @Nullable String packUrl(String key) {
+		Resource resource = winner(key);
+		if (resource == null) return null;
+		try (var stream = resource.open()) {
 			return createPackUrl(Int8Array.copyFromJavaArray(stream.readAllBytes()));
 		} catch (IOException e) {
-			System.err.println("[26.3-web] Cannot read sound " + id + ": " + e);
+			System.err.println("[26.3-web] Cannot read sound " + key + ": " + e);
 			return null;
 		}
 	}
@@ -170,6 +183,8 @@ public final class WebAudio {
 	private static native void revokePackUrl(String url);
 
 	private static @Nullable String objectPath(String soundKey) {
+		Resource resource = winner(soundKey);
+		if (resource == null || !"vanilla".equals(resource.sourcePackId())) return null;
 		String sha1 = hashes().get(soundKey);
 		if (sha1 == null) {
 			return null;

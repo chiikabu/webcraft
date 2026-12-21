@@ -13,6 +13,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -151,6 +155,58 @@ public final class BakedShaders {
 		} catch (java.security.NoSuchAlgorithmException ex) {
 			throw new ShaderCompileException("Cannot authenticate captured shader source");
 		}
+	}
+
+	// The v2 table hashes compiled modules, not GLSL. Check the immutable vanilla assets
+	// against the exact input to the compiler, including the current reload's include cache.
+	private static final Pattern INCLUDE = Pattern.compile("(?m)^[ \\t]*#[ \\t]*(?:include|moj_import)[ \\t]*[<\"]([^>\"]+)[>\"]");
+
+	boolean matchesSource(String key, String source, ShaderType type, ShaderSource resources) {
+		if (source == null) return false;
+		boolean captured = key.startsWith("@");
+		String name = key.substring(captured ? key.indexOf(':') + 1 : 0, key.indexOf('|'));
+		Identifier id = Identifier.tryParse(name);
+		if (id == null) return false;
+		if (!captured) {
+			Identifier file = type.idConverter().idToFile(id);
+			String path = "assets/" + file.getNamespace() + "/" + file.getPath();
+			byte[] original = WebPackResources.rawAsset(path);
+			if (original == null) {
+				// Only the desktop baker has a vanilla-only classpath. In the browser
+				// a classpath lookup can return a mod asset when vanilla data is missing.
+				if (System.getProperty("shaderbake.bin") == null) return false;
+				try (var input = BakedShaders.class.getResourceAsStream("/" + path)) {
+					return input != null && source.equals(new String(input.readAllBytes(), StandardCharsets.UTF_8));
+				} catch (java.io.IOException ignored) {
+					return false;
+				}
+			}
+			if (!source.equals(new String(original, StandardCharsets.UTF_8))) return false;
+		}
+		return matchesIncludes(source, id.getNamespace(), resources, new HashSet<>());
+	}
+
+	private static boolean matchesIncludes(String source, String namespace, ShaderSource resources, Set<Identifier> seen) {
+		Matcher matcher = INCLUDE.matcher(source);
+		while (matcher.find()) {
+			String ref = matcher.group(1);
+			int colon = ref.indexOf(':');
+			String ns = colon < 0 ? namespace : ref.substring(0, colon);
+			String path = ref.substring(colon + 1);
+			if (path.startsWith("shaders/include/")) path = path.substring("shaders/include/".length());
+			if (!path.endsWith(".glsl")) path += ".glsl";
+			Identifier id = Identifier.tryBuild(ns, path);
+			if (id == null || resources == null) return false;
+			if (!seen.add(id)) continue;
+			byte[] vanilla = WebPackResources.rawAsset("assets/" + ns + "/shaders/include/" + path);
+			if (vanilla == null) return false;
+			ShaderSource.CachedIncludeSource cached = resources.getInclude(id);
+			if (cached == null) return false;
+			String actual = RuntimeModShader.lookupInclude(cached.includeResultPtr());
+			if (!new String(vanilla, StandardCharsets.UTF_8).equals(actual)
+					|| !matchesIncludes(actual, ns, resources, seen)) return false;
+		}
+		return true;
 	}
 
 	/** A resource pack can publish the very same shader under a second ID.

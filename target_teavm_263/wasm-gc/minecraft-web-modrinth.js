@@ -3948,11 +3948,12 @@
 			var dtype = String(dep.dependency_type || "").toLowerCase();
 			var dpId = dep.project_id ? String(dep.project_id) : "";
 			var dvId = dep.version_id ? String(dep.version_id) : "";
-			if (!dpId && !dvId) { continue; }
+			if (!dpId && !dvId && dtype !== "required") { continue; }
 			if (dtype === "required") { reqDepCount++; }
 			deps.push({
 				projectId: dpId,
 				versionId: dvId,
+				fileName: String(dep.file_name || ""),
 				dependencyType: dtype
 			});
 		}
@@ -5997,7 +5998,7 @@
 		var fabricOnly = !!(pickOpts && pickOpts.fabricOnly);
 		var wantRange = pickOpts ? pickOpts.range : undefined;
 		var parentSet = Object.create(null);
-		var parentHas263 = force263;
+		var parentHas263 = force263 || !!(pickOpts && pickOpts.resourcePack);
 		if (Array.isArray(parentMcVersions)) {
 			for (var i = 0; i < parentMcVersions.length; i++) {
 				var pv = String(parentMcVersions[i] || "");
@@ -6086,7 +6087,7 @@
 			if (parentHas263) {
 				if (hasExact263(v)) { mcRank = 0; }
 				else if (has263Family(v)) { mcRank = 1; }
-				else if (hasOverlap(v)) { mcRank = 2; }
+				else if (hasOverlap(v) && !(pickOpts && pickOpts.resourcePack)) { mcRank = 2; }
 				else if (has26x(v)) { mcRank = 3; }
 				else if (has121x(v)) { mcRank = 4; }
 				else if (has120x(v)) { mcRank = 5; }
@@ -6145,13 +6146,21 @@
 		var onProgress = (opts && typeof opts.onProgress === "function") ? opts.onProgress : null;
 
 		var installedReg = createModIdRegistry();
+		var localDependencies = [];
+		var requiredInstalled = [];
 		var rawInstalled = (opts && Array.isArray(opts.installed)) ? opts.installed : [];
 		for (var ii = 0; ii < rawInstalled.length; ii++) {
 			var entry = rawInstalled[ii];
 			if (typeof entry === "string") {
 				installedReg.add(entry);
 			} else if (entry && typeof entry === "object") {
-				installedReg.addMeta(entry);
+				if (entry.filename && (entry.projectType === "resourcepack" || entry.enabled === false || entry.running === false)) {
+					var ids = createModIdRegistry();
+					ids.addMeta(entry);
+					localDependencies.push({ entry: entry, ids: ids });
+				} else {
+					installedReg.addMeta(entry);
+				}
 			}
 		}
 
@@ -6263,7 +6272,22 @@
 			}, function () { return []; });
 		}
 
-		function isInstalledCheck(pid, slug, filename, modId) {
+		function isInstalledCheck(pid, slug, filename, modId, type) {
+			// Keep resource-pack identity separate from the mod registry's filename aliases.
+			for (var n = 0; n < localDependencies.length; n++) {
+				var local = localDependencies[n], file = local.entry;
+				if (file.projectType === "resourcepack") {
+					if (type !== "resourcepack") { continue; }
+					if (file.projectId ? file.projectId !== pid : file.filename !== filename) { continue; }
+				} else {
+					if (type === "resourcepack") { continue; }
+					if (!((pid && local.ids.has(pid)) || (slug && local.ids.has(slug))
+						|| (modId && local.ids.has(modId)) || (filename && file.filename === filename))) { continue; }
+				}
+				if (requiredInstalled.indexOf(file) < 0) { requiredInstalled.push(file); }
+				return true;
+			}
+			if (type === "resourcepack") { return false; }
 			if (pid && installedReg.has(pid)) { return true; }
 			if (slug && installedReg.has(slug)) { return true; }
 			if (modId && installedReg.has(modId)) { return true; }
@@ -6400,7 +6424,7 @@
 						if (pf && !visitedModIds[pf]) { visitedModIds[pf] = node.projectId; }
 					}
 				}
-				if (node.isDependency && meta.modId && installedReg.has(meta.modId)) {
+				if (node.isDependency && meta.modId && isInstalledCheck("", "", "", meta.modId)) {
 					node.skipAlreadyInstalled = true;
 					pushUniqStr(skippedDeps, node.title || meta.name || meta.modId);
 				} else if (node.isDependency) {
@@ -6443,7 +6467,7 @@
 
 		function isModIdSatisfiedForNode(depModId, node) {
 			if (isBuiltinDependency(depModId)) { return true; }
-			if (installedReg.has(depModId)) { return true; }
+			if (isInstalledCheck("", "", "", depModId)) { return true; }
 			if (depSatisfiedReg.has(depModId)) { return true; }
 			if (node && node.modMeta && node.modMeta.allProvidedIds && node.modMeta.allProvidedIds.length) {
 				var selfReg = createModIdRegistry();
@@ -6589,7 +6613,7 @@
 			}
 			for (var ic = 0; ic < incompatibleChecks.length; ic++) {
 				var incId = incompatibleChecks[ic];
-				if (isInstalledCheck(incId, "", "", "")) {
+				if (installedReg.has(incId)) {
 					pushUniqStr(warnings, "Incompatible mod already installed (" + incId + ") for " + parentNode.title);
 				}
 			}
@@ -6638,7 +6662,11 @@
 
 			return exactVerPromise.then(function (exactVer) {
 				var pid = (exactVer && exactVer.projectId) || depProjId;
-				if (!pid) { return null; }
+				if (!pid) {
+					pushUniqStr(missingUnresolved, dep.versionId || dep.fileName || "unknown dependency");
+					pushUniqStr(warnings, "Missing required dependency of " + parentNode.title + " (" + (dep.versionId || dep.fileName || "unknown") + ")");
+					return null;
+				}
 
 				// Check again now that version_id-only dep revealed its projectId
 				if (nodeByPid[pid] || visitedPids[pid]) {
@@ -6649,10 +6677,12 @@
 				}
 
 				if (depth > maxDepth) {
+					pushUniqStr(missingUnresolved, pid);
 					pushUniqStr(warnings, "Dependency depth limit (" + maxDepth + ") reached at " + pid);
 					return null;
 				}
 				if (depNodeList.length >= maxDeps) {
+					pushUniqStr(missingUnresolved, pid);
 					pushUniqStr(warnings, "Dependency count limit (" + maxDeps + ") reached at " + pid);
 					return null;
 				}
@@ -6683,9 +6713,11 @@
 					}
 					var depLoader = meta.projectType === "mod" ? (preferredLoader || "fabric") : "";
 					if (!isLoaderCompatibleProject(meta, depLoader)) {
+						pushUniqStr(missingUnresolved, meta.title || pid);
+						pushUniqStr(warnings, "No compatible loader for required dependency " + (meta.title || pid));
 						return null;
 					}
-					if (isInstalledCheck(meta.id, meta.slug, exactVer ? exactVer.filename : "", "")) {
+					if (isInstalledCheck(meta.id, meta.slug, exactVer ? exactVer.filename : "", "", meta.projectType)) {
 						pushUniqStr(skippedDeps, meta.title || meta.slug || pid);
 						return null;
 					}
@@ -6723,12 +6755,13 @@
 								: defaultMcVersions;
 							var apiRange = (!isFabricApiDep && parentNode.modMeta && parentNode.modMeta.rawDepends) ? lookupRawDependRange(parentNode.modMeta.rawDepends, meta) : undefined;
 							var picked = pickMatchingDepVersion(vlist, parentGvs, depLoader,
-								{ strictMc: meta.projectType === "mod", force263: isPinnedCoreApi, fabricOnly: isFabricApiDep, range: apiRange });
+								{ resourcePack: meta.projectType === "resourcepack", strictMc: meta.projectType === "mod", force263: isPinnedCoreApi, fabricOnly: isFabricApiDep, range: apiRange });
 							if (!picked) {
+								pushUniqStr(missingUnresolved, meta.title || pid);
 								pushUniqStr(warnings, "No compatible " + (depLoader || "file") + " version for Minecraft 26.3 found for dependency " + (meta.title || pid));
 								return null;
 							}
-							if (isInstalledCheck(meta.id, meta.slug, picked.filename, "")) {
+							if (isInstalledCheck(meta.id, meta.slug, picked.filename, "", meta.projectType)) {
 								pushUniqStr(skippedDeps, meta.title || meta.slug || pid);
 								return null;
 							}
@@ -6779,6 +6812,7 @@
 				return processNode(childNode);
 			}, function (err) {
 				if (err && err._impossibleMod) { throw err; }
+				pushUniqStr(missingUnresolved, depProjId || dep.versionId || parentNode.title);
 				pushUniqStr(warnings, "Dependency lookup failed: " + String(err && err.message ? err.message : err));
 			});
 		}
@@ -6868,10 +6902,12 @@
 				return Promise.resolve();
 			}
 			if (depth > maxDepth) {
+				pushUniqStr(missingUnresolved, depModId);
 				pushUniqStr(warnings, "Dependency depth limit (" + maxDepth + ") reached for '" + depModId + "'");
 				return Promise.resolve();
 			}
 			if (depNodeList.length >= maxDeps) {
+				pushUniqStr(missingUnresolved, depModId);
 				pushUniqStr(warnings, "Dependency count limit (" + maxDeps + ") reached for '" + depModId + "'");
 				return Promise.resolve();
 			}
@@ -7068,6 +7104,7 @@
 			}, function (err) {
 				visitedModIds[lookupFlat] = "missed";
 				if (err && err._impossibleMod) { throw err; }
+				pushUniqStr(missingUnresolved, depModId);
 				pushUniqStr(warnings, "Fallback lookup failed for '" + depModId + "': " + String(err && err.message ? err.message : err));
 			});
 		}
@@ -7186,6 +7223,7 @@
 			incompatibleDeps: incompatibleDeps,
 			warnings: warnings,
 			missingUnresolved: missingUnresolved,
+			requiredInstalled: requiredInstalled,
 			defaultMcVersions: defaultMcVersions,
 			preferredLoader: preferredLoader,
 			emitProg: emitProg,
@@ -7207,7 +7245,9 @@
 		var rootServerSide = String((opts && opts.serverSide) || "");
 		var rootVersionId = String((opts && opts.versionId) || "");
 		var preferredLoader = String((opts && opts.loader) || (rootType === "mod" ? "fabric" : ""));
-		var inspectJars = (opts && opts.inspectJars !== undefined) ? !!opts.inspectJars : (rootType === "mod");
+		// Only mod nodes are inspected, including transitive dependencies of packs.
+		var inspectJars = !opts || opts.inspectJars !== false;
+		if (rootType === "resourcepack") { preferredLoader = ""; }
 		var allowImpossible = !!(opts && opts.allowImpossible === true);
 
 		if (!allowImpossible && rootType === "mod") {
@@ -7301,7 +7341,7 @@
 				var strictRootMc = (rootType === "mod" && (preferredLoader === "fabric" || preferredLoader === "quilt"));
 				var rootPickOpts = strictRootMc
 					? { strictMc: true, force263: isRootFabricApi, fabricOnly: isRootFabricApi }
-					: null;
+					: { resourcePack: rootType === "resourcepack" };
 				var picked = pickMatchingDepVersion(list, session.defaultMcVersions, preferredLoader, rootPickOpts);
 				var pickedHas263 = !!(picked && Array.isArray(picked.gameVersions) && picked.gameVersions.some(is263FamilyVersion));
 				if (strictRootMc && preferredLoader === "fabric" && !isRootFabricApi && (!picked || !pickedHas263)) {
@@ -7409,6 +7449,8 @@
 					optionalDeps: session.optionalDeps,
 					incompatibleDeps: session.incompatibleDeps,
 					warnings: session.warnings,
+					missingUnresolved: session.missingUnresolved,
+					requiredInstalled: session.requiredInstalled,
 					dependencyNames: depNames,
 					summaryText: summaryText,
 					cycles: topo.cycles,

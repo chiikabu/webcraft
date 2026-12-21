@@ -85,6 +85,11 @@
     "insert": ""
   },
   {
+    "start": 14263,
+    "delete": 0,
+    "insert": "   public static java.util.function.@Nullable BiPredicate<List<String>, List<String>> web263PacksChanged;\n"
+  },
+  {
     "start": 24658,
     "delete": 23,
     "insert": "this.web263RequestLevelRebuild"
@@ -232,7 +237,7 @@
   {
     "start": 58973,
     "delete": 0,
-    "insert": "boolean implicitVanillaOnly = oldPacks.isEmpty() && newPacks.size() == 1 && \"vanilla\".equals(newPacks.get(0));\n      boolean packsChanged = !newPacks.equals(oldPacks) && !implicitVanillaOnly;\n      "
+    "insert": "boolean implicitVanillaOnly = oldPacks.isEmpty() && newPacks.size() == 1 && \"vanilla\".equals(newPacks.get(0));\n      boolean filesChanged = web263PacksChanged != null && web263PacksChanged.test(oldPacks, newPacks);\n      boolean packsChanged = filesChanged || (!newPacks.equals(oldPacks) && !implicitVanillaOnly);\n      "
   },
   {
     "start": 59003,
@@ -463,6 +468,16 @@
     "start": 87989,
     "delete": 18,
     "insert": "getEffectiveClientRenderDistance"
+  },
+  {
+    "start": 90075,
+    "delete": 0,
+    "insert": [
+      {
+        "copy": 90093,
+        "length": 40
+      }
+    ]
   },
   {
     "start": 90193,

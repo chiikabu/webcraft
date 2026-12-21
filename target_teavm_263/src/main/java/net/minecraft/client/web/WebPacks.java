@@ -2,13 +2,41 @@
 
 package net.minecraft.client.web;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.google.gson.Strictness;
+import com.google.gson.stream.JsonReader;
+import com.google.gson.stream.JsonToken;
+import com.mojang.serialization.JsonOps;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.IOException;
+import java.io.StringReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.zip.CRC32;
+import java.util.zip.DataFormatException;
+import java.util.zip.Inflater;
+import java.util.zip.ZipEntry;
+import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.Options;
+import net.minecraft.client.gui.screens.packs.PackSelectionScreen;
+import net.minecraft.client.web.mods.ModrinthClient;
+import net.minecraft.client.web.mods.WebMods;
+import net.minecraft.server.packs.FilePackResources;
+import net.minecraft.server.packs.OverlayMetadataSection;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.metadata.pack.PackMetadataSection;
 import net.minecraft.server.packs.repository.PackRepository;
 import org.jspecify.annotations.Nullable;
 import org.teavm.jso.JSBody;
@@ -21,23 +49,29 @@ public final class WebPacks {
 	private static final String FILE_PACK_PREFIX = "file/";
 	private static final List<String> pendingInstalledPackIds = new ArrayList<>();
 
+	private static final Map<String, Long> modified = new HashMap<>();
+	private static long revision;
+	private static boolean writing;
+	private static final java.util.ArrayDeque<Runnable> queued = new java.util.ArrayDeque<>();
+
 	private WebPacks() {
 	}
 
 	public static void install() {
-		installFileInput(WebPacks::accept, net.minecraft.client.web.mods.WebMods::beginBatch, net.minecraft.client.web.mods.WebMods::endBatch);
-		net.minecraft.client.gui.screens.packs.PackSelectionScreen.openPackFolderOverride = WebPacks::choosePack;
-		net.minecraft.client.gui.screens.packs.PackSelectionScreen.openPackFolderTitleOverride =
+		Options.web263PacksChanged = WebPacks::selectionChanged;
+		installFileInput(WebPacks::accept, WebMods::beginBatch, WebMods::endBatch);
+		PackSelectionScreen.openPackFolderOverride = WebPacks::choosePack;
+		PackSelectionScreen.openPackFolderTitleOverride =
 			net.minecraft.network.chat.Component.literal("Add Pack...");
-		net.minecraft.client.gui.screens.packs.PackSelectionScreen.canBrowseModrinthOverride = WebPacks::isResourcePackDir;
-		net.minecraft.client.gui.screens.packs.PackSelectionScreen.browseModrinthOverride = WebPacks::openModrinthBrowser;
-		net.minecraft.client.gui.screens.packs.PackSelectionScreen.isPackRemovableOverride = WebPacks::isRemovablePack;
-		net.minecraft.client.gui.screens.packs.PackSelectionScreen.removePackOverride = WebPacks::removePack;
-		net.minecraft.client.gui.screens.packs.PackSelectionScreen.drainPendingInstalledPacksOverride = WebPacks::drainPendingInstalledPacks;
+		PackSelectionScreen.canBrowseModrinthOverride = WebPacks::isResourcePackDir;
+		PackSelectionScreen.browseModrinthOverride = WebPacks::openModrinthBrowser;
+		PackSelectionScreen.isPackRemovableOverride = WebPacks::isRemovablePack;
+		PackSelectionScreen.removePackOverride = WebPacks::removePack;
+		PackSelectionScreen.drainPendingInstalledPacksOverride = WebPacks::drainPendingInstalledPacks;
 		WebWorlds.install();
 		CreditsScreen.install();
 		net.minecraft.client.web.shaderpack.ShaderPacks.install();
-		net.minecraft.client.web.mods.WebMods.install();
+		WebMods.install();
 		net.minecraft.client.gui.screens.TitleScreen.modsScreen = net.minecraft.client.web.mods.ModsScreen::create;
 		net.minecraft.client.gui.screens.PauseScreen.modsScreen = net.minecraft.client.web.mods.ModsScreen::create;
 	}
@@ -57,7 +91,7 @@ public final class WebPacks {
 		return DIR.equals(p);
 	}
 
-	public static void openModrinthBrowser(final net.minecraft.client.gui.screens.packs.PackSelectionScreen parent) {
+	public static void openModrinthBrowser(final PackSelectionScreen parent) {
 		Minecraft minecraft = Minecraft.getInstance();
 		if (minecraft == null || parent == null || !isResourcePackDir(parent.packDir())) {
 			return;
@@ -147,54 +181,77 @@ public final class WebPacks {
 		if (rel == null) {
 			return false;
 		}
-		File target = new File(packDir.toFile(), rel);
-		boolean deleted = deleteRecursive(target);
-		if (!deleted && target.exists()) {
-			System.out.println("[26.3-web] could not remove pack " + rel + " from " + packDir);
-			toast("Could not remove pack", rel);
+		if (isResourcePackDir(packDir)) return removeResourcePack(rel, false);
+		if (deleteRecursive(new File(packDir.toFile(), rel))) return true;
+		toast("Could not remove pack", rel);
+		return false;
+	}
+
+	public static boolean removeResourcePack(final @Nullable String filename, final boolean reloadRepository) {
+		String id = FILE_PACK_PREFIX + filename;
+		if (filename == null || removableFileName(id) == null) return false;
+		if (writing) {
+			toast("Still saving packs", "Please try removing " + filename + " again.");
 			return false;
 		}
-		pendingInstalledPackIds.remove(packId);
-		if (isResourcePackDir(packDir)) {
-			net.minecraft.client.web.mods.ModrinthClient.forgetInstalled("", rel);
+		File target = new File(DIR, filename);
+		if (!target.exists()) return false;
+		Minecraft mc = Minecraft.getInstance();
+		PackRepository repo = mc.getResourcePackRepository();
+		List<String> before = List.copyOf(repo.getSelectedIds());
+		byte[] previous = target.isFile() ? WebSaves.readFile(target.getPath()) : null;
+		if ((target.isFile() && previous == null) || !deleteRecursive(target)) {
+			toast("Could not remove pack", filename);
+			return false;
 		}
-		System.out.println("[26.3-web] removed pack " + rel + " from " + packDir);
+		writing = true;
+		persist(ok -> {
+			try {
+				if (!ok) {
+					if (previous != null) {
+						String error = restore(repo, before, target, previous, null, null);
+						PackSelectionScreen screen = openPackScreen();
+						if (screen != null && isResourcePackDir(screen.packDir())) {
+							if (before.contains(id)) pendingInstalledPackIds.add(id);
+							screen.reload();
+						}
+						toast("Could not save pack removal", error == null ? filename : error);
+					} else {
+						toast("Could not save pack removal", filename);
+					}
+					return;
+				}
+				pendingInstalledPackIds.remove(id);
+				modified.remove(id);
+				capabilities.remove(id);
+				ModrinthClient.forgetInstalled("", filename);
+				if (reloadRepository) {
+					repo.reload();
+					if (before.contains(id)) mc.options.updateResourcePacks(repo);
+				}
+			} finally {
+				nextWrite();
+			}
+		});
 		return true;
 	}
 
-	/** Delete a user resource pack directly from {@code /resourcepacks} by filename, optionally updating active selection. */
-	public static boolean removeResourcePack(final @Nullable String filename, final boolean reloadRepository) {
-		if (filename == null || filename.isEmpty()
-				|| filename.indexOf('/') >= 0 || filename.indexOf('\\') >= 0
-				|| ".".equals(filename) || "..".equals(filename)
-				|| filename.startsWith("__mcweb_mod_")) {
-			return false;
+	private static void persist(Consumer<Boolean> done) {
+		boolean[] delivered = {false};
+		try {
+			WebSaves.flushFinal(true, ok -> {
+				delivered[0] = true;
+				done.accept(ok);
+			});
+		} catch (RuntimeException failure) {
+			if (delivered[0]) throw failure;
+			done.accept(false);
 		}
-		File target = new File(DIR + "/" + filename);
-		if (!target.exists()) {
-			return false;
-		}
-		boolean deleted = deleteRecursive(target);
-		if (!deleted && target.exists()) {
-			return false;
-		}
-		String id = FILE_PACK_PREFIX + filename;
-		pendingInstalledPackIds.remove(id);
-		net.minecraft.client.web.mods.ModrinthClient.forgetInstalled("", filename);
-		if (reloadRepository) {
-			Minecraft minecraft = Minecraft.getInstance();
-			if (minecraft != null) {
-				PackRepository repository = minecraft.getResourcePackRepository();
-				repository.reload();
-				List<String> selected = new ArrayList<>(repository.getSelectedIds());
-				if (selected.removeIf(s -> id.equalsIgnoreCase(s))) {
-					repository.setSelected(selected);
-					minecraft.options.updateResourcePacks(repository);
-				}
-			}
-		}
-		System.out.println("[26.3-web] removed resource pack " + filename + " from " + DIR);
-		return true;
+	}
+
+	private static void nextWrite() {
+		writing = false;
+		if (!queued.isEmpty()) queued.removeFirst().run();
 	}
 
 	private static boolean deleteRecursive(final File file) {
@@ -212,147 +269,195 @@ public final class WebPacks {
 		return file.delete();
 	}
 
-	/** Install and enable a resource pack zip directly from raw bytes (e.g., downloaded from Modrinth). Returns null on success or an error message. */
-	public static String installResourcePack(final String filename, final byte[] bytes) {
-		return installResourcePack(filename, bytes, null);
+	public static boolean enableResourcePack(String file) {
+		String id = FILE_PACK_PREFIX + file;
+		if (removableFileName(id) == null) return false;
+		Minecraft mc = Minecraft.getInstance();
+		PackRepository repo = mc.getResourcePackRepository();
+		if (!repo.getSelectedIds().contains(id)) {
+			repo.reload();
+			if (!repo.addPack(id) || !repo.getSelectedIds().contains(id)) return false;
+			if (!pendingInstalledPackIds.contains(id)) pendingInstalledPackIds.add(id);
+			mc.options.updateResourcePacks(repo);
+		}
+		return true;
 	}
 
-	/** Install and enable a resource pack zip, optionally replacing an older superseded filename atomically after write. */
-	public static String installResourcePack(final String filename, final byte[] bytes, final @Nullable String supersedeFilename) {
-		String name = sanitizeFilename(filename);
-		String problem = whyNotAPack(bytes);
-		if (SHADER_PACK.equals(problem)) {
-			String err = net.minecraft.client.web.shaderpack.ShaderPacks.accept(filename, bytes);
-			if (err == null) {
-				toast("Added shader pack " + filename, "Turn it on in Options > Video Settings > Shader Packs.");
+	public static boolean needsEntityFeatures(String file) {
+		String id = FILE_PACK_PREFIX + file;
+		if (removableFileName(id) == null) return false;
+		Capabilities features = capabilities.get(id);
+		if (features == null) {
+			try {
+				features = inspect(WebSaves.readFile(DIR + "/" + file), PackType.CLIENT_RESOURCES, false);
+				capabilities.put(id, features);
+			} catch (IOException | RuntimeException ignored) {
+				return false;
 			}
-			return err;
 		}
-		if (problem != null) {
-			toast("Could not add " + filename, problem);
-			return problem;
+		return features.needsFeatures();
+	}
+
+	/** A null error is delivered only after discovery, selection and durable storage succeed. */
+	public static void installResourcePack(String filename, byte[] bytes, @Nullable String supersede,
+			BiConsumer<@Nullable String, Capabilities> done) {
+		installZip(sanitizeFilename(filename), bytes, supersede, null, done);
+	}
+
+	private static void installZip(String name, byte[] bytes, @Nullable String supersede,
+			@Nullable PackSelectionScreen screen, BiConsumer<@Nullable String, Capabilities> done) {
+		if (writing) {
+			queued.addLast(() -> installZip(name, bytes, supersede, screen, done));
+			return;
 		}
+		Minecraft mc = Minecraft.getInstance();
+		String id = FILE_PACK_PREFIX + name;
+		if (mc == null || mc.getResourcePackRepository() == null || removableFileName(id) == null) {
+			done.accept("Cannot install pack " + name, NONE);
+			return;
+		}
+		Capabilities features;
+		try {
+			features = inspect(bytes);
+		} catch (IOException | RuntimeException invalid) {
+			done.accept(invalid.getMessage() == null ? "Invalid resource pack" : invalid.getMessage(), NONE);
+			return;
+		}
+		PackRepository repo = mc.getResourcePackRepository();
+		List<String> before = List.copyOf(repo.getSelectedIds());
+		String oldId = FILE_PACK_PREFIX + supersede;
+		int index = supersede == null || removableFileName(oldId) == null ? -1 : before.indexOf(oldId);
+		List<String> selected = new ArrayList<>(before);
+		File target = new File(DIR, name);
+		File old = supersede != null && !name.equals(supersede) && removableFileName(oldId) != null
+			? new File(DIR, supersede) : null;
+		if (target.isDirectory() || (old != null && (target.exists() || old.isDirectory()))) {
+			done.accept("Another pack already uses " + name, NONE);
+			return;
+		}
+		byte[] previous = target.exists() ? WebSaves.readFile(target.getPath()) : null;
+		byte[] replaced = old != null && old.exists() ? WebSaves.readFile(old.getPath()) : null;
+		if ((target.exists() && previous == null) || (old != null && old.exists() && replaced == null)) {
+			done.accept("Could not back up the previous resource pack", NONE);
+			return;
+		}
+		if (index >= 0) selected.set(index, id);
+		else if (screen == null && !selected.contains(id)) selected.add(id);
+		writing = true;
 		try {
 			WebSaves.mkdirs(DIR);
-			WebSaves.writeFile(DIR + "/" + name, bytes);
-		} catch (Throwable e) {
-			toast("Could not add " + filename, "The browser refused to store it (out of space?)");
-			return "Storage write failed";
+			WebSaves.writeFile(target.getPath(), bytes);
+			if (replaced != null && !old.delete()) throw new IOException("Could not replace " + supersede);
+			repo.reload();
+			if (!repo.getAvailableIds().contains(id)) throw new IOException("Pack discovery failed for " + name);
+			repo.setSelected(selected);
+			if (!List.copyOf(repo.getSelectedIds()).equals(selected)) throw new IOException("Pack selection failed for " + name);
+		} catch (Throwable failure) {
+			String rollback = restore(repo, before, target, previous, old, replaced);
+			nextWrite();
+			done.accept("Install failed: " + failure.getMessage() + (rollback == null ? "" : ". " + rollback), NONE);
+			return;
 		}
-		String supersededId = null;
-		if (supersedeFilename != null && !supersedeFilename.isEmpty()
-				&& !supersedeFilename.equalsIgnoreCase(name)
-				&& supersedeFilename.indexOf('/') < 0 && supersedeFilename.indexOf('\\') < 0
-				&& !".".equals(supersedeFilename) && !"..".equals(supersedeFilename)
-				&& !supersedeFilename.startsWith("__mcweb_mod_")) {
-			File oldFile = new File(DIR + "/" + supersedeFilename);
-			if (oldFile.exists()) {
-				deleteRecursive(oldFile);
+		persist(ok -> {
+			try {
+				if (!ok) {
+					String rollback = restore(repo, before, target, previous, old, replaced);
+					done.accept("IndexedDB could not save " + name + (rollback == null ? "" : ". " + rollback), NONE);
+					return;
+				}
+				if (old != null) {
+					pendingInstalledPackIds.remove(oldId);
+					modified.remove(oldId);
+					capabilities.remove(oldId);
+				}
+				capabilities.put(id, features);
+				modified.put(id, ++revision);
+				if (screen != null && screen == openPackScreen()) {
+					screen.reload();
+				} else {
+					if (!pendingInstalledPackIds.contains(id)) pendingInstalledPackIds.add(id);
+					mc.options.updateResourcePacks(repo);
+				}
+				ModrinthClient.bumpInstallRevision();
+				done.accept(null, features);
+			} finally {
+				nextWrite();
 			}
-			supersededId = FILE_PACK_PREFIX + supersedeFilename;
-			pendingInstalledPackIds.remove(supersededId);
+		});
+	}
+
+	private static @Nullable String restore(PackRepository repo, List<String> before, File target,
+			byte @Nullable [] previous, @Nullable File old, byte @Nullable [] replaced) {
+		try {
+			if (replaced != null) WebSaves.writeFile(old.getPath(), replaced);
+			if (previous != null) WebSaves.writeFile(target.getPath(), previous);
+			else if (target.exists() && !target.delete()) throw new IOException("Cannot delete incomplete ZIP");
+			repo.reload();
+			repo.setSelected(before);
+			WebSaves.flush();
+			if (!List.copyOf(repo.getSelectedIds()).equals(before)) return "Could not restore pack selection";
+			return null;
+		} catch (Throwable failure) {
+			return "Rollback failed: " + failure.getMessage();
 		}
-		System.out.println("[26.3-web] added pack " + name + " to " + DIR + " (" + bytes.length + " bytes)");
-		String id = FILE_PACK_PREFIX + name;
-		if (!pendingInstalledPackIds.contains(id)) {
-			pendingInstalledPackIds.add(id);
-		}
-		Minecraft minecraft = Minecraft.getInstance();
-		if (minecraft != null) {
-			PackRepository repository = minecraft.getResourcePackRepository();
-			repository.reload();
-			if (repository.getAvailableIds().contains(id)) {
-				List<String> selected = new ArrayList<>(repository.getSelectedIds());
-				int replaceIdx = -1;
-				final String supersededToDrop = supersededId;
-				if (supersededToDrop != null) {
-					for (int i = 0; i < selected.size(); i++) {
-						if (supersededToDrop.equalsIgnoreCase(selected.get(i))) {
-							replaceIdx = i;
-							break;
-						}
-					}
-					selected.removeIf(s -> supersededToDrop.equalsIgnoreCase(s));
-				}
-				if (!selected.contains(id)) {
-					if (replaceIdx >= 0 && replaceIdx <= selected.size()) {
-						selected.add(replaceIdx, id);
-					} else {
-						selected.add(id);
-					}
-				}
-				repository.setSelected(selected);
-				List<String> previous = List.copyOf(minecraft.options.resourcePacks);
-				minecraft.options.updateResourcePacks(repository);
-				if (previous.equals(minecraft.options.resourcePacks)) {
-					minecraft.reloadResourcePacks();
-				}
+	}
+
+	private static boolean selectionChanged(List<String> before, List<String> selected) {
+		boolean changed = false;
+		boolean needsFeatures = false;
+		for (String id : selected) {
+			String name = removableFileName(id);
+			if (name == null) continue;
+			boolean updated = modified.remove(id) != null;
+			changed |= updated;
+			if (updated || !before.contains(id)) {
+				needsFeatures |= needsEntityFeatures(name);
 			}
-			toast("Installed resource pack", name);
 		}
-		net.minecraft.client.web.mods.ModrinthClient.bumpInstallRevision();
-		return null;
+		if (needsFeatures && !ModrinthClient.isInstallInProgress()) notifyLocalFeatures();
+		return changed;
+	}
+
+	private static void notifyLocalFeatures() {
+		ModrinthClient.enableEntityFeatures();
+		if (!ModrinthClient.entityFeaturesRunning()) {
+			toast("Custom Entity Models / Fresh Animations", ModrinthClient.entityFeatureNotice());
+		}
 	}
 
 	private static void accept(final String filename, final Int8Array data) {
-		String name = sanitize(filename);
 		byte[] bytes = data.copyToJavaArray();
-		if (net.minecraft.client.web.mods.WebMods.looksLikeMod(filename, bytes)) {
-			net.minecraft.client.web.mods.WebMods.accept(filename, bytes);
+		if (WebMods.looksLikeMod(filename, bytes)) {
+			WebMods.accept(filename, bytes);
 			return;
 		}
-		String problem = whyNotAPack(bytes);
-		if (SHADER_PACK.equals(problem)) {
-			if (net.minecraft.client.web.shaderpack.ShaderPacks.accept(filename, bytes) == null) {
-				net.minecraft.client.web.mods.ModrinthClient.bumpInstallRevision();
-				toast("Added shader pack " + filename, "Turn it on in Options > Video Settings > Shader Packs.");
+		String name = sanitizeFilename(filename);
+		PackSelectionScreen screen = openPackScreen();
+		if (screen != null && !isResourcePackDir(screen.packDir())) {
+			try {
+				inspect(bytes, PackType.SERVER_DATA, true);
+				String dir = screen.packDir().toString();
+				WebSaves.mkdirs(dir);
+				WebSaves.writeFile(dir + "/" + name, bytes);
+				screen.reload();
+			} catch (IOException | RuntimeException failure) {
+				toast("Could not add " + name, String.valueOf(failure.getMessage()));
 			}
 			return;
 		}
-		if (problem != null) {
-			System.out.println("[26.3-web] " + filename + " was not added: " + problem);
-			toast("Could not add " + filename, problem);
-			return;
-		}
-		net.minecraft.client.gui.screens.packs.PackSelectionScreen screen = openPackScreen();
-		String dir = screen == null ? DIR : screen.packDir().toString();
-		try {
-			WebSaves.mkdirs(dir);
-			WebSaves.writeFile(dir + "/" + name, bytes);
-		} catch (Throwable e) {
-			System.out.println("[26.3-web] could not store pack " + name + ": " + e);
-			toast("Could not add " + filename, "The browser refused to store it (out of space?)");
-			return;
-		}
-		System.out.println("[26.3-web] added pack " + name + " to " + dir + " (" + bytes.length + " bytes)");
-		net.minecraft.client.web.mods.ModrinthClient.bumpInstallRevision();
-
-		if (screen != null) {
-			screen.reload();
-			return;
-		}
-
-		Minecraft minecraft = Minecraft.getInstance();
-		if (minecraft == null) {
-			return;
-		}
-		PackRepository repository = minecraft.getResourcePackRepository();
-		repository.reload();
-		String id = "file/" + name;
-		if (!repository.getAvailableIds().contains(id)) {
-			System.out.println("[26.3-web] " + name + " has no valid pack.mcmeta; left disabled");
-			return;
-		}
-		java.util.List<String> selected = new java.util.ArrayList<>(repository.getSelectedIds());
-		if (!selected.contains(id)) {
-			selected.add(id);
-		}
-		repository.setSelected(selected);
-		java.util.List<String> previous = java.util.List.copyOf(minecraft.options.resourcePacks);
-		minecraft.options.updateResourcePacks(repository);
-		if (previous.equals(minecraft.options.resourcePacks)) {
-			minecraft.reloadResourcePacks();
-		}
+		installZip(name, bytes, null, screen, (error, features) -> {
+			if (SHADER_PACK.equals(error)) {
+				if (net.minecraft.client.web.shaderpack.ShaderPacks.accept(filename, bytes) == null) {
+					ModrinthClient.bumpInstallRevision();
+					toast("Added shader pack " + filename, "Turn it on in Options > Video Settings > Shader Packs.");
+				}
+			} else if (error != null) {
+				toast("Could not add " + filename, error);
+			} else {
+				ModrinthClient.forgetInstalled("", name);
+				if (screen != null && features.needsFeatures()) notifyLocalFeatures();
+			}
+		});
 	}
 
 	private static void toast(final String title, final String message) {
@@ -369,62 +474,171 @@ public final class WebPacks {
 
 	private static final String SHADER_PACK = "This is an OptiFine/Iris shader pack. Add it in Video Settings > Shader Packs.";
 
-	static String whyNotAPack(final byte[] zip) {
-		java.util.List<String> names = zipEntryNames(zip);
-		if (names == null) {
-			return "Not a .zip file. Packs must be zipped.";
+	public record Capabilities(boolean needsEmf, boolean needsEtf) {
+		public boolean needsFeatures() {
+			return needsEmf || needsEtf;
 		}
-		if (names.isEmpty()) {
-			return null;
-		}
-		if (names.contains("pack.mcmeta")
-			|| !net.minecraft.server.packs.FilePackResources.findRootPrefix(names).isEmpty()) {
-			return null;
-		}
-		if (net.minecraft.client.web.shaderpack.ShaderPack.findRoot(names) != null) {
-			return SHADER_PACK;
-		}
-		for (String name : names) {
-			if (name.equals("fabric.mod.json") || name.equals("META-INF/mods.toml") || name.endsWith(".class")) {
-				return "This is a mod, not a pack.";
-			}
-			if (name.equals("manifest.json")) {
-				return "This is a Bedrock Edition pack. Only Java Edition packs work here.";
-			}
-		}
-		return "No pack.mcmeta inside the .zip.";
 	}
 
-	private static java.util.List<String> zipEntryNames(final byte[] zip) {
-		int end = -1;
-		for (int i = zip.length - 22, stop = Math.max(0, zip.length - 22 - 65535); i >= stop; i--) {
-			if (zip[i] == 0x50 && zip[i + 1] == 0x4b && zip[i + 2] == 5 && zip[i + 3] == 6) {
-				end = i;
-				break;
+	private static final Capabilities NONE = new Capabilities(false, false);
+	private static final Map<String, Capabilities> capabilities = new HashMap<>();
+
+	private static Capabilities detect(Iterable<String> names, String prefix, List<String> overlays) {
+		boolean cem = false, etf = false;
+		for (String name : names) {
+			if (!name.startsWith(prefix)) continue;
+			String path = name.substring(prefix.length());
+			int slash = path.indexOf('/');
+			if (slash > 0 && overlays.contains(path.substring(0, slash))) path = path.substring(slash + 1);
+			if (!path.startsWith("assets/")) continue;
+			int ns = path.indexOf('/', 7);
+			if (ns <= 7) continue;
+			path = path.substring(ns + 1);
+			cem |= path.startsWith("optifine/cem/") && (path.endsWith(".jem") || path.endsWith(".jpm"));
+			etf |= path.startsWith("optifine/random/entity/") || path.equals("optifine/emissive.properties")
+				|| (path.startsWith("textures/entity/") && path.endsWith("_e.png"));
+			if (cem && etf) break;
+		}
+		return new Capabilities(cem, etf);
+	}
+
+	public static Capabilities inspect(byte[] zip) throws IOException {
+		return inspect(zip, PackType.CLIENT_RESOURCES, true);
+	}
+
+	private static Capabilities inspect(byte[] zip, PackType type, boolean verifyAll) throws IOException {
+		Map<String, Integer> entries = directory(zip);
+		String root = FilePackResources.findRootPrefix(entries.keySet());
+		if (root == null) {
+			if (net.minecraft.client.web.shaderpack.ShaderPack.findRoot(entries.keySet()) != null) {
+				throw new IOException(SHADER_PACK);
+			}
+			if (entries.containsKey("manifest.json")) throw new IOException("Bedrock packs are unsupported.");
+			if (entries.containsKey("fabric.mod.json") || entries.containsKey("META-INF/mods.toml")) {
+				throw new IOException("This is a mod, not a pack.");
+			}
+			if (entries.keySet().stream().anyMatch(name -> name.endsWith(".class"))) {
+				throw new IOException("This is a mod, not a pack.");
+			}
+			throw new IOException("Expected one unambiguous pack.mcmeta in the ZIP.");
+		}
+		String prefix = root.isEmpty() ? "" : root + "/";
+		String metadata = prefix + "pack.mcmeta";
+		ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+		byte[] scratch = new byte[32768];
+		checkEntry(zip, entries.get(metadata), scratch, bytes);
+		List<String> overlays;
+		try (JsonReader reader = new JsonReader(new StringReader(bytes.toString(StandardCharsets.UTF_8)))) {
+			reader.setStrictness(Strictness.STRICT);
+			JsonObject json = JsonParser.parseReader(reader).getAsJsonObject();
+			if (reader.peek() != JsonToken.END_DOCUMENT || !json.has("pack") || !json.get("pack").isJsonObject()) {
+				throw new IOException("Invalid pack.mcmeta pack section");
+			}
+			PackMetadataSection.forPackType(type).codec().parse(JsonOps.INSTANCE, json.get("pack")).getOrThrow();
+			overlays = json.has("overlays")
+				? OverlayMetadataSection.codecForPackType(type).parse(JsonOps.INSTANCE, json.get("overlays"))
+					.getOrThrow().overlaysForVersion(SharedConstants.getCurrentVersion().packVersion(type))
+				: List.of();
+		} catch (RuntimeException malformed) {
+			throw new IOException("Invalid pack.mcmeta: " + malformed.getMessage(), malformed);
+		}
+		if (verifyAll) {
+			for (var entry : entries.entrySet()) {
+				if (!entry.getKey().equals(metadata)) checkEntry(zip, entry.getValue(), scratch, null);
 			}
 		}
-		if (end < 0) {
-			return null;
-		}
+		return detect(entries.keySet(), prefix, overlays);
+	}
+
+	// Match the browser ZipFile reader's central-directory offsets. A streaming ZIP
+	// read alone would also accept missing directories and stale central records.
+	private static Map<String, Integer> directory(byte[] zip) throws IOException {
+		if (zip == null) throw new IOException("Missing ZIP data");
+		int end = zip.length - 22;
+		int stop = Math.max(0, end - 65535);
+		while (end >= stop && (u32(zip, end) != 0x06054b50L || end + 22 + u16(zip, end + 20) != zip.length)) end--;
+		if (end < stop) throw new IOException("Missing ZIP directory");
 		int count = u16(zip, end + 10);
-		long offset = u32(zip, end + 16);
-		java.util.List<String> names = new java.util.ArrayList<>();
-		if (count == 0xFFFF || offset == 0xFFFFFFFFL) {
-			return names;
-		}
-		int at = (int) offset;
+		long start = u32(zip, end + 16);
+		if (count == 0 || count == 65535 || u32(zip, end + 4) != 0 || count != u16(zip, end + 8)
+				|| start + u32(zip, end + 12) != end) throw new IOException("Invalid or unsupported ZIP directory");
+		Map<String, Integer> entries = new LinkedHashMap<>();
+		int at = (int)start;
+		long total = 0;
 		for (int i = 0; i < count; i++) {
-			if (at < 0 || at + 46 > zip.length || u32(zip, at) != 0x02014b50L) {
-				return new java.util.ArrayList<>();
+			if (at > end - 46 || u32(zip, at) != 0x02014b50L) throw new IOException("Invalid ZIP entry");
+			int length = u16(zip, at + 28);
+			long next = at + 46L + length + u16(zip, at + 30) + u16(zip, at + 32);
+			int method = u16(zip, at + 10);
+			if (method != ZipEntry.STORED && method != ZipEntry.DEFLATED) {
+				throw new IOException("Unsupported ZIP compression method " + method);
 			}
-			int nameLength = u16(zip, at + 28);
-			if (at + 46 + nameLength > zip.length) {
-				return new java.util.ArrayList<>();
+			if ((u16(zip, at + 8) & 1) != 0) throw new IOException("Encrypted ZIP files are unsupported");
+			long offset = u32(zip, at + 42);
+			int local = (int)offset;
+			if (next > end || length == 0 || offset + 30 + length > start || u32(zip, local) != 0x04034b50L
+					|| u16(zip, local + 6) != u16(zip, at + 8) || u16(zip, local + 8) != method
+					|| u16(zip, local + 26) != length || offset + 30 + length + u16(zip, local + 28) + u32(zip, at + 20) > start) {
+				throw new IOException("Invalid ZIP local header");
 			}
-			names.add(new String(zip, at + 46, nameLength, java.nio.charset.StandardCharsets.UTF_8));
-			at += 46 + nameLength + u16(zip, at + 30) + u16(zip, at + 32);
+			for (int k = 0; k < length; k++) {
+				if (zip[local + 30 + k] != zip[at + 46 + k]) throw new IOException("Inconsistent ZIP paths");
+			}
+			if ((u16(zip, at + 8) & 8) == 0 && (u32(zip, local + 14) != u32(zip, at + 16)
+					|| u32(zip, local + 18) != u32(zip, at + 20) || u32(zip, local + 22) != u32(zip, at + 24))) {
+				throw new IOException("Inconsistent ZIP sizes or CRC");
+			}
+			String name = new String(zip, at + 46, length, StandardCharsets.UTF_8).replace('\\', '/');
+			if (name.startsWith("/") || name.contains("//") || name.indexOf('\0') >= 0
+					|| ("/" + name + "/").contains("/../") || entries.put(name, at) != null) {
+				throw new IOException("Unsafe or duplicate ZIP path");
+			}
+			total += u32(zip, at + 24);
+			if (total > 1024L * 1024 * 1024) throw new IOException("Expanded pack exceeds 1 GiB");
+			at = (int)next;
 		}
-		return names;
+		if (at != end) throw new IOException("Inconsistent ZIP directory length");
+		return entries;
+	}
+
+	private static void checkEntry(byte[] zip, int at, byte[] scratch, @Nullable ByteArrayOutputStream metadata) throws IOException {
+		int local = (int)u32(zip, at + 42);
+		int data = local + 30 + u16(zip, local + 26) + u16(zip, local + 28);
+		int compressed = (int)u32(zip, at + 20);
+		int size = (int)u32(zip, at + 24);
+		if (metadata != null && size > 4 * 1024 * 1024) throw new IOException("pack.mcmeta exceeds 4 MiB");
+		CRC32 crc = new CRC32();
+		if (u16(zip, at + 10) == ZipEntry.STORED) {
+			if (size != compressed) throw new IOException("Invalid stored ZIP length");
+			crc.update(zip, data, size);
+			if (metadata != null) metadata.write(zip, data, size);
+		} else {
+			Inflater inflater = new Inflater(true);
+			try {
+				inflater.setInput(zip, data, compressed);
+				boolean padded = false;
+				int remaining = size;
+				while (!inflater.finished()) {
+					int n = inflater.inflate(scratch);
+					if (n == 0 && !inflater.finished()) {
+						// Raw DEFLATE may need a final zero byte, as in TeaVM's TZipFile.
+						if (padded || !inflater.needsInput()) throw new IOException("Truncated ZIP entry");
+						inflater.setInput(new byte[1]);
+						padded = true;
+						continue;
+					}
+					if ((remaining -= n) < 0) throw new IOException("Expanded ZIP size mismatch");
+					crc.update(scratch, 0, n);
+					if (metadata != null) metadata.write(scratch, 0, n);
+				}
+				if (remaining != 0 || (!padded && inflater.getRemaining() != 0)) throw new IOException("Bad ZIP length");
+			} catch (DataFormatException bad) {
+				throw new IOException("Corrupt ZIP data", bad);
+			} finally {
+				inflater.end();
+			}
+		}
+		if (crc.getValue() != u32(zip, at + 16)) throw new IOException("ZIP checksum mismatch");
 	}
 
 	private static int u16(final byte[] b, final int at) {
@@ -435,12 +649,12 @@ public final class WebPacks {
 		return (u16(b, at) | (long) u16(b, at + 2) << 16) & 0xFFFFFFFFL;
 	}
 
-	private static net.minecraft.client.gui.screens.packs.PackSelectionScreen openPackScreen() {
+	private static PackSelectionScreen openPackScreen() {
 		Minecraft minecraft = Minecraft.getInstance();
 		if (minecraft == null) {
 			return null;
 		}
-		return minecraft.gui.screen() instanceof net.minecraft.client.gui.screens.packs.PackSelectionScreen screen
+		return minecraft.gui.screen() instanceof PackSelectionScreen screen
 			? screen : null;
 	}
 
@@ -449,7 +663,7 @@ public final class WebPacks {
 			return "pack.zip";
 		}
 		StringBuilder out = new StringBuilder();
-		for (int i = 0; i < filename.length() && out.length() < 64; i++) {
+		for (int i = 0; i < filename.length(); i++) {
 			char c = filename.charAt(i);
 			out.append(c == '/' || c == '\\' || c == ':' || c < ' ' ? '_' : c);
 		}
@@ -458,10 +672,6 @@ public final class WebPacks {
 			name = "pack";
 		}
 		return name.toLowerCase(Locale.ROOT).endsWith(".zip") ? name : name + ".zip";
-	}
-
-	private static String sanitize(final String filename) {
-		return sanitizeFilename(filename);
 	}
 
 	@JSFunctor

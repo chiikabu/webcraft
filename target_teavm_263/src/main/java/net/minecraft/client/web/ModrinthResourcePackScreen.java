@@ -22,6 +22,7 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.web.mods.ModrinthClient;
+import net.minecraft.client.web.mods.WebMods;
 import net.minecraft.client.web.mods.ModrinthProjectScreen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
@@ -118,6 +119,7 @@ public class ModrinthResourcePackScreen extends Screen {
 	private @Nullable Button mrInstallButton;
 	private @Nullable Button mrDetailsButton;
 	private @Nullable Button mrRefreshButton;
+	private boolean offerReload;
 	private @Nullable Button mrBackButton;
 
 	private String searchQuery = "";
@@ -223,6 +225,10 @@ public class ModrinthResourcePackScreen extends Screen {
 				.width(bw).build());
 		this.mrRefreshButton = footer.addChild(
 			Button.builder(Component.literal("Refresh"), b -> {
+				if (this.offerReload) {
+					WebMods.reloadNow();
+					return;
+				}
 				ModrinthClient.clearFailedThumbnails();
 				this.startModrinthSearch(false, true);
 			}).width(bw).build());
@@ -667,7 +673,7 @@ public class ModrinthResourcePackScreen extends Screen {
 				this.mrProgressLoaded = 0;
 				this.mrProgressTotal = 0;
 				this.browseStatus = ok ? msg : (msg == null || msg.isEmpty() ? ("Install failed for " + title) : msg);
-				this.browseStatusColor = ok ? COLOR_ACTIVE_SOFT : COLOR_ERROR;
+				this.browseStatusColor = !ok ? COLOR_ERROR : ModrinthClient.entityFeaturesNeedReload() ? COLOR_AMBER : COLOR_ACTIVE_SOFT;
 				this.updateModrinthButtons();
 			});
 	}
@@ -692,6 +698,8 @@ public class ModrinthResourcePackScreen extends Screen {
 			this.mrDetailsButton.active = hit != null && !busyInstall;
 		}
 		if (this.mrRefreshButton != null) {
+			this.offerReload = ModrinthClient.entityFeaturesNeedReload();
+			this.mrRefreshButton.setMessage(Component.literal(this.offerReload ? "Reload Mods" : "Refresh"));
 			this.mrRefreshButton.active = !this.browseLoading && !busyInstall;
 		}
 	}

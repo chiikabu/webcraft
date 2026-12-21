@@ -1193,15 +1193,30 @@ check(/canBrowseModrinthOverride\s*=\s*WebPacks::isResourcePackDir/.test(webPack
 		&& /isPackRemovableOverride\s*=\s*WebPacks::isRemovablePack/.test(webPacksSrc)
 		&& /removePackOverride\s*=\s*WebPacks::removePack/.test(webPacksSrc)
 		&& /drainPendingInstalledPacksOverride\s*=\s*WebPacks::drainPendingInstalledPacks/.test(webPacksSrc)
-		&& /ModrinthClient\.forgetInstalled\("",\s*rel\)/.test(webPacksSrc)
+		&& /ModrinthClient\.forgetInstalled\("",\s*filename\)/.test(webPacksSrc)
+		&& /WebSaves\.flushFinal\(true, ok ->/.test(webPacksSrc)
+		&& /if \(!ok\)[\s\S]*restore\(repo, before/.test(webPacksSrc)
 		&& /rel\.startsWith\("__mcweb_mod_"\)/.test(webPacksSrc)
-		&& /supersedeFilename/.test(webPacksSrc),
+		&& /before\.indexOf\(oldId\)/.test(webPacksSrc)
+		&& /selected\.set\(index, id\)/.test(webPacksSrc)
+		&& /supersede != null && !name\.equals\(supersede\)/.test(webPacksSrc),
 	"java_resourcepack_removal_and_hooks_in_webpacks",
-	"WebPacks must wire PackSelectionScreen removal + Modrinth hooks with traversal/internal-pack guards and ModrinthClient.forgetInstalled", true);
+	"WebPacks must wire PackSelectionScreen removal + Modrinth hooks with traversal/internal-pack guards and ModrinthClient.forgetInstalled");
 check(/findInstalledResourcePackFile/.test(modrinthClientSrc)
 		&& /WebPacks\.sanitizeFilename\(item\.filename\)/.test(modrinthClientSrc)
-		&& /WebPacks\.installResourcePack\(item\.filename,\s*raw,\s*rpSupersede\)/.test(modrinthClientSrc),
-	"java_modrinth_client_resourcepack_tracking_and_supersede", "", true);
+		&& /String previous = INSTALLED_PROJECT_FILES\.get\(item\.projectId\);[\s\S]*files\.contains\(previous\)[\s\S]*name = previous;/.test(modrinthClientSrc)
+		&& /else supersede = previous;/.test(modrinthClientSrc)
+		&& /WebPacks\.installResourcePack\(file, raw, supersede, \(error, features\)/.test(modrinthClientSrc)
+		&& /if \(error != null\)[\s\S]*packFailed\(batchId, item, error\)[\s\S]*record\(item, file\)/.test(modrinthClientSrc),
+	"java_modrinth_client_resourcepack_tracking_and_supersede", "");
+check(/strList\(result, "missingUnresolved"\)/.test(modrinthClientSrc)
+		&& /strList\(result, "warnings"\)/.test(modrinthClientSrc)
+		&& /failures\.add\(item\.title \+ ": " \+ error\)/.test(modrinthClientSrc)
+		&& /done\.accept\(failures\.isEmpty\(\), message \+ details\(\)\)/.test(modrinthClientSrc)
+		&& /"entitytexturefeatures", "entity-model-features"/.test(modrinthClientSrc)
+		&& /WebMods\.setEnabled\(mod\.file, true\)/.test(modrinthClientSrc)
+		&& /WebMods\.reloadNow\(\)/.test(rpScreenSrc),
+	"java_modrinth_required_dependency_reporting_and_entity_features", "");
 check(/"resourcepack"/.test(rpScreenSrc)
 		&& /ModrinthClient\.quickInstall/.test(rpScreenSrc)
 		&& /new ModrinthProjectScreen\(this,\s*hit\)/.test(rpScreenSrc)
@@ -1210,7 +1225,7 @@ check(/"resourcepack"/.test(rpScreenSrc)
 		&& /ModrinthClient\.cancelPendingThumbnails\(\)/.test(rpScreenSrc)
 		&& /ModrinthClient\.isInstallInProgress\(\)/.test(rpScreenSrc)
 		&& /event\.button\(\)\s*==\s*1/.test(rpScreenSrc),
-	"java_modrinth_resourcepack_browser_screen", "", true);
+	"java_modrinth_resourcepack_browser_screen", "");
 check(/Browse Modrinth/.test(packSelPatchSrc)
 		&& /Remove/.test(packSelPatchSrc)
 		&& /syncListSelections/.test(packSelPatchSrc)
