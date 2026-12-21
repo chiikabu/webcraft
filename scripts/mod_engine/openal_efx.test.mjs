@@ -546,23 +546,32 @@ test("compiled mod engine registers OpenAL before its early return, sharing the 
     assert.equal(error(),0);
 });
 
-test("a woven ChannelAccessor keeps the port's lazy source registration", () => {
+test("ChannelAccessor and a direct source shadow share lazy registration before an audio gesture", () => {
     const ctx = vm.createContext({console,TextEncoder,TextDecoder,performance,URL,setTimeout,clearTimeout,atob,btoa});
     ctx.self = ctx.window = ctx;
     const src = read("target_teavm_263/wasm-gc/minecraft-web-jvm-translator.js");
     vm.runInContext(src.replace("function override(c,md){","globalThis.override=override; function override(c,md){"),ctx);
     const name = "com/mojang/blaze3d/audio/Channel";
-    const table = {strings:[name,"getSource","()I"],classes:[[0,-1,1,0,[],[1,2,1,3],[]]],allocs:[]};
+    const table = {strings:[name,"getSource","()I","source","I"],classes:[[0,-1,1,0,[],[1,2,1,3],[3,4,2,3]]],allocs:[]};
     const r = ctx.EaglerJvmTranslator.createRuntime({engine:{table,ported:{},classBytes:()=>null}});
-    r._engine.attach({x_thread:()=>({}),t__I_0:(_,obj)=>obj.source ||= channel().id});
-    const c = r._resolveClassNoInit(name), receiver = {__cls:name,__e:{source:0}};
+    r._engine.attach({x_thread:()=>({}),t__I_0:(slot,obj)=>{
+        if (slot===0 && !obj.ended && !obj.source) obj.source=binding.get().register(null,null,()=>{});
+        return obj.source;
+    }});
+    const c = r._resolveClassNoInit(name);
     const getter = c.methodDefs["getSource()I"];
     getter.annotations = [{internalName:"org/spongepowered/asm/mixin/gen/Accessor",values:{target:"source:I"}}];
     ctx.override(c,getter);
-    const id = r.invokeVirtual(receiver,"getSource","()I",[]);
+    const receiver = r._engine.imports.wrap(0,{source:0});
+    const id = r.getField(receiver,name,"source","I");
     assert.equal(al("IsSource","(I)Z",id),1);
     assert.equal(r.invokeVirtual(receiver,"getSource","()I",[]),id);
+    al("Sourcef","(IIF)V",id,E.AL_AIR_ABSORPTION_FACTOR,1);
+    assert.equal(error(),0);
     binding.get().release(id);
+    receiver.__e.ended=true;
+    receiver.__e.source=0;
+    assert.equal(r.getField(receiver,name,"source","I"),0);
 });
 
 test("library cleanup cancels pending updates and disconnects dry, send and wet nodes", async () => {

@@ -108,3 +108,74 @@ test("a capture does not authorize changes to a restricted method",()=>{
     assert.equal(result.site.length,0);
     assert.equal(result.left[0][1],"not for mods");
 });
+
+test("a constructor WrapOperation gets the live manager and listener exactly once at its ordinal",()=>{
+    const host="fixture/Client",manager="net/minecraft/server/packs/resources/ReloadableResourceManager";
+    const listener="Lnet/minecraft/server/packs/resources/PreparableReloadListener;";
+    const operation="Lcom/llamalad7/mixinextras/injector/wrapoperation/Operation;";
+    const desc="(Ljava/lang/Object;)V",key="<init>"+desc,call="registerReloadListener",sig="("+listener+")V";
+    const handler="wrapOperation$test$register",args="(L"+manager+";"+listener+operation+")V";
+    const cp=[null,{tag:10,owner:"java/lang/Object",name:"<init>",descriptor:"()V"},
+        {tag:9,owner:host,name:"resourceManager",descriptor:"L"+manager+";"},
+        {tag:9,owner:host,name:"languageManager",descriptor:listener},
+        {tag:10,owner:manager,name:call,descriptor:sig},
+        {tag:18,name:"call",descriptor:"()"+operation,bootstrapMethodAttrIndex:0},
+        {tag:10,owner:host,name:handler,descriptor:args}];
+    // ALOAD 0, GETFIELD twice. The seven replacement instructions start
+    // with two ASTOREs consuming those operands, before invoking the handler.
+    const prefix=[0x2a,0xb7,0,1,0x2a,0xb4,0,2,0x2a,0xb4,0,3];
+    const wrap=[0x3a,31,0x3a,30,0x2a,0x19,30,0x19,31,0xba,0,5,0,0,0xb6,0,6];
+    const body=middle=>({name:host,cp:[...cp],methods:[{name:"<init>",descriptor:desc,accessFlags:1,
+        code:{bytes:Uint8Array.from([...prefix,...middle,0xb1]),exceptionTable:[],maxStack:4,maxLocals:32}}]});
+    const keys=["F"+host+".resourceManager:L"+manager+";","F"+host+".languageManager:"+listener,
+        "M"+manager+"."+call+sig].flatMap(k=>["B"+k,"A"+k]);
+    const hook="web$site0",hookSig="(Ljava/lang/Object;I)V";
+    const table={strings:[host,hook,hookSig,manager,call,sig,"<init>",desc],allocs:[],classes:[
+        [0,-1,1,0,[],[1,2,1,3,6,7,1,3],[]],[3,-1,1,0,[],[4,5,1,3],[]]]};
+    const rt=ctx.EaglerJvmTranslator.createRuntime({engine:{table,ported:{},classBytes:()=>null}});
+    const em=rt._engine,enabled=new Set(),seen=[];
+    const aborted=new Error("receiver was null");
+    em.attach({x_thread:()=>({}),x_flag(){},x_replace(id,on){if(on)enabled.add(id);else enabled.delete(id);},
+        t_L_V_0(){site(4);throw aborted;}});
+    const plan=callee=>ctx.plan(body([0xb6,0,4]),body(wrap),[key,key,"=6+7-1=1"],
+        ()=>({maker:null,returns:1,partial:true,sites:{hook:hook+hookSig,keys,callee}}));
+    const result=plan(()=>2);
+    assert.equal(result.left.length,0);
+    const c=rt._resolveClassNoInit(host);
+    c.cp=cp;
+    c.methodDefs[hook+hookSig]=result.site[0];
+    const type={descriptor:"([Ljava/lang/Object;)Ljava/lang/Object;"};
+    const impl={referenceKind:6,owner:"fixture/Bridge",name:"original",descriptor:type.descriptor};
+    c.bootstrapMethods=[{methodRef:{name:"metafactory",owner:"java/lang/invoke/LambdaMetafactory"},args:[type,impl,type]}];
+    const self={__cls:host,__e:{}},receiver={__cls:manager},first={},second={};
+    rt.registerNativeClass(impl.owner,{staticMethods:{original(pair){
+        if(enabled.has(2))em.imports.r_L_V(2,pair[0],pair[1]);
+        else seen.push(["native",...pair]);
+        return null;
+    }}});
+    c.methods[handler+args]=function(r,l,op){
+        seen.push(["wrapper",this,r,l]);
+        op.__jsCallable([r,l]);
+    };
+    em.redirect(host,[hook+hookSig]);
+    const site=n=>em.imports.r_LI_V(0,self,{},n);
+    site(4);
+    assert.deepEqual(seen,[]);
+    assert.ok(enabled.has(2));
+    em.imports.r_L_V(2,receiver,first);
+    assert.deepEqual(seen,[["wrapper",self,receiver,first],["native",receiver,first]]);
+    assert.ok(!enabled.has(2));
+    const own=em.compile(c,{name:"web$own$<init>",descriptor:desc,_own:key});
+    assert.throws(()=>own(rt,[self,null]),e=>e===aborted);
+    assert.ok(!enabled.has(2),"an aborted constructor must disarm an unconsumed call");
+    seen.length=0;
+    em.replace(manager,call+sig,(_,r,l)=>seen.push(["original",r,l]));
+    site(4);
+    em.imports.r_L_V(2,receiver,first);
+    site(5);
+    em.imports.r_L_V(2,receiver,second);
+    assert.deepEqual(seen,[["wrapper",self,receiver,first],["original",receiver,first],["original",receiver,second]]);
+    const missing=plan(()=>null);
+    assert.equal(missing.site.length,0);
+    assert.ok(missing.left.some(([,name])=>name===handler));
+});

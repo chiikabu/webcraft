@@ -442,6 +442,37 @@ test("engineRecoverFromFailure clears stale held session on in-place vanilla fal
     assert.equal(triesCleared,false,"engineTries must not reset when held session could not be persisted");
 });
 
+test("an unattributed construction error is reported once and does not mark every held jar broken",()=>{
+    const issues=[];
+    const ctx=vm.createContext({console,TextEncoder,TextDecoder,performance,setTimeout,clearTimeout,atob,btoa,URL,
+        sessionStorage:makeMockStorage(),localStorage:makeMockStorage(),MinecraftWeb:{modFailure:i=>issues.push(i)}});
+    ctx.window=ctx.self=ctx;
+    script.runInContext(ctx);
+    ctx.__minecraftEngineParts=parts;
+    const jars=["alpha","beta"].map(id=>({filename:id+".jar",bytes:buildTinyZip([
+        {name:"fabric.mod.json",data:JSON.stringify({schemaVersion:1,id,version:"1.0"})}])}));
+    const t=ctx.EaglerJvmTranslator;
+    const detail="java.lang.NullPointerException: Cannot invoke registerReloadListener(Lnet/minecraft/server/packs/resources/PreparableReloadListener;)V on null";
+    ctx.__minecraftEngineSite={side:"client",mode:"engine",asked:{"alpha.jar":true,"beta.jar":true}};
+    const result=t.engineRecoverFromFailure(detail,"Starting game with mods",{persistHeld:true});
+    assert.deepEqual(Object.keys(result.failedMods),[]);
+    assert.equal(issues.length,1);
+    assert.equal(issues[0].mod,"Mod loader");
+    assert.equal(issues[0].detail,detail);
+    // WebMain's constructor failure path saves just the held message.
+    ctx.__minecraftEngineSite={side:"client",mode:"failed",detail};
+    for(const row of t.loadJarBatch(jars)){
+        assert.equal(row.runtimeStatus,"restart");
+        assert.equal(row.errors.length,0);
+        assert.ok(!row.runtimeReason.includes(detail));
+    }
+    ctx.__minecraftEngineSite.failedMods={"alpha.jar":{detail}};
+    const [bad,other]=t.loadJarBatch(jars);
+    assert.equal(bad.runtimeStatus,"error");
+    assert.equal(bad.runtimeReason,detail);
+    assert.equal(other.runtimeStatus,"restart");
+});
+
 test("shell extractBootErrorDetail prefers specific root cause over secondary Class initialization previously failed",()=>{
     const shellSrc=readFileSync(new URL("../../target_teavm_263/wasm-gc/minecraft-web-shell.js",import.meta.url),"utf8");
     const reported=[];

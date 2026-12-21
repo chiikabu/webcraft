@@ -75613,7 +75613,9 @@ return entries;}
 function sitesOf(ci,name,k){
 const list=table.sites===undefined?undefined:table.sites[name+"."+k];
 if(list===undefined||keysOf(ci).get(list[0])===undefined)return undefined;
-return{hook:list[0],keys:list.slice(1),factory:function(ordinal,desc){
+return{hook:list[0],keys:list.slice(1),callee:function(call){
+const owner=classNo.get(call.owner),id=owner===undefined?undefined:keysOf(owner).get(call.name+call.descriptor);
+return id!==undefined&&(methodOf(id).bits&11)===3?id:null;},factory:function(ordinal,desc){
 const name=list[0].slice(0,list[0].indexOf("("))+"$new"+ordinal;
 const id=keysOf(ci).get(name+desc);
 return id!==undefined&&(methodOf(id).bits&2)!==0?name:null;},wrong:function(mine,theirs){
@@ -75632,6 +75634,7 @@ if(d.made!==null){
 c.methodDefs["web$made()V"]=d.made;
 d.changed.push("web$made()V");}
 for(const m of d.site||_EA){
+if(m._callSites)c._pendingCall=null;
 c.methodDefs[m.name+m.descriptor]=m;
 d.changed.push(m.name+m.descriptor);}
 for(const[k,what]of d.placed||_EA)mixins.placed.push([c.name+"."+k,what]);
@@ -77813,6 +77816,11 @@ get(){const v=lost(this);Object.defineProperty(this,slot,{value:v,writable:true,
 set(v){Object.defineProperty(this,slot,{value:v,writable:true,configurable:true,enumerable:true});}});
 continue;}
 const acc=accessor(id,f.descriptor,c.name,f.name);
+// Before the first audio gesture a Channel has no nodes yet. A mixin
+// reading @Shadow source needs the same lazy registration as getSource().
+if(c.name==="com/mojang/blaze3d/audio/Channel"&&f.name==="source"&&f.descriptor==="I"){
+const getter=keysOf(c._eng).get("getSource()I"),source=getter===undefined?null:stub(getter);
+if(source)acc.get=function(){return source.__direct(rt,this);};}
 if(isReservedFieldKey(slot))reserved.push([slot,acc]);
 else Object.defineProperty(p,slot,acc);}
 if(reserved.length){
@@ -78840,6 +78848,28 @@ mixins.woken.push(e.key);
 n++;}
 if(n>0)rt._invalidateCaches(false);
 return n;}
+// A before-site hook sees the enclosing arguments, but the call's operands
+// are still on the engine stack. Take them at the very next method entry.
+// Restore dispatch before running the wrapper so Operation.call reaches
+// the real method (including any mixins already installed on it).
+function wrapCallSites(c,sites,run){
+return function(r,self,...a){
+if(c._pendingCall)c._pendingCall();
+run(r,self,...a);
+const w=sites.get(a.pop());
+if(!w)return;
+if(!w.fn)w.fn=compileJvmMethod(rt,c,w.method);
+const id=w.id,ci=methodOf(id).ci,previous=replaced.get(id),wasFlagged=flagged.has(ci);
+const restore=function(){
+c._pendingCall=null;
+if(previous!==undefined)replaced.set(id,previous);
+else replaced.delete(id);
+if(previous===undefined||dormantById.has(id))E.x_replace(id,0);
+if(!wasFlagged){flagged.delete(ci);E.x_flag(ci,0);}};
+c._pendingCall=restore;
+replaceMethod(ci,id,function(rt,receiver,...params){
+restore();
+return w.fn(rt,[self,...a,receiver,...params]);});};}
 /** Hands the methods of a class whose bytecode changed over to JavaScript. */
 function redirect(name,keys){
 const ci=classNo.get(name);
@@ -78872,7 +78902,8 @@ if(f===null){
 const md=k==="<clinit>()V"?c._engInit:c.methodDefs[k];
 const h={fn:compileJvmMethod(rt,md._source||c,md),owner:c,accessFlags:md.accessFlags};
 const size=parseMethodDescriptor(md.descriptor).params.length;
-f=isStatic?makeStaticInvoker(h,size,md.descriptor):makeInstanceInvoker(h,size,md.descriptor);}
+f=isStatic?makeStaticInvoker(h,size,md.descriptor):makeInstanceInvoker(h,size,md.descriptor);
+if(md._callSites)f=wrapCallSites(c,md._callSites,f);}
 const fullK=name+"."+k;
 const pws=preWatched.size>0?preWatched.get(fullK):undefined;
 const pews=postWatched.size>0?postWatched.get(fullK):undefined;
@@ -79044,7 +79075,12 @@ if(fn.__jvmRetCode!==undefined)out.__jvmRetCode=fn.__jvmRetCode;
 if(parseMethodDescriptor(md.descriptor).params.length<18)out.__direct=function(r,...a){return runPw(r,a);};
 else out.__arrayDirect=out;
 return out;};
-if(md._own!==undefined)return wrapPw(ownBody(counterpart(c._eng,md._own))||blocked(c.name+"."+md._own));
+if(md._own!==undefined){
+const body=ownBody(counterpart(c._eng,md._own))||blocked(c.name+"."+md._own);
+// A null receiver can throw before reaching the callee or the next site.
+if(c._pendingCall!==undefined&&md._own.startsWith("<init>"))return wrapPw(compiledFn(function(r,...a){
+try{return body(r,a);}finally{if(c._pendingCall)c._pendingCall();}}));
+return wrapPw(body);}
 if(md._taken===true)return wrapPw(compiledFn(function(){return E.x_taken();}));
 const set=changed.get(c);
 if(set!==undefined&&set.has(k)){
@@ -79248,9 +79284,9 @@ pairs.set(start,pair);
 pairs.set(k,pair);}
 return pairs;}
 /** Execute the inserted bytecode unchanged. Only its input stack and return to the engine are new. */
-function creationMethod(name,desc,args,call,b,at,block,md){
-const out=[0x01,0x59],table=[];
-let slot=args;
+function operandMethod(name,desc,args,call,b,at,block,md){
+const creation=call.name==="<init>",out=creation?[0x01,0x59]:[0x19,args],table=[];
+let slot=creation?args:args+1;
 for(const p of parseMethodDescriptor(call.descriptor).params){
 out.push(p==="J"?0x16:p==="F"?0x17:p==="D"?0x18:p.length>1?0x19:0x15,slot);
 slot+=p==="J"||p==="D"?2:1;}
@@ -79258,7 +79294,7 @@ const from=at[block[0]],to=at[block[1]],off=out.length-from;
 for(let p=from;p<to;p++)out.push(b[p]);
 for(const h of md.code.exceptionTable)if(h.startPc>=from&&h.endPc<=to&&h.startPc<h.endPc)
 table.push({startPc:h.startPc+off,endPc:h.endPc+off,handlerPc:h.handlerPc+off,catchType:h.catchType});
-out.push(0xB0);
+out.push(creation?0xB0:0xB1);
 return{name,descriptor:desc,accessFlags:0x1002,annotations:[],code:{bytes:new Uint8Array(out),exceptionTable:table,
 maxStack:Math.max(md.code.maxStack,slot+2),maxLocals:Math.max(md.code.maxLocals,slot)}};}
 /**
@@ -79462,6 +79498,19 @@ else if(ctor&&i>0&&superCall(cls.cp,b,at.slice(0,block[0]+1))===i-1)made.push(bl
 else if(numberOf.has(i)&&!ends.has(numberOf.get(i)))ends.set(numberOf.get(i),block);
 else{
 const s=placeAt===null?-1:placeAt(i);
+// A replacement consumes the stack of the deleted instruction. Never
+// execute it as a standalone, empty-stack injection in a partial body.
+if(ctor&&o.partial&&runs[k+1]&&runs[k+1][0]==="-"&&x[ox[i]]===0xB6){
+const end=at[j-1],handler=b[end]===0xB6?cls.cp[u2At(b,end+1)]:null;
+const op="Lcom/llamalad7/mixinextras/injector/wrapoperation/Operation;";
+if(handler&&handler.owner===cls.name&&handler.descriptor.endsWith(op+")V")){
+const call=o.oldCp[u2At(x,ox[i]+1)],id=s>=0&&o.callee?o.callee(call):null;
+if(id!==null&&runs[k+1][1]===1&&call.descriptor.endsWith(")V")&&args+1+parseMethodDescriptor(call.descriptor).paramSlots<=255&&
+handler.descriptor==="(L"+call.owner+";"+call.descriptor.slice(1,-2)+op+")V"){
+placed.push([s,block,{call,id}]);
+i++;k++;continue;}
+skip(block);
+continue;}}
 if(s>=0)placed.push([s,block]);
 else if(!skip(block))return null;}}
 if(i!==ox.length-1||j!==at.length-1)return null;
@@ -79500,11 +79549,17 @@ const factories=captured;
 for(const {ordinal,call,end} of creations){
 const desc=old.descriptor.slice(0,old.descriptor.indexOf(")"))+call.descriptor.slice(1,-1)+"L"+call.owner+";";
 const name=o.factory&&o.factory(ordinal,desc);
-if(name&&inside(end)&&alone(end))factories.push({method:creationMethod(name,desc,args,call,b,at,end,md),calls:callsIn(cls,b,at,end)});
+if(name&&inside(end)&&alone(end))factories.push({method:operandMethod(name,desc,args,call,b,at,end,md),calls:callsIn(cls,b,at,end)});
 else if(!skip(end))return null;}
 const sites=[];
-for(const[s,block]of placed){
-if(inside(block)&&alone(block))sites.push({site:s,b,at,block,md,args,calls:callsIn(cls,b,at,block)});
+for(const[s,block,replacement]of placed){
+if(inside(block)&&alone(block)){
+const u={site:s,b,at,block,md,args,calls:callsIn(cls,b,at,block)};
+if(replacement){
+const {id,call}=replacement;
+const desc=old.descriptor.slice(0,-2)+"L"+call.owner+";"+call.descriptor.slice(1);
+u.wrapper={id,method:operandMethod("web$call"+s,desc,args,call,b,at,block,md)};}
+sites.push(u);}
 else if(!skip(block))return null;}
 // Right after the super constructor: the engine says when, or else what does not look at the object goes first.
 const apart=[],first=[],last=[];
@@ -79673,7 +79728,7 @@ if(i>=0)tries.splice(i,1);
 else if(!changed.includes(k))changed.push(k);
 if(!whole.includes(k))whole.push(k);}
 const run=function(t,apart){return splitMethod(after,t.old,t.md,t.text,{returns:t.info.returns,partial:t.info.partial,other:t.info.other,made:apart,factory:t.info.sites&&t.info.sites.factory,
-sites:t.info.sites?t.info.sites.keys:undefined,captures:t.info.captures,oldCp:before.cp,sitesWrong:t.info.sites?t.info.sites.wrong:undefined});};
+sites:t.info.sites?t.info.sites.keys:undefined,callee:t.info.sites&&t.info.sites.callee,captures:t.info.captures,oldCp:before.cp,sitesWrong:t.info.sites?t.info.sites.wrong:undefined});};
 const ctors=tries.filter(function(t){return t.old.name==="<init>"&&supers.includes(t.md);});
 let apart=ctors.length!==0&&ctors.length===supers.length&&ctors[0].info.made===true;
 if(apart){
@@ -79705,8 +79760,9 @@ site:Array.from(sites,function(u){return siteMethod(u[0],u[1]);}).concat(factori
  */
 function siteMethod(hook,list){
 const cut=hook.indexOf("("),number=list[0].args;
-const by=new Map();
+const by=new Map(),wrappers=new Map();
 for(const u of list){
+if(u.wrapper){wrappers.set(u.site,u.wrapper);continue;}
 const a=by.get(u.site);
 if(a===undefined)by.set(u.site,[u]);
 else a.push(u);}
@@ -79732,7 +79788,7 @@ locals=Math.max(locals,u.md.code.maxLocals);}
 out.push(0xB1);});
 put(q,out.length-pc);
 out.push(0xB1);
-return{name:hook.slice(0,cut),descriptor:hook.slice(cut),accessFlags:0x1001,annotations:[],code:{bytes:new Uint8Array(out),exceptionTable:table,maxStack:stack,maxLocals:locals}};}
+return{name:hook.slice(0,cut),descriptor:hook.slice(cut),accessFlags:0x1001,annotations:[],_callSites:wrappers.size?wrappers:null,code:{bytes:new Uint8Array(out),exceptionTable:table,maxStack:stack,maxLocals:locals}};}
 /** The pieces of code for right behind the super constructor, as a method of their own. */
 function madeMethod(pieces){
 const out=[],table=[];
@@ -84857,11 +84913,7 @@ detail=scrubAuthText(String(detail||"Unknown error")).slice(0,1024);
 const failedMods=_OA({},site.failedMods||{});
 const askedFiles=_OK(site.asked||{});
 if(culprit.filename){
-failedMods[culprit.filename]={id:culprit.id,mod:culprit.name,version:culprit.version,stage:stageStr,detail};
-}else{
-for(let i=0;i<askedFiles.length;i++){
-const fn=askedFiles[i];
-if(!failedMods[fn])failedMods[fn]={id:fn.replace(/\.jar$/i,""),mod:fn,version:"",stage:stageStr,detail};}}
+failedMods[culprit.filename]={id:culprit.id,mod:culprit.name,version:culprit.version,stage:stageStr,detail};}
 site.failedMods=failedMods;
 const remaining=askedFiles.filter(function(fn){return!failedMods[fn];});
 const recoverTries=(site.recoverTries|0);
@@ -85087,7 +85139,9 @@ const jars=[];
 for(let i=0;i<list.length;i++)if(list[i])jars.push({filename:String(list[i].filename||list[i].name||"mod_"+i+".jar"),bytes:list[i].bytes||list[i].uint8Array||list[i].data});
 let plan=[];
 try{plan=createEngineLoader(null).plan(jars,{side:"client"});}catch(_e){plan=[];}
-const why=site.mode==="failed"?"Mod failed to load: "+site.detail:site.mode==="safe"||site.mode==="off"?site.detail:ENGINE_RESTART;
+// A construction failure can leave only a loader-wide reason. The loader
+// reports it once. Only attributed failures belong on individual mod rows.
+const why=site.mode==="safe"||site.mode==="off"?site.detail:ENGINE_RESTART;
 const failedMap=site&&site.failedMods&&typeof site.failedMods==="object"?site.failedMods:null;
 return jars.map(function(j,i){
 const p=plan[i]||{id:j.filename.replace(/\.jar$/i,""),name:j.filename,version:"unknown",status:"error",reason:"Not a Fabric mod"};
@@ -85101,10 +85155,9 @@ engineHeldByFile.set(j.filename,rf);
 if(p.id)engineHeldByFile.set(p.id,rf);
 return rf;}
 const fixed=p.status==="error"||p.status==="inactive"&&(p.blocked||!(p.needs&&p.needs.length));
-const isFailedAll=!fixed&&site.mode==="failed"&&(!failedMap||!_OK(failedMap).length);
 const r={ok:fixed&&p.status==="inactive",engineRecord:true,held:true,id:p.id,name:p.name,version:p.version,filename:j.filename,classesLoaded:0,methodsCompiled:0,entrypointsRun:[],
-mixinsAttached:0,mixinsUnsupported:0,unsupportedTargets:[],needsRestart:!fixed&&!isFailedAll,setAside:fixed&&p.status==="inactive",impossible:!!p.impossible,
-runtimeStatus:fixed?p.status:(isFailedAll?"error":"restart"),runtimeReason:fixed?p.reason:why,errors:fixed&&p.status==="inactive"?[]:[fixed?p.reason:why],summary:fixed?p.reason:why};
+mixinsAttached:0,mixinsUnsupported:0,unsupportedTargets:[],needsRestart:!fixed,setAside:fixed&&p.status==="inactive",impossible:!!p.impossible,
+runtimeStatus:fixed?p.status:"restart",runtimeReason:fixed?p.reason:why,errors:fixed&&p.status==="error"?[p.reason]:[],summary:fixed?p.reason:why};
 if(fixed&&site.mode!=="off"&&site.mode!=="failed"&&site.mode!=="safe")reportModPlan(site.side,p);
 engineHeldByFile.set(j.filename,r);
 if(p.id)engineHeldByFile.set(p.id,r);
