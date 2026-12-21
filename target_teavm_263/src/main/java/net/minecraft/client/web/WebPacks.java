@@ -428,7 +428,7 @@ public final class WebPacks {
 	private static void accept(final String filename, final Int8Array data) {
 		byte[] bytes = data.copyToJavaArray();
 		if (WebMods.looksLikeMod(filename, bytes)) {
-			WebMods.accept(filename, bytes);
+			WebMods.acceptLocal(filename, bytes);
 			return;
 		}
 		String name = sanitizeFilename(filename);

@@ -4570,9 +4570,10 @@
 
 	var BUILTIN_DEP_SET = (function () {
 		var list = [
-			"minecraft", "java", "fabricloader", "fabric-loader",
+			"minecraft", "java", "fabricloader", "fabric-loader", "modloader",
+			"forge", "neoforge", "fml", "javafml", "lowcodefml",
 			"quilt_loader", "quilt-loader", "quilt_base", "quilt-base",
-			"mixinextras", "com_llamalad7_mixinextras",
+			"mixinextras", "com_llamalad7_mixinextras", "com_github_llamalad7_mixinextras",
 			"sponge-mixin", "org_spongepowered_mixin",
 			"org_jetbrains_annotations",
 			"org_jetbrains_kotlin_kotlin_stdlib",
@@ -6273,6 +6274,12 @@
 		}
 
 		function isInstalledCheck(pid, slug, filename, modId, type) {
+			// An active provider (including a JAR in this drop) wins over a
+			// disabled alternative that happens to export the same ID.
+			if (type !== "resourcepack" && ((pid && installedReg.has(pid)) || (slug && installedReg.has(slug))
+					|| (modId && installedReg.has(modId)) || (filename && installedReg.has(filename)))) {
+				return true;
+			}
 			// Keep resource-pack identity separate from the mod registry's filename aliases.
 			for (var n = 0; n < localDependencies.length; n++) {
 				var local = localDependencies[n], file = local.entry;
@@ -6287,11 +6294,6 @@
 				if (requiredInstalled.indexOf(file) < 0) { requiredInstalled.push(file); }
 				return true;
 			}
-			if (type === "resourcepack") { return false; }
-			if (pid && installedReg.has(pid)) { return true; }
-			if (slug && installedReg.has(slug)) { return true; }
-			if (modId && installedReg.has(modId)) { return true; }
-			if (filename && installedReg.has(filename)) { return true; }
 			return false;
 		}
 
@@ -7460,6 +7462,25 @@
 		});
 	}
 
+	// The Java inspector already has the dependency IDs. Accept its compact metadata
+	// without requiring the original archive or mutating the caller's object.
+	function localJarMetadata(raw) {
+		var input = raw.modMeta;
+		if (!input) { return raw.bytes ? inspectJarMetadata(raw.bytes, raw.filename || "") : null; }
+		var meta = Object.create(null);
+		Object.keys(input).forEach(function (key) { meta[key] = input[key]; });
+		meta.ok = input.ok !== false;
+		meta.modId = cleanModId(input.modId || input.id);
+		meta.provides = extractDepList(input.provides);
+		meta.embeddedIds = extractDepList(input.embeddedIds);
+		meta.rootProvidedIds = extractDepList([meta.modId].concat(meta.provides, input.rootProvidedIds || []));
+		meta.allProvidedIds = extractDepList(meta.rootProvidedIds.concat(meta.embeddedIds, input.allProvidedIds || []));
+		meta.rawDepends = input.rawDepends || {};
+		meta.externalDepends = extractDepList(input.externalDepends || input.depends || input.rootExternalDepends || meta.rawDepends);
+		meta.rootExternalDepends = extractDepList(input.rootExternalDepends || meta.externalDepends);
+		return meta;
+	}
+
 	function resolveMissingJarDependencies(jarItems, opts) {
 		var list = Array.isArray(jarItems) ? jarItems : [];
 		var session = createResolverSession({
@@ -7477,9 +7498,18 @@
 		var seedNodes = [];
 		for (var i = 0; i < list.length; i++) {
 			var raw = list[i] || {};
-			var meta = raw.modMeta || (raw.bytes ? inspectJarMetadata(raw.bytes, raw.filename || "") : null);
+			var meta = localJarMetadata(raw);
 			if (meta) {
 				inspectedMods.push(meta);
+				// A local file stays installed for the engine to diagnose. Do not
+				// fetch libraries solely for a mod known to be unusable here.
+				var reason = getImpossibleModReason(meta.modId || raw.slug, raw.projectId);
+				if (reason) {
+					var blockedId = meta.modId || raw.slug || raw.projectId;
+					session.incompatibleDeps.push(blockedId);
+					session.warnings.push("Skipped dependencies for " + blockedId + ": " + reason);
+					continue;
+				}
 				if (meta.ok) { session.installedReg.addMeta(meta); }
 			}
 			var pid = String(raw.projectId || (meta && meta.modId) || ("local_" + i));
@@ -7519,13 +7549,15 @@
 				items.push(session.nodeToPlanItem(topo.orderedNodes[k]));
 				depNames.push(topo.orderedNodes[k].title);
 			}
-			var rootLabel = seedNodes.length === 1 ? seedNodes[0].title : (seedNodes.length + " mods");
+			var rootLabel = seedNodes.length === 1 ? seedNodes[0].title : (list.length + " mods");
 			return {
 				items: items,
 				dependencyNames: depNames,
 				summaryText: formatInstallSummary(rootLabel, depNames),
 				skippedDeps: session.skippedDeps,
 				bundledDeps: session.bundledDeps,
+				requiredInstalled: session.requiredInstalled,
+				incompatibleDeps: session.incompatibleDeps,
 				warnings: session.warnings,
 				missingUnresolved: session.missingUnresolved,
 				cycles: topo.cycles,

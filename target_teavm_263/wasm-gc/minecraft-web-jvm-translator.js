@@ -75654,7 +75654,7 @@ return id!==undefined&&(methodOf(id).bits&2)!==0?name:null;},wrong:function(mine
 let at=0;
 while(at<mine.length&&at<theirs.length&&mine[at]===theirs[at])at++;
 mixins.sitesWrong.push(name+"."+k);
-console.warn("[mods] The places inside "+name+"."+k+" are not where the engine has them ("+mine.length+" here, "+theirs.length+" there, first at "+at+": "+mine[at]+" / "+theirs[at]+"); what mixins put inside it is left out");}};}
+console.warn("[mods] The places inside "+name+"."+k+" are not where the engine has them ("+mine.length+" here, "+theirs.length+" there, first at "+at+": "+mine[at]+" / "+theirs[at]+"); skipping unmatched injections");}};}
 /** Moves what mixins did to a class over to JavaScript. */
 function mixed(c,d){
 mixins.classes++;
@@ -77312,6 +77312,27 @@ if(c.methodDefs["getHolderOrThrow"+ghotD]===undefined){
 c.methodDefs["getHolderOrThrow"+ghotD]={name:"getHolderOrThrow",descriptor:ghotD,accessFlags:ACC_PUBLIC,code:null};
 here.set(c.name+".getHolderOrThrow"+ghotD,compiledFn(function(r,self,rk){
 return r.invokeInterface(self,"net/minecraft/core/HolderLookup","getOrThrow",ghotD,[rk]);}));}}
+// 1.20.1 callers use both the interface and concrete registry owners. Keep the
+// 26.3 dispatch virtual so default entries and registry mixins still run.
+if(c.name==="net/minecraft/core/WritableRegistry"||c.name==="net/minecraft/core/MappedRegistry"||c.name==="net/minecraft/core/DefaultedMappedRegistry"){
+const writable="net/minecraft/core/WritableRegistry",info="net/minecraft/core/RegistrationInfo";
+const legacy="(Lnet/minecraft/resources/ResourceKey;Ljava/lang/Object;Lcom/mojang/serialization/Lifecycle;)Lnet/minecraft/core/Holder$Reference;";
+const current="(Lnet/minecraft/resources/ResourceKey;Ljava/lang/Object;Lnet/minecraft/core/RegistrationInfo;)Lnet/minecraft/core/Holder$Reference;";
+const register=function(r,self,key,value,lifecycle){
+const meta=lifecycle==null?r.getStatic(info,"BUILT_IN","Lnet/minecraft/core/RegistrationInfo;"):
+r.newInstance(info,"(Ljava/util/Optional;Lcom/mojang/serialization/Lifecycle;)V",[r.invokeStatic(_OPT,"empty","()Ljava/util/Optional;",_EA),lifecycle]);
+return r.invokeInterface(self,writable,"register",current,[key,value,meta]);};
+if(c.methodDefs["register"+legacy]===undefined){
+c.methodDefs["register"+legacy]={name:"register",descriptor:legacy,accessFlags:ACC_PUBLIC,code:null};
+here.set(c.name+".register"+legacy,compiledFn(register));}
+const mapping="(I"+legacy.slice(1);
+if(c.methodDefs["registerMapping"+mapping]===undefined){
+c.methodDefs["registerMapping"+mapping]={name:"registerMapping",descriptor:mapping,accessFlags:ACC_PUBLIC,code:null};
+here.set(c.name+".registerMapping"+mapping,compiledFn(function(r,self,id,key,value,lifecycle){
+// 26.3 only appends. Never silently assign a different network ID.
+const next=r.invokeVirtual(self,"size","()I",_EA);
+if(id!==next)throw r.makeException("java/lang/IllegalArgumentException","Registry ID "+id+" is not the next ID "+next);
+return register(r,self,key,value,lifecycle);}));}}
 if(c.name==="net/minecraft/core/Registry"||c.name==="net/minecraft/core/DefaultedRegistry"||c.name==="net/minecraft/core/MappedRegistry"||c.name==="net/minecraft/core/DefaultedMappedRegistry"){
 const gIdO="(Lnet/minecraft/resources/Identifier;)Ljava/lang/Object;";
 const gRkO="(Lnet/minecraft/resources/ResourceKey;)Ljava/lang/Object;";
@@ -79511,7 +79532,16 @@ mine.push("A"+keys[k]);}
 let same=mine.length===o.sites.length;
 for(let k=0;same&&k<mine.length;k++)same=mine[k]===o.sites[k];
 if(same&&text.indexOf("-")!==-1)pairs=wrappedCreations(x,ox,o.oldCp,sup,b,at,runs);
-if(!same){if(o.sitesWrong)o.sitesWrong(mine,o.sites);}
+if(!same){
+if(o.sitesWrong)o.sitesWrong(mine,o.sites);
+// Mixin may restore the desktop constructor to fit another mod. Its site
+// numbers differ, but the unique loader boundary still follows mod init.
+// Only relocate independent injections before this exact static call.
+if(ctor&&o.partial&&cls.name==="net/minecraft/client/Minecraft"&&old.descriptor==="(Lnet/minecraft/client/main/GameConfig;)V"){
+const start="Mjava/lang/Thread.currentThread()Ljava/lang/Thread;";
+const index=keys.indexOf(start),site=o.sites.indexOf("B"+start);
+if(index>=0&&index===keys.lastIndexOf(start)&&x[ox[index]]===0xB8&&site>=0&&site===o.sites.lastIndexOf("B"+start)){
+placeAt=function(i,k){return i===index&&runs[k+1]?.[0]==="="?site:-1;};}}}
 else placeAt=function(i){
 let s=-1;
 if(i<keys.length&&keys[i]!==null)s=find("B"+keys[i],nth[i]);
@@ -79560,7 +79590,7 @@ else if(i===0&&!ctor)head.push(block);
 else if(ctor&&i>0&&superCall(cls.cp,b,at.slice(0,block[0]+1))===i-1)made.push(block);
 else if(numberOf.has(i)&&!ends.has(numberOf.get(i)))ends.set(numberOf.get(i),block);
 else{
-const s=placeAt===null?-1:placeAt(i);
+const s=placeAt===null?-1:placeAt(i,k);
 // A replacement consumes the stack of the deleted instruction. Never
 // execute it as a standalone, empty-stack injection in a partial body.
 if(ctor&&o.partial&&runs[k+1]&&runs[k+1][0]==="-"&&x[ox[i]]===0xB6){
@@ -82950,7 +82980,13 @@ storage:make(storage,"web$beforeStorage",""),access,failure:make(failure,"web$pa
 function startWorkerMods(rt,mixins,start){
 if(!mixins||!mixins.targets.has(SERVER_MAIN))return start();
 const c=rt._resolveClassNoInit(SERVER_MAIN);
-if(!c._fromMcPack||!mixins.launcher)throw Error("Server launcher could not be transformed");
+if(!c._fromMcPack)throw Error("Server launcher could not be transformed");
+// A dropped launcher mixin leaves the original Main with no edit list.
+// Still run the entrypoints before the worker completes the built-in freeze.
+if(!mixins.launcher&&mixins.dropped?.some(d=>d.target==="net.minecraft.server.Main")){
+rt._engine.mixins.left.push([SERVER_MAIN+"."+MAIN_KEY,"no launcher injections"]);
+return start();}
+if(!mixins.launcher)throw Error("Server launcher could not be transformed");
 const entry=workerEntry(c,mixins.launcher,rt._engine.mixins);
 if(!entry)return start();
 rt._ensureInitialized(c);

@@ -595,7 +595,7 @@
         {
           "path": "port263/java/net/minecraft/client/Minecraft.java",
           "edits": "port263/net/minecraft/client/Minecraft.json",
-          "sha256": "0e7d473dde43a1b5c91833ee0cf06df80a2862e05f5fffbd91efe8e63a2700f4"
+          "sha256": "9f8070677cbd0abbb7c3d2277d1e2fd84dba601b35a2c4a3359be7cfe095393a"
         }
       ]
     },
@@ -1770,7 +1770,7 @@
         {
           "path": "port263/java/net/minecraft/client/resources/model/ModelManager.java",
           "edits": "port263/net/minecraft/client/resources/model/ModelManager.json",
-          "sha256": "93c080e10129460712e475de92401741386079ab23cd165e99c20a39bd0e0590"
+          "sha256": "709f6986564b0bad71f32c52436045de0500273871556e675bf330f4931c624d"
         }
       ]
     },
@@ -1924,7 +1924,7 @@
         {
           "path": "port263/java/net/minecraft/core/MappedRegistry.java",
           "edits": "port263/net/minecraft/core/MappedRegistry.json",
-          "sha256": "d870326bd7a21e4261fcc4c2c3fe99de74eda0ce139bb12ae746d920de5bc09e"
+          "sha256": "62082f9e3dde310cf012c7c8652a21b26fc93cf9a4dd396be71843cd5b1b619e"
         }
       ]
     },

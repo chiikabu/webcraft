@@ -7,57 +7,84 @@
   {
     "start": 4408,
     "delete": 0,
-    "insert": "      if (this.web263Waiting) {\n         this.web263Await();\n      }\n\n"
+    "insert": "      if (this.web263Waiting()) {\n         this.web263Await();\n      }\n\n"
   },
   {
     "start": 4560,
     "delete": 0,
-    "insert": "      if (this.web263Waiting) {\n         this.web263Await();\n      }\n\n"
+    "insert": "      if (this.web263Waiting()) {\n         this.web263Await();\n      }\n\n"
   },
   {
     "start": 4692,
     "delete": 0,
-    "insert": "      if (this.web263Waiting) {\n         this.web263Await();\n      }\n\n"
+    "insert": "      if (this.web263Waiting()) {\n         this.web263Await();\n      }\n\n"
+  },
+  {
+    "start": 4705,
+    "delete": 23,
+    "insert": ""
+  },
+  {
+    "start": 4751,
+    "delete": 37,
+    "insert": ""
   },
   {
     "start": 4841,
     "delete": 0,
-    "insert": "      if (this.web263Waiting) {\n         this.web263Await();\n      }\n\n"
+    "insert": "      if (this.web263Waiting()) {\n         this.web263Await();\n      }\n\n"
+  },
+  {
+    "start": 4854,
+    "delete": 23,
+    "insert": ""
+  },
+  {
+    "start": 4895,
+    "delete": 37,
+    "insert": ""
   },
   {
     "start": 4995,
     "delete": 0,
-    "insert": "      if (this.web263Waiting) {\n         this.web263Await();\n      }\n\n"
+    "insert": "      if (this.web263Waiting()) {\n         this.web263Await();\n      }\n\n"
+  },
+  {
+    "start": 5008,
+    "delete": 23,
+    "insert": ""
+  },
+  {
+    "start": 5054,
+    "delete": 37,
+    "insert": ""
   },
   {
     "start": 5316,
     "delete": 15,
-    "insert": "if"
+    "insert": [
+      "if (this.blockStateModelSet != null && this.web263Pending == null) {\n         // Already usable. Keep serving the current models until the normal reload applies.\n         return this.web263Reload(currentReload, taskExecutor,",
+      {
+        "copy": 5431,
+        "length": 69
+      },
+      ", preparationBarrier, reloadExecutor);\n      }\n\n      // An unstarted, cancelled defer hands its waiters to the replacement packs.\n      // A failed load keeps its exception until a new reload actually begins.\n      if (this.web263Pending == null || this.web263Pending.isDone()) {\n         this.web263Pending = new CompletableFuture<>();\n      }\n      CompletableFuture<Void> ready = this.web263Pending;\n      this.web263Starting = null;\n      this.web263Deferred = null;\n      if"
+    ]
   },
   {
     "start": 5332,
-    "delete": 7,
-    "insert": "(WEB263_LAZY && this.blockStateModelSet"
-  },
-  {
-    "start": 5341,
-    "delete": 0,
-    "insert": "="
-  },
-  {
-    "start": 5342,
-    "delete": 13,
-    "insert": "null && !this"
+    "delete": 23,
+    "insert": "(WEB263_LAZY && !this"
   },
   {
     "start": 5356,
     "delete": 16,
-    "insert": "web263Waiting"
+    "insert": "web263Requested"
   },
   {
     "start": 5373,
     "delete": 58,
-    "insert": " {\n         return"
+    "insert": " {\n         // Only the barrier belongs to the title-screen reload. A request made\n         // while it is pending starts the bake as soon as the new packs are ready.\n         return"
   },
   {
     "start": 5450,
@@ -77,17 +104,17 @@
         "copy": 8747,
         "length": 38
       },
-      ".thenAcceptAsync(ignored -> {\n            this.",
+      ".thenRunAsync(() -> {\n            if (ready != this.web263Pending || ready.isDone()) {\n               return;\n            }\n            this.",
       {
         "copy": 3742,
         "length": 38
       },
-      "\n            this.web263EntityModelsReady = false;\n            this.web263Waiting = true;\n            this.web263Deferred = () -> this.web263Reload(\n               currentReload, taskExecutor, CompletableFuture.supplyAsync(this::web263EnsureEntityModels, taskExecutor), CompletableFuture::completedFuture, Runnable::run\n            );\n         }, reloadExecutor);\n      }\n\n      return this.web263Reload(currentReload, taskExecutor,",
+      "\n            this.web263EntityModelsReady = false;\n            this.web263Deferred = () -> this.web263Reload(\n               currentReload, taskExecutor, CompletableFuture.supplyAsync(this::web263EnsureEntityModels, taskExecutor), CompletableFuture::completedFuture, Runnable::run\n            );\n            if (this.web263Requested) {\n               this.web263Start();\n            }\n         }, reloadExecutor).whenComplete((unused, failure) -> {\n            if (failure != null) {\n               ready.completeExceptionally(failure);\n            }\n         });\n      }\n\n      this.web263Load(ready, () -> this.web263Reload(\n         currentReload, taskExecutor,",
       {
         "copy": 5431,
         "length": 69
       },
-      ", preparationBarrier, reloadExecutor);\n   }\n\n   // web263: with lazyModels (default on; ?lazymodels=0 disables) the first reload defers entity,\n   // block, and item model loading until a world starts loading or connecting (web263Start, from\n   // Minecraft.runTick) or when a getter needs them first (web263Await / web263EnsureEntityModels);\n   // another reload cancels an unstarted defer or joins an in-flight one (web263CancelOrAwait,\n   // from Minecraft.reloadResourcePacks) before old packs close\n   private static final boolean WEB263_LAZY = \"true\".equals(System.getProperty(\"web263.lazyModels\"));\n   private boolean web263Waiting;\n   private boolean web263EntityModelsReady;\n   private @Nullable Supplier<CompletableFuture<Void>> web263Deferred;\n   private @Nullable CompletableFuture<Void> web263Pending;\n\n   public EntityModelSet web263EnsureEntityModels() {\n      if (!this.web263EntityModelsReady) {\n         this.",
+      ", preparationBarrier, reloadExecutor\n      ));\n      return ready;\n   }\n\n   private static final boolean WEB263_LAZY = \"true\".equals(System.getProperty(\"web263.lazyModels\"));\n   private boolean web263Requested;\n   private boolean web263EntityModelsReady;\n   private @Nullable Supplier<CompletableFuture<Void>> web263Deferred;\n   private @Nullable CompletableFuture<Void> web263Pending;\n   private @Nullable Thread web263Starting;\n\n   public EntityModelSet web263EnsureEntityModels() {\n      if (!this.web263EntityModelsReady) {\n         this.",
       {
         "copy": 3742,
         "length": 32
@@ -97,7 +124,12 @@
         "copy": 14398,
         "length": 41
       },
-      "web263Waiting() {\n      return this.web263Waiting;\n   }\n\n   public void web263Start() {\n      Supplier<CompletableFuture<Void>> deferred = this.web263Deferred;\n      if (deferred != null) {\n         this.web263Deferred = null;\n         long start = Util.getMillis();\n         LOGGER.info(\"Loading block and item models (deferred from startup)\");\n         CompletableFuture<Void> pending = deferred.get().thenRun(() -> {\n            this.web263Waiting = false;\n            this.web263Pending = null;\n            LOGGER.info(\"Deferred block and item models loaded in {} ms\", Util.getMillis() - start);\n         });\n         this.web263Pending = pending.isDone() && !pending.isCompletedExceptionally() ? null : pending;\n      }\n   }\n\n   public void web263Await() {\n      this.web263Start();\n      CompletableFuture<Void> pending = this.web263Pending;\n      if (pending != null) {\n         try {\n            pending.join();\n         } finally {\n            this.web263Pending = null;\n            this.web263Waiting = false;\n         }\n      }\n   }\n\n   public void web263CancelOrAwait() {\n      this.web263Deferred = null;\n      CompletableFuture<Void> pending = this.web263Pending;\n      if (pending != null) {\n         try {\n            pending.join();\n         } finally {\n            this.web263Pending = null;\n            this.web263Waiting = false;\n         }\n      } else {\n         this.web263Waiting = false;\n      }\n   }\n\n   private CompletableFuture<Void> web263Reload",
+      "web263Waiting() {\n      return this.web263Pending != null || this.blockStateModelSet == null;\n   }\n\n   public void web263Start() {\n      this.web263Requested = true;\n      Supplier<CompletableFuture<Void>> deferred = this.web263Deferred;\n      if (deferred != null) {\n         this.web263Deferred = null;\n         long start = Util.getMillis();\n         LOGGER.info(\"Loading block and item models (deferred from startup)\");\n         CompletableFuture<Void> ready = Objects.requireNonNull(this.web263Pending);\n         this.web263Load(ready, deferred);\n         ready.thenRun(() -> LOGGER.info(\"Deferred block and item models loaded in {} ms\", Util.getMillis() - start));\n      }\n   }\n\n   private void web263Load(",
+      {
+        "copy": 5122,
+        "length": 32
+      },
+      "ady, final Supplier<CompletableFuture<Void>> load) {\n      // Executors may run inline. Publish readiness before entering mod callbacks,\n      // and never join our own stack if one of them recursively requests a model.\n      this.web263Starting = Thread.currentThread();\n      CompletableFuture<Void> loading;\n      try {\n         loading = load.get();\n      } catch (Throwable failure) {\n         ready.completeExceptionally(failure);\n         return;\n      } finally {\n         this.web263Starting = null;\n      }\n      loading.whenComplete((unused, failure) -> {\n         if (failure != null) {\n            ready.completeExceptionally(failure);\n         } else {\n            if (this.web263Pending == ready && !ready.isDone()) {\n               this.web263Pending = null;\n            }\n            ready.complete(null);\n         }\n      });\n   }\n\n   public void web263Await() {\n      CompletableFuture<Void> ready = this.web263Pending;\n      if (ready != null) {\n         this.web263Start();\n         if (!ready.isDone() && this.web263Starting == Thread.currentThread()) {\n            throw new IllegalStateException(\"Recursive model request while starting a resource reload\");\n         }\n         ready.join();\n      }\n      if (this.blockStateModelSet == null) {\n         throw new IllegalStateException(\"Model data requested before the first resource reload\");\n      }\n   }\n\n   public void web263CancelOrAwait() {\n      if (this.web263Deferred != null) {\n         this.web263Deferred = null;\n         this.web263Starting = Thread.currentThread();\n      } else if (this.web263Pending != null && !this.web263Pending.isCompletedExceptionally()) {\n         this.web263Await();\n      }\n   }\n\n   // A different listener can fail before the shared preparation barrier opens.\n   public void web263WatchReload(final CompletableFuture<?> reload) {\n      CompletableFuture<Void> ready = this.web263Pending;\n      if (ready != null) {\n         reload.whenComplete((unused, failure) -> {\n            if (failure != null && ready == this.web263Pending) {\n               this.web263ReloadFailed(failure);\n            }\n         });\n      }\n   }\n\n   public void web263ReloadFailed(final Throwable failure) {\n      if (this.web263Pending != null) {\n         this.web263Deferred = null;\n         this.web263Starting = null;\n         this.web263Pending.completeExceptionally(failure);\n      }\n   }\n\n   private CompletableFuture<Void> web263Reload",
       {
         "copy": 5158,
         "length": 40
@@ -181,7 +213,7 @@
   {
     "start": 14510,
     "delete": 0,
-    "insert": "      if (this.web263Waiting) {\n         this.web263Await();\n      }\n\n"
+    "insert": "      if (this.web263Waiting()) {\n         this.web263Await();\n      }\n\n"
   },
   {
     "start": 15116,

@@ -3,6 +3,7 @@
 package net.minecraft.client.web;
 
 import net.minecraft.SharedConstants;
+import net.minecraft.core.MappedRegistry;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.chunk.ChunkGeneratorStructureState;
@@ -82,6 +83,7 @@ public final class WebServerMain {
 		WebPackResources.preload();
 		long t = System.currentTimeMillis();
 		Bootstrap.bootStrap();
+		MappedRegistry.webCompleteBuiltInRegistries();
 		System.out.println("[26.3-server] registries bootstrapped in " + (System.currentTimeMillis() - t) + "ms");
 		WebSimdKernels.install();
 		WebWorkerServer.installBenchHooks();

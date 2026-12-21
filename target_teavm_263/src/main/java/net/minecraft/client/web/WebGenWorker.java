@@ -19,6 +19,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.HolderSet;
 import net.minecraft.core.LayeredRegistryAccess;
+import net.minecraft.core.MappedRegistry;
 import net.minecraft.core.QuartPos;
 import net.minecraft.core.Registry;
 import net.minecraft.core.RegistryAccess;
@@ -106,6 +107,7 @@ public final class WebGenWorker {
 		System.setProperty("minecraft.web.suppressMissingLangWarn", "true");
 		WebPackResources.preload();
 		Bootstrap.bootStrap();
+		MappedRegistry.webCompleteBuiltInRegistries();
 		WebSimdKernels.install();
 		log("gen worker " + workerIndex + " bootstrapped in " + (System.currentTimeMillis() - t) + "ms");
 		listen(data -> onMessage(data.copyToJavaArray()));

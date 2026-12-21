@@ -23,6 +23,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import org.jspecify.annotations.Nullable;
@@ -141,6 +142,7 @@ public final class WebMods {
 	private static final Map<String, byte[]> pendingJvmLoads = new LinkedHashMap<>();
 	private static boolean jvmScriptsLoading;
 	private static String status = "";
+	private static String dependencyProgress = "";
 	private static String bootedProfile = "";
 	private static Runnable onChanged;
 	private static int lastBuilderRev = -1;
@@ -153,6 +155,7 @@ public final class WebMods {
 	private static final Set<String> batchAddedPacks = new LinkedHashSet<>();
 	private static final Set<String> batchRemovedPacks = new LinkedHashSet<>();
 	private static final Map<String, byte[]> batchDeferredJvmMods = new LinkedHashMap<>();
+	private static final Set<InstalledMod> batchLocalImports = new LinkedHashSet<>();
 	private static boolean batchPersistDirty;
 	private static boolean batchSavesDirty;
 	private static boolean batchNotifyDirty;
@@ -510,7 +513,7 @@ public final class WebMods {
 		}
 		installed = true;
 		bootedProfile = readBootedProfile();
-		installFileInput(WebMods::accept, WebMods::beginBatch, WebMods::endBatch);
+		installFileInput((name, data) -> acceptLocal(name, data.copyToJavaArray()), WebMods::beginBatch, WebMods::endBatch);
 		installRuntimeBridge(
 			WebMods::toast,
 			WebMods::chatLocal,
@@ -3233,7 +3236,11 @@ public final class WebMods {
 	}
 
 	public static String status() {
-		return status;
+		return dependencyProgress.isEmpty() ? status : dependencyProgress;
+	}
+
+	public static boolean resolvingDependencies() {
+		return !dependencyProgress.isEmpty();
 	}
 
 	/**
@@ -3367,20 +3374,40 @@ public final class WebMods {
 			batchNotifyDirty = false;
 			notifyChanged();
 		}
+		if (!batchLocalImports.isEmpty()) {
+			// An upgrade later in the same drop may have superseded an earlier file.
+			List<InstalledMod> imported = new ArrayList<>();
+			for (InstalledMod mod : batchLocalImports) {
+				if (mods.get(mod.file) == mod) imported.add(mod);
+			}
+			batchLocalImports.clear();
+			if (!imported.isEmpty()) installMissingDependencies(imported);
+		}
 	}
 
-	/** Accept a picked or dropped mod file from JS. Returns null on success or an error sentence. */
+	enum ImportSource { LOCAL, INTERNAL, MISSING_DEPENDENCY }
+
+	/** Only browser file pickers and window drops should start automatic dependency lookup. */
+	public static String acceptLocal(final String filename, final byte[] bytes) {
+		return accept(filename, bytes, ImportSource.LOCAL);
+	}
+
 	public static String accept(final String filename, final Int8Array data) {
 		return accept(filename, data.copyToJavaArray());
 	}
 
 	/** Inspect, persist, and activate (when browser-runnable) an uploaded mod or {@code .mrpack} file. */
 	public static String accept(final String filename, final byte[] bytes) {
+		return accept(filename, bytes, ImportSource.INTERNAL);
+	}
+
+	static String accept(final String filename, final byte[] bytes, final ImportSource source) {
 		if (!scanned) {
 			loadPersistedState();
 			scanStorage();
 		}
 		if (ModJarInspector.looksLikeModpack(filename, bytes)) {
+			if (source == ImportSource.MISSING_DEPENDENCY) return "Expected a mod JAR";
 			final String packLabel = filename == null || filename.isEmpty() ? "modpack.mrpack" : filename;
 			status = "Installing modpack " + packLabel + "...";
 			toast("Installing modpack", truncate(packLabel, 72));
@@ -3402,6 +3429,10 @@ public final class WebMods {
 			return null;
 		}
 		ModJarInspector.ModInfo info = ModJarInspector.inspect(filename, bytes);
+		if (source == ImportSource.MISSING_DEPENDENCY && info.isJavaScript()) {
+			ModJarInspector.clearUnzipCache();
+			return "Expected a mod JAR";
+		}
 		if (info.kind == ModJarInspector.ModKind.INVALID) {
 			ModJarInspector.clearUnzipCache();
 			status = "Could not add " + filename + ": " + info.compatibilitySummary;
@@ -3428,6 +3459,12 @@ public final class WebMods {
 
 		// Unload prior instance if overwriting an existing mod file.
 		InstalledMod existing = mods.get(storedName);
+		// A lookup runs asynchronously. Never replace a user's JAR, even if it
+		// arrived after the resolver took its snapshot of installed mods.
+		if (source == ImportSource.MISSING_DEPENDENCY && (existing != null || supersededFiles != null)) {
+			ModJarInspector.clearUnzipCache();
+			return "Already installed: " + (existing != null ? storedName : info.name);
+		}
 		if (existing != null) {
 			unloadModRuntime(existing, false);
 		}
@@ -3517,12 +3554,110 @@ public final class WebMods {
 				notifyChanged();
 			}
 			System.out.println("[webmods] added " + storedName + " kind=" + info.kind + " (" + bytes.length + " bytes)");
+			if (source == ImportSource.LOCAL && mod.canRunViaTranslator()) {
+				if (batchDepth > 0) batchLocalImports.add(mod);
+				else installMissingDependencies(List.of(mod));
+			}
 			return null;
 		} finally {
 			if (didBatchForSupersede) {
 				endBatch();
 			}
 		}
+	}
+
+	/** A single provider index for the entire drop, including aliases and nested JARs. */
+	static final class DependencyCheck {
+		private static final Pattern MISSING_DEP = Pattern.compile(
+			"\\bneeds\\s+([a-z0-9_.-]+),\\s+which is not installed\\b", Pattern.CASE_INSENSITIVE);
+		private static final Set<String> SKIPPED_RENDERERS = Set.of("sodium", "indium", "embeddium", "rubidium");
+		// Mirrors the loader and runtime IDs in the engine and Modrinth's isBuiltinDependency.
+		private static final Set<String> BUILTIN_DEPS = Set.of(
+			"minecraft", "java", "fabricloader", "quiltloader", "quiltbase", "modloader", "forge", "neoforge",
+			"fml", "javafml", "lowcodefml", "mixinextras", "comllamalad7mixinextras", "comgithubllamalad7mixinextras",
+			"spongemixin", "orgspongepoweredmixin", "orgjetbrainsannotations", "comelectronwillnightconfigcore",
+			"comelectronwillnightconfigtoml", "orgapachelogginglog4jlog4jcore");
+
+		private Set<String> enabled;
+		final Set<String> skippedRenderers = new LinkedHashSet<>();
+
+		private static String key(String id) {
+			// The inspector groups all fabric-* IDs for sorting. Only the actual API
+			// bundle may satisfy a different module, never an unrelated Fabric mod.
+			String alias = id.startsWith("fabric-") || id.startsWith("fabric_") ? id : ModJarInspector.canonicalDepAlias(id);
+			return alias.replace("-", "").replace("_", "");
+		}
+
+		private static void addProvided(Set<String> ids, ModJarInspector.ModInfo info) {
+			ids.add(key(info.id));
+			for (String id : info.provides) ids.add(key(id));
+			for (String id : info.embeddedIds) ids.add(key(id));
+		}
+
+		private static boolean provided(Set<String> ids, String id) {
+			if (ids.contains(key(id))) return true;
+			return ids.contains("fabricapi") && !id.startsWith("fabric-language-") && !"fabric-permissions-api-v0".equals(id)
+				&& ("fabric-api-base".equals(id) || "fabric-renderer-indigo".equals(id) || id.matches("fabric-[a-z0-9-]+-v[0-9]+"));
+		}
+
+		List<String> missing(InstalledMod mod, @Nullable List<String> extra) {
+			if (isEngineImpossible(mod)) return Collections.emptyList();
+			Set<String> candidates = new LinkedHashSet<>(mod.info.depends);
+			if (extra != null) candidates.addAll(extra);
+			for (String reason : new String[] { mod.jvmRuntimeReason, mod.runtimeError, mod.jvmSummary }) {
+				if (reason == null || reason.isEmpty()) continue;
+				var matcher = MISSING_DEP.matcher(reason);
+				while (matcher.find()) candidates.add(matcher.group(1));
+			}
+			if (candidates.isEmpty()) return Collections.emptyList();
+			if (enabled == null) {
+				enabled = new HashSet<>();
+				for (InstalledMod installed : mods.values()) {
+					if (installed.enabled && !installed.jvmImpossible) addProvided(enabled, installed.info);
+				}
+			}
+			Set<String> self = new HashSet<>();
+			addProvided(self, mod.info);
+			Set<String> missing = new LinkedHashSet<>();
+			for (String raw : candidates) {
+				String id = raw == null ? "" : raw.trim().toLowerCase(Locale.ROOT);
+				if (id.isEmpty() || BUILTIN_DEPS.contains(key(id)) || id.startsWith("java-") || id.startsWith("openjdk")
+						|| id.startsWith("org_jetbrains_kotlin")) continue;
+				if (SKIPPED_RENDERERS.contains(id)) {
+					skippedRenderers.add(id);
+				} else if (!provided(self, id) && !provided(enabled, id)) {
+					missing.add(id);
+				}
+			}
+			return new ArrayList<>(missing);
+		}
+	}
+
+	/** Disabled providers still need action, even when the engine has not started yet. */
+	public static List<String> getMissingExternalDepIds(final InstalledMod mod) {
+		return new DependencyCheck().missing(mod, null);
+	}
+
+	static void installMissingDependencies(List<InstalledMod> targets) {
+		ModrinthClient.resolveAndInstallMissingDependencies(targets, null,
+			(label, step, total, loaded, totalBytes) -> {
+				boolean starting = !resolvingDependencies();
+				dependencyProgress = label == null || label.isEmpty() ? "Checking dependencies..." : label;
+				if (totalBytes > 0) dependencyProgress += " (" + Math.min(100L, 100L * loaded / totalBytes) + "%)";
+				// The screen reads status each frame. Avoid rescanning mods on every byte update.
+				if (starting) notifyChanged();
+			},
+			(ok, message) -> {
+				boolean cleared = !ModrinthClient.isInstallInProgress() && !dependencyProgress.isEmpty();
+				if (cleared) dependencyProgress = "";
+				if (message == null || message.isEmpty()) {
+					if (cleared) notifyChanged();
+					return; // Self-contained import, keep the normal import status.
+				}
+				status = message;
+				toast(ok ? "Mod dependencies" : "Check mod dependencies", truncate(message, 110));
+				notifyChanged();
+			});
 	}
 
 	/**

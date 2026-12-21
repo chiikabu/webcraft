@@ -2139,6 +2139,187 @@ def check_wiring_and_packaging() -> list:
 
     return report
 
+def check_singleplayer_startup():
+    """Exercise the reconstructed registries and model futures when the game has been built."""
+    from buildlib.tools import default_minecraft_dir
+
+    manifest = json.loads((REPO / "patches" / "manifest.json").read_text(encoding="utf-8"))
+    jar = REPO / "build" / f"client-{manifest['minecraft']['version']}-patched.jar"
+    home = os.environ.get("JDK25_HOME")
+    libs = Path(default_minecraft_dir()) / "libraries"
+    classpath = [jar, *(libs / path for path in manifest["libraries"])]
+    if not home or not all(p.is_file() for p in classpath):
+        print("  [SKIP] Singleplayer JVM regression requires JDK25_HOME, the patched JAR and game libraries")
+        return
+    java = Path(home) / "bin" / ("java.exe" if os.name == "nt" else "java")
+    source = r"""
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.function.Supplier;
+import net.minecraft.client.resources.model.ModelManager;
+import net.minecraft.server.packs.resources.PreparableReloadListener.SharedState;
+import net.minecraft.client.renderer.block.BlockStateModelSet;
+import net.minecraft.core.MappedRegistry;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.tags.TagKey;
+import com.mojang.serialization.Lifecycle;
+class Verify {
+    static void registries() throws Exception {
+        // Reproduce Fabric's createContents-only bootstrap in this isolated JVM.
+        net.minecraft.SharedConstants.CHECK_DATA_FIXER_SCHEMA = false;
+        net.minecraft.SharedConstants.tryDetectVersion();
+        var boot = Bootstrap.class.getDeclaredField("isBootstrapped");
+        boot.setAccessible(true);
+        boot.setBoolean(null, true);
+        var create = BuiltInRegistries.class.getDeclaredMethod("createContents");
+        create.setAccessible(true);
+        create.invoke(null);
+        var root = (MappedRegistry<?>) BuiltInRegistries.REGISTRY;
+        var entities = (MappedRegistry<?>) BuiltInRegistries.ENTITY_TYPE;
+        assert !root.webIsFrozen() && !entities.webIsFrozen();
+        MappedRegistry.webCompleteBuiltInRegistries();
+        assert root.webIsFrozen();
+        for (var child : BuiltInRegistries.REGISTRY) assert ((MappedRegistry<?>) child).webIsFrozen();
+        MappedRegistry.webCompleteBuiltInRegistries();
+        ResourceKey<Registry<Object>> key = ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("check"));
+        var registry = new MappedRegistry<>(key, Lifecycle.stable());
+        var lookup = registry.createRegistrationLookup();
+        var kept = TagKey.create(key, Identifier.withDefaultNamespace("kept"));
+        var holder = registry.register(ResourceKey.create(key, kept.location()), new Object(), net.minecraft.core.RegistrationInfo.BUILT_IN);
+        registry.bindTags(Map.of(kept, List.of(holder)));
+        var tags = entities.getTags().map(t -> t.key().location().getPath()).toList();
+        assert tags.containsAll(List.of("can_equip_harness", "can_equip_saddle", "can_wear_horse_armor", "can_wear_nautilus_armor"));
+        var empty = lookup.getOrThrow(TagKey.create(key, Identifier.withDefaultNamespace("empty")));
+        assert !empty.isBound();
+        assert registry.webCompleteBootstrapFreezeIfNeeded();
+        assert empty.isBound() && empty.size() == 0;
+        assert registry.get(kept).orElseThrow().get(0) == holder;
+        assert registry.webIsFrozen() && !registry.webCompleteBootstrapFreezeIfNeeded();
+
+        var invalid = new MappedRegistry<>(key, Lifecycle.stable());
+        invalid.createRegistrationLookup().getOrThrow(ResourceKey.create(key, kept.location()));
+        try {
+            invalid.webCompleteBootstrapFreezeIfNeeded();
+            throw new AssertionError("Unbound values must still fail validation");
+        } catch (IllegalStateException expected) {
+            assert expected.getMessage().contains("Unbound values");
+        }
+    }
+
+    // Keep the real reload, start and await code. Substitute a controlled bake
+    // for the GPU-dependent work and publish its model set on completion.
+    static void set(ModelManager manager, String field, Object value) {
+        try {
+            var f = ModelManager.class.getDeclaredField(field);
+            f.setAccessible(true);
+            f.set(manager, value);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    static CompletableFuture<Void> reload(ModelManager model, Executor apply) {
+        return model.reload(new SharedState(null), task -> { throw new AssertionError("Unexpected eager bake"); },
+            CompletableFuture::completedFuture, apply);
+    }
+
+    static void expectFailure(Runnable get, Throwable cause) {
+        try {
+            get.run();
+            throw new AssertionError("Missing model failure");
+        } catch (CompletionException expected) {
+            assert expected.getCause() == cause : expected;
+        }
+    }
+
+    public static void main(String... args) throws Exception {
+        System.setProperty("web263.lazyModels", "true");
+        registries();
+        var model = new ModelManager(null, null, null);
+        reload(model, Runnable::run).join();
+        assert model.web263Waiting();
+        model.web263CancelOrAwait();
+        assert model.web263Waiting();
+        reload(model, Runnable::run).join();
+        var started = new CountDownLatch(1);
+        var applied = new CompletableFuture<Void>();
+        var models = new BlockStateModelSet(Map.of(), null);
+        set(model, "web263Deferred", (Supplier<CompletableFuture<Void>>) () -> {
+            assert model.web263Waiting();
+            try {
+                model.getBlockStateModelSet();
+                throw new AssertionError("Recursive getter returned before apply");
+            } catch (IllegalStateException expected) {
+                assert expected.getMessage().contains("Recursive");
+            }
+            started.countDown();
+            return applied.thenRun(() -> set(model, "blockStateModelSet", models));
+        });
+        var getter = CompletableFuture.supplyAsync(model::getBlockStateModelSet);
+        assert started.await(3, TimeUnit.SECONDS) && !getter.isDone();
+        applied.complete(null);
+        assert getter.get(3, TimeUnit.SECONDS) == models && !model.web263Waiting();
+
+        var failure = new IllegalArgumentException("broken pack");
+        var queued = new ArrayDeque<Runnable>();
+        var request = new CountDownLatch(1);
+        var replacing = new ModelManager(null, null, null) {
+            @Override public void web263Start() { super.web263Start(); request.countDown(); }
+        };
+        reload(replacing, Runnable::run).join();
+        replacing.web263CancelOrAwait();
+        replacing.reload(new SharedState(null), task -> { throw failure; },
+            CompletableFuture::completedFuture, queued::add);
+        var waiting = CompletableFuture.runAsync(() -> expectFailure(replacing::getBlockModelSet, failure));
+        assert request.await(3, TimeUnit.SECONDS) && !waiting.isDone();
+        queued.remove().run();
+        waiting.get(3, TimeUnit.SECONDS);
+
+        for (boolean synchronous : new boolean[]{true, false}) {
+            var failed = new ModelManager(null, null, null);
+            reload(failed, Runnable::run).join();
+            set(failed, "web263Deferred", (Supplier<CompletableFuture<Void>>) () -> {
+                if (synchronous) throw failure;
+                return CompletableFuture.failedFuture(failure);
+            });
+            expectFailure(failed::getBlockStateModelSet, failure);
+            failed.web263CancelOrAwait();
+            expectFailure(failed::getFluidStateModelSet, failure);
+            expectFailure(() -> failed.getItemModel(null), failure);
+            var retry = new IllegalArgumentException("retry");
+            var next = failed.reload(new SharedState(null), task -> { throw retry; },
+                CompletableFuture::completedFuture, Runnable::run);
+            expectFailure(next::join, retry);
+        }
+
+        // Fail another listener before setup, then ignore its stale queued callback.
+        var recovering = new ModelManager(null, null, null);
+        var queue = new ArrayDeque<Runnable>();
+        reload(recovering, queue::add);
+        recovering.web263WatchReload(CompletableFuture.failedFuture(failure));
+        recovering.web263CancelOrAwait();
+        reload(recovering, Runnable::run).join();
+        set(recovering, "web263Deferred", (Supplier<CompletableFuture<Void>>) () -> {
+            set(recovering, "blockStateModelSet", models);
+            return CompletableFuture.completedFuture(null);
+        });
+        queue.remove().run();
+        assert recovering.getBlockStateModelSet() == models;
+    }
+}
+"""
+    with tempfile.TemporaryDirectory() as temp:
+        fixture = Path(temp) / "Verify.java"
+        fixture.write_text(source, encoding="utf-8")
+        run = subprocess.run([java, "-ea", "-cp", os.pathsep.join(map(str, classpath)), fixture],
+                             cwd=temp, capture_output=True, text=True, timeout=60)
+        assert run.returncode == 0, run.stdout + run.stderr
+    print("  [PASS] Deferred built-in registry freeze, lazy model replacement, recursion and failure recovery")
+
 def check_css_and_java_mod_sources() -> list:
     report = []
 
@@ -2280,6 +2461,15 @@ def check_css_and_java_mod_sources() -> list:
     for cs_sym in ("CreditsScreen.authorButton", "CreditsScreen.guard", "CreditsScreen.line"):
         assert cs_sym in ts_twin, f"TitleScreen.java must preserve {cs_sym}"
     webmain_src = (MODS_JAVA_DIR.parent / "WebMain.java").read_text(encoding="utf-8")
+    for entry in ("WebMain", "WebServerMain", "WebGenWorker"):
+        src = (MODS_JAVA_DIR.parent / (entry + ".java")).read_text(encoding="utf-8")
+        boundary = "new Minecraft(gameConfig(canvas));" if entry == "WebMain" else "Bootstrap.bootStrap();"
+        assert src.split(boundary, 1)[1].lstrip().startswith("MappedRegistry.webCompleteBuiltInRegistries();"), entry
+    mc = REPO / "port263/java/net/minecraft/client/Minecraft.java"
+    if mc.is_file():
+        level = mc.read_text(encoding="utf-8").split("public void setLevel(final ClientLevel level)", 1)[1]
+        assert level.index("onWorldLoad.run()") < level.index("this.modelManager.web263Await()") < level.index("this.updateLevelInEngines(level)")
+    report.append("Client and worker bootstrap guards and world model readiness")
     for wmain_sym in ("lowEndDevice()", "gpu.inFlightCount < 3", 'queryInt("maxticks", 4)', "tickDeferredWorldEvict", "animationUploadInterval"):
         assert wmain_sym in webmain_src, f"WebMain.java missing Phase-6/7/9 symbol: {wmain_sym}"
     wcbq_src = (MODS_JAVA_DIR.parent / "WebChunkBuildQueue.java").read_text(encoding="utf-8")
@@ -5484,6 +5674,7 @@ def main():
         return 0
 
     print("=== 3. Translator, Bridge, CSS, Java Sources & make_offline.py 4-Format Dry Run ===")
+    check_singleplayer_startup()
     for line in check_css_and_java_mod_sources():
         print("  [PASS]", line)
     for line in check_js_files_and_offline_dry_run(skip_sync_check=args.skip_sync_check):

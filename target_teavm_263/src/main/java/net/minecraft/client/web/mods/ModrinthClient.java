@@ -1360,13 +1360,25 @@ public final class ModrinthClient {
 				|| (!mod.canRunViaTranslator() && !mod.canRunInBrowser() && mod.canExtractPack()));
 	}
 
+	private static JsonArray strings(Collection<String> values) {
+		JsonArray array = new JsonArray();
+		for (String value : values) array.add(value);
+		return array;
+	}
+
+	private static void addModIds(JsonObject entry, ModJarInspector.ModInfo info) {
+		entry.addProperty("modId", info.id);
+		entry.add("provides", strings(info.provides));
+		entry.add("embeddedIds", strings(info.embeddedIds));
+	}
+
 	private static String buildInstalledTokensJson() {
 		ensureInstalledMapLoaded();
 		JsonArray arr = new JsonArray();
 		for (WebMods.InstalledMod mod : WebMods.listMods()) {
 			if (mod.jvmImpossible) continue;
 			JsonObject entry = installedFile(mod.file, "mod", mod.enabled, running(mod));
-			entry.addProperty("modId", mod.info.id);
+			addModIds(entry, mod.info);
 			arr.add(entry);
 		}
 		for (String sp : ShaderPacks.list()) {
@@ -2136,6 +2148,70 @@ public final class ModrinthClient {
 			});
 	}
 
+	/** Resolve only missing requirements. The local files have already been persisted. */
+	public static void resolveAndInstallMissingDependencies(
+			List<WebMods.InstalledMod> targetMods, @Nullable List<String> extraMissingDepIds,
+			@Nullable InstallProgressListener onProgress, @Nullable BiConsumer<Boolean, String> onDone) {
+		WebMods.DependencyCheck check = new WebMods.DependencyCheck();
+		JsonArray jars = new JsonArray();
+		for (WebMods.InstalledMod mod : targetMods) {
+			List<String> missing = check.missing(mod, extraMissingDepIds);
+			if (missing.isEmpty()) continue;
+			ModJarInspector.ModInfo info = mod.info;
+			JsonObject meta = new JsonObject();
+			addModIds(meta, info);
+			meta.addProperty("ok", true);
+			meta.addProperty("name", info.name);
+			meta.addProperty("loader", info.loader);
+			JsonArray provided = new JsonArray();
+			provided.add(info.id);
+			provided.addAll(meta.getAsJsonArray("provides"));
+			provided.addAll(meta.getAsJsonArray("embeddedIds"));
+			meta.add("allProvidedIds", provided);
+			JsonArray external = strings(missing);
+			meta.add("externalDepends", external);
+			meta.add("rootExternalDepends", external);
+			// ModInfo retains required IDs, but not their version predicates.
+			meta.add("rawDepends", new JsonObject());
+			JsonObject jar = new JsonObject();
+			jar.addProperty("filename", mod.file);
+			jar.add("modMeta", meta);
+			jars.add(jar);
+		}
+		String skipped = check.skippedRenderers.isEmpty() ? ""
+			: "Skipped " + String.join(", ", check.skippedRenderers) + " (unused by the browser renderer)";
+		// Do not even lazy-load the resolver for a self-contained import.
+		if (jars.size() == 0) {
+			if (onDone != null) onDone.accept(true, skipped);
+			return;
+		}
+		BiConsumer<Boolean, String> done = acquireInstallSlot(onDone, "", "", "dependencies");
+		if (done == null) return;
+		try {
+			if (onProgress != null) onProgress.onProgress("Checking Modrinth for missing dependencies...", 0, 1, 0, 0);
+			jsResolveMissingJarDependencies(jars.toString(), buildInstalledTokensJson(),
+				(label, step, count, loaded, total) -> {
+					if (onProgress != null) onProgress.onProgress(label, step, count, loaded, total);
+				},
+				(ok, payload) -> {
+					if (!ok) {
+						done.accept(false, friendlyError(payload));
+						return;
+					}
+					try {
+						JsonObject result = JsonParser.parseString(payload).getAsJsonObject();
+						InstallPlan plan = new InstallPlan(result, true, onProgress, done);
+						if (!skipped.isEmpty()) plan.warnings.add(skipped);
+						executeInstallPlan(plan, "Downloading missing dependencies");
+					} catch (Throwable e) {
+						done.accept(false, "Could not install dependencies: " + friendlyError(e.getMessage()));
+					}
+				});
+		} catch (Throwable e) {
+			done.accept(false, "Could not check dependencies: " + friendlyError(e.getMessage()));
+		}
+	}
+
 	private static void resolveAndInstallInternal(
 			final String projectId,
 			final String projectSlug,
@@ -2172,35 +2248,11 @@ public final class ModrinthClient {
 				}
 				try {
 					JsonObject root = JsonParser.parseString(payload).getAsJsonObject();
-					JsonArray arr = root.has("items") && root.get("items").isJsonArray()
-						? root.getAsJsonArray("items") : new JsonArray();
-					List<PlanItem> items = new ArrayList<>();
-					for (JsonElement el : arr) {
-						if (!el.isJsonObject()) {
-							continue;
-						}
-						JsonObject o = el.getAsJsonObject();
-						items.add(new PlanItem(
-							strOf(o, "projectId"),
-							strOf(o, "slug"),
-							strOf(o, "title"),
-							strOf(o, "projectType"),
-							strOf(o, "clientSide"),
-							strOf(o, "serverSide"),
-							strOf(o, "versionId"),
-							strOf(o, "versionNumber"),
-							strOf(o, "filename"),
-							strOf(o, "fileUrl"),
-							longOf(o, "fileSize"),
-							strOf(o, "sha1"),
-							strOf(o, "sha512"),
-							boolOf(o, "isDependency")));
-					}
-					if (items.isEmpty()) {
+					InstallPlan plan = new InstallPlan(root, false, onProgress, onDone);
+					if (plan.items.isEmpty()) {
 						onDone.accept(false, "No downloadable files found for " + title);
 						return;
 					}
-					InstallPlan plan = new InstallPlan(items, root, onProgress, onDone);
 					executeInstallPlan(plan, title);
 				} catch (Throwable e) {
 					onDone.accept(false, "Dependency resolution parse error: " + e.getMessage());
@@ -2210,6 +2262,11 @@ public final class ModrinthClient {
 
 	private static void executeInstallPlan(InstallPlan plan, String rootTitle) {
 		List<PlanItem> items = plan.items;
+		if (items.isEmpty()) {
+			// Only disabled files or unresolved IDs. No download batch is needed.
+			plan.apply(0);
+			return;
+		}
 		InstallProgressListener onProgress = plan.progress;
 		JsonArray reqArr = new JsonArray();
 		long totalEst = 0L;
@@ -2229,7 +2286,7 @@ public final class ModrinthClient {
 		final int totalSteps = items.size();
 		final int estCap = (int) Math.min(Integer.MAX_VALUE, Math.max(0L, totalEst));
 		if (onProgress != null) {
-			onProgress.onProgress(totalSteps == 1 ? rootTitle : rootTitle + " + " + (totalSteps - 1) + " dep(s)", 1, totalSteps, 0, estCap);
+			onProgress.onProgress(plan.dependenciesOnly || totalSteps == 1 ? rootTitle : rootTitle + " + " + (totalSteps - 1) + " dep(s)", 1, totalSteps, 0, estCap);
 		}
 		jsDownloadFilesBatch(
 			reqArr.toString(),
@@ -2246,39 +2303,61 @@ public final class ModrinthClient {
 	// All downloads (including a single root) use the same hash-checked batch. Apply
 	// in dependency order, pausing at each ZIP until its IndexedDB transaction finishes.
 	private static final class InstallPlan {
-		final List<PlanItem> items;
+		final List<PlanItem> items = new ArrayList<>();
+		final boolean dependenciesOnly;
 		final InstallProgressListener progress;
 		final BiConsumer<Boolean, String> done;
 		final List<String> failures = new ArrayList<>();
 		final List<String> warnings = new ArrayList<>();
 		final List<String> dependencies = new ArrayList<>();
+		final List<String> reenabled = new ArrayList<>();
 		final List<JsonObject> local = new ArrayList<>();
 		boolean needsFeatures;
 		boolean needsReload;
 		int index;
 
-		InstallPlan(List<PlanItem> items, JsonObject result, InstallProgressListener progress, BiConsumer<Boolean, String> done) {
-			this.items = items;
+		InstallPlan(JsonObject result, boolean dependenciesOnly, InstallProgressListener progress, BiConsumer<Boolean, String> done) {
+			this.dependenciesOnly = dependenciesOnly;
 			this.progress = progress;
 			this.done = done;
+			for (JsonElement el : result.getAsJsonArray("items")) {
+				JsonObject o = el.getAsJsonObject();
+				items.add(new PlanItem(
+					strOf(o, "projectId"), strOf(o, "slug"), strOf(o, "title"), strOf(o, "projectType"),
+					strOf(o, "clientSide"), strOf(o, "serverSide"), strOf(o, "versionId"), strOf(o, "versionNumber"),
+					strOf(o, "filename"), strOf(o, "fileUrl"), longOf(o, "fileSize"),
+					strOf(o, "sha1"), strOf(o, "sha512"), dependenciesOnly || boolOf(o, "isDependency")));
+			}
 			warnings.addAll(strList(result, "warnings"));
-			for (String missing : strList(result, "missingUnresolved")) failures.add("Missing " + missing);
+			for (String missing : strList(result, "missingUnresolved")) {
+				failures.add(dependenciesOnly ? "Could not find " + missing + " on Modrinth" : "Missing " + missing);
+			}
 			if (result.has("requiredInstalled")) {
 				for (JsonElement entry : result.getAsJsonArray("requiredInstalled")) local.add(entry.getAsJsonObject());
 			}
 		}
 
 		void enableRequired() {
+			if (local.isEmpty()) return;
+			Map<String, WebMods.InstalledMod> byFile = new HashMap<>();
+			for (WebMods.InstalledMod mod : WebMods.listMods()) byFile.put(mod.file, mod);
 			for (JsonObject entry : local) {
 				String file = strOf(entry, "filename");
 				if ("resourcepack".equals(strOf(entry, "projectType"))) {
 					if (!WebPacks.enableResourcePack(file)) failures.add("Could not enable " + file);
 					else needsFeatures |= WebPacks.needsEntityFeatures(file);
 				} else {
-					var mod = WebMods.listMods().stream().filter(m -> m.file.equals(file)).findFirst().orElse(null);
-					if (mod == null || (!mod.enabled && !WebMods.setEnabled(file, true))) {
+					WebMods.InstalledMod mod = byFile.get(file);
+					boolean disabled = mod != null && !mod.enabled;
+					if (mod == null || (disabled && !WebMods.setEnabled(file, true))) {
 						failures.add("Could not enable " + file);
-					} else if (!running(mod)) {
+						continue;
+					}
+					if (disabled) {
+						reenabled.add(mod.info.name);
+						installRevision++;
+					}
+					if (!dependenciesOnly && !running(mod)) {
 						if (!mod.runtimeError.isEmpty() || WebMods.engineRowState(mod, true) == WebMods.ENGINE_ROW_ASIDE) {
 							failures.add("Not running: " + file + " " + mod.runtimeError);
 						} else {
@@ -2290,8 +2369,7 @@ public final class ModrinthClient {
 		}
 
 		void apply(int batchId) {
-			PlanItem root = items.get(items.size() - 1);
-			if (index == 0 && !jsBatchResultOk(batchId, items.size() - 1)) {
+			if (!dependenciesOnly && index == 0 && !jsBatchResultOk(batchId, items.size() - 1)) {
 				String message = jsBatchResultErr(batchId, items.size() - 1);
 				for (int i = 0; i + 1 < items.size(); i++) {
 					if (!jsBatchResultOk(batchId, i)) failures.add(items.get(i).title + ": " + friendlyError(jsBatchResultErr(batchId, i)));
@@ -2316,9 +2394,11 @@ public final class ModrinthClient {
 							error = ShaderPacks.accept(file, raw);
 						} else {
 							file = ModJarInspector.sanitizeFilename(file);
-							error = WebMods.accept(item.filename, raw);
+							error = dependenciesOnly
+								? WebMods.accept(item.filename, raw, WebMods.ImportSource.MISSING_DEPENDENCY)
+								: WebMods.accept(item.filename, raw);
 							String previous = INSTALLED_PROJECT_FILES.get(item.projectId);
-							if ((error == null || error.isEmpty()) && previous != null && !previous.equalsIgnoreCase(file)) {
+							if (!dependenciesOnly && (error == null || error.isEmpty()) && previous != null && !previous.equalsIgnoreCase(file)) {
 								WebMods.removeBatch(Collections.singletonList(previous));
 							}
 						}
@@ -2335,15 +2415,23 @@ public final class ModrinthClient {
 			} catch (Throwable e) {
 				fatal = "Install failed: " + e.getMessage();
 			} finally {
-				WebMods.endBatch();
+				try {
+					WebMods.endBatch();
+				} catch (Throwable e) {
+					fatal = "Could not finish installing mods: " + e.getMessage();
+				}
 			}
 			if (fatal != null) {
 				jsClearBatch(batchId);
 				done.accept(false, fatal + details());
 			} else if (index < items.size()) {
 				installPack(batchId, index++);
+			} else if (dependenciesOnly) {
+				if (!items.isEmpty()) jsClearBatch(batchId);
+				finishDependencies();
 			} else {
 				jsClearBatch(batchId);
+				PlanItem root = items.get(items.size() - 1);
 				if (needsFeatures && "resourcepack".equals(root.projectType)) {
 					enableEntityFeatures();
 					ensureEntityFeatures(0, progress, failures, () -> finish(root));
@@ -2423,6 +2511,16 @@ public final class ModrinthClient {
 		String details() {
 			String problems = failures.isEmpty() ? "" : " Required dependencies: " + String.join(", ", failures);
 			return warnings.isEmpty() ? problems : problems + " " + String.join(" ", warnings);
+		}
+
+		void finishDependencies() {
+			List<String> parts = new ArrayList<>();
+			if (!failures.isEmpty()) parts.add(joinShort(failures, 2));
+			if (!dependencies.isEmpty()) parts.add("Installed missing dependencies: " + joinShort(dependencies, 3));
+			if (!reenabled.isEmpty()) parts.add("Re-enabled: " + joinShort(reenabled, 3));
+			if (failures.isEmpty() && !warnings.isEmpty()) parts.add(joinShort(warnings, 1));
+			String message = parts.isEmpty() ? "All required dependencies are installed" : String.join(". ", parts);
+			done.accept(failures.isEmpty(), message);
 		}
 
 		void finish(PlanItem root) {
@@ -2785,6 +2883,26 @@ public final class ModrinthClient {
 		String projectId, String slug, String title, String projectType,
 		String versionId, String loader, String clientSide, String serverSide,
 		String installedJson, PlanProgressCallback onProg, TextCallback cb);
+
+	@JSBody(params = {"jarItemsJson", "installedJson", "onProg", "cb"}, script = ""
+		+ "var run = function() {"
+		+ "  var m = window.MinecraftWebModrinth;"
+		+ "  if (!m || typeof m.resolveMissingJarDependencies !== 'function') { throw new Error('Modrinth dependency resolver unavailable'); }"
+		+ "  return m.resolveMissingJarDependencies(JSON.parse(jarItemsJson), {"
+		+ "    loader: 'fabric', inspectJars: true, installed: JSON.parse(installedJson),"
+		+ "    onProgress: function(msg, done, total, loaded, totalBytes) {"
+		+ "      if (onProg) { onProg(msg == null ? '' : String(msg), done | 0, total | 0, loaded | 0, totalBytes | 0); }"
+		+ "    }"
+		+ "  });"
+		+ "};"
+		+ "Promise.resolve().then(function() {"
+		+ "  if (!window.MinecraftWebModrinth && typeof window.__minecraftEnsureModrinth === 'function') {"
+		+ "    return window.__minecraftEnsureModrinth();"
+		+ "  }"
+		+ "}).then(run).then(function(res) { return JSON.stringify(res); })"
+		+ ".then(function(json) { cb(true, json); }, function(err) { cb(false, String(err && err.message ? err.message : err)); });")
+	private static native void jsResolveMissingJarDependencies(
+		String jarItemsJson, String installedJson, PlanProgressCallback onProg, TextCallback cb);
 
 	@JSBody(params = {"fileUrl", "sha1", "sha512", "filename", "fileSize", "cb"}, script = ""
 		+ "var run = function(m) {"

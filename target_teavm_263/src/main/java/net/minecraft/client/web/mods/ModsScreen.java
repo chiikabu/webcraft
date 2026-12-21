@@ -278,6 +278,7 @@ public class ModsScreen extends Screen {
 	private @Nullable Button doneButton;
 	private @Nullable String transientStatus;
 	private final Runnable liveListener = this::onLiveUpdate;
+	private boolean resolvingDependencies;
 	private int lastModListCount = -1;
 	private String lastModListSignature = "";
 	private int diagnosticsRefreshTicks;
@@ -437,7 +438,7 @@ public class ModsScreen extends Screen {
 
 		LinearLayout row2 = footer.addChild(LinearLayout.horizontal().spacing(btnGap));
 		this.addModButton = row2.addChild(
-			Button.builder(Component.literal("Add Mod..."), b -> WebMods.chooseMod(this::onModAdded))
+			Button.builder(Component.literal("Add Mod..."), b -> this.chooseMod())
 				.width(bw).build());
 		this.actionButton = row2.addChild(
 			Button.builder(Component.literal("Extract Pack"), b -> this.onActionButton())
@@ -520,7 +521,7 @@ public class ModsScreen extends Screen {
 				.width(bw).build());
 		if (isPacks) {
 			this.mrAddPackButton = footer.addChild(
-				Button.builder(Component.literal("Add .mrpack"), b -> WebMods.chooseMod(this::onModAdded))
+				Button.builder(Component.literal("Add .mrpack"), b -> this.chooseMod())
 					.width(bw).build());
 		}
 		this.mrRefreshButton = footer.addChild(
@@ -807,7 +808,7 @@ public class ModsScreen extends Screen {
 		WebMods.clearOnChanged(this.liveListener);
 		boolean hadChanges = !this.pendingRemovals.isEmpty() || !this.pendingModpackRemovals.isEmpty() || !this.pendingEnabled.isEmpty();
 		this.commitPendingChanges();
-		if (WebMods.engineNeedsReloadNow() && (hadChanges || !this.engineReloadNeededAtOpen)) {
+		if (!WebMods.resolvingDependencies() && WebMods.engineNeedsReloadNow() && (hadChanges || !this.engineReloadNeededAtOpen)) {
 			// Java mods start and stop with the game here: ask rather than leave the change waiting unnoticed.
 			final Screen back = this.lastScreen;
 			final Minecraft mc = this.minecraft;
@@ -834,6 +835,7 @@ public class ModsScreen extends Screen {
 	@Override
 	public void added() {
 		super.added();
+		this.resolvingDependencies = WebMods.resolvingDependencies();
 		WebMods.setOnChanged(this.liveListener);
 		WebMods.probeBuilderIfNeeded();
 		WebMods.refreshJvmDiagnostics();
@@ -1009,7 +1011,9 @@ public class ModsScreen extends Screen {
 			}
 		} else {
 			BrowseState state = this.activeBrowse();
-			if (this.mrInstalling) {
+			if (WebMods.resolvingDependencies()) {
+				graphics.centeredText(this.font, fitText(WebMods.status(), maxStatusW), this.width / 2, this.height - 41, COLOR_AQUA);
+			} else if (this.mrInstalling) {
 				int barW = Math.min(maxStatusW - 24, 280);
 				int barX = (this.width - barW) / 2;
 				int barY = this.height - 34;
@@ -1298,6 +1302,7 @@ public class ModsScreen extends Screen {
 				this.mrInstallStatus = msg;
 				this.mrInstallStatusColor = ok ? COLOR_ACTIVE_SOFT : COLOR_ERROR;
 				this.updateTabLabels();
+				this.updateButtons();
 				this.updateModrinthButtons();
 			});
 	}
@@ -1344,15 +1349,16 @@ public class ModsScreen extends Screen {
 		return this.modList.getSelected().modpack;
 	}
 
-	private void onModAdded() {
+	private void chooseMod() {
 		MOD_ICON_TRIED.clear();
 		this.transientStatus = null;
-		this.refreshInstalled(null);
+		WebMods.chooseMod(this.liveListener);
 	}
 
 	private static String modListSignature(final List<WebMods.InstalledMod> all, final List<WebMods.InstalledModpack> packs) {
 		StringBuilder sig = new StringBuilder();
 		sig.append(WebMods.isNativeLodEnabled() ? "LOD1|" : "LOD0|");
+		sig.append(ModrinthClient.installRevision()).append('|');
 		sig.append("P").append(packs.size()).append(':');
 		for (WebMods.InstalledModpack p : packs) {
 			sig.append(p.key()).append(':').append(p.modFiles.size()).append(',');
@@ -1363,19 +1369,21 @@ public class ModsScreen extends Screen {
 				.append(m.enabled ? '1' : '0')
 				.append(m.jvmTranslated ? 'J' : '-')
 				.append(m.jvmRuntimeStatus).append(':')
-				.append(m.runtimeError.isEmpty() ? '0' : 'E')
+				.append(m.jvmRuntimeReason.hashCode()).append(':').append(m.runtimeError.hashCode())
 				.append('|');
 		}
 		return sig.toString();
 	}
 
 	private void onLiveUpdate() {
+		boolean finishedDeps = this.resolvingDependencies && !WebMods.resolvingDependencies();
+		this.resolvingDependencies = WebMods.resolvingDependencies();
 		WebMods.refreshJvmDiagnostics();
 		List<WebMods.InstalledMod> all = WebMods.listMods();
 		List<WebMods.InstalledModpack> packs = WebMods.listModpacks();
 		this.prunePendingState(all, packs);
 		String nextSig = modListSignature(all, packs);
-		if (all.size() != this.lastModListCount || !nextSig.equals(this.lastModListSignature)) {
+		if (finishedDeps || all.size() != this.lastModListCount || !nextSig.equals(this.lastModListSignature)) {
 			WebMods.InstalledMod cur = this.selectedMod();
 			WebMods.InstalledModpack curPack = this.selectedModpack();
 			String keep = cur == null ? null : cur.file;
@@ -1386,11 +1394,15 @@ public class ModsScreen extends Screen {
 				this.modList.reload(keep, keepPack);
 			}
 		}
-		if (!WebMods.buildStatus().isEmpty()) {
+		if (finishedDeps) {
+			WebMods.engineNeedsReloadNow();
+			this.transientStatus = WebMods.status();
+		} else if (!WebMods.buildStatus().isEmpty()) {
 			this.transientStatus = null;
 		}
 		this.updateTabLabels();
 		this.updateButtons();
+		if (this.isBrowseTab()) this.updateModrinthButtons();
 	}
 
 	private void refreshInstalled(final @Nullable String keepFile) {
@@ -1441,6 +1453,7 @@ public class ModsScreen extends Screen {
 	}
 
 	private void onActionButton() {
+		if (WebMods.resolvingDependencies()) return;
 		if (WebMods.buildReadyForReload() || WebMods.profileNeedsReload() || WebMods.engineNeedsReload()) {
 			this.commitPendingChanges();
 			WebMods.reloadNow();
@@ -1450,6 +1463,10 @@ public class ModsScreen extends Screen {
 			return;
 		}
 		WebMods.InstalledMod mod = this.selectedMod();
+		if (mod != null && !this.isPendingRemoval(mod.file) && !WebMods.getMissingExternalDepIds(mod).isEmpty()) {
+			WebMods.installMissingDependencies(List.of(mod));
+			return;
+		}
 		if (mod != null && mod.canRunViaTranslator()) {
 			if (WebMods.isBuilderConnected()) {
 				this.commitPendingChanges();
@@ -1578,7 +1595,10 @@ public class ModsScreen extends Screen {
 		}
 
 		if (this.actionButton != null) {
-			if (WebMods.buildReadyForReload() || WebMods.profileNeedsReload() || WebMods.engineNeedsReload()) {
+			if (WebMods.resolvingDependencies()) {
+				this.actionButton.setMessage(Component.literal("Installing..."));
+				this.actionButton.active = false;
+			} else if (WebMods.buildReadyForReload() || WebMods.profileNeedsReload() || WebMods.engineNeedsReload()) {
 				boolean inWorld = this.minecraft != null && this.minecraft.level != null;
 				String label = inWorld ? "Save & Reload" : "Reload Now";
 				this.actionButton.setMessage(Component.literal(label).withColor(COLOR_ACTIVE_SOFT));
@@ -1586,6 +1606,9 @@ public class ModsScreen extends Screen {
 			} else if (WebMods.isBuilding()) {
 				this.actionButton.setMessage(Component.literal("Building...").withColor(COLOR_AMBER));
 				this.actionButton.active = false;
+			} else if (mod != null && !pendingDel && !WebMods.getMissingExternalDepIds(mod).isEmpty()) {
+				this.actionButton.setMessage(Component.literal("Install Deps"));
+				this.actionButton.active = !ModrinthClient.isInstallInProgress();
 			} else if (mod != null && mod.canRunViaTranslator()) {
 				if (WebMods.isBuilderConnected()) {
 					this.actionButton.setMessage(Component.literal("Full Bake"));
@@ -1611,6 +1634,7 @@ public class ModsScreen extends Screen {
 	}
 
 	private @Nullable Component statusText() {
+		if (WebMods.resolvingDependencies()) return Component.literal(WebMods.status()).withColor(COLOR_AQUA);
 		String liveBuild = WebMods.buildStatus();
 		if (WebMods.isBuilding()) {
 			return Component.literal(liveBuild.isEmpty() ? "Building..." : liveBuild).withColor(COLOR_AMBER);

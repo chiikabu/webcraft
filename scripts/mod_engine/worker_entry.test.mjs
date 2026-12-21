@@ -109,6 +109,15 @@ test("registration runs once when no launcher callbacks apply",()=>{
     }
 });
 
+test("an explicitly dropped Main transform still starts mods before the worker freeze guard",()=>{
+    const f=fixture();
+    f.mixins.launcher=null;
+    f.mixins.dropped=[{target:"net.minecraft.server.Main"}];
+    f.run(()=>f.seen.push("register"));
+    assert.deepEqual(f.seen,["register"]);
+    assert.equal(f.hooks.left.length,1);
+});
+
 test("failed setup stops registration and failed registration stops later callbacks",()=>{
     let f=atValidation({fail:true});
     assert.throws(()=>f.run(()=>f.seen.push("register")),/handler failure/);

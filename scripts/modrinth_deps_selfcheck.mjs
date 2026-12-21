@@ -98,7 +98,9 @@ function version(p, number, gameVersions, fmj, deps, loaders, extraEntries) {
 }
 const json = (o, status) => new Response(JSON.stringify(o), { status: status || 200, headers: { "content-type": "application/json" } });
 let jarDownloadCount = 0;
+let requestCount = 0;
 function mockFetch(url) {
+	requestCount++;
 	const u = new URL(url);
 	if (files.has(url)) { jarDownloadCount++; return new Response(files.get(url), { status: 200, headers: { "content-type": "application/java-archive" } }); }
 	if (u.hostname !== "api.modrinth.com") return json({ error: "host" }, 404);
@@ -129,13 +131,13 @@ function mockFetch(url) {
 	return json({ error: "route" }, 404);
 }
 
-function loadApi() {
+function loadApi(fetchImpl = mockFetch) {
 	const store = new Map([["minecraft_web:modrinth.route", "direct"]]);
 	const ctx = {
 		console: { log() {}, info() {}, warn() {}, error() {}, debug() {} },
 		setTimeout, clearTimeout, setInterval, clearInterval, queueMicrotask,
 		AbortController, TextEncoder, TextDecoder, URL, URLSearchParams, Headers, Response, Blob,
-		crypto: globalThis.crypto, fetch: async (url) => mockFetch(String(url)),
+		crypto: globalThis.crypto, fetch: async (url) => fetchImpl(String(url)),
 		Promise, Uint8Array, Int8Array, Uint16Array, Int32Array, Uint32Array, Float32Array, Float64Array,
 		DataView, ArrayBuffer, BigInt, Map, Set, WeakMap, Symbol, JSON, Math, Date, Error, TypeError, RangeError,
 		RegExp, Number, String, Boolean, Array, Object, Reflect, parseInt, parseFloat, isNaN, isFinite,
@@ -624,6 +626,88 @@ check(has(l, "quilt-263-mod", "2.0.0-quilt-26.3"), "L: Quilt 26.3 fallback wins 
 	], { loader: "fabric", installed: [] });
 	check(localDep.items.length === 0 && localDep.warnings.some((w) => /sodium/i.test(w)),
 		"M13: resolveMissingJarDependencies skips Sodium and warns", JSON.stringify(localDep.warnings));
+}
+
+// Local imports use Java's already inspected metadata. Count API calls too, since
+// satisfied imports must not contact Modrinth even for a project lookup.
+{
+	const localApi = loadApi();
+	function localJar(modId, deps, extra = {}) {
+		return {
+			filename: modId + ".jar",
+			modMeta: {
+				modId, name: "Local " + modId, loader: "fabric",
+				externalDepends: deps, rootExternalDepends: deps,
+				rawDepends: Object.fromEntries(deps.map(id => [id, "*"])),
+				provides: [], embeddedIds: [], allProvidedIds: [modId], ...extra
+			}
+		};
+	}
+	const initial = requestCount;
+	const disabled = {
+		filename: "stored.jar", projectType: "mod", modId: "stored", enabled: false, running: false,
+		provides: ["alias"], embeddedIds: ["nested"]
+	};
+	const enable = await localApi.resolveMissingJarDependencies([localJar("consumer", ["stored", "nested", "alias"])],
+		{ installed: [disabled] });
+	check(enable.requiredInstalled?.length === 1 && enable.requiredInstalled[0].filename === disabled.filename
+		&& !enable.items.length && !enable.missingUnresolved.length && requestCount === initial,
+		"Local disabled provider is returned once without a request", JSON.stringify(enable));
+
+	const batch = await localApi.resolveMissingJarDependencies([
+		localJar("consumer", ["provider", "from-provider", "inside-provider", "self-alias", "bundled", "minecraft", "javafml"],
+			{ provides: ["self-alias"], embeddedIds: ["bundled"] }),
+		localJar("provider", [], { provides: ["from-provider"], embeddedIds: ["inside-provider"] })
+	], { installed: [{ ...disabled, provides: ["from-provider"] }] });
+	check(!batch.items.length && !batch.missingUnresolved.length && batch.requiredInstalled?.length === 0 && requestCount === initial,
+		"Local batch registers later JARs, provided IDs and nested JARs before resolving", JSON.stringify(batch));
+	const mixed = await localApi.resolveMissingJarDependencies([
+		{ filename: "raw.jar", bytes: buildZip([{ name: "fabric.mod.json", data: JSON.stringify({
+			schemaVersion: 1, id: "raw", version: "1", depends: { meta: "*", alias: "*", nested: "*" }
+		}) }]) },
+		{ filename: "meta.jar", modMeta: { modId: "meta" } }
+	], { installed: [{ ...disabled, enabled: true, running: true }] });
+	check(mixed.inspectedMods[0].ok && !mixed.items.length && !mixed.missingUnresolved.length
+		&& !mixed.requiredInstalled?.length && requestCount === initial,
+		"Raw JAR and compact metadata share enabled installed providers without network traffic", JSON.stringify(mixed));
+
+	const softIds = ["sodium", "indium", "embeddium", "rubidium"];
+	const skipped = await localApi.resolveMissingJarDependencies([localJar("visual", softIds)]);
+	check(!skipped.items.length && !skipped.missingUnresolved.length && !skipped.incompatibleDeps?.length
+		&& softIds.every(id => skipped.warnings.some(w => w.includes(id))) && requestCount === initial,
+		"Local renderer dependencies including Sodium are skipped with warnings", JSON.stringify(skipped));
+	const impossible = await localApi.resolveMissingJarDependencies([localJar("addon", ["iris", "vulkanmod"])]);
+	check(!impossible.items.length && ["iris", "vulkanmod"].every(id => impossible.incompatibleDeps?.includes(id))
+		&& requestCount === initial, "Local imports survive impossible requirements without downloads", JSON.stringify(impossible));
+	const native = await localApi.resolveMissingJarDependencies([localJar("iris", ["fabric-api"]), localJar("normal", [])]);
+	check(native.inspectedMods.length === 2 && native.incompatibleDeps.includes("iris") && !native.items.length
+		&& requestCount === initial, "Impossible local JARs stay in the inspection results without pulling libraries", JSON.stringify(native));
+	const before = jarDownloadCount;
+	const blocked = await localApi.resolveMissingJarDependencies([localJar("addon", [UNLISTED_IRIS_ADDON.slug])]);
+	check(!blocked.items.length && blocked.incompatibleDeps?.includes(IRIS_IMP.id) && jarDownloadCount === before,
+		"Local resolution preflights an impossible transitive dependency before fetching its JAR", JSON.stringify(blocked));
+
+	const leaf = project("localbase", {});
+	version(leaf, "1.0", ["26.3"], { id: leaf.slug });
+	const lib = project("locallibrary", {});
+	version(lib, "2.0", ["26.3"], { id: lib.slug });
+	version(lib, "1.0", ["26.3"], { id: lib.slug, depends: { localbase: "*" } });
+	const resolved = await localApi.resolveMissingJarDependencies([
+		localJar("consumer", [lib.slug], { rawDepends: { locallibrary: "<2.0" } })
+	]);
+	check(resolved.items.map(i => i.slug).join(",") === "localbase,locallibrary"
+		&& resolved.items[1].versionNumber === "1.0" && resolved.items.every(i => i.isDependency)
+		&& !resolved.missingUnresolved.length && !resolved.incompatibleDeps?.length,
+		"Local metadata resolves a versioned dependency and its transitive library in order", JSON.stringify(resolved));
+	const missing = await localApi.resolveMissingJarDependencies([localJar("consumer", ["nomodrinthmatch", lib.slug])]);
+	check(missing.missingUnresolved.join(",") === "nomodrinthmatch" && missing.warnings.some(w => w.includes("nomodrinthmatch"))
+		&& has(missing, lib.slug), "Unknown IDs are reported without losing other local dependencies", JSON.stringify(missing));
+	const offline = loadApi(() => { throw new Error("Offline"); });
+	const failedLookup = await offline.resolveMissingJarDependencies([localJar("consumer", ["unreachable", "alias"])],
+		{ installed: [disabled] });
+	check(!failedLookup.items.length && failedLookup.missingUnresolved.includes("unreachable")
+		&& failedLookup.requiredInstalled[0]?.filename === disabled.filename && failedLookup.inspectedMods[0].modId === "consumer",
+		"Offline lookup preserves the local mod and still recognizes a disabled provider", JSON.stringify(failedLookup));
 }
 
 // F: Fabric version predicates, checked directly against the resolver's matcher.

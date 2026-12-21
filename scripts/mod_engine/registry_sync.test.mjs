@@ -41,3 +41,55 @@ test("standalone Java translation does not change Fabric properties",()=>{
     assert.equal(checked(runtime),0);
     assert.equal(property(runtime,"fabric.registry.debug"),null);
 });
+
+test("Create 1.20.1 register forwards the original key, value and lifecycle through WritableRegistry",()=>{
+    const writable="net/minecraft/core/WritableRegistry", mapped="net/minecraft/core/MappedRegistry";
+    const defaulted="net/minecraft/core/DefaultedMappedRegistry", info="net/minecraft/core/RegistrationInfo";
+    const legacy="(Lnet/minecraft/resources/ResourceKey;Ljava/lang/Object;Lcom/mojang/serialization/Lifecycle;)Lnet/minecraft/core/Holder$Reference;";
+    const current=legacy.replace("com/mojang/serialization/Lifecycle",info);
+    const mapping="(I"+legacy.slice(1);
+    // Match the engine's abstract interface row and the two concrete overrides.
+    const table={allocs:[],strings:[writable,mapped,defaulted,"register",current,"size","()I"],classes:[
+        [0,-1,0x601,0,[],[3,4,0x401,1],[]],
+        [1,-1,33,2,[0],[3,4,1,3,5,6,1,3],[]],
+        [2,1,33,2,[],[3,4,1,3],[]]
+    ]};
+    const r=environment(false).createRuntime({engine:{table,classBytes:()=>null,ported:{},keepStandIns:true}});
+    const builtin={__cls:info}, key={}, value={}, holder={}, lifecycle={};
+    const ctor="(Ljava/util/Optional;Lcom/mojang/serialization/Lifecycle;)V";
+    r.registerNativeClass(info,{engine:true,superName:"java/lang/Object",staticFields:{BUILT_IN:builtin},methods:{
+        ["<init>"+ctor](knownPack,life) {
+            assert.equal(r.invokeVirtual(knownPack,"isPresent","()Z",[]),0);
+            this.life=life;
+        }
+    }});
+    let calls=0,expected;
+    r._engine.answer(writable,"register"+current,()=>assert.fail("dispatched to abstract interface"));
+    r._engine.answer(mapped,"size()I",()=>3);
+    for (const name of [mapped,defaulted]) {
+        r._engine.answer(name,"register"+current,(_,self,k,v,meta)=>{
+            assert.equal(self.__cls,name);
+            assert.equal(k,key);
+            assert.equal(v,value);
+            if (expected) assert.equal(meta.life,expected);
+            else assert.equal(meta,builtin);
+            calls++;
+            return holder;
+        });
+    }
+    for (const owner of [writable,mapped,defaulted]) {
+        assert.ok(r._resolveClassNoInit(owner).methodDefs["register"+legacy]);
+    }
+    for (const name of [mapped,defaulted]) {
+        const self={__cls:name};
+        for (expected of [lifecycle,null]) {
+            const args=[key,value,expected];
+            assert.equal(r.invokeInterface(self,writable,"register",legacy,args),holder);
+            assert.equal(r.invokeVirtual(self,"register",legacy,args),holder);
+            assert.equal(r.invokeVirtual(self,"registerMapping",mapping,[3,...args]),holder);
+            assert.throws(()=>r.invokeInterface(self,writable,"registerMapping",mapping,[8,...args]),
+                e=>e.__cls==="java/lang/IllegalArgumentException");
+        }
+    }
+    assert.equal(calls,12);
+});

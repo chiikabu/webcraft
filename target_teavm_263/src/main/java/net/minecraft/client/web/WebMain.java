@@ -23,6 +23,7 @@ import net.minecraft.client.main.GameConfig;
 import net.minecraft.client.multiplayer.ServerList;
 import net.minecraft.client.telemetry.TelemetryProperty;
 import net.minecraft.client.telemetry.events.GameLoadTimesEvent;
+import net.minecraft.core.MappedRegistry;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.chunk.ChunkGeneratorStructureState;
 import org.teavm.classlib.PlatformDetector;
@@ -283,6 +284,7 @@ public class WebMain {
 			Minecraft.web263MaxTicksPerFrame = Math.max(1, Math.min(10, queryInt("maxticks", 4)));
 			net.minecraft.client.FramerateLimiter.externallyPaced = true;
 			minecraft = new Minecraft(gameConfig(canvas));
+			MappedRegistry.webCompleteBuiltInRegistries();
 			WebProfile.applySkin();
 			if (queryFlag("memcheck")) {
 				WebMemCheck.run();
