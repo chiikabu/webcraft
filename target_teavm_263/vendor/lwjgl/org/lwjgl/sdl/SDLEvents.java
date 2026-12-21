@@ -137,9 +137,14 @@ public final class SDLEvents {
 	}
 
 	public static void SDL_PumpEvents() {
+		SDLBrowser.reconcileGeometry();
 	}
 
 	public static boolean SDL_PollEvent(SDL_Event event) {
+		// The normal game loop polls without an explicit pump. Retry once the queue drains.
+		if (SDLEventQueue.isEmpty()) {
+			SDL_PumpEvents();
+		}
 		if (event == null) {
 			return !SDLEventQueue.isEmpty();
 		}

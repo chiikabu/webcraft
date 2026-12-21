@@ -2205,10 +2205,17 @@ window.__minecraftBootMain = async function (__ctx) {
 	function shaderPackSelected() {
 		try { return !!window.localStorage.getItem("minecraft.shaderpack.selected"); } catch (e) { return false; }
 	}
+	var coarseMql = (window.matchMedia && typeof window.matchMedia === "function") ? window.matchMedia("(pointer: coarse)") : null;
+	var coarseCached = !!(coarseMql && coarseMql.matches);
+	if (coarseMql) {
+		var onCoarseChange = function (ev) { coarseCached = !!(ev ? ev.matches : coarseMql.matches); };
+		if (typeof coarseMql.addEventListener === "function") { coarseMql.addEventListener("change", onCoarseChange); }
+		else if (typeof coarseMql.addListener === "function") { coarseMql.addListener(onCoarseChange); }
+	}
 	window.__minecraftWebPixelRatio = function (c) {
 		var r = window.devicePixelRatio || 1;
 		if (forcedScale >= 0.25 && forcedScale <= 3) { return forcedScale; }
-		var coarse = !!(window.matchMedia && matchMedia("(pointer: coarse)").matches);
+		var coarse = coarseCached;
 		var weak = isWeakGpu();
 		var css = (c.clientWidth || 1) * (c.clientHeight || 1);
 		if (coarse) {
@@ -2225,25 +2232,30 @@ window.__minecraftBootMain = async function (__ctx) {
 	};
 	function fitCanvas() {
 		var c = document.getElementById("game_frame");
-		if (!c) { return; }
+		if (!c || c.clientWidth <= 0 || c.clientHeight <= 0) { return; }
 		var r = window.__minecraftWebPixelRatio(c);
 		var w = Math.max(1, Math.round(c.clientWidth * r) | 0);
 		var h = Math.max(1, Math.round(c.clientHeight * r) | 0);
-		if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+		if (c.width !== w || c.height !== h) {
+			c.width = w;
+			c.height = h;
+		}
 		var crisp = r <= 0.55 ? "pixelated" : "";
 		if (c.style.imageRendering !== crisp) { c.style.imageRendering = crisp; }
+		if (window.__minecraftSdlCheckResize) { window.__minecraftSdlCheckResize(); }
 	}
 	window.addEventListener("resize", fitCanvas);
-	// Picking or clearing a pack changes the ratio; the engine re-reads it on resize.
+	window.addEventListener("orientationchange", fitCanvas);
 	function onShaderPackChange(e) {
 		if (e && e.type === "storage" && e.key && e.key !== "minecraft.shaderpack.selected") { return; }
 		fitCanvas();
-		window.dispatchEvent(new Event("resize"));
 	}
 	window.addEventListener("minecraft-web:shaderpack", onShaderPackChange);
 	window.addEventListener("storage", onShaderPackChange);
 	document.addEventListener("fullscreenchange", fitCanvas);
-	if (window.visualViewport) { window.visualViewport.addEventListener("resize", fitCanvas); }
+	if (window.visualViewport) {
+		window.visualViewport.addEventListener("resize", fitCanvas);
+	}
 	fitCanvas();
 
 	var shaderWarmStarted = false;
@@ -4668,10 +4680,13 @@ def shader_pack_bundle(folder):
 
 def _check_index_html():
     index_html = text(os.path.join(SRC, "index.html"))
+    # Staging can minify the launcher. Match stable API and event names here.
     for needle in ("minecraft-web-auth-vault.js", "floatfloat(", "_frag_output_00", "classes263.wasm-runtime.js",
                    "minecraft-web-mesh.js", "minecraft-web-simd-kernels.js", "minecraft-web-openal.js",
                    "minecraft-web-jvm-translator.js", "minecraft-web-jvm-bridge.js",
                    "minecraft-web-modrinth.js", "WEAK_GPU_PIXEL_BUDGET",
+                   "__minecraftSdlCheckResize", "orientationchange", "fullscreenchange",
+                   "visualViewport", "minecraft-web:shaderpack",
                    "__minecraftEngineParts", "__minecraftEngineWanted", "engineBegin"):
         if needle not in index_html:
             raise ValueError("served index.html changed (%s missing); update this packager's BOOT" % needle)

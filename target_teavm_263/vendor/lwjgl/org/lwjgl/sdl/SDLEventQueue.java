@@ -119,12 +119,14 @@ final class SDLEventQueue {
 		push(eventType, 0);
 	}
 
-	static void pushWindow(int eventType, int windowId, int data1, int data2) {
+	static boolean pushWindow(int eventType, int windowId, int data1, int data2) {
 		int i = push(eventType, windowId);
-		if (i >= 0) {
-			a[i] = data1;
-			b[i] = data2;
+		if (i < 0) {
+			return false;
 		}
+		a[i] = data1;
+		b[i] = data2;
+		return true;
 	}
 
 	static void pushDisplay(int eventType, int displayId, int data1) {

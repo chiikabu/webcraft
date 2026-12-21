@@ -224,6 +224,9 @@ public final class SDLBrowser {
 	private static int reportedPixelWidth;
 	private static int reportedPixelHeight;
 	private static float reportedDensity = 1.0F;
+	private static boolean resizeDirty;
+	private static int resizeFrames;
+	private static boolean aspectRepairLogged;
 
 	static int cssWidth() {
 		return canvas == null ? DEFAULT_WIDTH : Math.max(1, canvas.getClientWidth());
@@ -233,11 +236,11 @@ public final class SDLBrowser {
 		return canvas == null ? DEFAULT_HEIGHT : Math.max(1, canvas.getClientHeight());
 	}
 
-	static int pixelWidth() {
+	public static int pixelWidth() {
 		return canvas == null ? DEFAULT_WIDTH : Math.max(1, canvas.getWidth());
 	}
 
-	static int pixelHeight() {
+	public static int pixelHeight() {
 		return canvas == null ? DEFAULT_HEIGHT : Math.max(1, canvas.getHeight());
 	}
 
@@ -262,38 +265,82 @@ public final class SDLBrowser {
 	}
 
 	private static void recordGeometry() {
+		if (canvas != null && (canvas.getClientWidth() <= 0 || canvas.getClientHeight() <= 0)) {
+			resizeDirty = true;
+			return;
+		}
 		reportedWidth = cssWidth();
 		reportedHeight = cssHeight();
 		reportedPixelWidth = pixelWidth();
 		reportedPixelHeight = pixelHeight();
 		reportedDensity = pixelDensity();
+		resizeDirty = false;
+	}
+
+	static void reconcileGeometry() {
+		// Backing dimensions don't trigger layout. Sample CSS and the pixel budget less often.
+		if (active && canvas != null && (resizeDirty || ++resizeFrames >= 30
+				|| canvas.getWidth() != reportedPixelWidth || canvas.getHeight() != reportedPixelHeight)) {
+			checkResize();
+		}
+	}
+
+	private static boolean aspectMismatch(int width, int height, int pixelWidth, int pixelHeight) {
+		double densityX = (double) pixelWidth / width;
+		double densityY = (double) pixelHeight / height;
+		return Math.abs(densityX - densityY) * Math.min(width, height) > 2.0;
 	}
 
 	private static void checkResize() {
 		if (canvas == null) {
 			return;
 		}
+		resizeFrames = 0;
+		int width = canvas.getClientWidth();
+		int height = canvas.getClientHeight();
+		if (width <= 0 || height <= 0) {
+			resizeDirty = true;
+			return;
+		}
+		int oldWidth = canvas.getWidth();
+		int oldHeight = canvas.getHeight();
 		syncCanvasBackingStore(canvas, highPixelDensity);
-		int width = cssWidth();
-		int height = cssHeight();
 		int pixelWidth = pixelWidth();
 		int pixelHeight = pixelHeight();
-		float density = pixelDensity();
+		if (!aspectRepairLogged && oldWidth > 0 && oldHeight > 0
+				&& aspectMismatch(width, height, oldWidth, oldHeight)
+				&& !aspectMismatch(width, height, pixelWidth, pixelHeight)) {
+			aspectRepairLogged = true;
+			warnAspectRepair(width, height, oldWidth, oldHeight, pixelWidth, pixelHeight);
+		}
+		float density = (float) pixelWidth / width;
 		int id = canvasWindowId();
 		if (!active || id == 0) {
 			recordGeometry();
 			return;
 		}
-		if (width != reportedWidth || height != reportedHeight) {
-			SDLEventQueue.pushWindow(SDLEvents.SDL_EVENT_WINDOW_RESIZED, id, width, height);
+		// The queue can fill between any two pushes. Retry only the undelivered changes.
+		resizeDirty = false;
+		if ((width == reportedWidth && height == reportedHeight)
+				|| SDLEventQueue.pushWindow(SDLEvents.SDL_EVENT_WINDOW_RESIZED, id, width, height)) {
+			reportedWidth = width;
+			reportedHeight = height;
+		} else {
+			resizeDirty = true;
 		}
-		if (pixelWidth != reportedPixelWidth || pixelHeight != reportedPixelHeight) {
-			SDLEventQueue.pushWindow(SDLEvents.SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED, id, pixelWidth, pixelHeight);
+		if ((pixelWidth == reportedPixelWidth && pixelHeight == reportedPixelHeight)
+				|| SDLEventQueue.pushWindow(SDLEvents.SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED, id, pixelWidth, pixelHeight)) {
+			reportedPixelWidth = pixelWidth;
+			reportedPixelHeight = pixelHeight;
+		} else {
+			resizeDirty = true;
 		}
-		if (density != reportedDensity) {
-			SDLEventQueue.pushWindow(SDLEvents.SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED, id, 0, 0);
+		if (density == reportedDensity
+				|| SDLEventQueue.pushWindow(SDLEvents.SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED, id, 0, 0)) {
+			reportedDensity = density;
+		} else {
+			resizeDirty = true;
 		}
-		recordGeometry();
 		mouseX = clamp(mouseX, width);
 		mouseY = clamp(mouseY, height);
 	}
@@ -309,6 +356,7 @@ public final class SDLBrowser {
 			installCanvasListeners(fresh);
 		}
 		System.out.println("[sdl-web] canvas element replaced");
+		checkResize();
 		return fresh;
 	}
 
@@ -327,8 +375,10 @@ public final class SDLBrowser {
 			touchControls = BrowserTouch.install(canvas, SDLBrowser::onTouchInput);
 			BrowserTouch.mode(touchControls, relativeMode);
 		}
-		active = true;
-		recordGeometry();
+		if (!active) {
+			active = true;
+			recordGeometry();
+		}
 	}
 
 	static void quit() {
@@ -1200,6 +1250,7 @@ public final class SDLBrowser {
 	public static native HTMLCanvasElement cloneAndReplace(HTMLCanvasElement old);
 
 	@JSBody(params = {"canvas", "callback"}, script = "if (!canvas) return;"
+		+ " window.__minecraftSdlCheckResize = callback;"
 		+ " if (typeof ResizeObserver === 'function') { new ResizeObserver(function () { callback(); }).observe(canvas); }"
 		+ " if (window.matchMedia && !window.__sdlDprWatch) {"
 		+ "  window.__sdlDprWatch = true;"
@@ -1245,11 +1296,16 @@ public final class SDLBrowser {
 	@JSBody(script = "return !!document.fullscreenElement;")
 	public static native boolean isDocumentFullscreen();
 
-	@JSBody(params = {"canvas", "highDensity"}, script = "if (canvas) { var r = highDensity ? (window.devicePixelRatio || 1) : 1;"
+	@JSBody(params = {"w", "h", "oldW", "oldH", "newW", "newH"}, script =
+		"console.warn('[sdl-web] repaired canvas aspect css=' + w + 'x' + h + ' backing=' + oldW + 'x' + oldH + ' -> ' + newW + 'x' + newH);")
+	private static native void warnAspectRepair(int w, int h, int oldW, int oldH, int newW, int newH);
+
+	@JSBody(params = {"canvas", "highDensity"}, script = "if (!canvas || canvas.clientWidth <= 0 || canvas.clientHeight <= 0) return;"
+		+ " var r = highDensity ? (window.devicePixelRatio || 1) : 1;"
 		+ " if (highDensity && typeof window.__minecraftWebPixelRatio === 'function') { r = window.__minecraftWebPixelRatio(canvas) || r; }"
 		+ " else if (r > 2 && window.matchMedia && matchMedia('(pointer: coarse)').matches) { r = 2; }"
-		+ " var w = Math.round(canvas.clientWidth * r) | 0, h = Math.round(canvas.clientHeight * r) | 0;"
-		+ " if (w > 0 && h > 0 && (canvas.width !== w || canvas.height !== h)) { canvas.width = w; canvas.height = h; } }")
+		+ " var w = Math.max(1, Math.round(canvas.clientWidth * r) | 0), h = Math.max(1, Math.round(canvas.clientHeight * r) | 0);"
+		+ " if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }")
 	public static native void syncCanvasBackingStore(HTMLCanvasElement canvas, boolean highDensity);
 
 	@JSBody(script = "var p = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '';"

@@ -444,7 +444,7 @@
 			};
 			function fitCanvas() {
 				var c = document.getElementById("game_frame");
-				if (!c) { return; }
+				if (!c || c.clientWidth <= 0 || c.clientHeight <= 0) { return; }
 				var r = window.__minecraftWebPixelRatio(c);
 				var w = Math.max(1, Math.round(c.clientWidth * r) | 0);
 				var h = Math.max(1, Math.round(c.clientHeight * r) | 0);
@@ -454,8 +454,10 @@
 				}
 				var crisp = r <= 0.55 ? "pixelated" : "";
 				if (c.style.imageRendering !== crisp) { c.style.imageRendering = crisp; }
+				if (window.__minecraftSdlCheckResize) { window.__minecraftSdlCheckResize(); }
 			}
 			window.addEventListener("resize", fitCanvas);
+			window.addEventListener("orientationchange", fitCanvas);
 			function onShaderPackChange(e) {
 				if (e && e.type === "storage" && e.key && e.key !== "minecraft.shaderpack.selected") { return; }
 				fitCanvas();

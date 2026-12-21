@@ -10,10 +10,13 @@ import com.mojang.renderpearl.api.textures.GpuTextureView;
 import java.util.Collection;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import org.lwjgl.sdl.SDLBrowser;
 
 final class WebGpuSurface implements GpuSurfaceBackend {
 	private final BooleanSupplier isIconified;
 	private boolean configured;
+	private int configuredWidth;
+	private int configuredHeight;
 
 	WebGpuSurface(BooleanSupplier isIconified) {
 		this.isIconified = isIconified != null ? isIconified : () -> false;
@@ -24,12 +27,15 @@ final class WebGpuSurface implements GpuSurfaceBackend {
 		if (configured) {
 			WebGpuNatives.reconfigureSwapchain();
 		}
+		configuredWidth = config.width();
+		configuredHeight = config.height();
 		configured = true;
 	}
 
 	@Override
 	public boolean isSuboptimal() {
-		return false;
+		return configured && configuredWidth > 0 && configuredHeight > 0
+			&& (SDLBrowser.pixelWidth() != configuredWidth || SDLBrowser.pixelHeight() != configuredHeight);
 	}
 
 	@Override
