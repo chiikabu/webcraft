@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.61",
+  "version": "26.3.3-beta.62",
   "minecraftVersion": "26.3",
   "releaseDate": "2026-12-21",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
@@ -10,6 +10,19 @@
   "otaManifestUrl": "https://chiikabu.moe/dl/ota/manifest.json",
   "githubUrl": "https://github.com/chiikabu/webcraft",
   "releases": [
+    {
+      "version": "26.3.3-beta.62",
+      "date": "2026-12-21",
+      "changes": [
+        "Reduced cold offline startup time with fast-boot native DEFLATE for WASM, panorama, fonts, and mod scripts.",
+        "Cut warm modded boot times by ~15 seconds by reusing cached Mixin targets after live plugin decisions.",
+        "Fixed Biomes O' Plenty world creation by normalizing legacy loot number providers and executor errors.",
+        "Fixed resource packs overriding vanilla .ogg sounds, TrueType .ttf fonts, and custom core shaders.",
+        "Made resource pack installs transactional with priority preservation, IndexedDB flushing, and reload rollback.",
+        "Added automatic EMF and ETF installation for Fresh Animations and other OptiFine CEM resource packs.",
+        "Reduced in-world stutters by honoring low-end chunk budgets, gating F3 debug strings, and caching canvas size."
+      ]
+    },
     {
       "version": "26.3.3-beta.61",
       "date": "2026-12-21",
