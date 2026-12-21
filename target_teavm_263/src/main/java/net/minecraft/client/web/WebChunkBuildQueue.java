@@ -38,8 +38,7 @@ public final class WebChunkBuildQueue implements Executor {
 	}
 
 	public static void setLowEnd(final boolean lowEnd) {
-		// Keep full 12ms chunk-build budget on all devices so chunk loading and exploration don't stall.
-		maxBudgetMs = MAX_BUDGET_MS;
+		maxBudgetMs = lowEnd ? LOW_END_MAX_BUDGET_MS : MAX_BUDGET_MS;
 	}
 
 	public static void setBudgetMs(final double ms) {

@@ -1855,8 +1855,14 @@ BOOT_SHELL = r""""use strict";
 			var hasLangMeta = ota ? hasPayload("p-lang") : !!document.querySelector('meta[name="minecraft-has-langs"]');
 			// Compact mod payloads are decoded on demand, including on warm starts
 			// where the vanilla streams and sounds may both be cached or absent.
-			var engineStream = engineWanted && !engineOff && document.getElementById("p-engine-wasm");
-			var needEngineLoader = engineStream && engineStream.getAttribute("data-enc") !== "b64";
+			// The engine elements may still be streaming in after the bootstrap.
+			var needEngineLoader = engineWanted && !engineOff;
+			var requiresExtraAssets = hasPayload("p-limg");
+			var jvmPromise = hasPayload("p-jvm") ? (async function () {
+				var input = await unpackInput("p-jvm");
+				return window.__minecraftJvmScripts(input);
+			})() : null;
+			if (jvmPromise) { jvmPromise.catch(function () {}); }
 			var needLoaderLater = !!(needEngineLoader || hasSfxMeta || hasPayload("p-sfx") || hasPayload("p-limg") || hasLangMeta || hasPayload("p-lang"));
 
 			var cacheKey = getCacheKey();
@@ -1886,8 +1892,6 @@ BOOT_SHELL = r""""use strict";
 				var mayHaveLegacy = !mayHaveSplit && (!hasHintsFn || hasHintsFn(offlineCache, legacyHintKeys));
 				if (offlineCache && mayHaveSplit) {
 					try {
-						var hasExtraHint = !!(hasHintsFn && hasHintsFn(offlineCache, [extraAssetsKey, extraIndexKey]));
-						var fetchExtra = !hasHintsFn || hasExtraHint;
 						var cachedWasmP = Promise.resolve(offlineCache.get(wasmKey)).catch(function () { return null; }).then(function (w) {
 							if (isWasmMagic(w)) {
 								compilePromise = compilePlain(w);
@@ -1902,7 +1906,7 @@ BOOT_SHELL = r""""use strict";
 						var cachedAssetsP = Promise.resolve(offlineCache.get(assetsKey)).catch(function () { return null; });
 						var cachedIndexP = Promise.resolve(offlineCache.get(indexKey)).catch(function () { return null; });
 						var splitReqs = [cachedWasmP, cachedMiscP, cachedAssetsP, cachedIndexP];
-						if (fetchExtra) {
+						if (requiresExtraAssets) {
 							splitReqs.push(
 								Promise.resolve(offlineCache.get(extraAssetsKey)).catch(function () { return null; }),
 								Promise.resolve(offlineCache.get(extraIndexKey)).catch(function () { return null; })
@@ -1911,7 +1915,7 @@ BOOT_SHELL = r""""use strict";
 						var cachedQuad = await Promise.all(splitReqs);
 						splitReqs = null;
 						cachedWasmP = cachedMiscP = cachedAssetsP = cachedIndexP = null;
-						var extraOk = !hasExtraHint || (cachedQuad.length >= 6 && cachedQuad[4] && cachedQuad[4].length && cachedQuad[5] && cachedQuad[5].length);
+						var extraOk = !requiresExtraAssets || (cachedQuad.length >= 6 && cachedQuad[4] && cachedQuad[4].length && cachedQuad[5] && cachedQuad[5].length);
 						if (cachedQuad[0] && cachedQuad[1] && cachedQuad[2] && cachedQuad[2].length && cachedQuad[3] && cachedQuad[3].length && extraOk) {
 							wasm = cachedQuad[0];
 							rest = cachedQuad[1];
@@ -1934,7 +1938,7 @@ BOOT_SHELL = r""""use strict";
 								if (!cachedQuad[1]) { window.__minecraftRemoveCacheHint(offlineCache, miscKey); }
 								if (!cachedQuad[2] || !cachedQuad[2].length) { window.__minecraftRemoveCacheHint(offlineCache, assetsKey); }
 								if (!cachedQuad[3] || !cachedQuad[3].length) { window.__minecraftRemoveCacheHint(offlineCache, indexKey); }
-								if (hasExtraHint) {
+								if (requiresExtraAssets) {
 									if (cachedQuad.length >= 5 && (!cachedQuad[4] || !cachedQuad[4].length)) { window.__minecraftRemoveCacheHint(offlineCache, extraAssetsKey); }
 									if (cachedQuad.length >= 6 && (!cachedQuad[5] || !cachedQuad[5].length)) { window.__minecraftRemoveCacheHint(offlineCache, extraIndexKey); }
 								}
@@ -1948,7 +1952,7 @@ BOOT_SHELL = r""""use strict";
 						warmHit = false; wasm = null; rest = null; warmExtraAssets = null; warmExtraIndex = null; compilePromise = null;
 					}
 				}
-				if (!warmHit && offlineCache && mayHaveLegacy) {
+				if (!warmHit && !requiresExtraAssets && offlineCache && mayHaveLegacy) {
 					try {
 						var cachedWasmP2 = Promise.resolve(offlineCache.get(wasmKey)).catch(function () { return null; }).then(function (w) {
 							if (isWasmMagic(w)) {
@@ -2072,6 +2076,12 @@ BOOT_SHELL = r""""use strict";
 			if (!rest || !rest.js_boot_main || !rest.js_boot_main.length) {
 				throw new Error("missing js_boot_main in offline archive");
 			}
+			if (jvmPromise) {
+				var scripts = await jvmPromise;
+				rest.js_translator = scripts.js_translator;
+				rest.js_bridge = scripts.js_bridge;
+				jvmPromise = scripts = null;
+			}
 			(0, eval)(td.decode(rest.js_boot_main));
 			rest.js_boot_main = null;
 			var bootMain = window.__minecraftBootMain;
@@ -2129,6 +2139,7 @@ window.__minecraftBootMain = async function (__ctx) {
 	var earlyParsedIndex = null;
 	var earlyPanoramaStarted = false;
 	var panoPngPromise = null;
+	var deferredExtras = null;
 
 	var PHONE_PIXEL_BUDGET = 1150000;
 	var WEAK_GPU_PIXEL_BUDGET = 786432;
@@ -2803,6 +2814,9 @@ window.__minecraftBootMain = async function (__ctx) {
 			this.__eagText = textFor(url);
 			var sha = this.__eagText === null ? shaFor(url) : null;
 			this.__eagHit = sha ? sliceForSha(sha) : null;
+			if (deferredExtras && typeof url === "string" && deferredExtras.external[url]) {
+				this.__eagHit = deferredExtras.read(url);
+			}
 			this.__eagAsync = async !== false;
 			this.__eagBinaryText = false;
 			this.__eagOgvpSha = (sha && !this.__eagHit && this.__eagAsync && ensureOgvp && (!getOgvp || !getOgvp())) ? sha : null;
@@ -2962,6 +2976,7 @@ window.__minecraftBootMain = async function (__ctx) {
 				(0, eval)(td.decode(rest.js_asset_pack));
 			}
 			var apLib = window.__minecraftAssetPack || null;
+			var meta = apLib ? apLib.unpackMeta02(rest.meta) : JSON.parse(td.decode(rest.meta));
 			if (rest.js_ogvp_v7 && rest.js_ogvp_v7.length) {
 				(0, eval)(td.decode(rest.js_ogvp_v7));
 			} else if (rest.js_ogvp_v6 && rest.js_ogvp_v6.length) {
@@ -2970,88 +2985,92 @@ window.__minecraftBootMain = async function (__ctx) {
 				(0, eval)(td.decode(rest.js_ogvp_v5));
 			}
 
-			async function unpackPanoLimgParallel(panoBuf, w4Bytes, w5Bytes, w6Bytes, wantPanoBmp, limgEx, limg5Ex, limg6Ex) {
-				var parsed = apLib && apLib.parsePanoLimg ? apLib.parsePanoLimg(panoBuf) : null;
-				if (!parsed || !parsed.items || !parsed.items.length || !jsAssetPackBytes
-					|| typeof Worker !== "function" || typeof Blob !== "function"
-					|| typeof URL === "undefined" || typeof URL.createObjectURL !== "function") {
-					return apLib.unpackPanoLimg(panoBuf, limgEx, wantPanoBmp, limg5Ex, limg6Ex);
+			// WebPackResources already treats negative offsets as synchronous external
+			// reads. Keep the paths visible to vanilla listings and resource packs while
+			// workers run. An early read decodes just that face or the shared font stream.
+			function extraStore() {
+				var external = Object.create(null), files = Object.create(null), fallback = Object.create(null);
+				var store = { external: external, bytes: null, index: null, ready: null };
+				store.register = function (path, decode) {
+					external[path] = [-1, 1];
+					if (!files[path]) { fallback[path] = decode; }
+				};
+				store.accept = function (path, bytes) {
+					if (!bytes || !bytes.length) { throw new Error("Empty offline asset " + path); }
+					files[path] = bytes;
+					delete fallback[path];
+				};
+				store.read = function (path) {
+					if (store.bytes) {
+						var span = store.index[path];
+						return store.bytes.subarray(span[0], span[0] + span[1]);
+					}
+					if (!files[path]) { fallback[path](); }
+					return files[path];
+				};
+				store.finish = function () {
+					var keys = Object.keys(external), total = 0, index = {};
+					keys.forEach(function (path) {
+						var size = store.read(path).length;
+						index[path] = [total, size];
+						total += size;
+					});
+					var bytes = new Uint8Array(total);
+					keys.forEach(function (path) {
+						bytes.set(files[path], index[path][0]);
+						delete files[path];
+					});
+					store.bytes = bytes;
+					store.index = index;
+					try { predecodePanorama(index, bytes); } catch (e) {}
+				};
+				return store;
+			}
+
+			async function unpackPanoLimgParallel(parsed, wBytes, ex, store, decoder) {
+				var items = parsed.items, workers = [], url;
+				function decodeFace(item) {
+					store.accept(item.path, apLib.decodeLimg6ToPng(ex, item.blob).png);
 				}
-				var codec = parsed.codec;
-				var wBytes = codec === "limg06" ? w6Bytes : (codec === "limg05" ? w5Bytes : w4Bytes);
-				if (!wBytes || !wBytes.byteLength) {
-					return apLib.unpackPanoLimg(panoBuf, limgEx, wantPanoBmp, limg5Ex, limg6Ex);
-				}
+				items.forEach(function (item) {
+					store.register(item.path, function () { decodeFace(item); });
+				});
 				try {
-					var items = parsed.items;
 					var mod = await WebAssembly.compile(wBytes);
-					var wGlue = '\n"use strict";self.onmessage=async function(e){try{'
-						+ 'var d=e.data,ap=self.__minecraftAssetPack;'
-						+ 'var ex=d.codec==="limg06"?await ap.initLimg6(d.mod):(await WebAssembly.instantiate(d.mod,{})).exports;'
-						+ 'var out=[],xfer=[];'
-						+ 'for(var i=0;i<d.tasks.length;i++){'
-						+ 'var t=d.tasks[i],enc=new Uint8Array(t.buf),png,w,h,pix;'
-						+ 'if(d.codec==="limg06"&&ap.decodeLimg6ToPng){var r6=ap.decodeLimg6ToPng(ex,enc);w=r6.w;h=r6.h;pix=d.wantPix?r6.pixels.slice():null;png=r6.png.slice();}'
-						+ 'else{var dec=d.codec==="limg05"?ap.decodeLimg5(ex,enc):ap.decodeLimg(ex,enc);w=dec.w;h=dec.h;var rb=w*3,scan=new Uint8Array((rb+1)*h);'
-						+ 'for(var y=0;y<h;y++){scan.set(dec.pixels.subarray(y*rb,(y+1)*rb),y*(rb+1)+1);}'
-						+ 'pix=d.wantPix?dec.pixels.slice():null;png=ap.makeStoredPng(w,h,8,2,null,null,scan).slice();}'
-						+ 'out.push({path:t.path,w:w,h:h,pix:pix?pix.buffer:null,png:png.buffer});'
-						+ 'if(pix){xfer.push(pix.buffer);}xfer.push(png.buffer);'
-						+ '}'
-						+ 'self.postMessage({ok:true,out:out},xfer);'
-						+ '}catch(err){self.postMessage({ok:false,error:String(err&&(err.stack||err.message)||err)});}};';
-					var wUrl = URL.createObjectURL(new Blob([jsAssetPackBytes, wGlue], { type: "text/javascript" }));
-					var panoLowEnd = typeof navigator !== "undefined" && (/\bCrOS\b/.test(navigator.userAgent || "") || (navigator.deviceMemory > 0 && navigator.deviceMemory <= 4) || (navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 4));
-					var nw = Math.min(items.length, panoLowEnd ? 2 : Math.max(2, Math.min((typeof navigator !== "undefined" && navigator.hardwareConcurrency) || 4, 4)));
-					var buckets = [];
-					for (var bi = 0; bi < nw; bi++) { buckets.push([]); }
-					for (var ii = 0; ii < items.length; ii++) { buckets[ii % nw].push(items[ii]); }
-					var results;
-					try {
-						results = await Promise.all(buckets.map(function (bucket) {
-							return new Promise(function (resolve, reject) {
-								var wk = new Worker(wUrl);
-								var settled = false;
-								wk.onmessage = function (ev) {
-									if (settled) { return; }
-									settled = true;
-									try { wk.terminate(); } catch (e) {}
-									if (ev.data && ev.data.ok) { resolve(ev.data.out); }
-									else { reject(new Error((ev.data && ev.data.error) || "pano worker failed")); }
-								};
-								wk.onerror = function (ev) {
-									if (settled) { return; }
-									settled = true;
-									try { wk.terminate(); } catch (e) {}
-									reject(new Error((ev && ev.message) || "pano worker error"));
-								};
-								var tasks = [], xfer = [];
-								for (var ti = 0; ti < bucket.length; ti++) {
-									var cp = bucket[ti].blob.slice();
-									tasks.push({ path: bucket[ti].path, buf: cp.buffer });
-									xfer.push(cp.buffer);
-								}
-								wk.postMessage({ mod: mod, codec: codec, wantPix: !!wantPanoBmp, tasks: tasks }, xfer);
-							});
-						}));
-					} finally {
-						try { URL.revokeObjectURL(wUrl); } catch (e) {}
-					}
-					var pngs = {}, rawMap = {};
-					for (var ri = 0; ri < results.length; ri++) {
-						var arr = results[ri];
-						for (var rj = 0; rj < arr.length; rj++) {
-							var it = arr[rj];
-							pngs[it.path] = new Uint8Array(it.png);
-							if (it.pix) { rawMap[it.path] = { w: it.w, h: it.h, pixels: new Uint8Array(it.pix) }; }
-						}
-					}
-					if (wantPanoBmp && apLib.installPanoramaBitmaps) {
-						apLib.installPanoramaBitmaps(rawMap);
-					}
-					return { pngs: pngs };
-				} catch (pErr) {
-					return apLib.unpackPanoLimg(panoBuf, limgEx, wantPanoBmp, limg5Ex, limg6Ex);
+					// Transfer each finished PNG immediately. Native bitmap decode uses the
+					// same PNG bytes, so no second full-size RGB result crosses the boundary.
+					var glue = '\n"use strict";self.onmessage=async function(e){try{'
+						+ 'var d=e.data,ap=self.__minecraftAssetPack,ex=await ap.initLimg6(d.mod);'
+						+ 'for(var i=0;i<d.tasks.length;i++){var t=d.tasks[i];'
+						+ 'var png=ap.decodeLimg6ToPng(ex,new Uint8Array(t.buf)).png;'
+						+ 'self.postMessage({path:t.path,png:png},[png.buffer]);t.buf=null;}'
+						+ 'self.postMessage({done:true});'
+						+ '}catch(err){self.postMessage({error:String(err)});}};';
+					url = URL.createObjectURL(new Blob([decoder, glue], { type: "text/javascript" }));
+					var low = /\bCrOS\b/.test(navigator.userAgent || "") || (navigator.deviceMemory || 8) <= 4
+						|| (navigator.hardwareConcurrency || 8) <= 4;
+					var buckets = Array.from({length: Math.min(items.length, low ? 2 : 4)}, function () { return []; });
+					items.forEach(function (item, i) { buckets[i % buckets.length].push(item); });
+					await Promise.all(buckets.map(function (bucket) {
+						return new Promise(function (resolve, reject) {
+							var wk = new Worker(url);
+							workers.push(wk);
+							wk.onmessage = function (ev) {
+								if (ev.data.done) { wk.terminate(); resolve(); }
+								else if (ev.data.error) { reject(new Error(ev.data.error)); }
+								else { store.accept(ev.data.path, ev.data.png); }
+							};
+							wk.onerror = wk.onmessageerror = reject;
+							var tasks = bucket.map(function (it) { return { path: it.path, buf: it.blob.slice().buffer }; });
+							wk.postMessage({mod: mod, tasks: tasks}, tasks.map(function (t) { return t.buf; }));
+						});
+					}));
+				} catch (error) {
+					// Includes browsers that prohibit blob workers or cloning compiled modules.
+					items.forEach(function (item) { store.read(item.path); });
+				} finally {
+					workers.forEach(function (wk) { wk.terminate(); });
+					if (url) { URL.revokeObjectURL(url); }
 				}
 			}
 
@@ -3076,7 +3095,7 @@ window.__minecraftBootMain = async function (__ctx) {
 							+ 'var uEx=await ap.initUhex3(new Uint8Array(d.uhexWasm));'
 							+ 'var res=await ap.unpackUhex03(new Uint8Array(d.uBuf),uEx,function(mcxc){return globalThis.__minecraftXZRawDecode(mcxc,d.loaderMod);});'
 							+ 'var out={},xfer=[],ks=Object.keys(res);'
-							+ 'for(var i=0;i<ks.length;i++){var b=res[ks[i]].slice();out[ks[i]]=b.buffer;xfer.push(b.buffer);}'
+							+ 'for(var i=0;i<ks.length;i++){var b=res[ks[i]];out[ks[i]]=b.buffer;xfer.push(b.buffer);}'
 							+ 'self.postMessage({ok:true,out:out},xfer);'
 							+ '}catch(err){self.postMessage({ok:false,error:String(err&&(err.stack||err.message)||err)});}};'
 						];
@@ -3094,7 +3113,7 @@ window.__minecraftBootMain = async function (__ctx) {
 								if (ev.data && ev.data.ok) { resolve(ev.data.out); }
 								else { reject(new Error((ev.data && ev.data.error) || "uhex worker failed")); }
 							};
-							wk.onerror = function (ev) {
+							wk.onerror = wk.onmessageerror = function (ev) {
 								if (settled) { return; }
 								settled = true; done();
 								reject(new Error((ev && ev.message) || "uhex worker error"));
@@ -3174,25 +3193,55 @@ window.__minecraftBootMain = async function (__ctx) {
 				var v2Limg6Wasm = rest.limg6_wasm ? rest.limg6_wasm.slice() : null;
 				var wantPanoBmp = !/[?&]nopanoramabitmap(?:[=&]|$)/.test(location.search);
 				assetsV2Promise = (async function () {
-					var limgData = limgReadyPromise ? await limgReadyPromise : null;
-					limgReadyPromise = null;
-					var limgExP = v2LimgWasm ? apLib.initLimg(v2LimgWasm) : Promise.resolve(null);
-					var limg5ExP = (v2Limg5Wasm && apLib.initLimg5) ? apLib.initLimg5(v2Limg5Wasm) : Promise.resolve(null);
-					var limg6ExP = (v2Limg6Wasm && apLib.initLimg6) ? apLib.initLimg6(v2Limg6Wasm) : Promise.resolve(null);
-					var uhexP = (limgData && limgData.uhexMcxc)
-						? Promise.resolve(limgData.loaderSrc).then(function (lMod) {
-							var uWasm = v2UhexWasm; v2UhexWasm = null;
-							return unpackUhex03Parallel(limgData.uhexMcxc, uWasm, lMod);
-						})
-						: Promise.resolve(null);
-					var exPair = await Promise.all([limgExP, limg5ExP, limg6ExP]);
-					var limgEx = exPair[0], limg5Ex = exPair[1], limg6Ex = exPair[2];
-					exPair = null;
-					var panoP = (limgData && limgData.panoBuf && (limgEx || limg5Ex || limg6Ex))
-						? unpackPanoLimgParallel(limgData.panoBuf, v2LimgWasm, v2Limg5Wasm, v2Limg6Wasm, wantPanoBmp, limgEx, limg5Ex, limg6Ex)
-						: Promise.resolve(null);
-					if (limgData && limgData.panoBuf && (limgEx || limg5Ex || limg6Ex)) { earlyPanoramaStarted = true; }
-					v2LimgWasm = null; v2Limg5Wasm = null; v2Limg6Wasm = null;
+					var limgExP = v2LimgWasm ? apLib.initLimg(v2LimgWasm) : null;
+					var limg5ExP = v2Limg5Wasm ? apLib.initLimg5(v2Limg5Wasm) : null;
+					var limg6ExP = v2Limg6Wasm ? apLib.initLimg6(v2Limg6Wasm) : null;
+					var inputs = await Promise.all([limgReadyPromise, limgExP, limg5ExP, limg6ExP]);
+					var limgData = inputs[0], limgEx = inputs[1], limg5Ex = inputs[2], limg6Ex = inputs[3];
+					inputs = limgReadyPromise = null;
+					var pano = limgData && limgData.panoBuf, fonts = limgData && limgData.uhexMcxc;
+					var nativeExtras = meta.profile === "fast-boot";
+					var main = [], background = [], store = extraStore();
+					function acceptFiles(files) {
+						Object.keys(files).forEach(function (path) {
+							store.accept(path, files[path]);
+							files[path] = null;
+						});
+					}
+					if (pano && !nativeExtras) {
+						var parsed = apLib.parsePanoLimg(pano);
+						if (!parsed || parsed.items.length !== 6) { throw new Error("Invalid panorama sidecar"); }
+						if (parsed.codec === "limg06" && limg6Ex) {
+							background.push(unpackPanoLimgParallel(parsed, v2Limg6Wasm, limg6Ex, store, jsAssetPackBytes));
+						} else {
+							main.push(Promise.resolve(apLib.unpackPanoLimg(pano, limgEx, wantPanoBmp, limg5Ex, limg6Ex).pngs));
+						}
+					} else if (pano) {
+						main.push(window.__minecraftXZDecode(pano));
+					}
+					if (fonts && !nativeExtras) {
+						var loader = await limgData.loaderSrc;
+						var fontJob = unpackUhex03Parallel(fonts, v2UhexWasm, loader);
+						if (meta.fontPaths && meta.fontPaths.length) {
+							background.push(fontJob.then(acceptFiles));
+							// Prepare only the small metadata and WASM fallback here. Actual
+							// glyph reconstruction stays on the worker unless a read races it.
+							var unpackFont = await apLib.unpackUhex03(fonts, v2UhexWasm, function (bytes) {
+								return window.__minecraftXZRawDecode(bytes, loader);
+							}, true);
+							if (typeof unpackFont === "function") {
+								meta.fontPaths.forEach(function (path) {
+									store.register(path, function () { acceptFiles(unpackFont()); });
+								});
+							} else {
+								Object.keys(unpackFont).forEach(function (path) { store.register(path, null); });
+								acceptFiles(unpackFont);
+							}
+						} else { main.push(fontJob); }
+					} else if (fonts) {
+						main.push(window.__minecraftXZDecode(fonts));
+					}
+					v2LimgWasm = v2Limg5Wasm = v2Limg6Wasm = v2UhexWasm = jsAssetPackBytes = null;
 					var av2Res = apLib.unpackAssetsV2({
 						indexBin: v2IndexBin,
 						pngp02: v2Pngp02,
@@ -3204,20 +3253,25 @@ window.__minecraftBootMain = async function (__ctx) {
 						limg6Ex: limg6Ex
 					});
 					v2IndexBin = v2Pngp02 = v2Lang01 = v2NonPng = limgEx = limg5Ex = limg6Ex = null;
-					var extra = {};
-					var sideRes = await Promise.all([panoP, uhexP]);
-					var panoRes = sideRes[0], uRes = sideRes[1];
-					sideRes = null;
-					if (panoRes && panoRes.pngs) {
-						var pks0 = Object.keys(panoRes.pngs);
-						for (var pi0 = 0; pi0 < pks0.length; pi0++) { extra[pks0[pi0]] = panoRes.pngs[pks0[pi0]]; }
+					limgData = pano = fonts = null;
+					if (main.length) {
+						var parts = await Promise.all(main);
+						var extra = {};
+						parts.forEach(function (files) {
+							Object.keys(files).forEach(function (path) { extra[path] = files[path]; });
+						});
+						if (!background.length) { return {assets: av2Res.assets, index: av2Res.index, extra: extra}; }
+						Object.keys(extra).forEach(function (path) {
+							store.register(path, null);
+							store.accept(path, extra[path]);
+						});
 					}
-					if (uRes) {
-						var uks0 = Object.keys(uRes);
-						for (var ui0 = 0; ui0 < uks0.length; ui0++) { extra[uks0[ui0]] = uRes[uks0[ui0]]; }
+					if (background.length) {
+						deferredExtras = store;
+						store.ready = Promise.all(background).then(store.finish);
+						store.ready.catch(function (err) { shell.bootFailed(err); });
 					}
-					limgData = null; v2UhexWasm = null; jsAssetPackBytes = null;
-					return { assets: av2Res.assets, index: av2Res.index, extra: extra };
+					return av2Res;
 				})();
 			} else if (limgReadyPromise && apLib) {
 				uhexV2Promise = (async function () {
@@ -3565,7 +3619,6 @@ window.__minecraftBootMain = async function (__ctx) {
 				}
 			};
 
-			var meta = apLib ? apLib.unpackMeta02(rest.meta) : JSON.parse(td.decode(rest.meta));
 			window.__minecraftFiles = meta.files || {};
 			var parsedIndex = earlyParsedIndex;
 			earlyParsedIndex = null;
@@ -3997,10 +4050,17 @@ window.__minecraftBootMain = async function (__ctx) {
 			var splitWasm = /[?&]splitwasm(?:[=&]|$)/.test(location.search || "");
 			var engineMods = null, startingMods = engineWanted && !engineOff;
 			var engineWasmPrefetch = null, engineWasmBytes = null;
+			// An element can exist while the HTML parser is still filling its text.
+			var engineParsed = document.readyState === "loading" && engineMetaObj
+				? new Promise(function (resolve) { document.addEventListener("DOMContentLoaded", resolve, {once: true}); })
+				: Promise.resolve();
 			async function engineData(name) {
 				var id = "p-engine-" + name;
 				var bytes = await readOtaPayload(id);
 				if (bytes) return bytes;
+				// Unchanged OTA chunks reuse the original embedded data.
+				if (window.__webcraftOtaActive && !hasPayload(id)) { throw new Error("Missing OTA engine part " + name); }
+				await engineParsed;
 				var el = document.getElementById(id);
 				var enc = el && el.getAttribute("data-enc");
 				var s = payload(id);
@@ -4167,10 +4227,15 @@ window.__minecraftBootMain = async function (__ctx) {
 				}
 				pendingEngineCacheEntry = null;
 			}
-			// Unrequested payloads never need decoding. Remove them from the DOM.
-			["", "-table", "-classes", "-mixins", "-fabric", "-intermediary", "-wasm"].forEach(function (suffix) {
-				removeEl(document.getElementById("p-engine" + suffix));
-			});
+			// Do not hold vanilla startup for the parser. Clean up late elements too.
+			function removeEngineParts() {
+				["", "-table", "-classes", "-mixins", "-fabric", "-intermediary", "-wasm"].forEach(function (suffix) {
+					removeEl(document.getElementById("p-engine" + suffix));
+				});
+			}
+			if (document.readyState === "loading") {
+				document.addEventListener("DOMContentLoaded", removeEngineParts, {once: true});
+			} else { removeEngineParts(); }
 			var module = await compilePromise;
 			compilePromise = null;
 			if (engineMods && engineWasmBytes) { wasm = engineWasmBytes; engineWasmBytes = null; }
@@ -4308,6 +4373,12 @@ window.__minecraftBootMain = async function (__ctx) {
 					}
 				}
 				extraAssetParts = null;
+				if (meta.profile === "fast-boot") {
+					try { predecodePanorama(extraAssetsIdx, extraAssetsBin); } catch (e) {}
+				}
+			} else if (deferredExtras) {
+				extraAssetsBin = deferredExtras.bytes || new Uint8Array(0);
+				extraAssetsIdx = deferredExtras.index || deferredExtras.external;
 			} else if (warmExtraAssets && warmExtraIndex) {
 				extraAssetsBin = warmExtraAssets;
 				extraAssetsIdx = (typeof warmExtraIndex === "string")
@@ -4327,7 +4398,9 @@ window.__minecraftBootMain = async function (__ctx) {
 				if (isAssetsV2 || hadSidecarUnpack) {
 					pendingOfflineCacheWrite.unpackedAssets = assets;
 					pendingOfflineCacheWrite.unpackedIndex = window.__minecraftAssetsIndex;
-					if (extraAssetsBin && extraAssetsIdx) {
+					if (deferredExtras) {
+						pendingOfflineCacheWrite.deferredExtras = deferredExtras;
+					} else if (extraAssetsBin && extraAssetsIdx) {
 						pendingOfflineCacheWrite.extraAssets = extraAssetsBin;
 						pendingOfflineCacheWrite.extraIndex = extraAssetsIdx;
 					}
@@ -4438,12 +4511,19 @@ window.__minecraftBootMain = async function (__ctx) {
 				}
 			}
 			var offlineCacheFlushed = false;
-			function flushOfflineCache() {
+			async function flushOfflineCache() {
 				if (offlineCacheFlushed) { return; }
 				offlineCacheFlushed = true;
 				notifyOfflineTitle();
 				var job = pendingOfflineCacheWrite;
 				pendingOfflineCacheWrite = null;
+				if (job && job.deferredExtras) {
+					try { await job.deferredExtras.ready; }
+					catch (err) { window.__minecraftPendingAssetsCache = false; return; }
+					job.extraAssets = job.deferredExtras.bytes;
+					job.extraIndex = job.deferredExtras.index;
+					job.deferredExtras = null;
+				}
 				var clearPending = function () { window.__minecraftPendingAssetsCache = false; };
 				var flushEngineToCache = function () {
 					var eJob = pendingEngineCacheEntry;
@@ -4785,6 +4865,7 @@ def _archive_labels(archive, variant, experiments):
     digest = hashlib.sha256(archive["rest_packed"])
     digest.update(archive.get("ppmd_packed", b""))
     digest.update(archive.get("limg_packed", b""))
+    digest.update(archive.get("jvm_packed", b""))
     return build_tag, "%s_%s_%s" % (wasm_sha[:32], digest.hexdigest()[:16], tag)
 
 
@@ -4800,7 +4881,7 @@ def _reuse_metadata(doc, meta_bytes, streams):
     digest = meta.get("wasmSha256")
     if not variant or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
         raise ValueError("reused archive has invalid variant or engine metadata")
-    if meta.get("profile", "extreme") not in ("fast", "extreme"):
+    if meta.get("profile", "extreme") not in ("fast", "fast-boot", "extreme"):
         raise ValueError("reused archive has an unknown profile")
     experiments = parse_experiments(meta.get("experiments"))
     streams.update(version=version, meta=meta, variant=variant, experiments=experiments)
@@ -4876,6 +4957,11 @@ def load_archive_from_bundle(path, verify_archive=False, zig=None):
             out["ppmd_packed"] = ppmd_packed
             if ppmd_enc in ("b64", "uutf4", "uutf", "b122", "xutf", "xutf2", "xutf3"):
                 out["ppmd_" + ppmd_enc] = ppmd_body
+        jvm_body, jvm_enc = _extract_script_payload_with_enc(doc, "p-jvm")
+        if jvm_body is not None:
+            out["jvm_packed"] = _decode_payload_text(jvm_body, jvm_enc)
+            if set(unpack_container(out["jvm_packed"])) != {"js_translator", "js_bridge"}:
+                raise ValueError("invalid JVM script payload")
         limg_body, limg_enc = _extract_script_payload_with_enc(doc, "p-limg")
         if limg_body is not None:
             out["limg_packed"] = _decode_payload_text(limg_body, limg_enc)
@@ -5108,7 +5194,49 @@ def _pack_xz(name, entries, preset, extreme, prefer_7z=False):
                       validate=verify, report=True)
 
 
-def _extreme_assets(compact_textures, english_only, xz_preset, xz_extreme, zig):
+def _offline_asset_decoder():
+    """Expose the existing synchronous UHEX reconstruction after its async inputs are ready.
+
+    A synchronous resource read can race the worker. Share its exact decoder instead
+    of duplicating the glyph/ZIP implementation or relying on shared memory.
+    """
+    source = ap.get_js_decoder_source(minify=False)
+    start = "function unpackUhex03(buf, uhexEx, xzDecodeFn) {"
+    body = "return Promise.all([exP, metaP]).then(function (pair) {"
+    end = "    return res;\n  });\n}\nfunction unpackMeta02"
+    if any(source.count(needle) != 1 for needle in (start, body, end)):
+        raise ValueError("UHEX03 decoder changed, check the offline on-demand path")
+    source = source.replace(start, "function unpackUhex03(buf, uhexEx, xzDecodeFn, defer) {")
+    source = source.replace(body, body + "\n    function reconstruct() {")
+    source = source.replace(end, "    return res;\n    }\n    return defer ? reconstruct : reconstruct();\n"
+                                 "  });\n}\nfunction unpackMeta02")
+    return _minify_inline_js(source)
+
+
+def _native_archive(entries, level):
+    packed = xz_container(entries, compression="deflate-raw", compress_level=level)[0]
+    if unpack_container(packed) != entries:
+        raise ValueError("native DEFLATE archive round trip failed")
+    return packed
+
+
+def _split_jvm_scripts(entries, level):
+    # Keep legacy/partial archives readable. Only the complete pair is usable on its own.
+    keys = ("js_translator", "js_bridge")
+    if not all(entries.get(k) for k in keys):
+        return b""
+    scripts = {k: entries.pop(k) for k in keys}
+    entry = artifacts.Entry(OFFLINE_CACHE, "jvm-deflate", [
+        "MCDC001-v1", level, artifacts.contents(scripts.items()),
+    ])
+    return entry.blob(lambda: _native_archive(scripts, level))
+
+
+def _native_wasm(wasm, level):
+    return _native_archive({"wasm": wasm}, level), "deflate"
+
+
+def _extreme_assets(compact_textures, english_only, xz_preset, xz_extreme, zig, native_level=None):
     raw_assets = gzip.decompress(read(os.path.join(SRC, "assets.bin.gz")))
     raw_index = gzip.decompress(read(os.path.join(SRC, "assets_index.json.gz")))
     spans_map = _decode_index_spans(json.loads(raw_index.decode("utf-8")))
@@ -5169,7 +5297,7 @@ def _extreme_assets(compact_textures, english_only, xz_preset, xz_extreme, zig):
              artifacts.executable(ap._find_zig(zig)), artifacts.executable(ap._limg06_clang()),
              artifacts.executable(shutil.which("clang")), ap.np.__version__, PIL.__version__]
     entry = artifacts.Entry(OFFLINE_CACHE, "assets-limg", [
-        codec, compact_textures, english_only, xz_preset, xz_extreme, 256,
+        codec, compact_textures, english_only, xz_preset, xz_extreme, 256, native_level,
         sha256(raw_assets), sha256(raw_index), artifacts.contents(sorted(unifont_blobs.items())),
         [sha256(s_raw_bin), sha256(s_raw_idx)] if s_raw_bin is not None else None,
     ])
@@ -5181,10 +5309,13 @@ def _extreme_assets(compact_textures, english_only, xz_preset, xz_extreme, zig):
         uhex03_buf = b""
         uhex_wasm = b""
         if unifont_blobs and not english_only:
-            uhex03_buf = ap.pack_unifont_uhex03(
-                unifont_blobs, meta_comp="xz", preset=xz_preset, extreme=xz_extreme, zig=zig
-            )
-            uhex_wasm = ap.get_uhex03_decoder_wasm(zig=zig)
+            if native_level:
+                uhex03_buf = _native_archive(unifont_blobs, native_level)
+            else:
+                uhex03_buf = ap.pack_unifont_uhex03(
+                    unifont_blobs, meta_comp="xz", preset=xz_preset, extreme=xz_extreme, zig=zig
+                )
+                uhex_wasm = ap.get_uhex03_decoder_wasm(zig=zig)
             exclude_paths.update(unifont_blobs.keys())
 
         pano_blobs = {}
@@ -5206,7 +5337,10 @@ def _extreme_assets(compact_textures, english_only, xz_preset, xz_extreme, zig):
         en_us_bytes = _extract_en_us_bytes(raw_assets, spans_map)
 
         if not compact_textures:
-            pano_limg = ap.pack_panorama_limg06(pano_blobs, zig=zig) if len(pano_blobs) == 6 else b""
+            pano_limg = b""
+            if len(pano_blobs) == 6:
+                pano_limg = (_native_archive(pano_blobs, native_level) if native_level else
+                             ap.pack_panorama_limg06(pano_blobs, zig=zig))
             if pano_limg:
                 exclude_paths.update(PANO_PATHS)
             av2 = ap.pack_assets_v2(
@@ -5224,6 +5358,7 @@ def _extreme_assets(compact_textures, english_only, xz_preset, xz_extreme, zig):
             assets_sha = sha256(av2["index_bin"] + av2["assets_pngp02"] + png_limg + av2["assets_lang01"] + av2["assets_nonpng"])
             a_cache = {
                 "mode": "v2",
+                "font_paths": sorted(unifont_blobs) if uhex03_buf else [],
                 "index_bin": av2["index_bin"],
                 "assets_pngp02": av2["assets_pngp02"],
                 "assets_lang01": av2["assets_lang01"],
@@ -5239,8 +5374,8 @@ def _extreme_assets(compact_textures, english_only, xz_preset, xz_extreme, zig):
                 "en_us_bytes": en_us_bytes,
             }
             st = av2["stats"]
-            print("[assets] OPT V2 lossless (LIMG06+UHEX03): raw %.1f MB -> pngp02 %.2f MB + nonpng %.2f MB + snbt03 %.2f MB [%d ok/%d fb] + aidx02 %.2f MB | p-limg %.2f MB (pano_l6 %.2f + png_limg %.2f [%d L4/%d L6] + uhex03 %.2f)" % (
-                raw_assets_len / 1e6, len(av2["assets_pngp02"]) / 1e6, len(av2["assets_nonpng"]) / 1e6,
+            print("[assets] OPT V2 lossless (%s): raw %.1f MB -> pngp02 %.2f MB + nonpng %.2f MB + snbt03 %.2f MB [%d ok/%d fb] + aidx02 %.2f MB | p-limg %.2f MB (panorama %.2f + png_limg %.2f [%d L4/%d L6] + fonts %.2f)" % (
+                "native extras" if native_level else "LIMG06+UHEX03", raw_assets_len / 1e6, len(av2["assets_pngp02"]) / 1e6, len(av2["assets_nonpng"]) / 1e6,
                 len(struct_snbt) / 1e6, struct_ok, struct_fb, len(av2["index_bin"]) / 1e6,
                 len(limg_packed) / 1e6, len(pano_limg) / 1e6, len(png_limg) / 1e6,
                 st.get("png_limg04", st["png_limg"]), st.get("png_limg06", 0),
@@ -5305,7 +5440,7 @@ def _packed_sounds_json(sounds_mode):
 
 def build_archive(sounds_mode, xz_preset, xz_extreme, zig, shaderpacks_dir=None, prebuilt_decoder=None,
                   use_ogvp=True, shared_cache=None, experiments=(), staged_audio_tag=None,
-                  relays_file=None, auto_relays=True, profile="fast", deflate_level=6, need_loader_wasm=False,
+                  relays_file=None, auto_relays=True, profile="extreme", deflate_level=6, need_loader_wasm=False,
                   finish_pool=None):
     started = time.time()
     fast_profile = (profile == "fast")
@@ -5585,12 +5720,14 @@ def build_archive(sounds_mode, xz_preset, xz_extreme, zig, shaderpacks_dir=None,
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
         objects_job = pool.submit(pack_objects)
         # Shared only by the fixed arguments of a single CLI batch.
-        common_key = ("extreme_inputs", wasm_sha, xz_preset, xz_extreme, tuple(experiments), zig, prebuilt_decoder)
+        native_level = deflate_level if profile == "fast-boot" else None
+        common_key = ("extreme_inputs", native_level, wasm_sha, xz_preset, xz_extreme, tuple(experiments), zig, prebuilt_decoder)
         common = shared_cache.get(common_key) if shared_cache is not None and finish_pool else None
         if common is None:
-            wasm_job = pool.submit(_pack_wasm, wasm, xz_preset, xz_extreme, zig, OFFLINE_CACHE, wasm_sha)
+            wasm_job = (pool.submit(_native_wasm, wasm, native_level) if native_level else
+                        pool.submit(_pack_wasm, wasm, xz_preset, xz_extreme, zig, OFFLINE_CACHE, wasm_sha))
             assets_job = pool.submit(_extreme_assets, compact_textures, english_only,
-                                     xz_preset, xz_extreme, zig)
+                                     xz_preset, xz_extreme, zig, native_level if not compact_textures else None)
             loader_wasm = (load_prebuilt_decoder(prebuilt_decoder) if prebuilt_decoder
                            else build_xz_decoder.cached(zig, STAGE_CACHE if OFFLINE_CACHE else None))
             common = wasm_job.result(), assets_job.result(), loader_wasm
@@ -5633,6 +5770,10 @@ def build_archive(sounds_mode, xz_preset, xz_extreme, zig, shaderpacks_dir=None,
             "hasStructures": bool(struct_snbt), "hasWgsl": bool(a_cache["has_wgsl"]),
             "wasmSha256": sha256(wasm), "runtimeSha256": sha256(runtime), "assetsSha256": a_cache["assets_sha"],
             "built": _archive_timestamp()}
+    if native_level:
+        meta["profile"] = profile
+    if a_cache.get("font_paths"):
+        meta["fontPaths"] = a_cache["font_paths"]
     if wasm_format == "wsc05":
         meta["wsc"] = "v5"
     elif wasm_format == "wsc04":
@@ -5690,7 +5831,8 @@ def build_archive(sounds_mode, xz_preset, xz_extreme, zig, shaderpacks_dir=None,
     if shared_cache is not None and "js_asset_pack" in shared_cache:
         js_entries["js_asset_pack"] = shared_cache["js_asset_pack"]
     else:
-        ap_js_bytes = ap.get_js_decoder_source(minify=True).encode("utf-8")
+        ap_js_bytes = (_offline_asset_decoder() if a_cache.get("uhex_wasm") else
+                       ap.get_js_decoder_source(minify=True)).encode("utf-8")
         js_entries["js_asset_pack"] = ap_js_bytes
         if shared_cache is not None:
             shared_cache["js_asset_pack"] = ap_js_bytes
@@ -5733,6 +5875,7 @@ def build_archive(sounds_mode, xz_preset, xz_extreme, zig, shaderpacks_dir=None,
         js_entries["js_boot_main"] = boot_main_bytes
         if shared_cache is not None:
             shared_cache["js_boot_main"] = boot_main_bytes
+    jvm_packed = _split_jvm_scripts(js_entries, deflate_level)
     js_all_raw = xz_archive(js_entries)
 
     rest_entries = {"meta": meta_packed}
@@ -5824,10 +5967,10 @@ def build_archive(sounds_mode, xz_preset, xz_extreme, zig, shaderpacks_dir=None,
         elif sfx_packed_xz:
             sfx_summary = " + %s-xz %.2f MB" % (sfx_profile, len(sfx_packed_xz) / 1e6)
         limg_summary = (" + p-limg %.2f MB" % (len(limg_packed) / 1e6)) if limg_packed else ""
-        ppmd_summary = " + p-ppmd %.2f MB" % (len(ppmd_packed) / 1e6)
+        ppmd_summary = " + p-ppmd %.2f MB + p-jvm %.2f MB" % (len(ppmd_packed) / 1e6, len(jvm_packed) / 1e6)
         print("[%s] compressed %.1f MB -> %.2f MB (wasm %.2f MB + rest %.2f MB%s%s%s) in %.3fs" % (
             sounds_mode, (wasm_raw_b + rest_raw_b + ppmd_raw_b + len(limg_packed) + len(sfx_concat)) / 1e6,
-            (wasm_packed_b + rest_packed_b + len(ppmd_packed) + len(limg_packed) + len(sfx_final)) / 1e6,
+            (wasm_packed_b + rest_packed_b + len(ppmd_packed) + len(jvm_packed) + len(limg_packed) + len(sfx_final)) / 1e6,
             wasm_packed_b / 1e6, rest_packed_b / 1e6, ppmd_summary, limg_summary, sfx_summary,
             time.time() - started), flush=True)
         res = {
@@ -5841,6 +5984,8 @@ def build_archive(sounds_mode, xz_preset, xz_extreme, zig, shaderpacks_dir=None,
         }
         if wasm_format in ("wsc05", "wsc04", "wsc03"):
             res["wasm_format"] = wasm_format
+        if jvm_packed:
+            res["jvm_packed"] = jvm_packed
         if limg_packed:
             res["limg_packed"] = limg_packed
         if sfx_final:
@@ -6297,7 +6442,7 @@ def render(fmt, parts, archive, variant, html_encoding="uutf4", xml_encoding="xu
         p_boot_slots.append(_minify_inline_js(BOOT_SHELL).encode("utf-8"))
         boot_b64 = _pack_p_boot(p_boot_slots)
         chunks = {"p-boot": base64.b64decode(boot_b64)}
-        for key in ("wasm", "rest", "ppmd", "limg", "langs", "sfx"):
+        for key in ("wasm", "rest", "ppmd", "limg", "jvm", "langs", "sfx"):
             raw = archive.get(key + "_packed")
             if raw or key in ("wasm", "rest"):
                 chunks["p-lang" if key == "langs" else "p-" + key] = raw
@@ -6351,6 +6496,7 @@ def render(fmt, parts, archive, variant, html_encoding="uutf4", xml_encoding="xu
         '<div id="joining" hidden="hidden"></div>',
         '</div>',
     ]
+    engine_tail = []
     if parts.get("mod_engine"):
         engine_meta, engine_payloads = parts["mod_engine"]
         body.append(data("p-engine", engine_meta))
@@ -6363,7 +6509,7 @@ def render(fmt, parts, archive, variant, html_encoding="uutf4", xml_encoding="xu
                                               html_encoding, xml_encoding, zig=zig)
             else:
                 encoded, enc = base64.b64encode(raw).decode("ascii"), "b64"
-            body.append(data("p-engine-" + key, encoded, enc))
+            (engine_tail if use_p_boot else body).append(data("p-engine-" + key, encoded, enc))
     if use_p_boot:
         wasm_text, wasm_enc = _encode_stream(archive, "wasm", fmt, html_encoding, xml_encoding, zig=zig)
         rest_text, rest_enc = _encode_stream(archive, "rest", fmt, html_encoding, xml_encoding, zig=zig)
@@ -6375,9 +6521,13 @@ def render(fmt, parts, archive, variant, html_encoding="uutf4", xml_encoding="xu
         if archive.get("limg_packed"):
             limg_text, limg_enc = _encode_stream(archive, "limg", fmt, html_encoding, xml_encoding, zig=zig)
             body.append(data("p-limg", limg_text, limg_enc))
-        # Place p-boot BEFORE huge p-sfx so engine unpack + WebAssembly.compile start immediately while the parser streams p-sfx.
+        if archive.get("jvm_packed"):
+            # Native streaming Base64 on cold and warm boots, independent of the XZ loader.
+            body.append(data("p-jvm", base64.b64encode(archive["jvm_packed"]).decode("ascii"), "b64"))
+        # Let the parser stream the optional engine and sound data during startup.
         body.append(data("p-boot", boot_b64))
         body.append(script(P_BOOT_BOOTSTRAP, "p-boot"))
+        body.extend(engine_tail)
         if archive.get("sfx_packed"):
             sfx_text, sfx_enc = _encode_stream(archive, "sfx", fmt, html_encoding, xml_encoding, zig=zig)
             body.append(data("p-sfx", sfx_text, sfx_enc))
@@ -6452,11 +6602,12 @@ def _main():
                         help="write a single output file to this exact path (requires one format and one variant)")
     parser.add_argument("--formats", nargs="+", choices=FORMATS, default=list(FORMATS))
     parser.add_argument("--variants", nargs="+", choices=sorted(VARIANTS), default=None)
-    parser.add_argument("--profile", choices=("fast", "extreme"),
-                        help="fast: native DecompressionStream('deflate-raw') + base64 + raw stored OGG SFX for max boot speed & lowest RAM (default); "
-                             "extreme: smallest-file WSC05+PPMd7+XZ+LIMG06+UHEX03+SNBT03+OGVP-V7")
-    parser.add_argument("--deflate-level", type=int, choices=range(1, 10), default=6,
-                        help="raw-deflate compression level for --profile fast (default 6)")
+    parser.add_argument("--profile", choices=("fast", "fast-boot", "extreme"),
+                        help="extreme (default): WSC05+PPMd7+XZ+LIMG06+UHEX03+SNBT03+OGVP-V7; "
+                             "fast-boot: extreme with native DEFLATE for WASM, panorama and Unifont; "
+                             "fast: native DEFLATE + base64 + raw stored OGG SFX")
+    parser.add_argument("--deflate-level", type=int, choices=range(1, 10),
+                        help="native DEFLATE level (default 6). Implies fast unless --profile is set")
     parser.add_argument("--encoding", choices=("b64", "uutf4", "uutf", "b122", "win1252"), default=None,
                         help="HTML payload encoding: b64 (default in --profile fast, streaming SIMD/atob), uutf4 (default in --profile extreme, +11.77%% UTF-8), uutf, b122, or win1252")
     parser.add_argument("--xml-encoding", choices=("b64", "xutf3", "xutf2", "xutf"), default=None,
@@ -6488,7 +6639,8 @@ def _main():
                         help="exclude all built-in relay entries, including those from the staged site")
     args = parser.parse_args()
     requested_profile = args.profile
-    args.profile = args.profile or "fast"
+    args.profile = args.profile or ("fast" if args.deflate_level is not None else "extreme")
+    args.deflate_level = args.deflate_level or 6
     if args.zig == "zig":
         args.zig = minecraft_xz._find_zig_for_uutf(args.zig) or args.zig
     if args.no_cache:
@@ -6574,7 +6726,7 @@ def _main():
         if args.out and (len(variants) != 1 or len(args.formats) != 1):
             parser.error("--out requires exactly one format and one variant")
         need_loader_wasm = (
-            args.profile == "extreme"
+            args.profile != "fast"
             or ("html" in args.formats and html_encoding == "uutf4")
             or (any(f != "html" for f in args.formats) and xml_encoding == "xutf3")
         )
@@ -6583,14 +6735,14 @@ def _main():
         def assemble(variant, pool=None):
             return build_archive(VARIANTS[variant], args.xz_preset, not args.no_xz_extreme, args.zig,
                                     args.shaderpacks, prebuilt_decoder=args.prebuilt_decoder,
-                                    use_ogvp=(args.profile == "extreme" and not args.no_ogvp),
+                                    use_ogvp=(args.profile != "fast" and not args.no_ogvp),
                                     shared_cache=shared_cache,
                                     experiments=experiments, staged_audio_tag=staged_audio_tag,
                                     relays_file=args.relays, auto_relays=(not args.no_relays),
                                     profile=args.profile, deflate_level=args.deflate_level,
                                     need_loader_wasm=need_loader_wasm, finish_pool=pool)
 
-        if args.profile == "extreme" and len(variants) > 1:
+        if args.profile != "fast" and len(variants) > 1:
             with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
                 jobs = [(variant, assemble(variant, pool)) for variant in variants]
                 archive_iter = [(variant, job.result()) for variant, job in jobs]

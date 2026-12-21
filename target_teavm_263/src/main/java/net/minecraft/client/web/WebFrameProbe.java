@@ -7,26 +7,26 @@ public final class WebFrameProbe {
 	public static final int DEFERRED = 1;
 	public static final int CHUNKS = 2;
 	public static final int RUNFRAME = 3;
-	public static final int SERVER = 4;
+	public static final int POST_FRAME_CHUNKS = 4;
 	public static final int SAVES = 5;
 	private static final int PHASES = 6;
 
-	static final String[] NAMES = {"frame", "deferred", "chunks", "runFrame", "server", "saves"};
+	static final String[] NAMES = {"frame", "deferred", "chunks", "runFrame", "postFrameChunks", "saves"};
 
 	private static final int[] BUCKET_CEILING_US = {16_700, 25_000, 33_400, 50_000, 100_000};
 	static final String[] BUCKET_NAMES = {"le17ms", "le25ms", "le33ms", "le50ms", "le100ms", "gt100ms"};
 
 	private static final int INNER = net.minecraft.client.ClientPhaseProbe.PHASES;
-	private static final int[] innerMicros = new int[INNER];
-	private static final int[] innerWorst = new int[INNER];
-	private static final int[] innerWorstSplit = new int[INNER];
-	private static int innerUnattributed;
+	private static final long[] innerMicros = new long[INNER];
+	private static final long[] innerWorst = new long[INNER];
+	private static final long[] innerWorstSplit = new long[INNER];
+	private static long innerUnattributed;
 	private static int innerUnattributedWorst;
 	private static int innerWorstSplitUnattributed;
 
-	private static final int[] micros = new int[PHASES];
-	private static final int[] worst = new int[PHASES];
-	private static final int[] worstSplit = new int[PHASES];
+	private static final long[] micros = new long[PHASES];
+	private static final long[] worst = new long[PHASES];
+	private static final long[] worstSplit = new long[PHASES];
 	private static final int[] buckets = new int[BUCKET_NAMES.length];
 	private static int frames;
 	private static final int[] periodBuckets = new int[10001];
@@ -193,6 +193,14 @@ public final class WebFrameProbe {
 			.append(",\"fps1PctLow\":").append(fps1PctLow())
 			.append(",\"longFramesGt50ms\":").append(longFramesGt50ms)
 			.append(",\"longFramesGt100ms\":").append(longFramesGt100ms);
+		// The worker runs independently. Only format its latest sample when a probe is read.
+		java.util.List<String> worker = WebWorkerLifecycle.serverDebugLines();
+		out.append(",\"workerTicks\":");
+		if (worker.isEmpty()) {
+			out.append("null");
+		} else {
+			out.append('"').append(worker.get(0)).append('"');
+		}
 		appendGroup(out, ",\"micros\":", micros);
 		appendGroup(out, ",\"worstMicros\":", worst);
 		appendGroup(out, ",\"worstSplit\":", worstSplit);
@@ -265,8 +273,8 @@ public final class WebFrameProbe {
 		return Math.round((1_000_000.0 / avgMicros) * 100.0) / 100.0;
 	}
 
-	private static void appendNamed(final StringBuilder out, final String key, final int[] values,
-			final String[] names, final String extraKey, final int extraValue) {
+	private static void appendNamed(final StringBuilder out, final String key, final long[] values,
+			final String[] names, final String extraKey, final long extraValue) {
 		out.append(key).append('{');
 		for (int i = 0; i < values.length; i++) {
 			out.append(i == 0 ? "" : ",").append('"').append(names[i]).append("\":").append(values[i]);
@@ -274,11 +282,12 @@ public final class WebFrameProbe {
 		out.append(",\"").append(extraKey).append("\":").append(extraValue).append('}');
 	}
 
-	private static void appendGroup(final StringBuilder out, final String key, final int[] values) {
+	private static void appendGroup(final StringBuilder out, final String key, final long[] values) {
 		out.append(key).append('{');
 		for (int i = 0; i < values.length; i++) {
 			out.append(i == 0 ? "" : ",").append('"').append(NAMES[i]).append("\":").append(values[i]);
 		}
-		out.append('}');
+		// Legacy consumers expect a numeric server field. No server work runs on this thread.
+		out.append(",\"server\":0}");
 	}
 }

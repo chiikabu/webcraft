@@ -257,9 +257,90 @@ def _optimizer():
     return str(Path(tool).resolve()) if tool and os.access(tool, os.X_OK) else None
 
 
+def _cached_files(cache, phase, recipe, outputs, produce, *, check=None):
+    """Restore a complete phase into private work files. Validate before caching or publishing."""
+    entry = artifacts.Entry(cache, phase, recipe)
+    hit = entry.load()
+    if hit is None:
+        produce()
+    else:
+        for path in outputs:
+            path.write_bytes(hit[path.name])
+        print(f"mod engine: reused {phase}", flush=True)
+    if check:
+        check()
+    if hit is None:
+        entry.save({p.name: p.read_bytes() for p in outputs})
+    return entry.key
+
+
+def _compile(cache, dest, sources, javac, cp, toolchain):
+    flags = ["--release", "21", "-proc:none"]
+    entry = artifacts.Entry(cache, "javac-" + dest.name, [flags, toolchain, artifacts.sources(*sources)])
+    hit = entry.load()
+    if hit is None:
+        run(javac, *flags, "-cp", cp, "-d", dest, *sources)
+        entry.save({p.relative_to(dest).as_posix(): p.read_bytes() for p in sorted(dest.rglob("*.class"))})
+    else:
+        for name, data in hit.items():
+            path = dest / name
+            if path.suffix != ".class" or not path.resolve().is_relative_to(dest.resolve()):
+                raise ValueError("invalid cached Java output")
+            path.parent.mkdir(exist_ok=True, parents=True)
+            path.write_bytes(data)
+        print(f"mod engine: reused javac {dest.name}", flush=True)
+    return entry.key
+
+
+def _prepare_packs(args, work, classes, game, table, libs, game_libs):
+    cache = REPO / "build/mod-engine-cache"
+    java, javac = args.jdk / "bin/java", args.jdk / "bin/javac"
+    # The release file identifies the JDK build. Stubs and names also depend on
+    # the actual runtime image, including vendor and locally patched modules.
+    toolchain = [artifacts.sources(args.jdk / "release", args.jdk / "lib/modules", *libs),
+                 artifacts.executable(shutil.which(str(java))), artifacts.executable(shutil.which(str(javac)))]
+    cp = os.pathsep.join(map(str, libs))
+    runner, tools = work / "runner", work / "tools"
+    runner_key = _compile(cache, runner, sorted((HERE / "mixin").glob("*.java")), javac, cp, toolchain)
+    tool_key = _compile(cache, tools, [HERE / name for name in
+                        ("Ported.java", "PortPack.java", "JdkStubs.java", "JdkNames.java")], javac, cp, toolchain)
+    launch = [java, "-cp", str(tools) + os.pathsep + cp]
+    stubs, api, names = work / "jdkstubs.jar", work / "compiler-api.jar", work / "names.wcn"
+    stub_key = _cached_files(cache, "jdk-stubs", tool_key, [stubs, api],
+                             lambda: run(*launch, "JdkStubs", stubs, api))
+    names_key = _cached_files(cache, "jdk-names", tool_key, [names], lambda: run(*launch, "JdkNames", names))
+    mixin = work / "mixin-classes.zip"
+    _cached_files(cache, "mixin-classes", [runner_key, stub_key, artifacts.sources(
+        HERE / "mixin_pack.py", HERE / "mixins.txt")], [mixin],
+        lambda: run(sys.executable, HERE / "mixin_pack.py", "--out", mixin,
+                    "--stubs", stubs, "--api", api, "--classes", runner, *libs))
+
+    # ranges.py checks every generated source against the manifest, even on hits.
+    paths, changes, port = work / "ranges.txt", work / "changed.txt", work / "ported.zip"
+    run(sys.executable, HERE / "ranges.py", REPO.as_posix(), paths)
+    browser = [(p.relative_to(classes).as_posix(), _digest(p)) for p in sorted(classes.rglob("*.class"))]
+
+    def build_port():
+        with changes.open("wb") as output:
+            run(*launch, "Ported", paths, classes, game, stdout=output)
+        run(*launch, "PortPack", args.jar, changes, port, HERE / "engine.txt", classes, game)
+
+    port_key = _cached_files(cache, "ported", [tool_key, browser, artifacts.sources(
+        args.jar, game, HERE / "engine.txt", HERE / "ranges.py", paths, REPO / "patches/manifest.json")],
+        [port], build_port)
+    pack = work / "engine-classes.zip"
+    recipe = [port_key, names_key, artifacts.sources(
+        table, *game_libs, HERE / "engine_pack.py", HERE.parent / "mc_class_pack.py",
+        HERE.parent / "mc_class_pack_fastutil.txt", HERE / "EngineWeaver.java", HERE / "HookIndex.java",
+        HERE / "mixins.txt", HERE / "fastutil.txt", HERE / "jdk_functions.txt", HERE / "opened.txt")]
+    _cached_files(cache, "engine-classes", recipe, [pack],
+                  lambda: run(sys.executable, HERE / "engine_pack.py", "--jar", args.jar, "--table", table,
+                              "--jdk-names", names, "--browser-classes", classes, "--ported", port, "--out", pack,
+                              *(opt for path in game_libs for opt in ("--lib", path))),
+                  check=lambda: _check_class_pack(pack, table))
+
+
 def prepare(args):
-    java = args.jdk / "bin/java"
-    javac = args.jdk / "bin/javac"
     classes = TARGET / "build/classes/java/main"
     game = REPO / "game263/build/libs/game263-reconstructed-flipped.jar"
     table = TARGET / "build/mod-engine/engine-table.json"
@@ -274,7 +355,6 @@ def prepare(args):
     for library in ("commons-compress", "jopt-simple"):
         if not any(p.name.startswith(library + "-") for p in game_libs):
             raise ValueError(f"Missing {library} in the local game library directory")
-    cp = os.pathsep.join(map(str, libs))
     if (args.out / wasm.name).resolve() == wasm.resolve():
         raise ValueError("Choose a separate --out directory to keep the linked module intact")
     args.out.mkdir(exist_ok=True, parents=True)
@@ -298,33 +378,7 @@ def prepare(args):
                     shutil.copyfile(args.out / name, module_out / name)
         with ThreadPoolExecutor(max_workers=1) as pool:
             optimize = pool.submit(_prepare_module, wasm, module_out, work, tool, REPO / "build/engine-cache")
-            runner = work / "runner"
-            tools = work / "tools"
-            paths = work / "ranges.txt"
-            changes = work / "changed.txt"
-            port = work / "ported.zip"
-            stubs = work / "jdkstubs.jar"
-            compiler_api = work / "compiler-api.jar"
-            names = work / "names.wcn"
-            compile_args = [javac, "--release", "21", "-proc:none", "-cp", cp, "-d"]
-            run(*compile_args, runner, *sorted((HERE / "mixin").glob("*.java")))
-            run(*compile_args, tools, HERE / "Ported.java", HERE / "PortPack.java", HERE / "JdkStubs.java",
-                HERE / "JdkNames.java")
-            launch = [java, "-cp", str(tools) + os.pathsep + cp]
-            run(*launch, "JdkStubs", stubs, compiler_api)
-            run(*launch, "JdkNames", names)
-            run(sys.executable, HERE / "mixin_pack.py", "--out", work / "mixin-classes.zip",
-                "--stubs", stubs, "--api", compiler_api, "--classes", runner, *libs)
-            run(sys.executable, HERE / "ranges.py", REPO.as_posix(), paths)
-            with changes.open("wb") as output:
-                run(*launch, "Ported", paths, classes, game, stdout=output)
-            run(*launch, "PortPack", args.jar, changes, port, HERE / "engine.txt", classes, game)
-            run(sys.executable, HERE / "engine_pack.py", "--jar", args.jar, "--table", packed_table,
-                "--jdk-names", names,
-                "--browser-classes", classes,
-                "--ported", port, "--out", work / "engine-classes.zip",
-                *(opt for path in game_libs for opt in ("--lib", path)))
-            _check_class_pack(work / "engine-classes.zip", packed_table)
+            _prepare_packs(args, work, classes, game, packed_table, libs, game_libs)
             optimize.result()
             if _digest(table) != _digest(packed_table):
                 raise ValueError("mod engine table changed during preparation")

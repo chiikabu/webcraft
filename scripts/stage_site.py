@@ -711,8 +711,9 @@ def _minify_js_one(node_bin, uglify_bin, name, raw_bytes, work_dir, use_cache=Tr
         opt_args = js_minify_args_for(name, reserved=reserved)
     except Exception:
         opt_args = ["-c", "directives=false,reduce_vars=false,collapse_vars=false,unused=false"] if reserved else ["-c", "directives=false", "-m"]
+    output_options = ["-b", "beautify=false,inline_script=true"]
     entry = artifacts.Entry(STAGE_CACHE if use_cache else None, "js-min", [
-        bytes_sha256(raw_bytes), opt_args, reserved, artifacts.sources(__file__, ap.__file__),
+        "uglify-inline-safe-v1", bytes_sha256(raw_bytes), opt_args, reserved, output_options,
         artifacts.minifier(node_bin, uglify_bin),
     ])
     had_strict = (b'"use strict"' in raw_bytes) or (b"'use strict'" in raw_bytes)
@@ -725,7 +726,7 @@ def _minify_js_one(node_bin, uglify_bin, name, raw_bytes, work_dir, use_cache=Tr
         src_path.write_bytes(raw_bytes)
         proc = subprocess.run(
             [node_bin, str(uglify_bin), str(src_path), *opt_args,
-             "-b", "beautify=false,inline_script=true", "-o", str(out_path)],
+             *output_options, "-o", str(out_path)],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180,
         )
         if proc.returncode != 0 or not out_path.is_file():
@@ -1038,6 +1039,37 @@ def stage_page(args, jar, out, work):
         if not (out / ref).is_file():
             raise StageError("index.html loads %s, which was not staged" % ref)
     return relay_info
+
+def _compress_shards(args, out, shards, objects_bin, outputs, cache_root):
+    """Publish packer inputs in both modes. Only hosted sites need HTTP negotiation."""
+    use_cache = cache_root is not None
+    offline_only = getattr(args, "offline_only", False)
+    hosted = not (args.no_precompress or offline_only)
+    if offline_only and getattr(args, "mod_engine", None):
+        # mod_engine.offline.collect verifies this gzip against the raw link.
+        name = "wasm-gc/" + MOD_ENGINE_WASM
+        shards[name] = (out / name).read_bytes()
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        jobs = {"objects.bin.gz": pool.submit(gz, objects_bin, use_cache)}
+        for name, raw in shards.items():
+            jobs[name + ".gz"] = pool.submit(gz, raw, use_cache)
+            if hosted:
+                jobs[name + ".br"] = pool.submit(br_cached, raw, args.brotli_quality, use_cache)
+        if hosted:
+            for name in ("assets_v2.pack", "structures.snbt03", "unifont.uhex03"):
+                if name in outputs:
+                    jobs[name + ".gz"] = pool.submit(gz, outputs[name], use_cache)
+                    jobs[name + ".br"] = pool.submit(br_cached, outputs[name], args.brotli_quality, use_cache)
+            # Start the large engine immediately. The shard names already
+            # scheduled above must not be compressed a second time.
+            from serve_minecraft_web import precompress
+            precompress(str(out), args.brotli_quality, cache_dir=cache_root, seeded=jobs)
+        for name, job in jobs.items():
+            data = job.result()
+            if data is not None:
+                outputs[name] = data
+                (out / name).write_bytes(data)
+
 
 def build(args, out, work):
     with open(REPO / "port_version.json", encoding="utf-8") as handle:
@@ -1367,26 +1399,7 @@ def build(args, out, work):
         shards = {"assets.bin": assets, "assets_index.json": index_json}
         if struct_files:
             shards.update({"structures.bin": structures_bin, "structures_index.json": structures_index_json})
-        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-            jobs = {"objects.bin.gz": pool.submit(gz, objects_bin, use_cache)}
-            for name, raw in shards.items():
-                jobs[name + ".gz"] = pool.submit(gz, raw, use_cache)
-                if not args.no_precompress:
-                    jobs[name + ".br"] = pool.submit(br_cached, raw, args.brotli_quality, use_cache)
-            if not args.no_precompress:
-                for name in ("assets_v2.pack", "structures.snbt03", "unifont.uhex03"):
-                    if name in outputs:
-                        jobs[name + ".gz"] = pool.submit(gz, outputs[name], use_cache)
-                        jobs[name + ".br"] = pool.submit(br_cached, outputs[name], args.brotli_quality, use_cache)
-                # Start the large engine immediately. The shard names already
-                # scheduled above must not be compressed a second time.
-                from serve_minecraft_web import precompress
-                precompress(str(out), args.brotli_quality, cache_dir=cache_root, seeded=jobs)
-            for name, job in jobs.items():
-                data = job.result()
-                if data is not None:
-                    outputs[name] = data
-                    (out / name).write_bytes(data)
+        _compress_shards(args, out, shards, objects_bin, outputs, cache_root)
 
     print("assets:    %d files, %s (%s gzipped; %d JSON minified, -%s)" % (
         len(assets_index), megabytes(len(assets)), megabytes(len(outputs["assets.bin.gz"])),
@@ -1460,6 +1473,8 @@ def main():
                         help="ignore and do not update build/stage-cache/")
     parser.add_argument("--raw-assets", action="store_true",
                         help="also write assets.bin and assets_index.json uncompressed")
+    parser.add_argument("--offline-only", action="store_true",
+                        help="stage offline packer inputs including the mod WASM gzip, skip HTTP siblings")
     parser.add_argument("--no-precompress", action="store_true",
                         help="skip the .br/.gz siblings of the engine and page files (serve_minecraft_web.py"
                              " sends them with Content-Encoding; without them the engine is not HTTP-cached)")

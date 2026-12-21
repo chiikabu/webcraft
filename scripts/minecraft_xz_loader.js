@@ -1289,6 +1289,23 @@ globalThis.__minecraftDecodePayloadInWorker = async function (el, explicitEnc, l
   }
 };
 
+// Start the native stream alongside the main archive. Keep bytes until the
+// synchronous server/per-world source accessor or the mod loader needs text.
+globalThis.__minecraftJvmScripts = async function (el) {
+  var input = el.textContent;
+  if (el.parentNode) { el.textContent = ''; el.parentNode.removeChild(el); }
+  var raw = typeof input === 'string' ? await globalThis.__minecraftStreamB64ContainerDecode(input) : null;
+  if (!raw) {
+    raw = await globalThis.__minecraftXZRawDecode(typeof input === 'string'
+      ? globalThis.__minecraftDecodeBase64(input) : input);
+  }
+  var scripts = globalThis.__minecraftArchiveUnpack(raw);
+  if (!scripts.js_translator || !scripts.js_translator.length || !scripts.js_bridge || !scripts.js_bridge.length) {
+    throw new Error('Incomplete JVM script archive');
+  }
+  return scripts;
+};
+
 globalThis.__minecraftParallelUnpack = function (wasmEl, restEl, loaderInput, onStage, ppmdEl) {
   function extract(el) {
     if (!el) { throw new Error('Missing offline payload element'); }

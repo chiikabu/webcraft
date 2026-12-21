@@ -239,7 +239,7 @@ def checks(files: list[str], workers: int = DEFAULT_WORKERS, timeout: float = DE
         "patches-composition": [partial(python, "scripts/verify_patches_composition.py", "--base", base)],
         "java-es5-audit": [partial(python, "scripts/java_es5_audit.py", "--tracked", *audit_options)],
         "webgpu-selfcheck": [partial(python, "scripts/webgpu_selfcheck.py")],
-        "translator-wiring": [partial(python, "scripts/jvm_translator_selfcheck.py", "--wiring-only")],
+        "translator-wiring": [partial(python, "scripts/jvm_translator_selfcheck.py", "--wiring-only", "--check-sources")],
         "relay-privacy": [partial(python, "scripts/test_relay_privacy.py", "-v")],
         "python-unit-tests": [partial(python, "-m", "unittest", "-v", *batch, pythonpath=pythonpath)
                               for batch in python_batches(files, workers)],

@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 import zipfile
@@ -45,6 +46,84 @@ class PreparedClassPack(unittest.TestCase):
             write_pack(["two", "one"])
             with self.assertRaisesRegex(ValueError, r"Minecraft\.<init>.*site 0"):
                 prepare._check_class_pack(pack, table)
+
+
+class JavaPackCache(unittest.TestCase):
+    def test_independent_inputs_corruption_and_validation_on_hits(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(prepare, "REPO", Path(directory)):
+            root = Path(directory)
+            def fixture(name):
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(str(name).encode())
+                return path
+
+            args = SimpleNamespace(jdk=root / "jdk", jar=fixture("client.jar"))
+            release = fixture("jdk/release")
+            fixture("jdk/lib/modules")
+            fixture("patches/manifest.json")
+            browser = fixture("classes/test/Browser.class")
+            game, table = fixture("flipped.jar"), fixture("engine-table.json")
+            lib, mixin = fixture("game.jar"), fixture("asm-test.jar")
+            runs = []
+
+            def run(*cmd, **kwargs):
+                if "-d" in cmd:
+                    dest = cmd[cmd.index("-d") + 1]
+                    runs.append(dest.name)
+                    fixture(dest / "org/test/Helper.class")
+                elif "--out" in cmd:
+                    name = Path(cmd[1]).stem
+                    runs.append(name)
+                    if name == "mixin_pack":
+                        self.assertTrue((cmd[cmd.index("--classes") + 1] / "org/test/Helper.class").is_file())
+                    cmd[cmd.index("--out") + 1].write_bytes(name.encode())
+                elif "JdkStubs" in cmd:
+                    runs.append("stubs")
+                    for path in cmd[-2:]:
+                        path.write_bytes(b"stub")
+                elif "JdkNames" in cmd:
+                    runs.append("names")
+                    cmd[-1].write_bytes(b"names")
+                elif "Ported" in cmd:
+                    runs.append("ported")
+                    kwargs["stdout"].write(b"edits")
+                elif "PortPack" in cmd:
+                    runs.append("port-pack")
+                    cmd[-4].write_bytes(b"pack")
+                else:
+                    self.assertEqual(cmd[1].name, "ranges.py")
+                    cmd[-1].write_bytes(b"ranges")
+
+            def build():
+                runs.clear()
+                with tempfile.TemporaryDirectory(dir=root) as work:
+                    prepare._prepare_packs(args, Path(work), root / "classes", game, table, [mixin], [lib])
+                    self.assertEqual((Path(work) / "engine-classes.zip").read_bytes(), b"engine_pack")
+                return list(runs)
+
+            with patch.object(prepare, "run", run), patch.object(prepare, "_check_class_pack") as check:
+                cold = build()
+                self.assertIn("mixin_pack", cold)
+                self.assertIn("engine_pack", cold)
+                self.assertEqual(build(), [])
+                self.assertEqual(check.call_count, 2)
+                for path in (table, lib, args.jar, game, browser, mixin, release):
+                    path.write_bytes(path.read_bytes() + b"!")
+                    if path in (table, lib):
+                        self.assertEqual(build(), ["engine_pack"])
+                    elif path in (mixin, release):
+                        self.assertEqual(build(), cold)
+                    else:
+                        self.assertEqual(build(), ["ported", "port-pack", "engine_pack"])
+                    self.assertEqual(build(), [])
+                for path in (root / "build/mod-engine-cache").glob("engine-classes-*"):
+                    path.write_bytes(b"bad")
+                self.assertEqual(build(), ["engine_pack"])
+                check.side_effect = ValueError("site mismatch")
+                with self.assertRaisesRegex(ValueError, "site mismatch"):
+                    build()
+                self.assertFalse(runs)
 
 
 class PreparedModule(unittest.TestCase):

@@ -458,6 +458,7 @@ def _publish_site(staged, out):
 
 def step_site(inputs):
     inputs.check_jar()
+    offline_only = getattr(inputs, "offline_only", False)
     mod_engine = getattr(inputs, "mod_engine", None)
     if mod_engine:
         from stage_site import MOD_ENGINE_WASM, MOD_ENGINE_PARTS
@@ -476,6 +477,8 @@ def step_site(inputs):
     naga = getattr(inputs, "naga", None) or find_naga()
     if naga:
         cmd += ["--naga", naga]
+    if offline_only:
+        cmd.append("--offline-only")
     if wgsl_wasm:
         cmd += ["--wgsl-translator-wasm", wgsl_wasm]
     if mod_engine:
@@ -506,9 +509,10 @@ def step_site(inputs):
             old_baked_sha = _site_baked_sha256(out)
             if old_baked_sha and _site_baked_sha256(staged) == old_baked_sha:
                 shutil.copyfile(warm, staged / warm.name)
-                from serve_minecraft_web import precompress
-                precompress(staged, inputs.brotli_quality, only=[warm.name],
-                            cache_dir=None if inputs.force else os.path.join(BUILD, "stage-cache"))
+                if not offline_only:
+                    from serve_minecraft_web import precompress
+                    precompress(staged, inputs.brotli_quality, only=[warm.name],
+                                cache_dir=None if inputs.force else os.path.join(BUILD, "stage-cache"))
                 print("preserved site/shader-warm.json (baked shaders unchanged)")
         _publish_site(staged, out)
     print("done: python scripts/serve_minecraft_web.py --web site")
@@ -592,6 +596,8 @@ def main():
                         help="site: exclude all built-in relay entries")
     parser.add_argument("--mod-engine", metavar="DIR",
                         help="site: include the linked Java mod engine and packs from scripts/mod_engine/prepare.py")
+    parser.add_argument("--keep-site-br", action="store_true",
+                        help="package: also generate hosted .br, .gz and .zst siblings")
     parser.add_argument("--ota-out", metavar="DIR", help="package: publish signed offline OTA artifacts here")
     parser.add_argument("--ota-key", metavar="PATH", help="package: signing key JSON (default WEBCRAFT_OTA_KEY)")
     parser.add_argument("--experiment", action="append", default=[], metavar="TAG[,TAG...]",
@@ -629,6 +635,7 @@ def main():
     inputs.force = args.force
     inputs.relays = args.relays
     inputs.no_relays = args.no_relays
+    inputs.offline_only = args.step == "package" and not args.keep_site_br
     inputs.ota_out = os.path.abspath(args.ota_out) if args.ota_out else None
     inputs.ota_key = os.path.abspath(args.ota_key) if args.ota_key else None
     inputs.mod_engine = os.path.abspath(args.mod_engine) if args.mod_engine else None

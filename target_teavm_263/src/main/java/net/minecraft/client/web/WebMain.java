@@ -194,7 +194,7 @@ public class WebMain {
 		cachedLowEnd = lowEndDevice();
 		int spikeLog = queryInt("spikelog", 0);
 		net.minecraft.client.ClientPhaseProbe.enabled = queryFlag("frameprobe") || spikeLog > 0;
-		WebChunkBuildQueue.setLowEnd(cachedLowEnd);
+		WebChunkBuildQueue.setLowEnd(cachedLowEnd || !com.mojang.blaze3d.webgpu.WebGpuBackend.live());
 		WebAudio.setLowEnd(cachedLowEnd);
 		WebChunkBuildQueue.setBudgetMs(queryInt("chunkbudget", 0));
 		WebMeshWorker.install(queryFlag("nomeshworker"));
@@ -659,6 +659,21 @@ public class WebMain {
 			|| minecraft.gui.screen() instanceof net.minecraft.client.gui.screens.LevelLoadingScreen;
 	}
 
+	private static boolean serverDetailsRequested;
+
+	private static void updateServerDebug() {
+		if (!WebWorkerLifecycle.isLocalWorld()) {
+			serverDetailsRequested = false;
+			return;
+		}
+		boolean requested = minecraft.debugEntries.isOverlayVisible()
+			|| minecraft.debugEntries.isCurrentlyEnabled(net.minecraft.client.gui.components.debug.DebugScreenEntries.SYSTEM_SPECS);
+		if (requested != serverDetailsRequested) {
+			WebWorkerLifecycle.requestChunkDebug(WebServerMain.F3_CONTROL, requested ? 1 : 0);
+			serverDetailsRequested = requested;
+		}
+	}
+
 	private static final long[] frameMarks = new long[6];
 	private static final int[] innerPhaseMicros = new int[net.minecraft.client.ClientPhaseProbe.PHASES];
 	private static boolean cachedLowEnd;
@@ -682,6 +697,7 @@ public class WebMain {
 			if (WebMods.isReloading()) {
 				return;
 			}
+			updateServerDebug();
 			WebWorkerLifecycle.updateDistances(minecraft.options.getEffectiveClientRenderDistance(), minecraft.options.simulationDistance().get());
 			boolean throughput = meshThroughputMode();
 			int limit = trackedFramerateLimit();
@@ -719,7 +735,7 @@ public class WebMain {
 			if (remaining > 0L && !net.minecraft.client.renderer.chunk.Web263MeshOffload.saturated()) {
 				WebChunkBuildQueue.drainPostFrameForWorker(Math.min(2_500_000L, remaining));
 			}
-			mark[3] = System.nanoTime();
+			mark[3] = now;
 			mark[4] = System.nanoTime();
 			WebSaves.tick();
 			if ((++savesReconcileFrames & 15) == 0 && Minecraft.getInstance() != null && Minecraft.getInstance().level == null) {

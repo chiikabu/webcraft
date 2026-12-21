@@ -734,6 +734,7 @@ public final class WebWorkerServer extends MinecraftServer {
 		pipe = out;
 	}
 
+	private boolean f3Requested;
 	private static long statsLastNanos;
 	private static int statsLastTick = -1;
 
@@ -820,7 +821,7 @@ public final class WebWorkerServer extends MinecraftServer {
 		int tick = server.getTickCount();
 		WebLifecycleMsg.Stats stats = new WebLifecycleMsg.Stats();
 		stats.tps = statsLastTick >= 0 ? (float)Math.max(0.0, (tick - statsLastTick) / ((now - statsLastNanos) / 1e9)) : -1.0F;
-		stats.details = serverF3Lines(server);
+		stats.details = current != null && current.f3Requested ? serverF3Lines(server) : "";
 		stats.msPerTick = server.getAverageTickTimeNanos() / 1_000_000.0F;
 		long worst = 0L;
 		for (long t : server.getTickTimesNanos()) {
@@ -1116,6 +1117,12 @@ public final class WebWorkerServer extends MinecraftServer {
 			}
 			case WebLifecycleMsg.CHUNK_DEBUG_REQUEST: {
 				int[] center = WebLifecycleMsg.decodeChunkDebugRequest(message);
+				if (center != null && center[0] == WebServerMain.F3_CONTROL) {
+					if (current != null) {
+						current.f3Requested = center[1] == 1;
+					}
+					break;
+				}
 				if (center != null && current != null && !current.getPlayerList().getPlayers().isEmpty()) {
 					net.minecraft.server.level.ServerChunkCache chunks =
 						((net.minecraft.server.level.ServerLevel)current.getPlayerList().getPlayers().get(0).level()).getChunkSource();

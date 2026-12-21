@@ -2173,7 +2173,16 @@ def check_css_and_java_mod_sources() -> list:
     assert "ensureMipLevel(" in lod_srcs["WebLodChunkData.java"] and "isProcedural" in lod_srcs["WebLodChunkData.java"] and "fillFromCoarseGrid(" in lod_srcs["WebLodChunkData.java"] and "fillFromBilinear3x3(" in lod_srcs["WebLodChunkData.java"] and "fillFromBilinear5x5(" in lod_srcs["WebLodChunkData.java"] and "l4SolidY" in lod_srcs["WebLodChunkData.java"] and "l4WaterY" in lod_srcs["WebLodChunkData.java"] and "l4SubSolidBottomY" in lod_srcs["WebLodChunkData.java"] and "merge4SolidMedian(" in lod_srcs["WebLodChunkData.java"] and "solidMat" in lod_srcs["WebLodChunkData.java"] and "mip1SolidMat" in lod_srcs["WebLodChunkData.java"] and "l4SolidMat" in lod_srcs["WebLodChunkData.java"] and "MipSpans" in lod_srcs["WebLodChunkData.java"] and "compactToL4IfProcedural(" in lod_srcs["WebLodChunkData.java"] and "runMultiSpanSweep4(" in lod_srcs["WebLodChunkData.java"], "WebLodChunkData.java missing Multi-Span / lazy ensureMipLevel / bilinear / L4 fields"
     assert "maxSY * 3" not in lod_srcs["WebLodChunkData.java"], "WebLodChunkData.java must use median mip downsampling (not maxSY * 3 tower amplification)"
     assert "hasPendingDiskWork(" in lod_srcs["WebLodStorage.java"] and "isProcedural" in lod_srcs["WebLodStorage.java"] and "FORMAT_VERSION = 7" in lod_srcs["WebLodStorage.java"] and "writeByteRle" in lod_srcs["WebLodStorage.java"] and "readByteRle" in lod_srcs["WebLodStorage.java"], "WebLodStorage.java missing hasPendingDiskWork / isProcedural skip / FORMAT_VERSION = 7 / byte-RLE"
-    assert "!chunk.isEmpty()" in lod_srcs["WebLodMesher.java"] and "GRAIN_UV_SCALE" in lod_srcs["WebLodMesher.java"] and "ATLAS_RING_EXTRA_DESKTOP" in lod_srcs["WebLodMesher.java"] and "MAX_ATLAS_CLIFF_TILES" in lod_srcs["WebLodMesher.java"] and "isVanillaChunkCompiled(" in lod_srcs["WebLodMesher.java"] and "CompiledSectionMesh.UNCOMPILED" in lod_srcs["WebLodMesher.java"] and "EDGE_SKIRT_DEPTH_DRY = 3" in lod_srcs["WebLodMesher.java"] and "VANILLA_BORDER_SKIRT_DEPTH_WATER = 4" in lod_srcs["WebLodMesher.java"] and "VANILLA_BORDER_SKIRT_DEPTH_DRY = 8" in lod_srcs["WebLodMesher.java"] and "rebuildMacroRegion" in lod_srcs["WebLodMesher.java"] and "emitAtlasFaceWithTrunkSplit(" in lod_srcs["WebLodMesher.java"] and "copyCellL4Overhang(" in lod_srcs["WebLodMesher.java"], "WebLodMesher.java missing Phase-11b/11c/MultiSpan/Macro-L4/#379 symbols"
+    mesher = re.sub(r"\s+", "", lod_srcs["WebLodMesher.java"])
+    for chunk, water, solid in (("chunk", "waterMask|=bit", "vanillaMask|=bit"),
+                                ("vChunk", "skipWater=true", "skipSolid=true")):
+        mask = (f"if({chunk}!=null&&({chunk}.isEmpty()||distSq<=2||"
+                f"isVanillaChunkCompiled(level,viewArea,cx,cz,{chunk}))){{")
+        body = mesher.partition(mask)[2].partition("}")[0]
+        assert water in body and "if(distSq<skipRadiusSq||distSq<=2){" + solid in body, (
+            f"WebLodMesher.java: invalid vanilla overlap mask for {chunk}"
+        )
+    assert "GRAIN_UV_SCALE" in lod_srcs["WebLodMesher.java"] and "ATLAS_RING_EXTRA_DESKTOP" in lod_srcs["WebLodMesher.java"] and "MAX_ATLAS_CLIFF_TILES" in lod_srcs["WebLodMesher.java"] and "isVanillaChunkCompiled(" in lod_srcs["WebLodMesher.java"] and "CompiledSectionMesh.UNCOMPILED" in lod_srcs["WebLodMesher.java"] and "EDGE_SKIRT_DEPTH_DRY = 3" in lod_srcs["WebLodMesher.java"] and "VANILLA_BORDER_SKIRT_DEPTH_WATER = 4" in lod_srcs["WebLodMesher.java"] and "VANILLA_BORDER_SKIRT_DEPTH_DRY = 8" in lod_srcs["WebLodMesher.java"] and "rebuildMacroRegion" in lod_srcs["WebLodMesher.java"] and "emitAtlasFaceWithTrunkSplit(" in lod_srcs["WebLodMesher.java"] and "copyCellL4Overhang(" in lod_srcs["WebLodMesher.java"], "WebLodMesher.java missing Phase-11b/11c/MultiSpan/Macro-L4/#379 symbols"
     assert "lastSkippedByShaders" in lod_srcs["WebLodRenderer.java"] and "AddressMode.REPEAT" in lod_srcs["WebLodRenderer.java"] and "AtlasIds.BLOCKS" in lod_srcs["WebLodRenderer.java"], "WebLodRenderer.java missing lastSkippedByShaders / AddressMode.REPEAT / AtlasIds.BLOCKS"
 
     web_root_dir = MODS_JAVA_DIR.parent
@@ -2356,6 +2365,7 @@ def check_css_and_java_mod_sources() -> list:
         assert "]]>" not in jsrc, f"{jname} contains forbidden ']]>'"
 
     # Extract every @JSBody script string from mod/modrinth/shader UI/LOD/worker Java files and check ES5 + <=31 params + zero statement-position IIFEs + XHTML safety
+    from java_es5_audit import extract_jsbody_blocks
     jsbody_blocks = []
     for jname, jsrc in (
         ("WebMods.java", wm_src), ("WebModsWorldBridge.java", wb_src), ("WebMods3DBridge.java", w3_src),
@@ -2363,20 +2373,14 @@ def check_css_and_java_mod_sources() -> list:
         ("WebLodEngine.java", lod_srcs["WebLodEngine.java"]),
         ("WebWorkerLodBridge.java", w_lod_bridge_src), ("WebWorkerNet.java", w_net_src),
     ):
-        for m in re.finditer(r"@JSBody\s*\((.*?)\)\s*(?:@[A-Za-z_][\w.]*(?:\([^)]*\))?\s*)*(?:(?:private|public|protected)\s+)?static\s+native", jsrc, re.S):
-            ann = m.group(1)
-            pm = re.search(r"params\s*=\s*\{([^}]*)\}", ann, re.S)
-            if pm:
-                pcount = len([x.strip() for x in pm.group(1).split(",") if x.strip()])
-                assert pcount <= 31, (
-                    f"@JSBody in {jname} has {pcount} params; TeaVM WasmGC WasmGCJSFunctions hard limit is 31"
-                )
-            sm = re.search(r"script\s*=\s*(.*)", ann, re.S)
-            assert sm, f"Malformed @JSBody annotation in {jname}"
-            literals = re.findall(r'"((?:[^"\\]|\\.)*)"', sm.group(1))
-            decoded = ""
-            for lit in literals:
-                decoded += json.loads('"' + lit + '"')
+        blocks = extract_jsbody_blocks(jsrc)
+        assert len(blocks) == len(re.findall(r"^\s*@JSBody\s*\(", jsrc, re.M)), f"Malformed @JSBody in {jname}"
+        for block in blocks:
+            pcount = len(block["params"])
+            assert pcount <= 31, (
+                f"@JSBody in {jname}:{block['line']} has {pcount} params; TeaVM WasmGCJSFunctions hard limit is 31"
+            )
+            decoded = block["script"]
             jsbody_blocks.append(decoded)
             assert not re.search(r"(?:^|[;{}])\s*\(\s*function\s*\(", decoded), (
                 f"Statement-position IIFE in {jname} @JSBody: {decoded[:120]}"
@@ -5425,6 +5429,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--wiring-only", action="store_true",
                         help="Only verify HTML/packager/staging wiring and synthetic JAR builder")
+    parser.add_argument("--check-sources", action="store_true",
+                        help="Include Java and CSS source checks in --wiring-only")
     parser.add_argument("--skip-wiring-check", action="store_true",
                         help="Skip index.html/stage_site.py/make_offline.py wiring assertions")
     parser.add_argument("--skip-sync-check", action="store_true",
@@ -5457,6 +5463,9 @@ def main():
         args.emit_jar.write_bytes(jar_bytes)
         print(f"  [INFO] Wrote fixture JAR to {args.emit_jar}")
 
+    if args.wiring_only and args.check_sources:
+        for line in check_css_and_java_mod_sources():
+            print("  [PASS]", line)
     if args.wiring_only:
         print("JVM_TRANSLATOR_WIRING_PASS")
         return 0

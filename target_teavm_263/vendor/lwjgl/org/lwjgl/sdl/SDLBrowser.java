@@ -880,8 +880,8 @@ public final class SDLBrowser {
 			if (isMotionSpike(dx, dy)) {
 				return;
 			}
-			mouseX = clamp(mouseX + dx, cssWidth());
-			mouseY = clamp(mouseY + dy, cssHeight());
+			mouseX = clamp(mouseX + dx, reportedWidth > 0 ? reportedWidth : cssWidth());
+			mouseY = clamp(mouseY + dy, reportedHeight > 0 ? reportedHeight : cssHeight());
 		} else if (!Float.isFinite(dx) || !Float.isFinite(dy) || !warpMouse(offsetX(event), offsetY(event))) {
 			return;
 		}
@@ -1040,8 +1040,8 @@ public final class SDLBrowser {
 			if (!Float.isFinite(dx) || !Float.isFinite(dy)) {
 				return;
 			}
-			mouseX = relative ? clamp(mouseX + dx, cssWidth()) : (float) x;
-			mouseY = relative ? clamp(mouseY + dy, cssHeight()) : (float) y;
+			mouseX = relative ? clamp(mouseX + dx, reportedWidth > 0 ? reportedWidth : cssWidth()) : (float) x;
+			mouseY = relative ? clamp(mouseY + dy, reportedHeight > 0 ? reportedHeight : cssHeight()) : (float) y;
 			SDLEventQueue.pushMotion(id, buttonMask, mouseX, mouseY, dx, dy);
 		}
 	}

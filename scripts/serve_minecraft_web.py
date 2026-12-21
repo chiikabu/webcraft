@@ -420,7 +420,7 @@ def compress_cached(data, suffix, plan, cache_dir, *, report=False, digest=None)
     if cache_dir is None:
         return pack(data)
     entry = artifacts.Entry(cache_dir, "http" + suffix, [
-        digest or io_utils.bytes_sha256(data), artifacts.sources(__file__), options,
+        "http-codec-v1", digest or io_utils.bytes_sha256(data), options,
     ])
     return entry.blob(lambda: pack(data), report=report)
 

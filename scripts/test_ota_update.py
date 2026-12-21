@@ -155,7 +155,7 @@ start(false).then(() => start(true)).finally(() => clearTimeout(timer));
         engine = {name: name.encode() for name in ("wasm", "classes", "mixins", "table", "fabric", "intermediary")}
         parts = dict(css="", logo="", icon="", scripts=[], mod_engine=('{"cacheTag":"test"}', engine))
         archive = dict(version="26.3", meta={"wasmSha256": "0"*64}, loader="", wasm_packed=b"wasm",
-                       rest_packed=b"rest", ppmd_packed=b"ppmd", limg_packed=b"images", langs_packed=b"langs")
+                       rest_packed=b"rest", jvm_packed=b"jvm", ppmd_packed=b"ppmd", limg_packed=b"images", langs_packed=b"langs")
         url = "https://chiikabu.moe/ota/manifest.json?a=1&b=2"
         variants = {}
         for name in ("silent", "sound"):
@@ -170,6 +170,11 @@ start(false).then(() => start(true)).finally(() => clearTimeout(timer));
             self.assertEqual(tags["webcraft-ota-pubkey"], b64(key))
             hashes = json.loads(html.unescape(tags["webcraft-ota-hashes"]))
             raw = variants[name]["chunks"]
+            boot_at = doc.index('id="p-boot"')
+            self.assertLess(doc.index('id="p-engine"'), boot_at)
+            self.assertIn("p-jvm", raw)
+            for part in engine:
+                self.assertGreater(doc.index(f'id="p-engine-{part}"'), boot_at)
             self.assertEqual(set(raw), set(re.findall(r'id="(p-[a-z-]+)"', doc)))
             self.assertEqual(set(raw), set(hashes))
             for part, data in raw.items():

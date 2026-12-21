@@ -14,6 +14,10 @@ import org.teavm.jso.JSObject;
 
 public final class WebServerMain {
 
+	// Reserve one unreachable chunk X on the existing ordered debug channel.
+	// Z is the subscription state. No extra per-frame messages or polling.
+	static final int F3_CONTROL = Integer.MIN_VALUE;
+
 	private static final int MAX_POLL_MS = 8;
 	private static final long IDLE_DRAIN_NANOS = 40L * 1_000_000L;
 	private static final long HELD_DRAIN_NANOS = 8L * 1_000_000L;
