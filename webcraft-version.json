@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.56",
+  "version": "26.3.3-beta.57",
   "minecraftVersion": "26.3",
   "releaseDate": "2026-12-20",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
@@ -8,6 +8,15 @@
   "offlineHtmlUrl": "https://chiikabu.moe/minecraft/download",
   "offlineSilentHtmlUrl": "https://chiikabu.moe/minecraft/download-silent",
   "releases": [
+    {
+      "version": "26.3.3-beta.57",
+      "date": "2026-12-20",
+      "changes": [
+        "Fixed a NullPointerException when mods such as Particle Interactions wrap reload listener registration in Minecraft.<init>.",
+        "Fixed Sound Physics Remastered reading an unregistered Channel source handle before the first audio gesture.",
+        "Stopped attributing unattributed loader-wide startup failures to every installed mod on the Mods screen."
+      ]
+    },
     {
       "version": "26.3.3-beta.56",
       "date": "2026-12-20",
