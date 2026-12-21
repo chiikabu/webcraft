@@ -144,8 +144,9 @@ public final class WebMods {
 	private static String bootedProfile = "";
 	private static Runnable onChanged;
 	private static int lastBuilderRev = -1;
-	private static boolean pendingReloadAfterSave;
-	private static long pendingReloadDeadlineMs;
+	private static Reload pendingReload;
+	private static String recoveryUrl;
+	private static boolean gpuRecovery;
 
 	// Reference-counted batching so multi-mod imports perform AT MOST ONE resource reload & save flush
 	private static int batchDepth;
@@ -869,14 +870,6 @@ public final class WebMods {
 		frameCounter++;
 		if (!engineStartDone) {
 			engineStart(Minecraft.getInstance());
-		}
-
-		if (pendingReloadAfterSave) {
-			if (!WebWorkerLifecycle.active() || System.currentTimeMillis() >= pendingReloadDeadlineMs) {
-				pendingReloadAfterSave = false;
-				WebSaves.flush();
-				jsReloadPage(120);
-			}
 		}
 
 		if (builderActive || onChanged != null) {
@@ -5403,17 +5396,119 @@ public final class WebMods {
 	 * world is open, stops & flushes the world to IndexedDB before reloading so progress is saved.
 	 */
 	public static void reloadNow() {
-		WebSaves.flush();
-		Minecraft mc = Minecraft.getInstance();
-		if (mc != null && mc.level != null && WebWorkerLifecycle.active()) {
-			pendingReloadAfterSave = true;
-			pendingReloadDeadlineMs = System.currentTimeMillis() + 6000L;
-			status = "Saving world before reloading...";
-			jsSetSavingReloadState();
-			mc.disconnectWithProgressScreen();
-			return;
+		if (pendingReload == null) {
+			pendingReload = new Reload();
+			pendingReload.start();
 		}
-		jsReloadPage(150);
+	}
+
+	public static void reloadForGpuRecovery(String fallbackUrl) {
+		gpuRecovery = true;
+		if (fallbackUrl != null) {
+			recoveryUrl = fallbackUrl;
+		}
+		reloadNow();
+	}
+
+	public static boolean isReloading() {
+		return pendingReload != null;
+	}
+
+	// Independent of the render loop, including during construction failure or device loss.
+	private static final class Reload {
+		private final long deadline = System.currentTimeMillis() + 6000L;
+		private String worldId = WebWorkerLifecycle.currentWorldId();
+		private boolean flushing;
+		private boolean finished;
+		private net.minecraft.server.MinecraftServer localServer;
+
+		void start() {
+			try {
+				Minecraft mc = Minecraft.getInstance();
+				if (mc != null && mc.hasSingleplayerServer()) {
+					localServer = mc.getSingleplayerServer();
+				}
+				if (WebWorkerLifecycle.active() || localServer != null) {
+					org.lwjgl.glfw.GLFW.setUnloadPrompt(true);
+					status = "Saving world before reloading...";
+					jsSetSavingReloadState();
+					// A progress screen forces a render. On a lost device ask the worker directly.
+					if (mc != null && mc.hasSingleplayerServer()) {
+						mc.disconnectWithProgressScreen();
+					}
+					if (WebWorkerLifecycle.active()) {
+						if (!gpuRecovery && mc != null && mc.level != null) {
+							mc.disconnectWithProgressScreen();
+						}
+						WebWorkerLifecycle.requestStop();
+					}
+				}
+				poll();
+			} catch (Throwable e) {
+				fail("Could not stop the world. " + e);
+			}
+		}
+
+		private boolean waiting() {
+			if (finished) {
+				return false;
+			}
+			if (System.currentTimeMillis() >= deadline) {
+				fail("Saving is taking longer than expected. Wait a moment, then retry.");
+				return false;
+			}
+			return true;
+		}
+
+		private void poll() {
+			if (!waiting()) {
+				return;
+			}
+			try {
+				if (WebWorkerLifecycle.active() || flushing) {
+					String error = WebWorkerLifecycle.pollShutdown();
+					if (error != null) {
+						fail(error);
+						return;
+					}
+				}
+				if (!flushing && !WebWorkerLifecycle.active() && (localServer == null || localServer.isShutdown())) {
+					flushing = true;
+					WebSaves.flushFinal(localServer != null, this::finish);
+				}
+				if (waiting()) {
+					org.teavm.jso.browser.Window.setTimeout(this::poll, 50);
+				}
+			} catch (Throwable e) {
+				fail("Could not confirm the save. " + e);
+			}
+		}
+
+		private void finish(boolean saved) {
+			if (!waiting()) {
+				return;
+			}
+			Minecraft mc = Minecraft.getInstance();
+			if (!saved || WebWorkerLifecycle.active() || (mc != null && mc.hasSingleplayerServer())) {
+				fail("Could not confirm the save. Check browser storage and free space, then retry.");
+				return;
+			}
+			finished = true;
+			jsReloadPage(recoveryUrl);
+		}
+
+		private void fail(String detail) {
+			finished = true;
+			org.lwjgl.glfw.GLFW.setUnloadPrompt(true);
+			status = "Reload paused. Keep this tab open. " + detail;
+			System.out.println("[26.3-web] " + status);
+			jsReloadError(status, () -> {
+				pendingReload = new Reload();
+				pendingReload.localServer = localServer;
+				pendingReload.worldId = worldId;
+				pendingReload.start();
+			}, worldId.isEmpty() ? null : () -> net.minecraft.client.web.WebWorlds.exportWorld(worldId));
+		}
 	}
 
 	/** Trigger a rebuild of the default {@code dropped} Fabric profile (re-syncing offline JARs first). */
@@ -5462,7 +5557,8 @@ public final class WebMods {
 
 	private static boolean isSafeAutoReload() {
 		Minecraft mc = Minecraft.getInstance();
-		return mc != null && mc.level == null && mc.gui != null && mc.gui.screen() instanceof TitleScreen;
+		return !isReloading() && !WebWorkerLifecycle.active() && mc != null && mc.level == null
+			&& mc.gui != null && mc.gui.screen() instanceof TitleScreen;
 	}
 
 	private static boolean isInWorld() {
@@ -10299,8 +10395,45 @@ public final class WebMods {
 	@JSBody(script = "var b = window.__eaglerModBuilder; if (b) { b.setSavingState(); }")
 	private static native void jsSetSavingReloadState();
 
-	// The game's own reload: the world was saved first, so the browser's "Leave site?" prompt is switched off for it.
-	@JSBody(params = {"delayMs"},
-		script = "setTimeout(function() { try { if (window.MinecraftWeb && window.MinecraftWeb.allowUnload) { window.MinecraftWeb.allowUnload(); } else { window.__minecraftUnloadArmed = false; } } catch (e) {} window.location.reload(); }, delayMs > 0 ? delayMs : 0);")
-	private static native void jsReloadPage(int delayMs);
+	@JSBody(params = {"message", "retry", "backup"}, script = """
+		var box = document.createElement('div');
+		box.setAttribute('role', 'alert');
+		box.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#151515ed;color:white;padding:15vh 15vw;font:18px/1.5 sans-serif';
+		box.textContent = message;
+		var button = document.createElement('button');
+		button.textContent = 'Retry save and reload';
+		button.style.cssText = 'display:block;margin-top:1em;padding:0.6em 1em;font:inherit';
+		button.onclick = function() { box.parentNode.removeChild(box); retry(); };
+		box.appendChild(button);
+		if (backup) {
+			var copy = document.createElement('button');
+			copy.textContent = 'Download available world data (may be incomplete)';
+			copy.style.cssText = button.style.cssText;
+			copy.onclick = function() { backup(); };
+			box.appendChild(copy);
+		}
+		var host = document.fullscreenElement;
+		if (host && host.tagName === 'CANVAS') {
+			if (document.exitFullscreen) { document.exitFullscreen(); }
+			host = null;
+		}
+		(host || document.body || document.documentElement).appendChild(box);
+		if (document.exitPointerLock) { document.exitPointerLock(); }
+		button.focus();
+		""")
+	private static native void jsReloadError(String message, VoidAction retry, VoidAction backup);
+
+	// Invoked synchronously from the successful final flush, with no intervening timer.
+	@JSBody(params = {"url"}, script = """
+		if (url) {
+			if (window.MinecraftWeb && window.MinecraftWeb.allowUnload) { window.MinecraftWeb.allowUnload(); }
+			else { window.__minecraftUnloadArmed = false; }
+			window.location.replace(url);
+		} else {
+			if (window.MinecraftWeb && window.MinecraftWeb.allowUnload) { window.MinecraftWeb.allowUnload(); }
+			else { window.__minecraftUnloadArmed = false; }
+			window.location.reload();
+		}
+		""")
+	private static native void jsReloadPage(String url);
 }

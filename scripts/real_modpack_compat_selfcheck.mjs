@@ -981,7 +981,7 @@ console.log(
 	`\nREAL_MODPACK_COMPAT_SUMMARY: total=${results.length} clean=${cleanCount} partial=${partialCount} fatal=${fatalCount} hookSkips=${totalClientHookSkips} mixins=${totalMxAtt}/${totalMxAtt + totalMxFail} packFatal=${!!packFatal} srvTotal=${serverResults.length} srvClean=${srvClean} srvPartial=${srvPartial} srvFatal=${srvFatal} archFails=${archFailures.length}`,
 );
 
-if (packFatal || fatalCount > 0 || srvFatal > 0 || archFailures.length > 0 || (STRICT && cleanCount < Math.floor(results.length * 0.85))) {
+if (packFatal || fatalCount > 0 || srvFatal > 0 || archFailures.length > 0 || (STRICT && cleanCount < Math.ceil(results.length * 0.85))) {
 	process.exit(1);
 }
 console.log("REAL_MODPACK_COMPAT_PASS");

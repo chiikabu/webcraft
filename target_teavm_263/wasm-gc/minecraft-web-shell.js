@@ -69,7 +69,8 @@
 					if (typeof src === "number") return data.call(this, target, padded, usage);
 					data.call(this, target, padded, usage);
 					if (ArrayBuffer.isView(src) && arguments.length > 3) {
-						this.bufferSubData(target, 0, src, srcOffset || 0, length || 0);
+						if (length === undefined) { this.bufferSubData(target, 0, src, srcOffset || 0); }
+						else { this.bufferSubData(target, 0, src, srcOffset || 0, length); }
 					} else {
 						this.bufferSubData(target, 0, src);
 					}
@@ -379,8 +380,17 @@
 		var chosen = parts.length > 0 ? parts : secondaryParts;
 		return chosen.length > 0 ? chosen.slice(0, 3).join(" | ") : "Unhandled Java exception during mod startup (open browser console F12 for full stack)";
 	}
+	function captureConsoleError(joined) {
+		if (joined && /(?:Caused by:|ReportedException:|AssertionError|NoSuchMethodError|NoClassDefFoundError|LinkageError|VerifyError|IllegalStateException|NullPointerException|ClassCastException|java\.lang\.(?:Error|Exception|RuntimeException))/i.test(joined)) {
+			if (!isSecondaryInitErrText(joined) || !window.__minecraftLastConsoleError) {
+				window.__minecraftLastConsoleError = joined.slice(0, 600);
+			}
+		}
+	}
+	var authGuard = window.__webcraftAuthGuard;
+	var useScrubbedConsole = authGuard && typeof authGuard.onScrubbedConsoleLine === "function";
 	try {
-		if (typeof console !== "undefined" && typeof console.error === "function" && !console.__mcwebErrHook) {
+		if (!useScrubbedConsole && typeof console !== "undefined" && typeof console.error === "function" && !console.__mcwebErrHook) {
 			var desc = Object.getOwnPropertyDescriptor(console, "error");
 			if (!desc || desc.writable || desc.configurable) {
 				var origConsoleErr = console.error;
@@ -392,11 +402,7 @@
 							if (a && typeof a === "object" && a.message && !isGenericErrText(a.message)) return String(a.message);
 							return "";
 						}).join(" ").trim();
-						if (joined && /(?:Caused by:|ReportedException:|AssertionError|NoSuchMethodError|NoClassDefFoundError|LinkageError|VerifyError|IllegalStateException|NullPointerException|ClassCastException|java\.lang\.(?:Error|Exception|RuntimeException))/i.test(joined)) {
-							if (!isSecondaryInitErrText(joined) || !window.__minecraftLastConsoleError) {
-								window.__minecraftLastConsoleError = joined.slice(0, 600);
-							}
-						}
+						captureConsoleError(joined);
 					} catch (_ce) {}
 					return origConsoleErr.apply(console, arguments);
 				};
@@ -512,11 +518,11 @@
 			T.emit("reloaded");
 		}
 	}
-	var authGuard = window.__webcraftAuthGuard;
-	if (authGuard && typeof authGuard.onScrubbedConsoleLine === "function") {
-		authGuard.onScrubbedConsoleLine(function (line) {
+	if (useScrubbedConsole) {
+		authGuard.onScrubbedConsoleLine(function (line, level) {
 			try {
-				if (typeof line === "string" && line.length < 400) { onLogLine(line); }
+				if (level === "error") { captureConsoleError(line); }
+				else if (typeof line === "string" && line.length < 400) { onLogLine(line); }
 			} catch (e) {}
 		});
 	} else {
@@ -534,32 +540,42 @@
 		});
 	}
 
-	var nativeRaf = window.requestAnimationFrame.bind(window);
-	var nativeCancel = window.cancelAnimationFrame.bind(window);
+	var nativeRaf = window.requestAnimationFrame;
+	var nativeCancel = window.cancelAnimationFrame;
+	var boostTimers = new Map();
 	var boostDeadline = performance.now() + 240000;
+	window.cancelAnimationFrame = function (id) {
+		if (boostTimers.has(id)) {
+			clearTimeout(boostTimers.get(id));
+			boostTimers.delete(id);
+		}
+		nativeCancel.call(window, id);
+	};
 	window.requestAnimationFrame = function (callback) {
 		// Restore native rAF immediately once initial boot reaches TitleScreen (avoids 4 min per-frame
 		// performance.now() overhead and prevents 20ms timer racing vsync on 30fps Chromebooks).
 		if ((T.titleSeen && !loading) || performance.now() > boostDeadline) {
 			window.requestAnimationFrame = nativeRaf;
-			return nativeRaf(callback);
+			window.cancelAnimationFrame = nativeCancel;
+			// Pending native frames still run and can be cancelled normally.
+			boostTimers.forEach(function (timer) { clearTimeout(timer); });
+			boostTimers.clear();
+			return nativeRaf.call(window, callback);
 		}
 		if (!loading || document.hidden) {
-			return nativeRaf(callback);
+			return nativeRaf.call(window, callback);
 		}
-		var fired = false, timer = 0;
-		var id = nativeRaf(function (t) {
-			if (fired) { return; }
-			fired = true;
+		var id = nativeRaf.call(window, function (t) {
+			boostTimers.delete(id);
 			clearTimeout(timer);
 			callback(t);
 		});
-		timer = setTimeout(function () {
-			if (fired) { return; }
-			fired = true;
-			nativeCancel(id);
+		var timer = setTimeout(function () {
+			if (!boostTimers.delete(id)) { return; }
+			nativeCancel.call(window, id);
 			callback(performance.now());
 		}, 20);
+		boostTimers.set(id, timer);
 		return id;
 	};
 
@@ -979,6 +995,7 @@
 			return field;
 		};
 		T.positionTextInput = function (x, y, height) {
+			if (!field) { return; }
 			field.style.left = x + "px";
 			field.style.top = y + "px";
 			field.style.height = Math.max(1, height) + "px";

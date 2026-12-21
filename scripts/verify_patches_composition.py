@@ -25,6 +25,7 @@ Mathematical proof of exactness (double-sentinel invariance):
     true Vineflower-decompiled `raw`.
 """
 
+import argparse
 import difflib
 import hashlib
 import json
@@ -709,7 +710,7 @@ def fuzz_test(trials: int = 500):
     print(f"COMPOSE_EDITS_FUZZ_PASS: {len(corner_cases)} corner cases + DMCA copy-ref check + {trials} random trials passed")
 
 
-def verify_manifest_and_patches():
+def verify_manifest_and_patches(base_rev: str = "HEAD"):
     manifest_path = os.path.join(PATCHES_DIR, "manifest.json")
     with open(manifest_path, encoding="utf-8") as f:
         manifest = json.load(f)
@@ -759,9 +760,9 @@ def verify_manifest_and_patches():
     if bad_branding:
         raise AssertionError(f"Forbidden branding found in patches: {bad_branding[:10]}")
 
-    # Verify double-sentinel invariance for every patch modified relative to git HEAD
+    # Verify double-sentinel invariance for every patch modified relative to the base
     # (proves no modified patch reads any unknown raw byte deleted by upstream E1).
-    modified_checked = verify_modified_patches_double_sentinel(manifest)
+    modified_checked = verify_modified_patches_double_sentinel(manifest, base_rev)
 
     print(
         f"MANIFEST_VERIFY_PASS: {len(manifest['classes'])} classes, {total_outputs} patch outputs, "
@@ -802,35 +803,24 @@ def _deleted_unknown_positions(e_old: list, raw_len: int) -> set:
 
 def verify_modified_patches_double_sentinel(manifest: dict, base_rev: str = "HEAD") -> int:
     """For every patch modified vs git base_rev, prove double-sentinel invariance & schema."""
-    r = subprocess.run(
-        ["git", "-C", ROOT, "diff", "--name-only", base_rev, "--", "patches/"],
-        capture_output=True,
-        text=True,
-    )
-    if r.returncode != 0:
-        return 0
-    changed = [line.strip() for line in r.stdout.splitlines() if line.strip().endswith(".json") and line.strip() != "patches/manifest.json"]
+    def git(*args):
+        return subprocess.check_output(["git", "-C", ROOT, *args], encoding="utf-8")
+
+    base = git("rev-parse", "--verify", "--end-of-options", base_rev + "^{commit}").strip()
+    # New and deleted outputs have no pair to compare. The structural pass above
+    # still checks every new output and rejects dangling manifest references.
+    diff = git("diff", "--name-only", "-z", "--no-renames", "--diff-filter=M",
+               base, "--", "patches/")
+    changed = [p for p in diff.split("\0") if p.endswith(".json") and p != "patches/manifest.json"]
     if not changed:
         return 0
 
-    head_manifest_proc = subprocess.run(
-        ["git", "-C", ROOT, "show", f"{base_rev}:patches/manifest.json"],
-        capture_output=True,
-        text=True,
-    )
-    head_manifest = json.loads(head_manifest_proc.stdout) if head_manifest_proc.returncode == 0 else None
+    head_manifest = json.loads(git("show", f"{base}:patches/manifest.json"))
 
     checked = 0
     for rel in sorted(changed):
         edits_rel = rel[len("patches/"):]
-        old_proc = subprocess.run(
-            ["git", "-C", ROOT, "show", f"{base_rev}:{rel}"],
-            capture_output=True,
-            text=True,
-        )
-        if old_proc.returncode != 0:
-            continue
-        e_old = json.loads(old_proc.stdout)
+        e_old = json.loads(git("show", f"{base}:{rel}"))
         with open(os.path.join(ROOT, rel), encoding="utf-8") as ef:
             e_new = json.load(ef)
 
@@ -850,11 +840,14 @@ def verify_modified_patches_double_sentinel(manifest: dict, base_rev: str = "HEA
             raise AssertionError(f"DOUBLE-SENTINEL INVARIANCE FAILED for {edits_rel}: new patch reads unknown deleted raw bytes!")
 
         # Also verify manifest sha256 actually changed whenever the edit list changed.
-        if head_manifest is not None and e_new != e_old:
+        if e_new != e_old:
             for cls, ent in manifest["classes"].items():
+                old_class = head_manifest["classes"].get(cls)
+                if old_class is None:
+                    continue
                 for out in ent["outputs"]:
                     if out["edits"] == edits_rel:
-                        old_outs = [o for o in head_manifest["classes"][cls]["outputs"] if o["edits"] == edits_rel]
+                        old_outs = [o for o in old_class["outputs"] if o["edits"] == edits_rel]
                         assert old_outs and old_outs[0]["sha256"] != out["sha256"], (
                             f"Manifest sha256 was not updated for modified patch {edits_rel}"
                         )
@@ -866,9 +859,12 @@ def verify_modified_patches_double_sentinel(manifest: dict, base_rev: str = "HEA
 
 
 def main():
+    parser = argparse.ArgumentParser(description="Verify patch structure and composition against a Git revision.")
+    parser.add_argument("--base", default="HEAD", help="Compare modified patches with this commit (default HEAD)")
+    args = parser.parse_args()
     source_edits_selfcheck()
     fuzz_test(500)
-    verify_manifest_and_patches()
+    verify_manifest_and_patches(args.base)
 
 
 if __name__ == "__main__":

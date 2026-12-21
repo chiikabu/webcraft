@@ -3468,6 +3468,42 @@
 		"sodiumleafculling": "Sodium Leaf Culling requires Sodium's native renderer and cannot run in Webcraft",
 		"sodium-leaf-culling": "Sodium Leaf Culling requires Sodium's native renderer and cannot run in Webcraft",
 		"se-leafculling": "Sodium Leaf Culling requires Sodium's native renderer and cannot run in Webcraft",
+		"seleafculling": "Sodium Leaf Culling requires Sodium's native renderer and cannot run in Webcraft",
+		"sodium-extras": "Sodium Extras requires Sodium's native renderer",
+		"sodium_extras": "Sodium Extras requires Sodium's native renderer",
+		"better-block-entities": "Better Block Entities uses Sodium's native block entity renderer",
+		"betterblockentities": "Better Block Entities uses Sodium's native block entity renderer",
+		"iris-flw-compat": "Iris Flywheel Compat bridges Flywheel to Iris's native shader pipeline",
+		"irisflw": "Iris Flywheel Compat bridges Flywheel to Iris's native shader pipeline",
+		"colorwheel": "Colorwheel requires the native Iris and Flywheel shader pipeline",
+		"watermedia": "WaterMedia requires native desktop VLC/FFmpeg and GPU rendering",
+		"watermedia-binaries": "WaterMedia Binaries bundles native VLC/FFmpeg and OpenGL/Vulkan libraries",
+		"watermedia_binaries": "WaterMedia Binaries bundles native VLC/FFmpeg and OpenGL/Vulkan libraries",
+		"iris-shader-folder": "Iris Shader Folder extends Iris's desktop shader menu",
+		"iris_shader_folder": "Iris Shader Folder extends Iris's desktop shader menu",
+		"sodium-core-shader-support": "Sodium Core Shader Support replaces Sodium's native core shaders",
+		"sodiumcoreshadersupport": "Sodium Core Shader Support replaces Sodium's native core shaders",
+		"fism": "Faster Shadow Mapper requires Iris's native shadow renderer",
+		"fastershadowmapper": "Faster Shadow Mapper requires Iris's native shadow renderer",
+		"sodium-extra-information": "Sodium Extra Information requires Sodium and Sodium Extra",
+		"sodiumextrainformation": "Sodium Extra Information requires Sodium and Sodium Extra",
+		"reflex-antilag": "Reflex AntiLag needs native NVIDIA Reflex or AMD Anti-Lag 2 driver hooks",
+		"reflex": "Reflex AntiLag needs native NVIDIA Reflex or AMD Anti-Lag 2 driver hooks",
+		"sodium-fullbright": "Sodium Fullbright adjusts brightness through Sodium's native renderer",
+		"better-sodium-video-settings-button": "Better Sodium Video Settings Button requires Sodium's video settings menu",
+		"bsvsb": "Better Sodium Video Settings Button requires Sodium's video settings menu",
+		"irissearch": "Iris Search extends the Iris or Oculus desktop shader menu",
+		"iris_search": "Iris Search extends the Iris or Oculus desktop shader menu",
+		"not-enough-vulkan": "Not Enough Vulkan requires VulkanMod's desktop Vulkan renderer",
+		"c2me-ocl": "C2ME OpenCL needs native desktop OpenCL for GPU computation",
+		"c2me-opts-accel-opencl": "C2ME OpenCL needs native desktop OpenCL for GPU computation",
+		"beryl": "Beryl uses VulkanMod's native Vulkan shader pipeline",
+		"ggtu": "GGTU requires Sodium and Iris for temporal shader upscaling",
+		"resolutionscaler": "GGTU requires Sodium and Iris for temporal shader upscaling",
+		"waygl": "WayGL hooks the native Linux GLFW Wayland backend",
+		"rinku": "Rinku embeds a native desktop Chromium renderer",
+		"glfw-x11-fix": "GLFW X11 Fix bundles a native Linux libglfw.so binary for X11",
+		"glfw_x11_fix": "GLFW X11 Fix bundles a native Linux libglfw.so binary for X11",
 		"chloride": "Chloride is a Sodium native-renderer addon and cannot run in Webcraft",
 		"iris": "Iris requires Sodium and native desktop OpenGL shaders; use Webcraft's built-in Shader Packs menu instead",
 		"oculus": "Oculus requires native desktop OpenGL shaders; use Webcraft's built-in Shader Packs menu instead",
@@ -3498,6 +3534,27 @@
 		"PxQSWIcD": IMPOSSIBLE_MODS_BY_SLUG["sodium-dynamic-lights"],
 		"M25bkObt": IMPOSSIBLE_MODS_BY_SLUG["sodiumleafculling"],
 		"xtym7fz7": IMPOSSIBLE_MODS_BY_SLUG["se-leafculling"],
+		"vqqx0QiE": IMPOSSIBLE_MODS_BY_SLUG["sodium-extras"],
+		"ONZm0H7Y": IMPOSSIBLE_MODS_BY_SLUG["better-block-entities"],
+		"ndHYMY2K": IMPOSSIBLE_MODS_BY_SLUG["iris-flw-compat"],
+		"BzHgFoGz": IMPOSSIBLE_MODS_BY_SLUG["colorwheel"],
+		"G922NeHS": IMPOSSIBLE_MODS_BY_SLUG["watermedia"],
+		"4997XcoK": IMPOSSIBLE_MODS_BY_SLUG["watermedia-binaries"],
+		"yv6sGJzN": IMPOSSIBLE_MODS_BY_SLUG["iris-shader-folder"],
+		"G8yJPRdl": IMPOSSIBLE_MODS_BY_SLUG["sodium-core-shader-support"],
+		"nSRLvOHG": IMPOSSIBLE_MODS_BY_SLUG["fism"],
+		"696WgnvT": IMPOSSIBLE_MODS_BY_SLUG["sodium-extra-information"],
+		"WTVzusYD": IMPOSSIBLE_MODS_BY_SLUG["reflex-antilag"],
+		"iVSjpXol": IMPOSSIBLE_MODS_BY_SLUG["sodium-fullbright"],
+		"tu2FohxL": IMPOSSIBLE_MODS_BY_SLUG["better-sodium-video-settings-button"],
+		"bkAgg84v": IMPOSSIBLE_MODS_BY_SLUG["irissearch"],
+		"iuZL1bXB": IMPOSSIBLE_MODS_BY_SLUG["not-enough-vulkan"],
+		"qtPMklut": IMPOSSIBLE_MODS_BY_SLUG["c2me-ocl"],
+		"rYeGeBaO": IMPOSSIBLE_MODS_BY_SLUG["beryl"],
+		"yUGpMO4t": IMPOSSIBLE_MODS_BY_SLUG["ggtu"],
+		"XTzhksrl": IMPOSSIBLE_MODS_BY_SLUG["waygl"],
+		"bQhBuv7x": IMPOSSIBLE_MODS_BY_SLUG["rinku"],
+		"2Q6jUEQa": IMPOSSIBLE_MODS_BY_SLUG["glfw-x11-fix"],
 		"yD9qW65f": IMPOSSIBLE_MODS_BY_SLUG["chloride"],
 		"YL57xq9U": IMPOSSIBLE_MODS_BY_SLUG["iris"],
 		"GchcoXML": IMPOSSIBLE_MODS_BY_SLUG["oculus"],
@@ -3860,7 +3917,7 @@
 		for (var d = 0; d < rawDeps.length; d++) {
 			var dep = rawDeps[d];
 			if (!dep || typeof dep !== "object") { continue; }
-			var dtype = String(dep.dependency_type || "");
+			var dtype = String(dep.dependency_type || "").toLowerCase();
 			var dpId = dep.project_id ? String(dep.project_id) : "";
 			var dvId = dep.version_id ? String(dep.version_id) : "";
 			if (!dpId && !dvId) { continue; }
@@ -3970,8 +4027,22 @@
 	var INFLATE_FAST_SIZE = 1 << INFLATE_FAST_BITS;
 	var INFLATE_FAST_MASK = INFLATE_FAST_SIZE - 1;
 
-	function buildInflateHuffman(lens, offset, count) {
-		var counts = new Int32Array(16);
+	// inflateRaw is synchronous. Keep the three simultaneously live dynamic trees
+	// separate from one another and from the fixed trees.
+	function makeInflateTree(size) {
+		return { counts: new Int32Array(16), symbols: new Uint16Array(size), fast: new Uint16Array(INFLATE_FAST_SIZE), maxBits: 0 };
+	}
+	var inflateOffsets = new Int32Array(16);
+	var inflateClLens = new Uint8Array(19);
+	var inflateLengths = new Uint8Array(320);
+	var inflateClTree = makeInflateTree(19);
+	var inflateLitTree = makeInflateTree(288);
+	var inflateDistTree = makeInflateTree(32);
+
+	function buildInflateHuffman(lens, offset, count, tree) {
+		tree = tree || makeInflateTree(count);
+		var counts = tree.counts;
+		counts.fill(0);
 		var maxBits = 0;
 		var i;
 		for (i = 0; i < count; i++) {
@@ -3981,20 +4052,21 @@
 				if (l > maxBits) { maxBits = l; }
 			}
 		}
-		var offsets = new Int32Array(16);
+		var offsets = inflateOffsets;
 		var total = 0;
 		for (i = 1; i <= 15; i++) {
 			offsets[i] = total;
 			total += counts[i];
 		}
-		var symbols = new Uint16Array(total);
+		var symbols = tree.symbols;
 		for (i = 0; i < count; i++) {
 			var len = lens[offset + i];
 			if (len > 0) {
 				symbols[offsets[len]++] = i;
 			}
 		}
-		var fast = new Uint16Array(INFLATE_FAST_SIZE);
+		var fast = tree.fast;
+		fast.fill(0);
 		var code = 0;
 		var symIdx = 0;
 		for (var bits = 1; bits <= maxBits; bits++) {
@@ -4021,7 +4093,8 @@
 			}
 			code <<= 1;
 		}
-		return { counts: counts, symbols: symbols, fast: fast, maxBits: maxBits };
+		tree.maxBits = maxBits;
+		return tree;
 	}
 
 	var INFLATE_FIXED_LIT = (function () {
@@ -4159,13 +4232,13 @@
 					var hlit = readBits(5) + 257;
 					var hdist = readBits(5) + 1;
 					var hclen = readBits(4) + 4;
-					var clLens = new Uint8Array(19);
+					var clLens = inflateClLens.fill(0);
 					for (var ci = 0; ci < hclen; ci++) {
 						clLens[INFLATE_CL_ORDER[ci]] = readBits(3);
 					}
-					var clTree = buildInflateHuffman(clLens, 0, 19);
+					var clTree = buildInflateHuffman(clLens, 0, 19, inflateClTree);
 					var totalLens = hlit + hdist;
-					var lengths = new Uint8Array(totalLens);
+					var lengths = inflateLengths;
 					var li = 0;
 					while (li < totalLens) {
 						var csym = decodeSym(clTree);
@@ -4186,8 +4259,8 @@
 							throw new Error("Invalid DEFLATE code length symbol");
 						}
 					}
-					litTree = buildInflateHuffman(lengths, 0, hlit);
-					distTree = buildInflateHuffman(lengths, hlit, hdist);
+					litTree = buildInflateHuffman(lengths, 0, hlit, inflateLitTree);
+					distTree = buildInflateHuffman(lengths, hlit, hdist, inflateDistTree);
 				}
 
 				for (;;) {
@@ -6265,13 +6338,6 @@
 			});
 		}
 
-		function resolveModIdToProject(depModId) {
-			return resolveModIdCandidates(depModId, false).then(function (list) {
-				if (list && list.length) { return list[0]; }
-				return resolveModIdCandidates(depModId, true).then(function (found) { return (found && found.length) ? found[0] : null; });
-			});
-		}
-
 		function metaProvidesModId(mm, depModId) {
 			if (!mm) { return false; }
 			var want = String(depModId || "");
@@ -6358,25 +6424,75 @@
 			return false;
 		}
 
+		// A pinned API dependency may only carry a version ID. Reuse its lookup when
+		// selecting the actual dependency version after the parent has been inspected.
+		var depVersions = Object.create(null);
+		function getDependencyVersion(id) {
+			if (!depVersions[id]) { depVersions[id] = getVersion(id); }
+			return depVersions[id];
+		}
+
+		function preflightVersion(ver) {
+			if (allowImpossible || !ver || !Array.isArray(ver.dependencies)) { return Promise.resolve(null); }
+			var deps = ver.dependencies;
+			function check(dep) {
+				var pid = dep.projectId;
+				if (isSoftSkippedRendererDep("", pid)) { return null; }
+				var reason = getImpossibleModReason("", pid);
+				if (!reason) { return null; }
+				var verb = dep.dependencyType === "embedded" ? "bundles" : "requires";
+				return { id: pid, detail: verb + " an incompatible mod (" + pid + "), which cannot run in a browser (" + reason + ")" };
+			}
+			var pending = [];
+			for (var i = 0; i < deps.length; i++) {
+				var dep = deps[i];
+				if (!dep || (dep.dependencyType !== "required" && dep.dependencyType !== "embedded")) { continue; }
+				if (!dep.projectId && dep.versionId) { pending.push(dep); continue; }
+				var issue = check(dep);
+				if (issue) { return Promise.resolve(issue); }
+			}
+			// Resolve references in order so a large dependency list cannot flood the relay.
+			function next(index) {
+				if (index === pending.length) { return Promise.resolve(null); }
+				var dep = pending[index];
+				return getDependencyVersion(dep.versionId).then(function (resolved) {
+					if (!resolved || !resolved.projectId) { throw new Error("Missing project for version " + dep.versionId); }
+					dep.projectId = resolved.projectId;
+					return check(dep) || next(index + 1);
+				});
+			}
+			return next(0);
+		}
+
+		function blockModNode(node, id, message) {
+			if (rejectImpossibleDeps) {
+				var err = new Error(message);
+				err._impossibleMod = true;
+				throw err;
+			}
+			node.blockedByImpossible = true;
+			pushUniqStr(incompatibleDeps, id);
+			pushUniqStr(warnings, "Skipped unusable dependency " + message);
+		}
+
+		// Both explicit root versions and automatically selected ones enter here before
+		// downloading bytes. For pack roots, prune the unusable mod and its dependents.
 		function processNode(node) {
 			if (!node) { return Promise.resolve(); }
-			var depth = node.depth | 0;
+			if (node.projectType !== "mod") { return inspectAndResolveNode(node); }
+			return preflightVersion(node.version).then(function (issue) {
+				if (!issue) { return inspectAndResolveNode(node); }
+				return blockModNode(node, issue.id, node.title + " " + issue.detail);
+			}, function (err) {
+				// Unverifiable version pins must not break a resource or shader pack.
+				if (rejectImpossibleDeps) { throw err; }
+				node.blockedByImpossible = true;
+				pushUniqStr(warnings, "Skipped " + node.title + ": " + err.message);
+			});
+		}
 
-			// 0. Fast-fail before downloading if Modrinth API metadata already declares a required impossible mod dependency.
-			if (!allowImpossible && node.projectType === "mod" && rejectImpossibleDeps && node.version && Array.isArray(node.version.dependencies)) {
-				var preDeps = node.version.dependencies;
-				for (var di = 0; di < preDeps.length; di++) {
-					var pd = preDeps[di];
-					if (!pd || String(pd.dependencyType || "").toLowerCase() !== "required" || !pd.projectId) { continue; }
-					if (isSoftSkippedRendererDep("", pd.projectId)) { continue; }
-					var preDepImp = getImpossibleModReason("", pd.projectId);
-					if (preDepImp) {
-						var preErr = new Error(node.title + " requires an incompatible mod (" + pd.projectId + "), which cannot run in a browser (" + preDepImp + ")");
-						preErr._impossibleMod = true;
-						return Promise.reject(preErr);
-					}
-				}
-			}
+		function inspectAndResolveNode(node) {
+			var depth = node.depth | 0;
 
 			// 1. Inspect JAR first (if mod & enabled) so we know embedded JiJ IDs & fabric.mod.json depends
 			var inspectStep = (inspectJars && node.projectType === "mod" && !node.inspected && node.version && node.version.fileUrl)
@@ -6385,12 +6501,20 @@
 
 			return inspectStep.then(function () {
 				if (node.skipAlreadyInstalled) { return; }
-				if (!allowImpossible && node.projectType === "mod" && node.modMeta && node.modMeta.ok && node.modMeta.modId) {
-					var inspectedImp = getImpossibleModReason(node.modMeta.modId, "");
-					if (inspectedImp) {
-						var inspErr = new Error(inspectedImp);
-						inspErr._impossibleMod = true;
-						throw inspErr;
+				if (!allowImpossible && node.projectType === "mod" && node.modMeta && node.modMeta.ok) {
+					var mm = node.modMeta;
+					var inspectedImp = getImpossibleModReason(mm.modId, "");
+					if (inspectedImp) { return blockModNode(node, mm.modId, inspectedImp); }
+					// Some projects omit embedded entries from API metadata. Check real
+					// nested mod IDs here, excluding aliases declared via "provides".
+					for (var j = 0; j < mm.embeddedMods.length; j++) {
+						var id = mm.embeddedMods[j].id;
+						if (isSoftSkippedRendererDep(id, "")) { continue; }
+						var reason = getImpossibleModReason(id, "");
+						if (reason) {
+							var verb = mm.depends.indexOf(id) >= 0 ? " requires " : " bundles ";
+							return blockModNode(node, id, node.title + verb + id + ", which cannot run in a browser (" + reason + ")");
+						}
 					}
 				}
 				// 2. Resolve Modrinth API dependencies
@@ -6480,7 +6604,7 @@
 			}
 
 			var exactVerPromise = dep.versionId
-				? getVersion(dep.versionId).catch(function () { return null; })
+				? getDependencyVersion(dep.versionId).catch(function () { return null; })
 				: Promise.resolve(null);
 
 			return exactVerPromise.then(function (exactVer) {
@@ -6736,7 +6860,7 @@
 				return null;
 			}
 
-			function acceptCandidate(meta, picked, inspectedMeta) {
+			function skipImpossibleCandidate(meta) {
 				var pid = meta.id;
 				if (!allowImpossible && meta.projectType === "mod") {
 					var candImp = getImpossibleModReason(meta.slug, pid);
@@ -6744,7 +6868,7 @@
 						visitedModIds[lookupFlat] = "missed";
 						if (isSoftSkippedRendererDep(meta.slug, pid)) {
 							pushUniqStr(warnings, "Skipped '" + (meta.title || meta.slug || depModId) + "' (not used in browser renderer); " + parentNode.title + " will try to run without it");
-							return null;
+							return true;
 						}
 						pushUniqStr(incompatibleDeps, meta.title || meta.slug || depModId);
 						if (isRootDep && parentNode.projectType === "mod" && parentNode.source !== "local-jar" && rejectImpossibleDeps) {
@@ -6758,9 +6882,15 @@
 						} else {
 							pushUniqStr(warnings, (isRootDep ? "Cannot install '" : "Skipped incompatible nested dependency '") + (meta.title || meta.slug || depModId) + "' (referenced by " + parentNode.title + "): " + candImp);
 						}
-						return null;
+						return true;
 					}
 				}
+				return false;
+			}
+
+			function acceptCandidate(meta, picked, inspectedMeta) {
+				var pid = meta.id;
+				if (skipImpossibleCandidate(meta)) { return null; }
 				visitedModIds[lookupFlat] = pid;
 				if (isInstalledCheck(pid, meta.slug, picked.filename, lookupKey)) {
 					pushUniqStr(skippedDeps, meta.title || meta.slug || pid);
@@ -6820,20 +6950,7 @@
 				}
 				var meta = cands[ci];
 				var pid = meta.id;
-				if (!allowImpossible && meta.projectType === "mod") {
-					var preCandImp = getImpossibleModReason(meta.slug, pid);
-					if (preCandImp) {
-						visitedModIds[lookupFlat] = "missed";
-						pushUniqStr(incompatibleDeps, meta.title || meta.slug || depModId);
-						if (isRootDep && parentNode.projectType === "mod" && parentNode.source !== "local-jar" && rejectImpossibleDeps) {
-							var preCandErr = new Error(parentNode.title + " requires " + (meta.title || meta.slug || depModId) + ", which cannot run in a browser (" + preCandImp + ")");
-							preCandErr._impossibleMod = true;
-							throw preCandErr;
-						}
-						pushUniqStr(warnings, (isRootDep ? "Cannot install '" : "Skipped incompatible nested dependency '") + (meta.title || meta.slug || depModId) + "' (referenced by " + parentNode.title + "): " + preCandImp);
-						return null;
-					}
-				}
+				if (skipImpossibleCandidate(meta)) { return null; }
 				if (isInstalledCheck(pid, meta.slug, "", lookupKey)) {
 					visitedModIds[lookupFlat] = pid;
 					pushUniqStr(skippedDeps, meta.title || meta.slug || pid);
@@ -6873,16 +6990,24 @@
 						}
 						return acceptCandidate(meta, picked, null);
 					}
-					return inspectVersionFile(meta, picked).then(function (mm) {
-						if (mm && mm.ok && !metaProvidesModId(mm, depModId)) {
-							rejected.push((meta.slug || pid) + " (is " + (mm.modId || "another mod") + ")");
+					return preflightVersion(picked).then(function (issue) {
+						// A search hit may be an unrelated addon. Never fetch an unusable
+						// candidate just to learn which mod ID it provides.
+						if (issue) {
+							rejected.push((meta.slug || pid) + " " + issue.detail);
 							return tryCandidate(cands, ci + 1, onExhausted, fallbackCand);
 						}
-						var okMeta = mm && mm.ok ? mm : null;
-						if (rangeMismatch) {
-							return tryCandidate(cands, ci + 1, onExhausted, fallbackCand || { meta: meta, picked: picked, mm: okMeta });
-						}
-						return acceptCandidate(meta, picked, okMeta);
+						return inspectVersionFile(meta, picked).then(function (mm) {
+							if (mm && mm.ok && !metaProvidesModId(mm, depModId)) {
+								rejected.push((meta.slug || pid) + " (is " + (mm.modId || "another mod") + ")");
+								return tryCandidate(cands, ci + 1, onExhausted, fallbackCand);
+							}
+							var okMeta = mm && mm.ok ? mm : null;
+							if (rangeMismatch) {
+								return tryCandidate(cands, ci + 1, onExhausted, fallbackCand || { meta: meta, picked: picked, mm: okMeta });
+							}
+							return acceptCandidate(meta, picked, okMeta);
+						});
 					});
 				});
 			}
@@ -7080,17 +7205,6 @@
 			if (!allowImpossible && rootType === "mod") {
 				var verImp = getImpossibleModReason(rootSlug, ver.projectId || rootProjectId);
 				if (verImp) { throw new Error(verImp); }
-				if (Array.isArray(ver.dependencies)) {
-					for (var vdi = 0; vdi < ver.dependencies.length; vdi++) {
-						var vd = ver.dependencies[vdi];
-						if (!vd || String(vd.dependencyType || "").toLowerCase() !== "required" || !vd.projectId) { continue; }
-						if (isSoftSkippedRendererDep("", vd.projectId)) { continue; }
-						var vdImp = getImpossibleModReason("", vd.projectId);
-						if (vdImp) {
-							throw new Error(rootTitle + " requires an incompatible mod (" + vd.projectId + "), which cannot run in a browser (" + vdImp + ")");
-						}
-					}
-				}
 			}
 			var strictRootMod = (rootType === "mod" && (preferredLoader === "fabric" || preferredLoader === "quilt"));
 			if (!strictRootMod) { return ver; }

@@ -549,10 +549,6 @@ def i32_wrap(x: int) -> int:
     return x - 0x100000000 if x >= 0x80000000 else x
 
 
-def u64_wrap(x: int) -> int:
-    return x & 0xFFFFFFFFFFFFFFFF
-
-
 # Exact SimplexNoise.GRADIENT from reference/minecraft-26.2/.../SimplexNoise.java
 SIMPLEX_GRADIENT = (
     (1, 1, 0), (-1, 1, 0), (1, -1, 0), (-1, -1, 0),

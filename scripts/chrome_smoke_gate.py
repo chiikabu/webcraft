@@ -17,9 +17,13 @@ import base64
 import functools
 import http.server
 import os
+from pathlib import Path
+import re
+import shutil
 import sys
 import threading
 import time
+from urllib.parse import urlsplit
 
 
 class _QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -36,6 +40,10 @@ def _serve_dir(directory: str):
 
 
 def _find_chrome() -> str | None:
+    for name in ("google-chrome", "chromium", "chrome"):
+        executable = shutil.which(name)
+        if executable:
+            return executable
     for p in (
         r"C:\Program Files\Google\Chrome\Application\chrome.exe",
         r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
@@ -43,6 +51,20 @@ def _find_chrome() -> str | None:
         if os.path.isfile(p):
             return p
     return None
+
+
+def _allowed_console_error(text: str, url: str) -> bool:
+    # Chrome requests a favicon even on pages that do not declare one.
+    return (urlsplit(url).path == "/favicon.ico" and text in {
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (File not found)",
+    })
+
+
+def _healthy_openal(al: dict | None) -> bool:
+    return bool(al and al.get("hasCtx") and al.get("active")
+                and al.get("err") == 0 and al.get("alcErr") == 0
+                and al.get("errorCount", 0) == 0)
 
 
 def main() -> int:
@@ -53,9 +75,14 @@ def main() -> int:
     ap.add_argument("--expect-version", default="", help="Expected webcraft-version meta tag")
     ap.add_argument("--expect-relays", type=int, default=None, help="Expected built-in relay count")
     ap.add_argument("--mod-jar", default="", help="Optional Fabric mod JAR to install and verify in-world")
+    ap.add_argument("--expect-mod", metavar="ID", help="Require this ID to be loaded from --mod-jar")
     ap.add_argument("--enter-world", action="store_true", help="Also create & enter a world and check audio/traps")
     ap.add_argument("--skip-audio", action="store_true", help="Skip audio decode/play assertions (for silent builds)")
     args = ap.parse_args()
+    if args.expect_mod and not args.mod_jar:
+        ap.error("--expect-mod requires --mod-jar")
+    if args.mod_jar and not args.site:
+        ap.error("--mod-jar requires --site (IndexedDB on http://127.0.0.1)")
 
     try:
         from playwright.sync_api import sync_playwright
@@ -70,8 +97,7 @@ def main() -> int:
             url = f"{base}/index.html"
             seed_url = f"{base}/webcraft-version.json"
         else:
-            html_path = os.path.abspath(args.html)
-            url = "file:///" + html_path.replace("\\", "/")
+            url = Path(args.html).resolve().as_uri()
             seed_url = url
 
         chrome_exe = _find_chrome()
@@ -92,7 +118,9 @@ def main() -> int:
 
         traps: list[str] = []
         page_errors: list[str] = []
-        screens: list[str] = []
+        console_errors: list[str] = []
+        screen = ""
+        in_world = False
         t0 = time.time()
 
         with sync_playwright() as p:
@@ -100,27 +128,36 @@ def main() -> int:
             page = browser.new_page(viewport={"width": 854, "height": 480})
 
             def on_console(msg):
+                nonlocal screen, in_world
                 txt = msg.text
                 low = txt.lower()
-                if "screen=" in txt:
-                    screens.append(txt)
+                status = re.search(r"\bscreen=(\S+)", txt)
+                if status:
+                    screen = status.group(1)
+                    in_world = screen == "-" and "level=true" in txt
                 if "frame trap" in low:
                     traps.append(f"[{time.time()-t0:.1f}s] {txt[:400]}")
                     print(f"TRAP: {txt[:400]}", flush=True)
-                if msg.type == "error" and "404" not in txt and "gpu stall" not in low:
-                    if "frame trap" not in low:
-                        print(f"[console.error] {txt[:300]}", flush=True)
+                if msg.type == "error" and not _allowed_console_error(txt, msg.location.get("url", "")):
+                    console_errors.append(txt[:300])
+                    print(f"[console.error] {txt[:300]}", flush=True)
+
+            def wait_screen(*names, seconds=15):
+                for _ in range(2 * seconds):
+                    if screen in names:
+                        return True
+                    page.wait_for_timeout(500)
+                return screen in names
 
             page.on("console", on_console)
             page.on("pageerror", lambda e: (page_errors.append(str(e)), print(f"PAGEERROR: {e}", flush=True)))
 
+            jar_name = ""
             if args.mod_jar:
-                if not args.site:
-                    print("ERROR: --mod-jar requires --site (IndexedDB on http://127.0.0.1)", file=sys.stderr)
-                    return 2
                 jar_path = os.path.abspath(args.mod_jar)
                 jar_name = os.path.basename(jar_path)
-                jar_b64 = base64.b64encode(open(jar_path, "rb").read()).decode("ascii")
+                with open(jar_path, "rb") as jar:
+                    jar_b64 = base64.b64encode(jar.read()).decode("ascii")
                 page.goto(seed_url, wait_until="domcontentloaded", timeout=30000)
                 page.evaluate("""async ([b64, name]) => {
                     const bin = atob(b64);
@@ -141,11 +178,7 @@ def main() -> int:
 
             page.goto(url, wait_until="domcontentloaded", timeout=60000)
 
-            for _ in range(90):
-                page.wait_for_timeout(1000)
-                if any("screen=TitleScreen" in s for s in screens):
-                    break
-            else:
+            if not wait_screen("TitleScreen", seconds=90):
                 print("FAIL: never reached TitleScreen", file=sys.stderr)
                 browser.close()
                 return 1
@@ -171,38 +204,50 @@ def main() -> int:
             # Click Singleplayer (854x480 TitleScreen)
             page.wait_for_timeout(800)
             page.mouse.click(427, 236)
-            for _ in range(30):
-                page.wait_for_timeout(500)
-                if any("screen=SelectWorldScreen" in s or "screen=CreateWorldScreen" in s for s in screens):
-                    break
-            else:
+            if not wait_screen("SelectWorldScreen", "CreateWorldScreen"):
                 print("FAIL: clicking Singleplayer did not open SelectWorldScreen/CreateWorldScreen", file=sys.stderr)
                 browser.close()
                 return 1
 
             page.wait_for_timeout(1500)
 
-            # On SelectWorldScreen, press Escape to return to TitleScreen (exercises SDL stopTextInput!).
-            if any("screen=SelectWorldScreen" in s for s in screens):
-                if args.enter_world:
-                    page.mouse.click(427, 434)  # Create New World button on SelectWorldScreen
-                    page.wait_for_timeout(1000)
-                else:
+            if not args.enter_world:
+                # A fresh profile can open creation directly. Back out of
+                # both screens if cancellation leads to the world picker.
+                if screen not in ("CreateWorldScreen", "SelectWorldScreen"):
+                    print(f"FAIL: unexpected screen before Escape: {screen}", file=sys.stderr)
+                    browser.close()
+                    return 1
+                if screen == "CreateWorldScreen":
                     page.keyboard.press("Escape")
-                    page.wait_for_timeout(1000)
+                    wait_screen("SelectWorldScreen", "TitleScreen")
+                if screen == "SelectWorldScreen":
+                    page.keyboard.press("Escape")
+                if not wait_screen("TitleScreen"):
+                    print(f"FAIL: Escape did not return to TitleScreen (screen={screen})", file=sys.stderr)
+                    browser.close()
+                    return 1
 
             if args.enter_world:
-                for _ in range(30):
-                    page.wait_for_timeout(500)
-                    if any("screen=CreateWorldScreen" in s for s in screens):
-                        break
+                if screen == "SelectWorldScreen":
+                    page.mouse.click(427, 434)  # Create New World
+                if not wait_screen("CreateWorldScreen"):
+                    print(f"FAIL: never reached CreateWorldScreen (screen={screen})", file=sys.stderr)
+                    browser.close()
+                    return 1
                 page.wait_for_timeout(500)
-                page.mouse.click(427, 24); page.wait_for_timeout(300)
-                page.mouse.click(280, 82); page.wait_for_timeout(300)
+                if screen != "CreateWorldScreen":
+                    print(f"FAIL: left CreateWorldScreen before creation (screen={screen})", file=sys.stderr)
+                    browser.close()
+                    return 1
+                page.mouse.click(427, 24)
+                page.wait_for_timeout(300)
+                page.mouse.click(280, 82)
+                page.wait_for_timeout(300)
                 page.mouse.click(268, 448)
                 for _ in range(120):
                     page.wait_for_timeout(1000)
-                    if any("screen=-" in s and "level=true" in s for s in screens):
+                    if in_world:
                         print(f"WORLD_ENTERED at {time.time()-t0:.1f}s", flush=True)
                         break
                 else:
@@ -215,12 +260,29 @@ def main() -> int:
                 page.keyboard.up("w")
                 page.wait_for_timeout(1500)
 
-            state = page.evaluate("""() => {
+            state = page.evaluate("""([expected, filename]) => {
               const al = globalThis.WebcraftOpenAL;
+              const mods = globalThis.EaglerJvmTranslator;
+              const loaded = expected && mods?.listTranslatedMods?.().some(m =>
+                m.id === expected && m.filename === filename && m.ok &&
+                !m.held && !m.setAside && !m.needsRestart &&
+                (m.runtimeStatus === 'active' || m.runtimeStatus === 'partial'));
+              // Read cumulative telemetry before the destructive error() getters.
+              let errorCount = 0;
+              for (const source of [al, al?.active]) {
+                if (!source) continue;
+                for (const key of ['errorCount', 'deviceErrorCount', 'totalErrors', 'errors']) {
+                  const value = typeof source[key] === 'function' ? source[key]() : source[key];
+                  if (typeof value === 'number') errorCount += value;
+                  if (Array.isArray(value)) errorCount += value.length;
+                }
+              }
               const audioRaw = typeof globalThis.__minecraftAudio === 'function' ? globalThis.__minecraftAudio() : null;
               return {
+                modLoaded: !!loaded,
                 audio: typeof audioRaw === 'string' ? JSON.parse(audioRaw) : audioRaw,
                 openAL: al ? {
+                  errorCount,
                   hasCtx: !!al.context,
                   ctxState: al.context ? al.context.state : null,
                   active: !!al.active,
@@ -228,7 +290,7 @@ def main() -> int:
                   alcErr: al.active ? al.active.deviceError() : 0
                 } : null
               };
-            }""")
+            }""", [args.expect_mod, jar_name])
             browser.close()
             print(f"STATE: {state}", flush=True)
 
@@ -237,6 +299,9 @@ def main() -> int:
                 return 1
             if traps:
                 print(f"FAIL: {len(traps)} frame trap(s)", file=sys.stderr)
+                return 1
+            if console_errors:
+                print(f"FAIL: {len(console_errors)} unexpected console error(s)", file=sys.stderr)
                 return 1
             if not args.skip_audio:
                 audio = state.get("audio") or {}
@@ -250,9 +315,12 @@ def main() -> int:
                     print(f"FAIL: audio decode failures: {audio}", file=sys.stderr)
                     return 1
             if args.mod_jar:
-                al = state.get("openAL") or {}
-                if (al.get("err") or 0) != 0 or (al.get("alcErr") or 0) != 0:
-                    print(f"FAIL: OpenAL error with mod: {al}", file=sys.stderr)
+                al = state.get("openAL")
+                if not _healthy_openal(al):
+                    print(f"FAIL: inactive or unhealthy OpenAL with mod: {al}", file=sys.stderr)
+                    return 1
+                if args.expect_mod and not state.get("modLoaded"):
+                    print(f"FAIL: {args.expect_mod} was not loaded from {jar_name}", file=sys.stderr)
                     return 1
 
             print(f"CHROME_SMOKE_OK in {time.time()-t0:.1f}s")
@@ -260,6 +328,7 @@ def main() -> int:
     finally:
         if server:
             server.shutdown()
+            server.server_close()
 
 
 if __name__ == "__main__":

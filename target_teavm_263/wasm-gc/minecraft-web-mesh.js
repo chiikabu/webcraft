@@ -27,6 +27,7 @@
 	var killAfter = parseInt(param("meshkillafter") || "0", 10) || 0;
 
 	var workers = [], resBufs = [], resLens = [], resHead = 0, jobs = new Map(), references = new Map(), names = new Map();
+	var queuedBytes = 0, MAX_QUEUED_BYTES = (lowEnd ? 16 : 32) * 1024 * 1024;
 	var bufPool = [], MAX_POOL = lowEnd ? Math.min(8, maxInflight) : Math.max(16, maxInflight * 2), MIN_POOL_BYTES = 4096, MAX_POOL_BYTES = lowEnd ? 196608 : 524288;
 	var cachedMem = null, cachedMemU8 = null, cachedMemI32 = null;
 	var kernelCaps = 0, kernelCapsHalo2 = 0, engineHalo = 20, ready = 0, dead = 0, kernelTags = false;
@@ -63,10 +64,10 @@
 	}
 
 	function acquireBuf(need) {
-		var bestIdx = -1, bestSize = 0;
+		var bestIdx = -1, bestSize = Infinity;
 		for (var i = 0; i < bufPool.length; i++) {
 			var sz = bufPool[i].byteLength;
-			if (sz >= need && sz > bestSize) {
+			if (sz >= need && sz < bestSize) {
 				bestSize = sz;
 				bestIdx = i;
 			}
@@ -103,6 +104,7 @@
 	}
 
 	function pushResult(buf, len) {
+		queuedBytes += buf.byteLength;
 		resBufs.push(buf);
 		resLens.push(len);
 	}
@@ -117,7 +119,7 @@
 		if (ret) { recycleBuf(ret); }
 		if (poolUsed) { slot.outCredit = Math.max(0, slot.outCredit - 1); }
 		var h = new Int32Array(buf, 0, 16), jobId = h[1], job = jobs.get(jobId);
-		if (!job) { recycleBuf(buf); return; }
+		if (!job || job.epoch !== h[2] || job.slot !== slot) { recycleBuf(buf); return; }
 		jobs.delete(jobId);
 		slot.inflight = Math.max(0, slot.inflight - 1);
 		stats.completed++;
@@ -313,7 +315,7 @@
 				+ (extra === 0 && missing === 0 ? " (same quads, different order)" : "");
 			var at = firstExtra >= 0 ? firstExtra : fq, src = firstExtra >= 0 || fq < gi.length ? gf : rf, srcI = firstExtra >= 0 || fq < gi.length ? gi : ri;
 			if (at + 28 <= srcI.length) {
-				var cx = Math.floor((src[at] + src[at + 14]) / 2 - 1e-4 * 0), cy = Math.floor((src[at + 1] + src[at + 15]) / 2), cz = Math.floor((src[at + 2] + src[at + 16]) / 2);
+				var cx = Math.floor((src[at] + src[at + 14]) / 2), cy = Math.floor((src[at + 1] + src[at + 15]) / 2), cz = Math.floor((src[at + 2] + src[at + 16]) / 2);
 				cx = Math.max(0, Math.min(15, cx)); cy = Math.max(0, Math.min(15, cy)); cz = Math.max(0, Math.min(15, cz));
 				msg += "\n  near block " + (origin[0] + cx) + "," + (origin[1] + cy) + "," + (origin[2] + cz) + " (" + stateAt(job, cx, cy, cz) + ")";
 				if (at + 28 <= gi.length) { msg += "\n  worker: " + quadText(gi, gf, at); }
@@ -325,6 +327,20 @@
 		stats.verifyBad++;
 		if (stats.verifyBad <= 12) {
 			console.warn("[meshverify] section " + (origin[0] >> 4) + "," + (origin[1] >> 4) + "," + (origin[2] >> 4) + " job " + jobId + " differs:\n " + problems.join("\n "));
+		}
+	}
+
+	function broadcast(buf, replayTags) {
+		var last = workers.length - 1;
+		while (last >= 0 && workers[last].dead) { last--; }
+		for (var i = 0; i <= last; i++) {
+			if (workers[i].dead) { continue; }
+			var copy = i === last ? buf : buf.slice(0);
+			workers[i].w.postMessage(copy, [copy]);
+			if (replayTags && lastTagBuf !== null) {
+				var tagCopy = lastTagBuf.slice(0);
+				workers[i].w.postMessage(tagCopy, [tagCopy]);
+			}
 		}
 	}
 
@@ -343,19 +359,22 @@
 			if (!bytes || !bytes.byteLength) { lastTagBuf = null; return; }
 			var buf = bytes.slice().buffer;
 			var h = buf.byteLength >= 8 ? new Int32Array(buf, 0, 2) : null;
-			lastTagBuf = (h && h[0] === 4 && h[1] !== 0) ? buf : null;
-			for (var i = 0; i < workers.length; i++) {
-				if (!workers[i].dead) { var copy = buf.slice(0); workers[i].w.postMessage(copy, [copy]); }
+			// WebMeshWorker passes a fresh Int8Array copy. Keep it for replay, never a larger backing store.
+			lastTagBuf = null;
+			if (h && h[0] === 4 && h[1] !== 0) {
+				lastTagBuf = bytes.byteLength === bytes.buffer.byteLength ? bytes.buffer : buf.slice(0);
 			}
+			broadcast(buf, false);
 		},
 		capacity: function () {
 			if (!bootDeferred) { ensureWorkers(); }
 			if (verify) { return 1 << 20; }
+			if (queuedBytes >= MAX_QUEUED_BYTES) { return 0; }
 			var free = 0;
 			for (var i = 0; i < workers.length; i++) {
 				if (workers[i].ready) { free += Math.max(0, maxInflight - workers[i].inflight); }
 			}
-			return free;
+			return Math.max(0, free - (resBufs.length - resHead));
 		},
 		post: function (memory, address, length) {
 			ensureWorkers();
@@ -376,10 +395,11 @@
 				if (kind === 3) {
 					names.clear();
 					references.clear();
+					// Java still owns these sections until it takes a completion, even across epochs.
+					jobs.forEach(function (job, id) {
+						if (!job.verify) { pushResult(declineResult(id, job.epoch), 64); }
+					});
 					jobs.clear();
-					resBufs.length = 0;
-					resLens.length = 0;
-					resHead = 0;
 					bufPool.length = 0;
 					for (i = 0; i < workers.length; i++) {
 						workers[i].inflight = 0;
@@ -388,20 +408,7 @@
 				}
 				var defBytes = cachedMemU8.slice(address, address + length).buffer;
 				stats.defBytes += length;
-				var lastAlive = -1;
-				for (i = workers.length - 1; i >= 0; i--) {
-					if (!workers[i].dead) { lastAlive = i; break; }
-				}
-				for (i = 0; i <= lastAlive; i++) {
-					if (!workers[i].dead) {
-						var copy = i === lastAlive ? defBytes : defBytes.slice(0);
-						workers[i].w.postMessage(copy, [copy]);
-						if (kind === 3 && lastTagBuf !== null) {
-							var tagCopy = lastTagBuf.slice(0);
-							workers[i].w.postMessage(tagCopy, [tagCopy]);
-						}
-					}
-				}
+				broadcast(defBytes, kind === 3);
 				return;
 			}
 			var best = null;
@@ -447,11 +454,16 @@
 		take: function (memory, address) {
 			if (resHead >= resBufs.length) { return; }
 			var buf = resBufs[resHead], len = resLens[resHead];
+			queuedBytes -= buf.byteLength;
 			resBufs[resHead] = null;
 			resHead++;
 			if (resHead >= resBufs.length) {
 				resBufs.length = 0;
 				resLens.length = 0;
+				resHead = 0;
+			} else if (resHead >= 256 && resHead * 2 >= resBufs.length) {
+				resBufs.splice(0, resHead);
+				resLens.splice(0, resHead);
 				resHead = 0;
 			}
 			if (buf) {
@@ -467,6 +479,7 @@
 			resBufs.length = 0;
 			resLens.length = 0;
 			resHead = 0;
+			queuedBytes = 0;
 			bufPool.length = 0;
 			for (var i = 0; i < workers.length; i++) {
 				workers[i].inflight = 0;

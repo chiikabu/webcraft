@@ -70,6 +70,7 @@ STAGE_CACHE = REPO / "build" / "stage-cache"
 UGLIFY_BIN = REPO / "build" / "teavm" / "source" / "core" / "node_modules" / "uglify-js" / "bin" / "uglifyjs"
 sys.path.insert(0, str(HERE))
 from buildlib import artifacts, io_utils, tools
+from buildlib.io_utils import bytes_sha256
 import asset_pack as ap
 from bake_shaders_263 import library_classpath
 import encode_relays
@@ -114,12 +115,6 @@ MAX_FUNCTION_BYTES = 7654321
 class StageError(Exception):
     pass
 
-def sha256(data):
-    return io_utils.bytes_sha256(data)
-
-def file_hash(path, kind="sha256"):
-    return io_utils.file_hash(path, kind)
-
 def find_naga(explicit=None):
     path = tools.find_naga(explicit)
     return str(Path(path).resolve()) if path else None
@@ -149,7 +144,7 @@ def find_wgsl_translator_wasm(explicit=None, engine_dir=None):
 def naga_fingerprint(naga_path):
     try:
         identity = tools.tool_fingerprint(naga_path)
-        ver = identity.get("version") or "%d:%d" % (identity["size"], identity["mtime"])
+        ver = identity.get("version", "")
         return "%s:%s" % (ver, identity["sha256"][:16])
     except OSError:
         return str(naga_path)
@@ -282,7 +277,7 @@ def _build_xz_loader_wasm_cached(zig_bin, use_cache=True):
 def _build_engine_wsc05_cached(wasm_bytes, zig_bin, use_cache=True):
     from make_offline import _pack_wasm, OFFLINE_CACHE
     packed, kind = _pack_wasm(wasm_bytes, 9, True, zig_bin, OFFLINE_CACHE if use_cache else None)
-    return (packed if kind == "wsc05" else b""), sha256(wasm_bytes)
+    return (packed if kind == "wsc05" else b""), bytes_sha256(wasm_bytes)
 
 
 def _build_wsc05_loader_js(node_bin, work, do_minify=True, use_cache=True):
@@ -514,10 +509,27 @@ def pipeline_list(args, java, meta_path, work):
         "pipeline list (WgslManifest)", cwd=work)
     return out.read_bytes()
 
-def _wgsl_cache_key(jar_sha1, manifest_sha, naga):
+def _shader_cache_paths(args, java, meta_path, jar_sha1, version_json, manifest_sha):
+    classpath = library_classpath(str(meta_path), str(args.libraries))
+    recipe = [
+        jar_sha1, bytes_sha256(version_json), io_utils.file_sha256(meta_path), manifest_sha,
+        io_utils.file_sha256(HERE / "bake_shaders_263.py"),
+        tools.tool_fingerprint(java, "-version"),
+        tools.tool_fingerprint(java.with_name("javac" + java.suffix), "-version"),
+        [digest for _, digest in tools.library_fingerprints(classpath)],
+    ]
+    harness = [[p.relative_to(HERE).as_posix(), io_utils.file_sha256(p)]
+               for p in sorted((HERE / "shader_bake_263" / "src").rglob("*.java"))]
+    bake_key = bytes_sha256(io_utils.json_bytes([recipe, harness]))[:24]
+    pipes_key = bytes_sha256(io_utils.json_bytes(recipe))[:24]
+    return (STAGE_CACHE / ("baked263-v3-%s.bin" % bake_key),
+            STAGE_CACHE / ("pipelines-%s.json" % pipes_key))
+
+
+def _wgsl_cache_key(jar_sha1, pipelines_sha, naga):
     files = (HERE / "webgpu_generate_wgsl.py", HERE / "webgpu_shader_audit.py")
-    digests = [file_hash(path) if path.is_file() else "none" for path in files]
-    return sha256(":".join([jar_sha1, manifest_sha, *digests, naga_fingerprint(naga)]).encode())[:24]
+    digests = [io_utils.file_hash(path) if path.is_file() else "none" for path in files]
+    return bytes_sha256(":".join([jar_sha1, pipelines_sha, *digests, naga_fingerprint(naga)]).encode())[:24]
 
 def wgsl_modules(files, pipelines, naga, work):
     from webgpu_generate_wgsl import generate
@@ -700,7 +712,7 @@ def _minify_js_one(node_bin, uglify_bin, name, raw_bytes, work_dir, use_cache=Tr
     except Exception:
         opt_args = ["-c", "directives=false,reduce_vars=false,collapse_vars=false,unused=false"] if reserved else ["-c", "directives=false", "-m"]
     entry = artifacts.Entry(STAGE_CACHE if use_cache else None, "js-min", [
-        sha256(raw_bytes), opt_args, reserved, artifacts.sources(__file__, ap.__file__),
+        bytes_sha256(raw_bytes), opt_args, reserved, artifacts.sources(__file__, ap.__file__),
         artifacts.minifier(node_bin, uglify_bin),
     ])
     had_strict = (b'"use strict"' in raw_bytes) or (b"'use strict'" in raw_bytes)
@@ -829,18 +841,20 @@ def stage_mod_engine(args, out):
         raise StageError("%s is not a WebAssembly module (is a link running?)" % MOD_ENGINE_WASM)
     # A new class or mixin pack can accompany unchanged WebAssembly. Include
     # both hashes in each pack address so browsers won't reuse a stale pack.
-    tag = sha256(wasm)[:12]
+    tag = bytes_sha256(wasm)[:12]
     (out / "wasm-gc").mkdir(exist_ok=True)
     (out / "wasm-gc" / MOD_ENGINE_WASM).write_bytes(wasm)
     engine = out / "engine"
     engine.mkdir(exist_ok=True)
-    parts = {"wasm": "wasm-gc/%s?v=%s" % (MOD_ENGINE_WASM, tag), "runtime": "wasm-gc/" + ENGINE_FILES[1],
+    runtime = "wasm-gc/" + ENGINE_FILES[1]
+    parts = {"wasm": "wasm-gc/%s?v=%s" % (MOD_ENGINE_WASM, tag),
+             "runtime": runtime + "?v=" + io_utils.file_sha256(out / runtime)[:12],
              "simd": "minecraft-web-simd-kernels.js", "translator": "minecraft-web-jvm-translator.js",
              "bridge": "minecraft-web-jvm-bridge.js", "sizes": {}}
     sizes = []
     for key, name in MOD_ENGINE_PARTS:
         data = (folder / name).read_bytes()
-        digest = sha256(data)
+        digest = bytes_sha256(data)
         # Keep prepare.py's ordinary ZIP archives. Only the staged downloads
         # share class constants. Cache by source bytes and format version.
         classes = key in ("classes", "mixins")
@@ -852,7 +866,7 @@ def stage_mod_engine(args, out):
         packed = gz(data, use_cache)
         if classes:
             name = Path(name).with_suffix(".wcp").name
-            digest = sha256(packed)
+            digest = bytes_sha256(packed)
         (engine / (name + ".gz")).write_bytes(packed)
         parts[key] = "engine/%s.gz?v=%s-%s" % (name, tag, digest[:12])
         expanded = int.from_bytes(packed[-4:], "little")
@@ -866,12 +880,12 @@ def stage_mod_engine(args, out):
             if hashlib.sha512(data).hexdigest() != pin.get("sha512"):
                 raise StageError("%s is not the Fabric API that %s names" % (fabric, MOD_ENGINE_PIN.name))
         (engine / MOD_ENGINE_FABRIC).write_bytes(data)
-        parts["fabric"] = "engine/%s?v=%s" % (MOD_ENGINE_FABRIC, sha256(data)[:12])
+        parts["fabric"] = "engine/%s?v=%s" % (MOD_ENGINE_FABRIC, bytes_sha256(data)[:12])
     intermediary = folder / MOD_ENGINE_INTERMEDIARY
     if intermediary.is_file():
         idata = intermediary.read_bytes()
         (engine / MOD_ENGINE_INTERMEDIARY).write_bytes(idata)
-        parts["intermediary"] = "engine/%s?v=%s" % (MOD_ENGINE_INTERMEDIARY, sha256(idata)[:12])
+        parts["intermediary"] = "engine/%s?v=%s" % (MOD_ENGINE_INTERMEDIARY, bytes_sha256(idata)[:12])
         sizes.append("%s %s" % (MOD_ENGINE_INTERMEDIARY, megabytes(len(idata))))
     print("mod engine: %s %s; %s" % (MOD_ENGINE_WASM, megabytes(len(wasm)), "; ".join(sizes)))
     return parts
@@ -888,14 +902,11 @@ def stage_page(args, jar, out, work):
     relay_info = (0, "")
     for source, name in sources:
         data = source.read_bytes().replace(b"\r\n", b"\n")
-        file_cache = use_cache
         if name == "minecraft-web-net.js":
-            data, rcount, rsrc, freshly_encoded = _apply_relays_to_net_js(args, data)
+            data, rcount, rsrc, _ = _apply_relays_to_net_js(args, data)
             relay_info = (rcount, rsrc)
-            if freshly_encoded or rcount > 0:
-                file_cache = False
         if do_minify and name.endswith(".js"):
-            js_jobs.append((name, data, file_cache))
+            js_jobs.append((name, data))
         elif minify_enabled and name.endswith(".css"):
             (out / name).write_bytes(_minify_css_bytes(data))
         else:
@@ -903,13 +914,13 @@ def stage_page(args, jar, out, work):
     if js_jobs:
         min_work = work / "jsmin"
         min_work.mkdir(exist_ok=True)
-        raw_total = sum(len(d) for _, d, _ in js_jobs)
+        raw_total = sum(len(d) for _, d in js_jobs)
         min_total = 0
         min_ok = 0
         workers = min(len(js_jobs), max(2, min(os.cpu_count() or 4, 6)))
         with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-            futs = [pool.submit(_minify_js_one, node_bin, UGLIFY_BIN, name, data, min_work, fcache)
-                    for name, data, fcache in js_jobs]
+            futs = [pool.submit(_minify_js_one, node_bin, UGLIFY_BIN, name, data, min_work, use_cache)
+                    for name, data in js_jobs]
             for fut in futs:
                 name, result, ok = fut.result()
                 (out / name).write_bytes(result)
@@ -961,13 +972,13 @@ def stage_page(args, jar, out, work):
     html = (out / "index.html").read_text(encoding="utf-8")
     if html.count(ENGINE_PARTS_MARK) != 1:
         raise StageError("index.html has no place for the mod engine's addresses (%s)" % ENGINE_PARTS_MARK)
-    engine_parts = getattr(args, "engine_parts", None)
+    # Hash the actual runtime after staging and optional minification.
+    engine_parts = stage_mod_engine(args, out)
     if engine_parts:
         # Both the client and server need the decoder matching this build.
-        engine_parts = dict(engine_parts)
         for key in ("translator", "bridge"):
             file = engine_parts[key]
-            engine_parts[key] = file + "?v=" + sha256((out / file).read_bytes())[:12]
+            engine_parts[key] = file + "?v=" + bytes_sha256((out / file).read_bytes())[:12]
     html = html.replace(ENGINE_PARTS_MARK, compact_json(engine_parts).decode("utf-8") if engine_parts else "null")
     experiments = getattr(args, "experiments", ()) or ()
     exp_content = ",".join(experiments)
@@ -1044,7 +1055,7 @@ def build(args, out, work):
         version = json.loads(version_json)
         if version["id"] != port_version:
             raise StageError("this port is for Minecraft %s; the jar is %s" % (port_version, version["id"]))
-        jar_sha1 = file_hash(args.jar, "sha1")
+        jar_sha1 = io_utils.file_hash(args.jar, "sha1")
         client = (meta or {}).get("downloads", {}).get("client", {})
         if client.get("sha1") and jar_sha1 != client["sha1"]:
             notes.append("the jar is not the vanilla client that %s names" % meta_path.name)
@@ -1060,30 +1071,21 @@ def build(args, out, work):
 
         files = jar_assets(jar, index_path, store)
         use_cache = not getattr(args, "no_cache", False)
-        manifest_sha = sha256(PIPELINE_SOURCE.read_bytes()) if PIPELINE_SOURCE.is_file() else "none"
-        bake_hasher = hashlib.sha256()
-        bake_hasher.update((HERE / "bake_shaders_263.py").read_bytes())
-        for bake_src in sorted((HERE / "shader_bake_263" / "src").rglob("*.java")):
-            bake_hasher.update(bake_src.relative_to(HERE).as_posix().encode("utf-8"))
-            bake_hasher.update(bake_src.read_bytes())
-        bake_script_sha = bake_hasher.hexdigest()
-        bake_cache = STAGE_CACHE / ("baked263-v2-%s.bin" % sha256(
-            ("%s:%s:%s" % (jar_sha1, manifest_sha, bake_script_sha)).encode())[:24])
-        pipes_cache = STAGE_CACHE / ("pipelines-%s.json" % sha256(
-            ("%s:%s" % (jar_sha1, manifest_sha)).encode())[:24])
+        manifest_sha = bytes_sha256(PIPELINE_SOURCE.read_bytes()) if PIPELINE_SOURCE.is_file() else "none"
+        java, why = find_jdk(args, meta, meta_path, int(version.get("java_version", 0)))
+        bake_cache = pipes_cache = None
+        if use_cache and java:
+            bake_cache, pipes_cache = _shader_cache_paths(args, java, meta_path, jar_sha1, version_json, manifest_sha)
 
-        java = None
-        why = None
         if args.shader_bake:
             baked = args.shader_bake.read_bytes()
-        elif use_cache and bake_cache.is_file() and bake_cache.read_bytes()[:4] == b"MCSB":
-            baked = bake_cache.read_bytes()
-            print("shader bake: cached (%s)" % bake_cache.name)
         else:
-            java, why = find_jdk(args, meta, meta_path, int(version.get("java_version", 0)))
-            if java:
+            baked = bake_cache.read_bytes() if bake_cache and bake_cache.is_file() else b""
+            if baked.startswith(b"MCSB"):
+                print("shader bake: cached (%s)" % bake_cache.name)
+            elif java:
                 baked = bake_shaders(args, java, meta_path, work)
-                if use_cache and baked[:4] == b"MCSB":
+                if bake_cache and baked.startswith(b"MCSB"):
                     cache_write_bytes(bake_cache, baked)
             else:
                 raise StageError("the shader bake runs the game's shader compiler on a Java %s JDK (%s). "
@@ -1092,19 +1094,17 @@ def build(args, out, work):
         if baked[:4] != b"MCSB":
             raise StageError("the shader bake has the wrong header")
 
-        if use_cache and pipes_cache.is_file():
+        if pipes_cache and pipes_cache.is_file():
             pipelines = pipes_cache.read_bytes()
             (work / "pipelines.json").write_bytes(pipelines)
         else:
-            if java is None and why is None:
-                java, why = find_jdk(args, meta, meta_path, int(version.get("java_version", 0)))
             pipelines = pipeline_list(args, java, meta_path, work) if java else None
-            if pipelines and use_cache:
+            if pipelines and pipes_cache:
                 cache_write_bytes(pipes_cache, pipelines)
 
         wgsl_count = 0
         if pipelines and args.naga:
-            wgsl_key = _wgsl_cache_key(jar_sha1, manifest_sha, args.naga)
+            wgsl_key = _wgsl_cache_key(jar_sha1, bytes_sha256(pipelines), args.naga)
             wgsl_cache = STAGE_CACHE / ("wgsl-%s.zip" % wgsl_key)
             wgsl_files = None
             if use_cache and wgsl_cache.is_file():
@@ -1206,11 +1206,11 @@ def build(args, out, work):
             "hasWgsl": bool(wgsl_count),
             "hasSounds": bool(sounds),
             "objectsEmpty": not bool(packed),
-            "bakedSha256": sha256(baked),
-            "indexSha256": sha256(index_json),
-            "assetsSha256": sha256(assets),
-            "objectsSha256": sha256(objects_bin),
-            "objectsMapSha256": sha256(objects_map_json),
+            "bakedSha256": bytes_sha256(baked),
+            "indexSha256": bytes_sha256(index_json),
+            "assetsSha256": bytes_sha256(assets),
+            "objectsSha256": bytes_sha256(objects_bin),
+            "objectsMapSha256": bytes_sha256(objects_map_json),
             "shards": [
                 {"key": "index", "url": "assets_index.json.gz", "gzip": True},
                 {"key": "assets", "url": "assets.bin.gz", "gzip": True},
@@ -1241,26 +1241,26 @@ def build(args, out, work):
                     "loaderWasm": "wasm-gc/xz_loader.wasm",
                     "loaderJs": "wsc05_loader.js",
                     "wasmSha256": engine_wasm_sha,
-                    "wscSha256": sha256(engine_wsc05_bytes),
+                    "wscSha256": bytes_sha256(engine_wsc05_bytes),
                     "format": "wsc05",
                 }
         snbt03_bytes = b""
         if struct_files:
-            shard_meta["structuresIndexSha256"] = sha256(structures_index_json)
-            shard_meta["structuresSha256"] = sha256(structures_bin)
+            shard_meta["structuresIndexSha256"] = bytes_sha256(structures_index_json)
+            shard_meta["structuresSha256"] = bytes_sha256(structures_bin)
             if want_extreme_assets:
                 entry = artifacts.Entry(cache_root, "site-snbt03", [
-                    ap_tag, sha256(structures_bin), sha256(structures_index_json),
+                    ap_tag, bytes_sha256(structures_bin), bytes_sha256(structures_index_json),
                 ])
                 snbt03_bytes = entry.blob(
                     lambda: ap.pack_structures_snbt03(structures_bin, structures_index_json)[0], report=True)
-                shard_meta["structuresSnbt03Sha256"] = sha256(snbt03_bytes)
+                shard_meta["structuresSnbt03Sha256"] = bytes_sha256(snbt03_bytes)
 
         av2_pack_bytes = b""
         av2_limg_bytes = b""
         if want_extreme_assets and "compact-textures" not in experiments:
             entry = artifacts.Entry(cache_root, "site-av2", [
-                ap_tag, sha256(assets), sha256(index_json), 256, True, True,
+                ap_tag, bytes_sha256(assets), bytes_sha256(index_json), 256, True, True,
             ])
             hit = entry.load()
             if hit is not None:
@@ -1290,8 +1290,8 @@ def build(args, out, work):
                     len(av2_pack_bytes) / 1e6, len(av2_limg_bytes) / 1e6,
                     len(pano_limg) / 1e6, len(png_limg) / 1e6), flush=True)
             shard_meta["assetsV2"] = {
-                "packSha256": sha256(av2_pack_bytes),
-                "limgSha256": sha256(av2_limg_bytes),
+                "packSha256": bytes_sha256(av2_pack_bytes),
+                "limgSha256": bytes_sha256(av2_limg_bytes),
             }
 
         uhex03_bytes = b""
@@ -1304,7 +1304,7 @@ def build(args, out, work):
             uhex03_bytes = entry.blob(
                 lambda: ap.pack_unifont_uhex03(unifont_map, meta_comp="raw", zig=zig_bin), report=True)
             shard_meta["unifontUhex03"] = {
-                "sha256": sha256(uhex03_bytes),
+                "sha256": bytes_sha256(uhex03_bytes),
                 "paths": uhex_paths,
             }
 
@@ -1328,26 +1328,6 @@ def build(args, out, work):
             outputs["unifont.uhex03"] = uhex03_bytes
         if engine_wsc05_bytes:
             outputs["wasm-gc/classes263.wsc05"] = engine_wsc05_bytes
-        # Raw shards are not necessarily written to the site. Compress their
-        # independent representations together, then publish in fixed order.
-        shards = {"assets.bin": assets, "assets_index.json": index_json}
-        if struct_files:
-            shards.update({"structures.bin": structures_bin, "structures_index.json": structures_index_json})
-        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-            jobs = {"objects.bin.gz": pool.submit(gz, objects_bin, use_cache)}
-            for name, raw in shards.items():
-                jobs[name + ".gz"] = pool.submit(gz, raw, use_cache)
-                if not args.no_precompress:
-                    jobs[name + ".br"] = pool.submit(br_cached, raw, args.brotli_quality, use_cache)
-            if not args.no_precompress:
-                for name in ("assets_v2.pack", "structures.snbt03", "unifont.uhex03"):
-                    if name in outputs:
-                        jobs[name + ".gz"] = pool.submit(gz, outputs[name], use_cache)
-                        jobs[name + ".br"] = pool.submit(br_cached, outputs[name], args.brotli_quality, use_cache)
-            for name, job in jobs.items():
-                data = job.result()
-                if data is not None:
-                    outputs[name] = data
         if pipelines:
             outputs["pipelines.json"] = pipelines
         if args.raw_assets:
@@ -1377,19 +1357,36 @@ def build(args, out, work):
         loose_bytes += lazy_inline_bytes + exp_audio_bytes
         if gone:
             raise StageError("objects disappeared from the launcher store while staging: %s" % some(gone))
-        args.engine_parts = stage_mod_engine(args, out)
         relay_count, relay_source = stage_page(args, jar, out, work)
-        if not args.engine_parts:
+        if not getattr(args, "mod_engine", None):
             # With the mod engine its own class pack takes this one's place.
             stage_class_pack(args, out, work)
-        if not args.no_precompress:
-            # .br/.gz/.zst siblings of the engine and the page files, sent with Content-Encoding by
-            # serve_minecraft_web.py. The uncompressed 57 MB engine is too big for Chrome's HTTP cache,
-            # so without them every visit downloads it again and V8's compiled-code cache never applies
-            # (measured: warm boot to the title screen 8.9-9.5 s uncompressed, 7.4-7.9 s with .br).
-            from serve_minecraft_web import precompress
-            precompress(str(out), args.brotli_quality, cache_dir=STAGE_CACHE if use_cache else None,
-                        seeded=outputs)
+
+        # Raw shards are not necessarily written to the site. Compress their
+        # independent representations together, then publish in fixed order.
+        shards = {"assets.bin": assets, "assets_index.json": index_json}
+        if struct_files:
+            shards.update({"structures.bin": structures_bin, "structures_index.json": structures_index_json})
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+            jobs = {"objects.bin.gz": pool.submit(gz, objects_bin, use_cache)}
+            for name, raw in shards.items():
+                jobs[name + ".gz"] = pool.submit(gz, raw, use_cache)
+                if not args.no_precompress:
+                    jobs[name + ".br"] = pool.submit(br_cached, raw, args.brotli_quality, use_cache)
+            if not args.no_precompress:
+                for name in ("assets_v2.pack", "structures.snbt03", "unifont.uhex03"):
+                    if name in outputs:
+                        jobs[name + ".gz"] = pool.submit(gz, outputs[name], use_cache)
+                        jobs[name + ".br"] = pool.submit(br_cached, outputs[name], args.brotli_quality, use_cache)
+                # Start the large engine immediately. The shard names already
+                # scheduled above must not be compressed a second time.
+                from serve_minecraft_web import precompress
+                precompress(str(out), args.brotli_quality, cache_dir=cache_root, seeded=jobs)
+            for name, job in jobs.items():
+                data = job.result()
+                if data is not None:
+                    outputs[name] = data
+                    (out / name).write_bytes(data)
 
     print("assets:    %d files, %s (%s gzipped; %d JSON minified, -%s)" % (
         len(assets_index), megabytes(len(assets)), megabytes(len(outputs["assets.bin.gz"])),

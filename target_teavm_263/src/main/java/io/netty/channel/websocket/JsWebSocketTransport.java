@@ -16,18 +16,8 @@ import net.minecraft.client.web.WebRelayAuth;
 import net.minecraft.client.web.WebRelays;
 import org.teavm.jso.JSBody;
 import org.teavm.jso.browser.Window;
-import org.teavm.jso.typedarrays.Int8Array;
-import org.teavm.jso.websocket.WebSocket;
 
-public final class JsWebSocketTransport implements WebSocketChannel.Transport {
-	private static final int CONNECT_TIMEOUT_MS = 15000;
-
-	private final WebSocket socket;
-
-	private JsWebSocketTransport(final WebSocket socket) {
-		this.socket = socket;
-	}
-
+public final class JsWebSocketTransport {
 	public static boolean hasUsableRelay() {
 		String socketUrl = WebRelayAuth.relaySocketUrl();
 		if (socketUrl == null || socketUrl.isEmpty()) {
@@ -172,23 +162,7 @@ public final class JsWebSocketTransport implements WebSocketChannel.Transport {
 		return "localhost".equals(low) || "127.0.0.1".equals(low) || "::1".equals(low) || "0:0:0:0:0:0:0:1".equals(low);
 	}
 
-	@Override
-	public void send(final byte[] frame) {
-		this.socket.send(Int8Array.copyFromJavaArray(frame));
-	}
-
-	@Override
-	public void close() {
-		try {
-			this.socket.close();
-		} catch (Throwable e) {
-		}
-	}
-
 	@JSBody(script = "try { return String(globalThis.location && globalThis.location.protocol) === 'https:'; }"
 		+ " catch (e) { return false; }")
 	private static native boolean pageIsSecure();
-
-	@JSBody(params = { "data" }, script = "return data instanceof ArrayBuffer;")
-	private static native boolean isArrayBuffer(org.teavm.jso.JSObject data);
 }

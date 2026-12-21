@@ -3,6 +3,7 @@
 package net.minecraft.client.web;
 
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -10,9 +11,33 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 public final class WebZipPack {
-	private static final int MAX_ENTRIES = 16384;
-	private static final long MAX_TOTAL_BYTES = 128L * 1024L * 1024L;
-	private static final int MAX_ENTRY_BYTES = 32 * 1024 * 1024;
+	static final int MAX_ENTRIES = 16384;
+	static final long MAX_TOTAL_BYTES = 128L * 1024L * 1024L;
+	static final int MAX_ENTRY_BYTES = 32 * 1024 * 1024;
+	// Leave room for archive headers and compression overhead before making any JS/Wasm copies.
+	static final int MAX_ARCHIVE_BYTES = (int) MAX_TOTAL_BYTES + MAX_ENTRY_BYTES;
+
+	/** Check declared sizes before allocating, including metadata and duplicate records. */
+	static final class Budget {
+		private int count;
+		private long total;
+
+		int reserve(long size) throws IOException {
+			if (++count > MAX_ENTRIES || size < 0 || size > MAX_ENTRY_BYTES || (total += size) > MAX_TOTAL_BYTES) {
+				throw new IOException("World archive exceeds 16384 entries, 32 MiB per file or 128 MiB total");
+			}
+			return (int) size;
+		}
+	}
+
+	static String worldPath(String path) throws IOException {
+		String name = path.replace('\\', '/');
+		if (name.isEmpty() || name.length() > 4096 || name.indexOf('\0') >= 0 || name.indexOf(':') >= 0
+				|| name.startsWith("/") || name.contains("//") || ("/" + name + "/").contains("/../")) {
+			throw new IOException("Unsafe path in world archive");
+		}
+		return name;
+	}
 
 	private WebZipPack() {
 	}
@@ -22,7 +47,7 @@ public final class WebZipPack {
 		if (archive == null || archive.length < 4) {
 			return null;
 		}
-		Set<String> fast = entryNamesFromCentralDirectory(archive);
+		Set<String> fast = entryNamesFromCentralDirectory(archive, false);
 		if (fast != null) {
 			return fast.isEmpty() ? null : fast;
 		}
@@ -47,7 +72,7 @@ public final class WebZipPack {
 	}
 
 	@Nullable
-	private static Set<String> entryNamesFromCentralDirectory(final byte[] data) {
+	private static Set<String> entryNamesFromCentralDirectory(final byte[] data, boolean world) {
 		int len = data.length;
 		if (len < 22) {
 			return null;
@@ -85,14 +110,22 @@ public final class WebZipPack {
 			int extraLen = u16(data, pos + 30);
 			int commentLen = u16(data, pos + 32);
 			int next = pos + 46 + nameLen + extraLen + commentLen;
-			if (next > cdEnd) {
+			if (next > cdEnd || (world && nameLen > 4096)) {
 				return null;
+			}
+			String name = new String(data, pos + 46, nameLen, java.nio.charset.StandardCharsets.UTF_8);
+			if (world) {
+				try {
+					name = worldPath(name);
+				} catch (IOException unsafe) {
+					return null;
+				}
 			}
 			if (nameLen > 0 && data[pos + 46 + nameLen - 1] != '/') {
 				if (++fileCount > MAX_ENTRIES) {
 					return null;
 				}
-				names.add(new String(data, pos + 46, nameLen, java.nio.charset.StandardCharsets.UTF_8));
+				names.add(name);
 			}
 			pos = next;
 		}
@@ -110,6 +143,15 @@ public final class WebZipPack {
 
 	@Nullable
 	public static Map<String, byte[]> unzip(final byte[] archive) {
+		return unzip(archive, false);
+	}
+
+	@Nullable
+	static Map<String, byte[]> unzip(final byte[] archive, boolean world) {
+		Set<String> expected = world ? entryNamesFromCentralDirectory(archive, true) : null;
+		if (world && expected == null) {
+			return null;
+		}
 		Map<String, byte[]> entries = new LinkedHashMap<>();
 		int count = 0;
 		long totalBytes = 0L;
@@ -117,13 +159,17 @@ public final class WebZipPack {
 			java.util.zip.ZipEntry entry;
 			byte[] buffer = new byte[8192];
 			while ((entry = in.getNextEntry()) != null) {
-				if (entry.isDirectory()) {
+				if (entry.isDirectory() && !world) {
 					continue;
 				}
 				if (++count > MAX_ENTRIES) {
 					return null;
 				}
+				String name = world ? worldPath(entry.getName()) : entry.getName();
 				long declared = entry.getSize();
+				if (world && (declared > MAX_ENTRY_BYTES || declared > MAX_TOTAL_BYTES - totalBytes)) {
+					return null;
+				}
 				int initCap = declared > 0L ? (int) Math.min(declared, 4L * 1024L * 1024L) : 1024;
 				java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream(initCap);
 				int entryBytes = 0;
@@ -136,12 +182,14 @@ public final class WebZipPack {
 					}
 					out.write(buffer, 0, n);
 				}
-				entries.put(entry.getName(), out.toByteArray());
+				if (!entry.isDirectory()) {
+					entries.put(name, out.toByteArray());
+				}
 			}
 		} catch (Throwable e) {
 			System.out.println("[26.3-web] not a readable zip: " + e);
 			return null;
 		}
-		return entries.isEmpty() ? null : entries;
+		return entries.isEmpty() || (world && !entries.keySet().equals(expected)) ? null : entries;
 	}
 }

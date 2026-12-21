@@ -2461,6 +2461,10 @@ if(e<0)return sign+"0."+"0".repeat(-e-1)+ds;
 if(L<=e+1)return sign+ds+"0".repeat(e+1-L)+".0";
 return sign+ds.substring(0,e+1)+"."+ds.substring(e+1);}
 return sign+ds.charAt(0)+"."+(L>1?ds.substring(1):"0")+"E"+e;}
+// Java collection values can inherit get/set methods. Only descriptor objects
+// with their own accessors should intercept a native field read or write.
+function hasNativeAccessor(field,key){
+return !!field&&typeof field==="object"&&!field.__cls&&_HOP.call(field,key)&&typeof field[key]==="function";}
 function isReservedFieldKey(k){
 return k==="__proto__"||k==="constructor"||k==="prototype"
 ||k==="__cls"||k==="__fields"||k==="__samMethodMap"
@@ -6558,7 +6562,7 @@ if(cond())return true;
 if(bgNowMs()>end)return false;
 let did=0;
 const th=rt._bgThreads;
-if(!rt._bgActiveFiber&&!rt._bgSteppingFromMain&&th&&th.length>0){
+if(!rt._bgActiveFiber&&!rt._bgSteppingFromMain&&rt.hasBackgroundWork()){
 rt._bgSteppingFromMain=true;
 try{did=rt.stepBackgroundThreads(5);}finally{rt._bgSteppingFromMain=false;}}
 if(did===0&&!cond()){
@@ -6799,13 +6803,13 @@ if((rt._bgVirtualNowMs||0)>=b._awaitTermUntil){b._awaitTermFor=null;return execI
 const rem=Math.max(1,b._awaitTermUntil-(rt._bgVirtualNowMs||0));
 b._retryInvoke=true;
 rt._bgYieldSleep(Math.min(25,rem));}
-if(!b&&!rt._bgSteppingFromMain&&((rt._bgThreads&&rt._bgThreads.length>0)||(rt._bgPendingExecs&&rt._bgPendingExecs.size>0))){
+if(!b&&!rt._bgSteppingFromMain&&rt.hasBackgroundWork()){
 const vEnd=(rt._bgVirtualNowMs||0)+ms;
 const wallCap=IS_HEADLESS_JS?Math.min(Math.max(ms,200),5000):Math.min(ms,200);
 const dl=bgNowMs()+wallCap;
 rt._bgSteppingFromMain=true;
 try{
-while(!execIsTerminated(exec)&&(rt._bgVirtualNowMs||0)<vEnd&&bgNowMs()<dl&&((rt._bgThreads&&rt._bgThreads.length>0)||(rt._bgPendingExecs&&rt._bgPendingExecs.size>0))){
+while(!execIsTerminated(exec)&&(rt._bgVirtualNowMs||0)<vEnd&&bgNowMs()<dl&&rt.hasBackgroundWork()){
 rt.stepBackgroundThreads(Math.min(25,Math.max(1,dl-bgNowMs())));}}
 finally{rt._bgSteppingFromMain=false;}}
 return execIsTerminated(exec)?1:0;}
@@ -7441,10 +7445,6 @@ if(i<0||i>=arr.length){
 throw rt.makeException(_JL+"ArrayIndexOutOfBoundsException","Index "+i+" out of bounds for length "+arr.length);}
 return i;}
 function stubRetUndef(){return undefined;}
-function stubRetZero(){return 0;}
-function stubRetZeroN(){return 0n;}
-function stubRetEmptyStr(){return"";}
-function stubRetNull(){return null;}
 const STUB_SAM_TYPES=new Set([
 _CON,_JUF+"BiConsumer",_JL+"Runnable",
 _PRD,_JUF+"BiPredicate",
@@ -8209,7 +8209,7 @@ if(sv===undefined)return ic.def;
 return useC?_RET_COERCERS[rc](sv):sv;}
 if(hasTraps){
 const nf=rt._findNativeFieldDef(cls,rName)||(rName!==ic.n?rt._findNativeFieldDef(cls,ic.n):null);
-if(nf&&typeof nf==="object"&&typeof nf.get==="function"){
+if(hasNativeAccessor(nf,"get")){
 const rawGet=nf.get;
 const getFn=rc?function(r){return _RET_COERCERS[rc](rawGet.call(this,r));}:rawGet;
 if(typeof oc==="string"&&oc.length>0){
@@ -8290,7 +8290,7 @@ if(typeof oc==="string"&&oc.length>0)pushPutPic(oc,3,slotKey,null);
 return;}
 if(hasTraps){
 const nf=rt._findNativeFieldDef(cls,rName)||(rName!==ic.n?rt._findNativeFieldDef(cls,ic.n):null);
-if(nf&&typeof nf==="object"&&typeof nf.set==="function"){
+if(hasNativeAccessor(nf,"set")){
 if(typeof oc==="string"&&oc.length>0){
 pushPutPic(oc,2,"",nf.set);}
 nf.set.call(obj,val,rt);
@@ -12465,77 +12465,83 @@ _reg(_JU+"Set",{isInterface:true,interfaces:[_COL,_ITB],methods:setStatics,stati
 rt._installImmutableCollections();
 installReflectionAndCompatClasses(rt,opts);}
 const AUTH_PROTECTED_CLASSES=Object.freeze(new Set([
-_MC+"client/web/WebProfile",
-_MC+"client/web/ProfileScreen",
-_MC+"client/web/WebAccountVault",
-_MC+"client/web/WebRelayAuth",
-_MC+"client/web/WebRelayRpc",
-_MC+"client/web/WebRelays",
-_MC+"client/web/RelayStore",
-_MC+"client/web/WebLoginHooks",
-_MC+"client/web/SessionService",
+"net/minecraft/client/web/WebProfile",
+"net/minecraft/client/web/ProfileScreen",
+"net/minecraft/client/web/WebAccountVault",
+"net/minecraft/client/web/WebRelayAuth",
+"net/minecraft/client/web/WebRelayRpc",
+"net/minecraft/client/web/WebRelays",
+"net/minecraft/client/web/RelayStore",
+"net/minecraft/client/web/WebLoginHooks",
+"net/minecraft/client/web/SessionService",
 "com/mojang/authlib/minecraft/SessionService",
-_MC+"client/User",
-_MC+"class_320",
+"net/minecraft/client/User",
+"net/minecraft/class_320",
 "com/mojang/authlib/minecraft/MinecraftSessionService",
 "com/mojang/authlib/minecraft/UserApiService",
 "com/mojang/authlib/minecraft/client/MinecraftClient",
 "com/mojang/authlib/minecraft/MinecraftServicesDiscoveryService",
 "com/mojang/authlib/minecraft/HttpDiscoveryService",
-_MC+"client/multiplayer/AccountProfileKeyPairManager",
-_MC+"class_7434",
-_MC+"client/multiplayer/ProfileKeyPairManager",
-_MC+"class_7853",
-_MC+"client/multiplayer/ClientHandshakePacketListenerImpl",
-_MC+"class_635",
-_MC+"client/multiplayer/ClientLoginPacketListenerImpl",
-_MC+"network/protocol/login/ServerboundKeyPacket",
-_MC+"class_2917",
-_MC+"network/protocol/login/ClientboundHelloPacket",
-_MC+"class_2905",
-_MC+"world/entity/player/ProfileKeyPair",
-_MC+"class_7427",
-_MC+"util/Crypt",
-_MC+"class_3515",
+"net/minecraft/client/multiplayer/AccountProfileKeyPairManager",
+"net/minecraft/class_7434",
+"net/minecraft/client/multiplayer/ProfileKeyPairManager",
+"net/minecraft/class_7853",
+"net/minecraft/client/multiplayer/ClientHandshakePacketListenerImpl",
+"net/minecraft/class_635",
+"net/minecraft/client/multiplayer/ClientLoginPacketListenerImpl",
+"net/minecraft/network/protocol/login/ServerboundKeyPacket",
+"net/minecraft/class_2917",
+"net/minecraft/network/protocol/login/ClientboundHelloPacket",
+"net/minecraft/class_2905",
+"net/minecraft/world/entity/player/ProfileKeyPair",
+"net/minecraft/class_7427",
+"net/minecraft/util/Crypt",
+"net/minecraft/class_3515",
 "com/mojang/realmsclient/client/FileUpload"]));
+const AUTH_PROTECTED_PREFIXES=Object.freeze(["com/mojang/authlib/yggdrasil/"]);
 const AUTH_SENSITIVE_MEMBERS=Object.freeze(new Set([
 "accessToken","field_1983","getAccessToken","method_1674",
-"getSessionId","method_1675","xuid","getXuid","clientId","getClientId",
-"privateKey","sessionToken","refreshToken","msaToken","xblToken",
-"xstsToken","mcToken","bearerToken","authHeader","accountBlob","vaultKey","secretKey"]));
+"sessionId","getSessionId","method_1675","xuid","getXuid","clientId","getClientId",
+"privateKey","sessionToken","refreshToken","msaToken","xblToken","msToken","oauthToken",
+"xstsToken","mcToken","minecraftToken","bearerToken","authHeader","accountBlob","vaultKey","secretKey",
+"joinServer","hasJoinedServer"]));
+function matchesAuthClass(name){
+const inner=name.indexOf("$");
+const base=inner<0?name:name.slice(0,inner);
+if(AUTH_PROTECTED_CLASSES.has(base))return true;
+for(const prefix of AUTH_PROTECTED_PREFIXES)if(base.startsWith(prefix))return true;
+return false;}
 const AUTH_PROTECTED_DOMAINS=Object.freeze([
 "sessionserver.mojang.com","authserver.mojang.com","api.minecraftservices.com",
 "api.mojang.com","login.live.com","login.microsoftonline.com",
-"user.auth.xboxlive.com","xsts.auth.xboxlive.com"]);
+"user.auth.xboxlive.com","xsts.auth.xboxlive.com","xboxlive.com","minecraftservices.com"]);
 function getExternalAuthGuard(){
 try{
 const g=(globalScope&&globalScope.__webcraftAuthGuard)||(typeof globalThis!=="undefined"&&globalThis.__webcraftAuthGuard);
 return(g&&typeof g==="object")?g:null;
 }catch(_e){return null;}}
 function slashAuthName(cn){
-const s=String(cn||"").trim();
-return s.indexOf(".")<0?s:s.replace(/\./g,"/");}
-function normalizeAuthClassName(cn,rt){
-let s=slashAuthName(cn);
+let s=String(cn||"").trim();
+if(s.indexOf(".")>=0)s=s.replace(/\./g,"/");
 if(s.startsWith("L")&&s.endsWith(";"))s=s.slice(1,-1);
 while(s.charCodeAt(0)===91)s=s.slice(1);
 if(s.startsWith("L")&&s.endsWith(";"))s=s.slice(1,-1);
+return s;}
+function resolveAuthName(s,rt){
 if(rt&&typeof rt.resolveClassName==="function"&&s){
 try{s=rt.resolveClassName(s);}catch(_e){}}
 return s;}
+function normalizeAuthClassName(cn,rt){return resolveAuthName(slashAuthName(cn),rt);}
 function isAuthProtectedClassName(cn,rt){
 const raw=slashAuthName(cn);
-const norm=normalizeAuthClassName(cn,rt);
-if(!norm)return false;
+if(!raw)return false;
+const norm=resolveAuthName(raw,rt);
 const g=getExternalAuthGuard();
 if(g&&typeof g.isProtectedClass==="function"){
 try{
 if(g.isProtectedClass(norm)||(raw!==norm&&g.isProtectedClass(raw)))return true;
 }catch(_e){}}
-const base=norm.indexOf("$")>=0?norm.slice(0,norm.indexOf("$")):norm;
-if(AUTH_PROTECTED_CLASSES.has(norm)||AUTH_PROTECTED_CLASSES.has(base))return true;
-if(norm.startsWith("com/mojang/authlib/yggdrasil/")||base.startsWith("com/mojang/authlib/yggdrasil/"))return true;
-return false;}
+return matchesAuthClass(raw)||!!(norm&&norm!==raw&&matchesAuthClass(norm));}
 function isUserPublicClassName(cn,rt){
 const norm=normalizeAuthClassName(cn,rt);
 return norm===_MC+"client/User"||norm===_MC+"class_320";}
@@ -12648,7 +12654,6 @@ host=host.replace(/\.+$/,"");}}
 for(let i=0;i<AUTH_PROTECTED_DOMAINS.length;i++){
 const d=AUTH_PROTECTED_DOMAINS[i];
 if(host===d||host.endsWith("."+d))return true;}
-if(host.endsWith(".xboxlive.com")||host.endsWith(".minecraftservices.com"))return true;
 if(/\/auth(?:\/|$)/i.test(path)&&(host.indexOf("relay")>=0||proto==="ws:"||proto==="wss:"))return true;
 return false;}
 function scrubAuthText(text){
@@ -15858,7 +15863,7 @@ if(!w.signaled&&left>0&&!(interruptible&&f&&f.threadObj&&f.threadObj._interrupte
 if(f&&rt._bgNativeDepth===0)suspendLock(f,w,Number.isFinite(left)?left:0);
 // A synchronous caller cannot park its JS stack. Run pending workers
 // within the same bounded slice used for Object.wait on this path.
-if(!f&&!rt._bgSteppingFromMain&&rt._bgThreads.length){
+if(!f&&!rt._bgSteppingFromMain&&rt.hasBackgroundWork()){
 rt._bgSteppingFromMain=true;
 try{rt.stepBackgroundThreads(Math.min(left,5));}finally{rt._bgSteppingFromMain=false;}}
 if(!w.signaled&&Number.isFinite(left))rt._advanceSleepClock(left);}
@@ -24992,7 +24997,7 @@ nanoTime:sysNowNs,
 "nanoTime()J":sysNowNs}
 },true);
 const _pumpBgFromMain=function(budgetMs){
-if(rt._bgActiveFiber||rt._bgSteppingFromMain||!rt._bgThreads||rt._bgThreads.length===0)return 0;
+if(rt._bgActiveFiber||rt._bgSteppingFromMain||!rt.hasBackgroundWork())return 0;
 rt._bgSteppingFromMain=true;
 try{return rt.stepBackgroundThreads(budgetMs);}
 finally{rt._bgSteppingFromMain=false;}};
@@ -50783,6 +50788,7 @@ _bgLastWallMs:0,
 _bgRoundRobinIdx:0,
 _bgLoggedErrors:new Set(),
 _bgPendingExecs:new Set(),
+hasBackgroundWork(){return this._bgThreads.length>0||this._bgPendingExecs.size>0;},
 _enqueueExecTask(exec,r){enqueueExecTask(this,exec,r);},
 _execAwaitTermination:waiting(function(exec,t,u){return execAwaitTermination(this,exec,t,u);}),
 _getUnnamedModule(){
@@ -51005,8 +51011,7 @@ if(idx>=0)this._bgThreads.splice(idx,1);}},
 stepBackgroundThreads(budgetMs){
 if(this._timers!==undefined&&this._timers.length>0)this._runTimers();
 const list=this._bgThreads;
-const hasPend=!!(this._bgPendingExecs&&this._bgPendingExecs.size>0);
-if(list.length===0&&!hasPend)return 0;
+if(!this.hasBackgroundWork())return 0;
 const wallNow=bgNowMs();
 let deltaMs;
 if(this._bgLastWallMs>0){
@@ -53340,7 +53345,7 @@ for(let k=0;k<fKeys.length;k++){
 const fk=fKeys[k];
 const fv=c.fields[fk];
 ownNames.push(fk);
-if(fv&&typeof fv==="object"&&(typeof fv.get==="function"||typeof fv.set==="function")){
+if(hasNativeAccessor(fv,"get")||hasNativeAccessor(fv,"set")){
 continue;}
 const slotKey=seenFieldNames.has(fk)?(fk+"\0"+c.name):fk;
 const fDesc=c.fieldDescriptors&&c.fieldDescriptors[fk];
@@ -53555,7 +53560,7 @@ if(cur.isNative&&cur.fields){
 const ks=_OK(cur.fields);
 for(let i=0;i<ks.length;i++){
 const fv=cur.fields[ks[i]];
-if(fv&&typeof fv==="object"&&(typeof fv.get==="function"||typeof fv.set==="function")){
+if(hasNativeAccessor(fv,"get")||hasNativeAccessor(fv,"set")){
 has=true;
 break;}}
 if(has)break;}
@@ -53777,7 +53782,7 @@ return sv!==undefined?coerceFieldDesc(sv,desc):defaultValueForDesc(desc);}
 const cls=this._resolveClassNoInit(clsName);
 if(this._hasFieldTraps(cls)){
 const nf=this._findNativeFieldDef(cls,rName)||(rName!==name?this._findNativeFieldDef(cls,name):null);
-if(nf&&typeof nf==="object"&&typeof nf.get==="function"){
+if(hasNativeAccessor(nf,"get")){
 return coerceFieldDesc(nf.get.call(obj,this),desc);}}
 if(obj.__fields&&_HOP.call(obj.__fields,rName)){
 return coerceFieldDesc(obj.__fields[rName],desc);}
@@ -53808,7 +53813,7 @@ return;}
 const cls=this._resolveClassNoInit(clsName);
 if(this._hasFieldTraps(cls)){
 const nf=this._findNativeFieldDef(cls,rName)||(rName!==name?this._findNativeFieldDef(cls,name):null);
-if(nf&&typeof nf==="object"&&typeof nf.set==="function"){
+if(hasNativeAccessor(nf,"set")){
 nf.set.call(obj,val,this);
 return;}}
 if(isReservedFieldKey(rName)||typeof obj[rName]==="function"){
@@ -58538,7 +58543,6 @@ dst.set(src.subarray(sp,sp+n),dp);}
 function getChars(s,b,e,dst,db){
 if(typeof s!=="string"||dst==null||b<0||b>e||e>s.length||db<0||db>dst.length-(e-b)){iv(s,"getChars","(II[CI)V",[b,e,dst,db]);return;}
 for(let i=b;i<e;i++)dst[db++]=s.charCodeAt(i);}
-function charsOf(s){const n=s.length,a=newC(n);for(let i=0;i<n;i++)a[i]=s.charCodeAt(i);return a;}
 const subSeq=(csq,b,e)=>ii(csq==null?"null":csq,CSEQ,"subSequence","(II)"+LCS,[b,e]);
 const lenOfArr=(a,what)=>{if(a==null)throw npe("Cannot read the array length because \""+what+"\" is null");return a.length;};
 const isThrowable=e=>isA(e,THROWABLE);
@@ -78076,14 +78080,6 @@ const i=rt._resolveClassNoInit(n);
 if(!i||into.has(i.name))return;
 into.set(i.name,i);
 if(i.interfaces)for(let k=0;k<i.interfaces.length;k++)addInterface(i.interfaces[k],into);}
-/** Whether a class of a mod, below the engine's own, has a method of its own for this name and descriptor. */
-function modMethod(c,base,name,desc){
-for(let u=c,d=0;u&&u!==base&&d<64;d++){
-if(u.name===_OBJ)return null;
-const h=rt._getCompiledOrNativeMethod(u,name,desc,null,null,false);
-if(h&&!h.isAbstract&&!((h.accessFlags|0)&ACC_STATIC))return h;
-u=u.superName?rt._resolveClassNoInit(u.superName):null;}
-return null;}
 const pack=function(n){const i=n.lastIndexOf("/");return i<0?"":n.slice(0,i);};
 function peerClass(c){
 let p=peers.get(c.name);
@@ -81230,6 +81226,42 @@ const ENGINE_IMPOSSIBLE_MODS=new Map([
 ["sodiumleafculling","Sodium Leaf Culling requires Sodium's native renderer and cannot run in Webcraft"],
 ["sodium-leaf-culling","Sodium Leaf Culling requires Sodium's native renderer and cannot run in Webcraft"],
 ["se-leafculling","Sodium Leaf Culling requires Sodium's native renderer and cannot run in Webcraft"],
+["seleafculling","Sodium Leaf Culling requires Sodium's native renderer and cannot run in Webcraft"],
+["sodium-extras","Sodium Extras requires Sodium's native renderer"],
+["sodium_extras","Sodium Extras requires Sodium's native renderer"],
+["better-block-entities","Better Block Entities uses Sodium's native block entity renderer"],
+["betterblockentities","Better Block Entities uses Sodium's native block entity renderer"],
+["iris-flw-compat","Iris Flywheel Compat bridges Flywheel to Iris's native shader pipeline"],
+["irisflw","Iris Flywheel Compat bridges Flywheel to Iris's native shader pipeline"],
+["colorwheel","Colorwheel requires the native Iris and Flywheel shader pipeline"],
+["watermedia","WaterMedia requires native desktop VLC/FFmpeg and GPU rendering"],
+["watermedia-binaries","WaterMedia Binaries bundles native VLC/FFmpeg and OpenGL/Vulkan libraries"],
+["watermedia_binaries","WaterMedia Binaries bundles native VLC/FFmpeg and OpenGL/Vulkan libraries"],
+["iris-shader-folder","Iris Shader Folder extends Iris's desktop shader menu"],
+["iris_shader_folder","Iris Shader Folder extends Iris's desktop shader menu"],
+["sodium-core-shader-support","Sodium Core Shader Support replaces Sodium's native core shaders"],
+["sodiumcoreshadersupport","Sodium Core Shader Support replaces Sodium's native core shaders"],
+["fism","Faster Shadow Mapper requires Iris's native shadow renderer"],
+["fastershadowmapper","Faster Shadow Mapper requires Iris's native shadow renderer"],
+["sodium-extra-information","Sodium Extra Information requires Sodium and Sodium Extra"],
+["sodiumextrainformation","Sodium Extra Information requires Sodium and Sodium Extra"],
+["reflex-antilag","Reflex AntiLag needs native NVIDIA Reflex or AMD Anti-Lag 2 driver hooks"],
+["reflex","Reflex AntiLag needs native NVIDIA Reflex or AMD Anti-Lag 2 driver hooks"],
+["sodium-fullbright","Sodium Fullbright adjusts brightness through Sodium's native renderer"],
+["better-sodium-video-settings-button","Better Sodium Video Settings Button requires Sodium's video settings menu"],
+["bsvsb","Better Sodium Video Settings Button requires Sodium's video settings menu"],
+["irissearch","Iris Search extends the Iris or Oculus desktop shader menu"],
+["iris_search","Iris Search extends the Iris or Oculus desktop shader menu"],
+["not-enough-vulkan","Not Enough Vulkan requires VulkanMod's desktop Vulkan renderer"],
+["c2me-ocl","C2ME OpenCL needs native desktop OpenCL for GPU computation"],
+["c2me-opts-accel-opencl","C2ME OpenCL needs native desktop OpenCL for GPU computation"],
+["beryl","Beryl uses VulkanMod's native Vulkan shader pipeline"],
+["ggtu","GGTU requires Sodium and Iris for temporal shader upscaling"],
+["resolutionscaler","GGTU requires Sodium and Iris for temporal shader upscaling"],
+["waygl","WayGL hooks the native Linux GLFW Wayland backend"],
+["rinku","Rinku embeds a native desktop Chromium renderer"],
+["glfw-x11-fix","GLFW X11 Fix bundles a native Linux libglfw.so binary for X11"],
+["glfw_x11_fix","GLFW X11 Fix bundles a native Linux libglfw.so binary for X11"],
 ["chloride","Chloride is a Sodium native-renderer addon and cannot run in Webcraft"],
 ["iris","Iris requires Sodium and native desktop OpenGL shaders; use Webcraft's built-in Shader Packs menu instead"],
 ["oculus","Oculus requires native desktop OpenGL shaders; use Webcraft's built-in Shader Packs menu instead"],
@@ -82236,10 +82268,9 @@ if(jar&&(jar.bytes||jar.uint8Array||jar.data)){
 try{
 const p=createEngineLoader(null).plan([jar],{side})[0];
 if(p&&p.status==="error"){
-const liveImpossible=!p.impossible||getEngineImpossibleModReason(p.id)!==""||(_IA(p.needs)&&p.needs.some(function(dep){return getEngineImpossibleModReason(dep)!==""&&!byId.has(dep);}));
-if(liveImpossible){
+// The planner has already followed nested JARs and propagated impossible dependencies.
 return{ok:false,engineRecord:true,id:p.id,name:p.name,version:p.version,filename:file,classesLoaded:0,methodsCompiled:0,entrypointsRun:[],mixinsAttached:0,mixinsUnsupported:0,unsupportedTargets:[],needsRestart:false,impossible:!!p.impossible,
-runtimeStatus:"error",runtimeReason:p.reason,errors:[p.reason],summary:p.reason};}}
+runtimeStatus:"error",runtimeReason:p.reason,errors:[p.reason],summary:p.reason};}
 }catch(_ePlan){}}
 return{ok:false,engineRecord:true,id:file.replace(/\.jar$/i,""),name:file,version:"unknown",filename:file,classesLoaded:0,methodsCompiled:0,entrypointsRun:[],mixinsAttached:0,mixinsUnsupported:0,unsupportedTargets:[],needsRestart:true,
 runtimeStatus:"restart",runtimeReason:ENGINE_RESTART,errors:[ENGINE_RESTART],summary:"Starts after a reload"};}
@@ -84395,7 +84426,7 @@ throw r.makeException(_JL+"IllegalStateException",summary);}
 return rdlOwn(r,errMap);});
 }catch(_eRdlW){warn("RegistryDataLoader.logErrors hook failed",_eRdlW);}}
 if(rt._engine&&typeof rt._engine.watchCall==="function"){
-const pumpBg=function(r){if(r&&r._bgThreads&&r._bgThreads.length>0&&!r._bgSteppingFromMain&&typeof r.stepBackgroundThreads==="function"){try{r.stepBackgroundThreads(1.5);}catch(_eBg){}}};
+const pumpBg=function(r){if(r&&r.hasBackgroundWork()&&!r._bgSteppingFromMain&&typeof r.stepBackgroundThreads==="function"){try{r.stepBackgroundThreads(1.5);}catch(_eBg){}}};
 if(side==="client")rt._engine.watchCall("net/minecraft/client/Minecraft","runTick(Z)V",pumpBg,false);
 else rt._engine.watchCall("net/minecraft/server/MinecraftServer","tickServer(Ljava/util/function/BooleanSupplier;)V",pumpBg,false);}
 // Client KeyboardHandler.keyPress & MouseHandler.onButton compat bridge for dropped 1.20/1.21 input mixins
@@ -84829,12 +84860,14 @@ const out={filename:null,id:null,name:null,version:""};
 if(!site)return out;
 const askedFiles=_OK(site.asked||{});
 const L=site.engine&&site.engine.runtime&&site.engine.runtime._modLoader;
+function activeRoot(m){
+for(let p=m;p;p=p.parent){
+if(p.impossible||p.setAside||p.aside)return null;
+if(!p.parent)return p;}
+return null;}
 const resolveModObj=function(modId){
 if(!modId||!L||!L.byId)return null;
-let m=L.byId.get(modId);
-if(!m)return null;
-let top=m;
-while(top&&top.parent)top=top.parent;
+const top=activeRoot(L.byId.get(modId));
 if(!top||top.file==="fabric-api.jar")return null;
 if(askedFiles.length>0&&!site.asked[top.file])return null;
 return{filename:top.file,id:top.id||modId,name:(top.json&&top.json.name)||top.id||top.file,version:top.version||""};};
@@ -84863,21 +84896,27 @@ if((rec.errors&&rec.errors.length>0)||rec.runtimeStatus==="error"){
 return{filename:rec.filename,id:rec.id||rec.filename,name:rec.name||rec.id||rec.filename,version:rec.version||""};}}}
 if(detail&&L&&_IA(L.mods)){
 const low=String(detail).toLowerCase();
+function mentionsId(id){
+if(id.length<4)return false;
+for(let at=low.indexOf(id);at>=0;at=low.indexOf(id,at+1)){
+if(!/[a-z0-9_-]/.test(low.charAt(at-1))&&!/[a-z0-9_-]/.test(low.charAt(at+id.length)))return true;}
+return false;}
 for(let i=0;i<L.mods.length;i++){
 const m=L.mods[i];
 if(!m||!m.id||m.id.startsWith("fabric-")||m.id==="fabric-api")continue;
-let top=m;
-while(top&&top.parent)top=top.parent;
+const top=activeRoot(m);
 if(!top||!site.asked[top.file])continue;
 const idLow=String(m.id).toLowerCase();
-if(idLow.length>=4&&(low.indexOf(idLow)>=0||low.indexOf(idLow.replace(/[-_]/g,""))>=0)){
+if(mentionsId(idLow)||(/[-_]/.test(idLow)&&mentionsId(idLow.replace(/[-_]/g,"")))){
 return{filename:top.file,id:top.id||m.id,name:(top.json&&top.json.name)||top.id||top.file,version:top.version||""};}}}
 if(askedFiles.length===1){
 const onlyFile=askedFiles[0];
+if(L&&_IA(L.mods)&&L.mods.some(function(m){return m&&m.file===onlyFile&&!activeRoot(m);}))return out;
 let name=onlyFile,id=onlyFile.replace(/\.jar$/i,""),ver="";
 if(_IA(recs)){
 for(let i=0;i<recs.length;i++){
-if(recs[i]&&recs[i].filename===onlyFile){name=recs[i].name||name;id=recs[i].id||id;ver=recs[i].version||"";break;}}}
+if(recs[i]&&recs[i].filename===onlyFile){if(recs[i].impossible||recs[i].setAside)return out;
+name=recs[i].name||name;id=recs[i].id||id;ver=recs[i].version||"";break;}}}
 return{filename:onlyFile,id,name,version:ver};}
 return out;}
 function engineRecoverFromFailure(error,stage,opts){

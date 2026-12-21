@@ -7,6 +7,8 @@ import {tmpdir} from "node:os";
 import test from "node:test";
 import {emitter,inspectClass,scanJar,summary} from "./translation_scan.mjs";
 
+const python = process.env.PYTHON || (process.platform === "win32" ? "python" : "python3");
+
 function classBytes() {
     return Buffer.from([
         "cafebabe000000450008","01000141","070001","010010"+Buffer.from("java/lang/Object").toString("hex"),
@@ -85,7 +87,7 @@ test("the CLI rechecks archive hashes and rejects a damaged cache even on a warm
     copyFileSync(new URL("translation_scan.mjs",import.meta.url),join(cwd,"run.mjs"));
     copyFileSync(new URL("../../target_teavm_263/wasm-gc/minecraft-web-jvm-translator.js",import.meta.url),
         join(cwd,"translator.js"));
-    const bytes=execFileSync("python3",["-I","-c",`
+    const bytes=execFileSync(python,["-I","-c",`
 import io, sys, zipfile
 out=io.BytesIO()
 with zipfile.ZipFile(out,"w") as z: z.writestr("data/item.json",b"{}")
@@ -129,7 +131,7 @@ test("parallel scans share nested work, preserve failure order and propagate wor
     copyFileSync(new URL("translation_scan.mjs",import.meta.url),join(cwd,"run.mjs"));
     copyFileSync(new URL("../../target_teavm_263/wasm-gc/minecraft-web-jvm-translator.js",import.meta.url),
         join(cwd,"translator.js"));
-    execFileSync("python3",["-I","-c",`
+    execFileSync(python,["-I","-c",`
 import io, zipfile
 def make(entries):
     out=io.BytesIO()

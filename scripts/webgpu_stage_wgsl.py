@@ -22,6 +22,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from webgpu_generate_wgsl import generate  # noqa: E402
+from buildlib import io_utils
 
 WGSL = "assets/minecraft/shaders/wgsl/"
 
@@ -93,19 +94,21 @@ def main():
         parts.append(data)
     assets = b"".join(parts)
     index_json = compact(out_index)
-    (site / "assets.bin.gz").write_bytes(gzip.compress(assets, 9, mtime=0))
-    (site / "assets_index.json.gz").write_bytes(gzip.compress(index_json, 9, mtime=0))
     meta_path = site / "shard_meta.json"
-    meta = json.loads(meta_path.read_text())
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
     meta["indexSha256"] = sha256(index_json)
     meta["assetsSha256"] = sha256(assets)
     meta["hasWgsl"] = True
-    meta_path.write_bytes(compact(meta) + b"\n")
-    for base_name in ("shard_meta.json", "assets.bin.gz", "assets_index.json.gz"):
-        for ext in (".br", ".gz", ".zst"):
-            sibling = site / (base_name + ext)
-            if sibling.is_file():
-                sibling.unlink()
+    meta.pop("assetsV2", None)  # The compact pack still contains the old assets.
+    for name, data in (("assets.bin", assets), ("assets_index.json", index_json)):
+        for ext in (".br", ".zst"):
+            (site / (name + ext)).unlink(missing_ok=True)
+        if (site / name).is_file():
+            io_utils.write_bytes_atomic(site / name, data)
+        io_utils.write_bytes_atomic(site / (name + ".gz"), gzip.compress(data, 9, mtime=0))
+    for ext in (".br", ".gz", ".zst"):
+        (site / (meta_path.name + ext)).unlink(missing_ok=True)
+    io_utils.write_bytes_atomic(meta_path, compact(meta) + b"\n")
     print("added %d WGSL files to %s (assets %d bytes)" % (added, site, len(assets)))
 
 

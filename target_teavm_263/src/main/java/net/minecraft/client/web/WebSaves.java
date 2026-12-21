@@ -10,6 +10,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import org.teavm.classlib.java.nio.file.TVfs;
 import org.teavm.jso.JSBody;
@@ -66,7 +67,9 @@ public final class WebSaves {
 	// Unsplit keys are removed on migration and deletion. Piece keys
 	// already include the store namespace and must be passed unchanged.
 	private static void remove(String key) {
-		removeStoredKey(key.startsWith("/") ? storagePath(key) : key);
+		if (!removeStoredKey(key.startsWith("/") ? storagePath(key) : key)) {
+			throw new IllegalStateException("IndexedDB delete failed");
+		}
 	}
 
 	private static final String[] ROOTS = {SAVES, PACKS, DOWNLOADS, CONFIG};
@@ -110,7 +113,9 @@ public final class WebSaves {
 		@Override
 		public void put(final String key, final byte[] data, final int len) {
 			byte[] exact = len == data.length ? data : java.util.Arrays.copyOf(data, len);
-			WebSaves.put(key, Int8Array.copyFromJavaArray(exact));
+			if (!WebSaves.put(key, Int8Array.copyFromJavaArray(exact))) {
+				throw new IllegalStateException("IndexedDB write failed");
+			}
 		}
 
 		@Override
@@ -286,10 +291,39 @@ public final class WebSaves {
 		}
 	}
 
+	private static int pendingTransactions;
+	private static int failedTransactions;
+	private static Runnable afterTransactions;
+
 	public static void flush() {
+		if (enabled) {
+			flushChanges();
+		}
+	}
+
+	/** A clean snapshot can still have earlier autosaves in flight. Wait for all of them. */
+	public static void flushFinal(boolean requirePersistence, Consumer<Boolean> done) {
 		if (!enabled) {
+			// Menu recovery still works without IndexedDB. Never claim a RAM-only world was saved.
+			done.accept(!requirePersistence);
 			return;
 		}
+		int failures = failedTransactions;
+		boolean submitted = flushChanges();
+		Runnable finish = () -> done.accept(submitted && failedTransactions == failures
+			&& mutationCounter == lastFlushedMutation);
+		if (pendingTransactions == 0) {
+			finish.run();
+		} else {
+			Runnable earlier = afterTransactions;
+			afterTransactions = earlier == null ? finish : () -> {
+				earlier.run();
+				finish.run();
+			};
+		}
+	}
+
+	private static boolean flushChanges() {
 		installFsTracker();
 		final int seenMutation = mutationCounter;
 		Map<String, long[]> current = new HashMap<>();
@@ -302,67 +336,77 @@ public final class WebSaves {
 		addTrackedDirtyChanges(current, changed);
 		if (changed.isEmpty() && gone.isEmpty()) {
 			lastFlushedMutation = seenMutation;
-			return;
+			return true;
 		}
-		final List<String> batchChanged = new ArrayList<>(changed);
-		final List<String> batchGone = new ArrayList<>(gone);
 		final Map<String, long[]> prevGoneSnapshot = new HashMap<>();
-		final Map<String, Integer> prevGonePieces = new HashMap<>();
+		final Map<String, Integer> previousPieces = new HashMap<>();
+		for (String path : changed) {
+			rememberPieceCount(path, previousPieces);
+		}
 		for (String path : gone) {
 			long[] prevMeta = snapshot.get(path);
 			if (prevMeta != null) {
 				prevGoneSnapshot.put(path, prevMeta);
 			}
-			int[] was = pieceHashes.get(path);
-			Integer restored = restoredPieces.get(path);
-			int count = Math.max(was == null ? 0 : was.length / 2, restored == null ? 0 : restored);
-			if (count > 0) {
-				prevGonePieces.put(path, count);
+			rememberPieceCount(path, previousPieces);
+		}
+		if (!beginTx(ok -> {
+			if (!ok) {
+				System.out.println("[26.3-web] IndexedDB transaction failed, retaining changes for retry");
+				failedTransactions++;
+				onTxFailed(changed, gone, prevGoneSnapshot, previousPieces);
 			}
+			if (--pendingTransactions == 0 && afterTransactions != null) {
+				Runnable finish = afterTransactions;
+				afterTransactions = null;
+				finish.run();
+			}
+		})) {
+			return false;
 		}
-		if (!beginTx(() -> onTxFailed(batchChanged, batchGone, prevGoneSnapshot, prevGonePieces))) {
-			return;
-		}
-		List<String> unread = null;
+		pendingTransactions++;
 		try {
 			for (String path : changed) {
 				if (!mirror(path)) {
-					if (unread == null) {
-						unread = new ArrayList<>();
-					}
-					unread.add(path);
+					// Do not commit a partially readable file or a partial save batch.
+					abortTx();
+					return false;
 				}
 			}
 			for (String path : gone) {
 				forget(path);
 			}
+		} catch (Throwable e) {
+			abortTx();
+			System.out.println("[26.3-web] could not write save batch: " + e);
+			return false;
 		} finally {
 			endTx();
 		}
-		if (unread != null) {
-			for (String path : unread) {
-				current.remove(path);
-				pieceHashes.remove(path);
-				mirroredSizes.remove(path);
-				fullDirtyPaths.add(path);
-				dirtyPieces.remove(path);
-			}
-			mutationCounter++;
-		} else {
-			lastFlushedMutation = seenMutation;
-		}
+		lastFlushedMutation = seenMutation;
 		snapshot.clear();
 		snapshot.putAll(current);
+		return true;
+	}
+
+	private static void rememberPieceCount(String path, Map<String, Integer> previousPieces) {
+		int[] was = pieceHashes.get(path);
+		Integer restored = restoredPieces.get(path);
+		int count = Math.max(was == null ? 0 : was.length / 2, restored == null ? 0 : restored);
+		if (count > 0) {
+			previousPieces.put(path, count);
+		}
 	}
 
 	private static void onTxFailed(
 			final List<String> batchChanged,
 			final List<String> batchGone,
 			final Map<String, long[]> prevGoneSnapshot,
-			final Map<String, Integer> prevGonePieces) {
+			final Map<String, Integer> previousPieces) {
 		mutationCounter++;
 		for (String path : batchChanged) {
-			snapshot.remove(path);
+			// Also retry a deletion if this file disappeared while the transaction was pending.
+			snapshot.put(path, new long[]{-1L, -1L});
 			pieceHashes.remove(path);
 			mirroredSizes.remove(path);
 			fullDirtyPaths.add(path);
@@ -373,13 +417,10 @@ public final class WebSaves {
 				long[] prevMeta = prevGoneSnapshot.get(path);
 				snapshot.put(path, prevMeta != null ? prevMeta : new long[]{-1L, -1L});
 			}
-			Integer count = prevGonePieces.get(path);
-			if (count != null && count > 0) {
-				Integer existing = restoredPieces.get(path);
-				if (existing == null || existing < count) {
-					restoredPieces.put(path, count);
-				}
-			}
+		}
+		// Retain the old tail length too, in case a truncation has to be retried.
+		for (Map.Entry<String, Integer> entry : previousPieces.entrySet()) {
+			restoredPieces.merge(entry.getKey(), entry.getValue(), Math::max);
 		}
 	}
 
@@ -664,6 +705,9 @@ public final class WebSaves {
 		mutationCounter = 0;
 		lastFlushedMutation = -1;
 		idleFlushSkips = 0;
+		pendingTransactions = 0;
+		failedTransactions = 0;
+		afterTransactions = null;
 		restoreState = 0;
 		pendingRestoreNext = null;
 	}
@@ -1161,11 +1205,6 @@ public final class WebSaves {
 		void done(boolean ok);
 	}
 
-	@JSFunctor
-	private interface FailHandler extends JSObject {
-		void failed();
-	}
-
 	@JSBody(params = {"name", "schema", "wipe", "rootsSpec", "onEntry", "onDone"}, script = ""
 		+ "var settled = false;"
 		+ "var timerId = 0;"
@@ -1257,63 +1296,38 @@ public final class WebSaves {
 		+ "} catch (e) { fail(); }")
 	private static native void openAndRestore(String name, int schema, boolean wipe, String rootsSpec, EntryHandler onEntry, DoneHandler onDone);
 
-	@JSBody(params = {"onFail"}, script = ""
+	@JSBody(params = {"onDone"}, script = ""
 		+ "try {"
-		+ "  var db = globalThis.__minecraftDb; if (!db) { globalThis.__minecraftTx = null; return false; }"
+		+ "  var db = globalThis.__minecraftDb; if (!db) { return false; }"
 		+ "  var tx = db.transaction('files', 'readwrite');"
 		+ "  var failed = false;"
-		+ "  var handleFail = function(e) {"
-		+ "    if (e && e.preventDefault) { e.preventDefault(); }"
-		+ "    if (failed) { return; }"
-		+ "    failed = true;"
-		+ "    if (globalThis.__minecraftTx === tx) { globalThis.__minecraftTx = null; }"
-		+ "    if (!globalThis.__minecraftStoreWarned) {"
-		+ "      globalThis.__minecraftStoreWarned = 1;"
-		+ "      console.info('[26.3-web] IndexedDB write failed (quota/abort?); will retry on next flush');"
-		+ "    }"
-		+ "    try { if (onFail) { onFail(); } } catch (err) {}"
-		+ "  };"
-		+ "  tx.onerror = handleFail;"
-		+ "  tx.onabort = handleFail;"
+		+ "  tx.onerror = function() { failed = true; };"
+		+ "  tx.onabort = function() { onDone(false); };"
+		+ "  tx.oncomplete = function() { onDone(!failed); };"
 		+ "  globalThis.__minecraftTx = tx;"
 		+ "  return true;"
 		+ "} catch (e) { globalThis.__minecraftTx = null; return false; }")
-	private static native boolean beginTx(FailHandler onFail);
+	private static native boolean beginTx(DoneHandler onDone);
+
+	@JSBody(script = "try { globalThis.__minecraftTx.abort(); } catch (e) {}")
+	private static native void abortTx();
 
 	@JSBody(params = {}, script = "globalThis.__minecraftTx = null;")
 	private static native void endTx();
 
 	@JSBody(params = {"path", "data"}, script = ""
 		+ "try {"
-		+ "  var tx = globalThis.__minecraftTx;"
-		+ "  if (!tx) {"
-		+ "    var db = globalThis.__minecraftDb; if (!db) { return; }"
-		+ "    tx = db.transaction('files', 'readwrite');"
-		+ "    tx.onerror = function(e) {"
-		+ "      if (e && e.preventDefault) { e.preventDefault(); }"
-		+ "      if (!globalThis.__minecraftStoreWarned) {"
-		+ "        globalThis.__minecraftStoreWarned = 1;"
-		+ "        console.info('[26.3-web] IndexedDB write failed (quota?); saves stay in RAM for this session');"
-		+ "      }"
-		+ "    };"
-		+ "  }"
 		+ "  var buf = (data.byteOffset === 0 && data.byteLength === data.buffer.byteLength)"
 		+ "    ? data.buffer : data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);"
-		+ "  tx.objectStore('files').put(buf, path);"
-		+ "} catch (e) {}")
-	private static native void put(String path, Int8Array data);
+		+ "  globalThis.__minecraftTx.objectStore('files').put(buf, path);"
+		+ "  return true;"
+		+ "} catch (e) { return false; }")
+	private static native boolean put(String path, Int8Array data);
 
 	@JSBody(params = {"path"}, script = ""
-		+ "try {"
-		+ "  var tx = globalThis.__minecraftTx;"
-		+ "  if (!tx) {"
-		+ "    var db = globalThis.__minecraftDb; if (!db) { return; }"
-		+ "    tx = db.transaction('files', 'readwrite');"
-		+ "    tx.onerror = function(e) { if (e && e.preventDefault) { e.preventDefault(); } };"
-		+ "  }"
-		+ "  tx.objectStore('files').delete(path);"
-		+ "} catch (e) {}")
-	private static native void removeStoredKey(String path);
+		+ "try { globalThis.__minecraftTx.objectStore('files').delete(path); return true; }"
+		+ "catch (e) { return false; }")
+	private static native boolean removeStoredKey(String path);
 
 	@JSBody(params = {}, script = "try { var s = globalThis.location && globalThis.location.search;"
 		+ " return !!s && /[?&]wipe=1/.test(s); } catch (e) { return false; }")

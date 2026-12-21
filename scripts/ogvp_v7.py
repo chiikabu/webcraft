@@ -118,12 +118,6 @@ def ogvp_v7_count(meta_bytes):
     return struct.unpack_from("<I", meta_bytes, 12)[0]
 
 
-def extract_ogvp_v7_keys(meta_bytes):
-    """Return ordered list of deterministic 40-char hex keys for OGVP7M01 entries."""
-    n = ogvp_v7_count(meta_bytes)
-    return [ogvp_v7_key(i) for i in range(n)]
-
-
 def ordered_shas_for_pack(sha_to_path):
     """Return the exact sorted SHA-1 key order used as indices 0..N-1 by encode_ogg_pack."""
     return sorted(sha_to_path.keys())

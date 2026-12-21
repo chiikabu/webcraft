@@ -15,6 +15,7 @@ test("read debug and compressed engine declarations without executing page code"
 });
 
 const api=reader();
+const python = process.env.PYTHON || (process.platform === "win32" ? "python" : "python3");
 const cwd=fileURLToPath(new URL(".",import.meta.url));
 const script=String.raw`
 import io, sys, zipfile, struct
@@ -42,7 +43,7 @@ staged=pack(original)
 assert pack(original)==staged
 sys.stdout.buffer.write(struct.pack("<I",len(original))+original+staged)`;
 
-const output=execFileSync("python3",["-I","-c",script],{cwd});
+const output=execFileSync(python,["-I","-c",script],{cwd});
 const boundary=4+output.readUInt32LE();
 const zip=output.subarray(4,boundary);
 const bytes=output.subarray(boundary);
@@ -149,7 +150,7 @@ with zipfile.ZipFile(f,"w") as z:
     z.writestr("test/tiny.class",bytes.fromhex("cafebabe000000450001"))
 original=f.getvalue()
 sys.stdout.buffer.write(struct.pack("<I",len(original))+original+pack(original))`;
-const wideResult=execFileSync("python3",["-I","-c",wide],{cwd,maxBuffer:8*1024*1024});
+const wideResult=execFileSync(python,["-I","-c",wide],{cwd,maxBuffer:8*1024*1024});
 const cut=4+wideResult.readUInt32LE();
 const widePack=wideResult.subarray(cut);
 

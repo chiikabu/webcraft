@@ -483,8 +483,10 @@ final class WebGpuCommandEncoder implements CommandEncoderBackend {
 
 	@Override
 	public void clearColorAndDepthTextures(GpuTexture colorTexture, Vector4fc clearColor, GpuTexture depthTexture, double clearDepth) {
+		if (colorTexture.isClosed() || depthTexture.isClosed()) {
+			return;
+		}
 		if (!passOpen && colorTexture instanceof WebGpuTexture color && depthTexture instanceof WebGpuTexture depth
-			&& !color.isClosed() && !depth.isClosed()
 			&& color.getMipLevels() == 1 && color.getDepthOrLayers() == 1
 			&& depth.getMipLevels() == 1 && depth.getDepthOrLayers() == 1) {
 			deferColorClear(color, clearColor);
@@ -512,7 +514,18 @@ final class WebGpuCommandEncoder implements CommandEncoderBackend {
 		GpuTexture colorTexture, Vector4fc clearColor, GpuTexture depthTexture, double clearDepth, int regionX, int regionY, int regionWidth, int regionHeight,
 		int mipLevel
 	) {
+		if (colorTexture.isClosed() || depthTexture.isClosed()) {
+			return;
+		}
 		if (colorTexture instanceof WebGpuTexture tex && depthTexture instanceof WebGpuTexture depth) {
+			if (mipLevel == 0 && regionX == 0 && regionY == 0
+					&& tex.getMipLevels() == 1 && depth.getMipLevels() == 1
+					&& tex.getDepthOrLayers() == 1 && depth.getDepthOrLayers() == 1
+					&& regionWidth == tex.getWidth(0) && regionHeight == tex.getHeight(0)
+					&& regionWidth == depth.getWidth(0) && regionHeight == depth.getHeight(0)) {
+				clearColorAndDepthTextures(tex, clearColor, depth, clearDepth);
+				return;
+			}
 			flushPendingClear(tex);
 			flushPendingClear(depth);
 			tex.lastUsedFrame = frameIndex;
@@ -593,8 +606,9 @@ final class WebGpuCommandEncoder implements CommandEncoderBackend {
 			WebGpuDevice.upload(dst, to, src.shadow, so, len);
 			return;
 		}
-		if (dst.shadow != null || dst.cpu != 0) {
-			WebGpuDevice.warnOnce("copyToBuffer from a buffer without a mirror leaves the destination mirror stale");
+		if (dst.mirrored()) {
+			// Every valid COPY_SRC has an authoritative mirror before its initial upload.
+			throw new IllegalStateException("Cannot copy an unmirrored source into a CPU-visible buffer");
 		}
 		if (src.handle != null && dst.handle != null && (so & 3) == 0 && (to & 3) == 0 && (len & 3) == 0) {
 			if (src.coalesceWrites && src.isDirty()) {
@@ -1271,6 +1285,10 @@ final class WebGpuRenderPass implements RenderPassBackend {
 		final int id;
 		int[] parts;
 		int partsLen;
+		long key;
+		GroupCache cache;
+		BindGroup older;
+		BindGroup newer;
 
 		BindGroup(JSObject group, List<GpuBuffer> buffers, List<WebGpuTextureView> views, List<WebGpuSampler> samplers) {
 			this.group = group;
@@ -1285,9 +1303,9 @@ final class WebGpuRenderPass implements RenderPassBackend {
 		int verifiedSampGen = -1;
 
 		boolean alive() {
-			boolean bufChanged = buffers.length > 0 && verifiedBufGen != WebGpuIds.closeGenBuffer;
-			boolean viewChanged = views.length > 0 && verifiedViewGen != WebGpuIds.closeGenView;
-			boolean sampChanged = samplers.length > 0 && verifiedSampGen != WebGpuIds.closeGenSampler;
+			boolean bufChanged = buffers.length > 0 && verifiedBufGen != WebGpuIds.bufferRevision;
+			boolean viewChanged = views.length > 0 && verifiedViewGen != WebGpuIds.viewRevision;
+			boolean sampChanged = samplers.length > 0 && verifiedSampGen != WebGpuIds.samplerRevision;
 			if (!bufChanged && !viewChanged && !sampChanged) {
 				return true;
 			}
@@ -1301,7 +1319,7 @@ final class WebGpuRenderPass implements RenderPassBackend {
 						return false;
 					}
 				}
-				verifiedBufGen = WebGpuIds.closeGenBuffer;
+				verifiedBufGen = WebGpuIds.bufferRevision;
 			}
 			if (viewChanged) {
 				for (int i = 0, n = views.length; i < n; i++) {
@@ -1309,7 +1327,7 @@ final class WebGpuRenderPass implements RenderPassBackend {
 						return false;
 					}
 				}
-				verifiedViewGen = WebGpuIds.closeGenView;
+				verifiedViewGen = WebGpuIds.viewRevision;
 			}
 			if (sampChanged) {
 				for (int i = 0, n = samplers.length; i < n; i++) {
@@ -1317,9 +1335,65 @@ final class WebGpuRenderPass implements RenderPassBackend {
 						return false;
 					}
 				}
-				verifiedSampGen = WebGpuIds.closeGenSampler;
+				verifiedSampGen = WebGpuIds.samplerRevision;
 			}
 			return true;
+		}
+	}
+
+	// One LRU per variant, reachable through its last group. No global references survive
+	// Variant.clearGroups(), and no map iterator is retained across insertions or rehashes.
+	private static final class GroupCache {
+		private static final int LIMIT = 2048;
+		private static final int CHECKS_PER_FRAME = 16;
+		private BindGroup oldest;
+		private BindGroup newest;
+		private BindGroup cursor;
+		private int checkedFrame = -1;
+		private int generation = WebGpuIds.closeGeneration;
+		private int remaining;
+
+		private void unlink(BindGroup group) {
+			if (cursor == group) cursor = group.newer;
+			if (group.older == null) oldest = group.newer;
+			else group.older.newer = group.newer;
+			if (group.newer == null) newest = group.older;
+			else group.newer.older = group.older;
+		}
+
+		void touch(BindGroup group) {
+			if (group == newest) return;
+			if (group.cache != null) unlink(group);
+			group.cache = this;
+			group.older = newest;
+			group.newer = null;
+			if (newest == null) oldest = group;
+			else newest.newer = group;
+			newest = group;
+		}
+
+		void remove(WebGpuPipeline.Variant v, BindGroup group) {
+			unlink(group);
+			v.groups.remove(group.key);
+			if (v.lastGroup == group) {
+				v.lastGroup = null;
+				v.lastPartsLen = 0;
+			}
+			WebGpuNatives.dropLater(group.id);
+		}
+
+		void prune(WebGpuPipeline.Variant v, int frame) {
+			if (checkedFrame == frame) return;
+			checkedFrame = frame;
+			if (generation != WebGpuIds.closeGeneration) {
+				generation = WebGpuIds.closeGeneration;
+				remaining = v.groups.size();
+			}
+			for (int i = 0; i < CHECKS_PER_FRAME && remaining > 0 && oldest != null; i++, remaining--) {
+				BindGroup group = cursor == null ? oldest : cursor;
+				cursor = group.newer;
+				if (!group.alive()) remove(v, group);
+			}
 		}
 	}
 
@@ -2507,6 +2581,8 @@ final class WebGpuRenderPass implements RenderPassBackend {
 				}
 			}
 		}
+		GroupCache cache = v.lastGroup == null ? new GroupCache() : v.lastGroup.cache;
+		cache.prune(v, encoder.frameIndex);
 		BindGroup group = v.lastGroup;
 		if (group != null && group.alive() && v.lastPartsLen == n && sameParts(parts, v.lastParts, n)) {
 			setBindGroup(group, dyn);
@@ -2522,13 +2598,15 @@ final class WebGpuRenderPass implements RenderPassBackend {
 			group = buildGroup(v);
 			group.parts = java.util.Arrays.copyOf(parts, n);
 			group.partsLen = n;
-			if (v.groups.size() > 2048) {
-				v.clearGroups();
-			} else if (replaced != null) {
-				WebGpuNatives.dropLater(replaced.id);
+			group.key = h;
+			if (replaced != null) {
+				cache.remove(v, replaced);
+			} else if (v.groups.size() >= GroupCache.LIMIT) {
+				cache.remove(v, cache.oldest);
 			}
 			v.groups.put(h, group);
 		}
+		cache.touch(group);
 		if (v.lastParts == null || v.lastParts.length < n) {
 			v.lastParts = new int[Math.max(n, 16)];
 		}

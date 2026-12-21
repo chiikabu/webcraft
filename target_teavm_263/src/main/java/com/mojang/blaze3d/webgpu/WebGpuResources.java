@@ -24,9 +24,14 @@ import org.teavm.jso.JSObject;
 final class WebGpuIds {
 	private static int next = 1;
 	static int closeGeneration;
-	static int closeGenBuffer;
-	static int closeGenView;
-	static int closeGenSampler;
+	// Variant.needsPrune watches these three signals for synchronous full-map sweeps.
+	// The encoder now owns incremental pruning. Keep the per-hit revisions independent.
+	static final int closeGenBuffer = 0;
+	static final int closeGenView = 0;
+	static final int closeGenSampler = 0;
+	static int bufferRevision;
+	static int viewRevision;
+	static int samplerRevision;
 	static int packCloseGeneration;
 
 	static int next() {
@@ -78,7 +83,7 @@ final class WebGpuTexture extends BaseGpuTexture {
 			pendingClear = false;
 			if (boundInGroup) {
 				WebGpuIds.closeGeneration++;
-				WebGpuIds.closeGenView++;
+				WebGpuIds.viewRevision++;
 			}
 			if (boundInPackGroup) {
 				WebGpuIds.packCloseGeneration++;
@@ -136,7 +141,7 @@ final class WebGpuTextureView extends BaseGpuTextureView {
 			attachmentHandle = null;
 			if (boundInGroup) {
 				WebGpuIds.closeGeneration++;
-				WebGpuIds.closeGenView++;
+				WebGpuIds.viewRevision++;
 			}
 			if (boundInPackGroup) {
 				WebGpuIds.packCloseGeneration++;
@@ -306,6 +311,17 @@ final class WebGpuBuffer extends BaseGpuBuffer {
 		this.owned = owned;
 		this.shadow = shadow;
 		this.coalesceWrites = coalesceWrites;
+		// The device already mirrors MAP_READ, coalesced writes and non-geometry COPY_SRC.
+		// Geometry copies can also feed a synchronous CPU map. Capture their very first write.
+		if (owned && !coalesceWrites && shadow == null && (usage & GpuBuffer.USAGE_COPY_SRC) != 0
+				&& (usage & (GpuBuffer.USAGE_VERTEX | GpuBuffer.USAGE_INDEX)) != 0
+				&& (usage & GpuBuffer.USAGE_MAP_READ) == 0) {
+			if (org.lwjgl.system.MemoryUtil.LINEAR) {
+				mirror();
+			} else {
+				shadow();
+			}
+		}
 	}
 
 	boolean isDirty() {
@@ -589,7 +605,7 @@ final class WebGpuBuffer extends BaseGpuBuffer {
 			}
 			if (boundInGroup) {
 				WebGpuIds.closeGeneration++;
-				WebGpuIds.closeGenBuffer++;
+				WebGpuIds.bufferRevision++;
 			}
 			if (boundInPackGroup) {
 				WebGpuIds.packCloseGeneration++;
@@ -687,11 +703,19 @@ final class WebGpuBuffer extends BaseGpuBuffer {
 				);
 			}
 			long tmp = org.lwjgl.system.MemoryUtil.nmemAlloc(len);
+			boolean[] freed = {false};
 			return new GpuBufferSlice.MappedView(cachedSlice(offset, length), org.lwjgl.system.MemoryUtil.memByteBuffer(tmp, len), () -> {
-				if (!closed && handle != null) {
-					WebGpuDevice.uploadLinear(this, off, tmp, len);
+				if (freed[0]) {
+					return;
 				}
-				org.lwjgl.system.MemoryUtil.nmemFree(tmp);
+				freed[0] = true;
+				try {
+					if (!closed && handle != null) {
+						WebGpuDevice.uploadLinear(this, off, tmp, len);
+					}
+				} finally {
+					org.lwjgl.system.MemoryUtil.nmemFree(tmp);
+				}
 			});
 		}
 		if (shadow != null) {
@@ -822,7 +846,7 @@ final class WebGpuSampler implements GpuSampler {
 			closed = true;
 			if (boundInGroup) {
 				WebGpuIds.closeGeneration++;
-				WebGpuIds.closeGenSampler++;
+				WebGpuIds.samplerRevision++;
 			}
 			if (boundInPackGroup) {
 				WebGpuIds.packCloseGeneration++;

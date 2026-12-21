@@ -41,10 +41,11 @@ import urllib.parse
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB = os.path.join(ROOT, "site")
 STAGE_CACHE = os.path.join(ROOT, "build", "stage-cache")
-MC_OBJECTS = os.path.join(os.path.expanduser("~"), "AppData", "Roaming", ".minecraft", "assets", "objects")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from buildlib import artifacts, io_utils
+from buildlib import artifacts, io_utils, tools
 from minecraft_xz import format_experiments_help, parse_experiments
+MC_OBJECTS = os.path.join(tools.default_minecraft_dir(), "assets", "objects")
+ENCODINGS = ((".br", "br"), (".zst", "zstd"), (".gz", "gzip"))
 COMPRESSIBLE = re.compile(r"\.(wasm|js|json|css|html|txt|teadbg|wgsl|pack|snbt03|uhex03)$")
 LINK = re.compile(r"^(?P<prefix>/(?:.*/)?)(?P<kind>play|r)/(?P<id>[^/?#]+)/?$")
 OBJECT_RE = re.compile(r"^/objects/([0-9a-f]{2})/([0-9a-f]{40})$")
@@ -274,39 +275,37 @@ _AUDIO_LOCKS = {}
 def _transcode_cached_sfx(sha, web_dir, spec, ffmpeg, staged_audio_tag=None):
     cache_dir = os.path.join(STAGE_CACHE, "exp-audio-" + spec["profile"])
     cfile = os.path.join(cache_dir, sha + spec["ext"])
-    if os.path.isfile(cfile):
-        try:
-            with open(cfile, "rb") as handle:
-                head = handle.read(16)
-            if spec["valid"](head):
-                return cfile
-        except OSError:
-            pass
-    src = os.path.join(web_dir, "objects", sha[:2], sha)
-    if not os.path.isfile(src):
-        src = os.path.join(MC_OBJECTS, sha[:2], sha)
-    if not os.path.isfile(src):
-        return None
-    if staged_audio_tag is None or staged_audio_tag == spec["tag"]:
-        try:
-            with open(src, "rb") as handle:
-                shead = handle.read(16)
-            if spec["valid"](shead):
-                # Already in target experimental audio format (e.g., site staged with matching --experiment);
-                # serve directly even when ffmpeg is not installed.
-                return src
-        except OSError:
-            pass
-    if not ffmpeg:
-        return None
     with _AUDIO_LOCKS_GUARD:
         lock = _AUDIO_LOCKS.get(sha)
         if lock is None:
             lock = threading.Lock()
             _AUDIO_LOCKS[sha] = lock
     with lock:
-        if os.path.isfile(cfile):
-            return cfile
+        src = os.path.join(web_dir, "objects", sha[:2], sha)
+        if not os.path.isfile(src):
+            src = os.path.join(MC_OBJECTS, sha[:2], sha)
+        try:
+            with open(cfile, "rb") as handle:
+                fresh = (not os.path.isfile(src)
+                         or os.fstat(handle.fileno()).st_mtime_ns >= os.stat(src).st_mtime_ns)
+                if fresh and spec["valid"](handle.read(16)):
+                    return cfile
+        except OSError:
+            pass
+        if not os.path.isfile(src):
+            return None
+        if staged_audio_tag is None or staged_audio_tag == spec["tag"]:
+            try:
+                with open(src, "rb") as handle:
+                    shead = handle.read(16)
+                if spec["valid"](shead):
+                    # Already in target experimental audio format (e.g., site staged with matching --experiment);
+                    # serve directly even when ffmpeg is not installed.
+                    return src
+            except OSError:
+                pass
+        if not ffmpeg:
+            return None
         os.makedirs(cache_dir, exist_ok=True)
         with tempfile.NamedTemporaryFile(suffix=spec["ext"], delete=False) as tf:
             tmp_p = tf.name
@@ -414,20 +413,20 @@ def compression_plan(suffix, quality=11):
     raise ValueError("unknown compression: " + suffix)
 
 
-def compress_cached(data, suffix, plan, cache_dir, *, report=False):
+def compress_cached(data, suffix, plan, cache_dir, *, report=False, digest=None):
     pack, options = plan
     if pack is None:
         return None
     if cache_dir is None:
         return pack(data)
     entry = artifacts.Entry(cache_dir, "http" + suffix, [
-        io_utils.bytes_sha256(data), artifacts.sources(__file__), options,
+        digest or io_utils.bytes_sha256(data), artifacts.sources(__file__), options,
     ])
     return entry.blob(lambda: pack(data), report=report)
 
 
 def precompress(web, brotli_quality=11, max_workers=None, *, cache_dir=None, seeded=(), only=None):
-    packers = [(suffix, compression_plan(suffix, brotli_quality)) for suffix in (".gz", ".br", ".zst")]
+    packers = [(suffix, compression_plan(suffix, brotli_quality)) for suffix, _ in ENCODINGS]
     root_abs = os.path.abspath(web)
     skip_root_meta = {"sounds.json", "pipelines.json", "version.json"}
     jobs = []
@@ -448,35 +447,67 @@ def precompress(web, brotli_quality=11, max_workers=None, *, cache_dir=None, see
                 continue
             if st.st_size < 1024:
                 continue
-            for suffix, plan in packers:
-                out = path + suffix
-                if plan[0] is None or (is_root and name + suffix in seeded):
-                    continue
-                jobs.append((st.st_size, path, suffix, out, plan))
+            formats = [(suffix, plan) for suffix, plan in packers
+                       if plan[0] is not None and not (is_root and name + suffix in seeded)]
+            if formats:
+                jobs.append((st.st_size, path, formats))
     if not jobs:
         return
-    # Largest files first so multi-second wasm jobs start immediately across cores.
-    jobs.sort(key=lambda item: (-item[0], item[1], item[2]))
-    workers = max_workers or min(len(jobs), max(2, min(os.cpu_count() or 4, 8)))
+    jobs.sort(key=lambda job: (-job[0], job[1]))
+    workers = max_workers or min(sum(len(job[2]) for job in jobs), max(2, min(os.cpu_count() or 4, 8)))
 
-    def run_job(job):
-        _, path, suffix, out, plan = job
-        with open(path, "rb") as handle:
-            data = handle.read()
-        packed = compress_cached(data, suffix, plan, cache_dir, report=os.path.relpath(out, web))
+    def encode(path, data, digest, suffix, plan):
+        out = path + suffix
+        packed = compress_cached(data, suffix, plan, cache_dir, report=os.path.relpath(out, web), digest=digest)
         io_utils.write_bytes_atomic(out, packed)
         if cache_dir is None:
             print("  %-60s %8.1f MB -> %6.1f MB %s" % (
                 os.path.relpath(path, web), len(data) / 1e6, len(packed) / 1e6, suffix), flush=True)
 
-    if workers <= 1:
-        for job in jobs:
-            run_job(job)
-    else:
-        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-            futures = [pool.submit(run_job, job) for job in jobs]
-            for fut in futures:
-                fut.result()
+    # Share one immutable snapshot across codecs. Bound the queued snapshots
+    # without serializing a large file's Brotli, gzip and Zstd work.
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+        pending = set()
+        for _, path, formats in jobs:
+            if len(pending) >= workers:
+                done, pending = concurrent.futures.wait(pending, return_when=concurrent.futures.FIRST_COMPLETED)
+                for future in done:
+                    future.result()
+            with open(path, "rb") as handle:
+                data = handle.read()
+            digest = io_utils.bytes_sha256(data) if cache_dir is not None else None
+            for suffix, plan in formats:
+                pending.add(pool.submit(encode, path, data, digest, suffix, plan))
+        for future in pending:
+            future.result()
+
+
+def _encoded_sibling(local, accepted, *, shard=False):
+    try:
+        raw = os.stat(local)
+    except FileNotFoundError:
+        if not shard:
+            return None
+        raw = None
+    except OSError:
+        return None
+    if raw and not stat.S_ISREG(raw.st_mode):
+        return None
+    for suffix, encoding in ENCODINGS:
+        if encoding not in accepted:
+            continue
+        packed = local + suffix
+        try:
+            st = os.stat(packed)
+        except OSError:
+            continue
+        if not stat.S_ISREG(st.st_mode):
+            continue
+        if raw and (st.st_mtime_ns < raw.st_mtime_ns or (not shard and st.st_size >= raw.st_size)):
+            continue
+        return packed, encoding, st, (raw or st).st_mtime
+    return None
+
 
 def link_meta(page, kind, ident, origin, prefix):
     ident = urllib.parse.unquote(ident)[:200]
@@ -568,11 +599,11 @@ def _get_cached_index(index_path):
     with open(index_path, "rb") as handle:
         raw = handle.read()
     siblings = {}
-    for suffix, enc in ((".br", "br"), (".zst", "zstd"), (".gz", "gzip")):
+    for suffix, enc in ENCODINGS:
         sib = index_path + suffix
         try:
             sst = os.stat(sib)
-            if stat.S_ISREG(sst.st_mode) and sst.st_mtime >= st.st_mtime and sst.st_size < len(raw):
+            if stat.S_ISREG(sst.st_mode) and sst.st_mtime_ns >= st.st_mtime_ns and sst.st_size < len(raw):
                 with open(sib, "rb") as sh:
                     siblings[enc] = sh.read()
         except OSError:
@@ -633,17 +664,13 @@ def _get_index_variant(entry, link, origin, experiments):
 
 def _select_variant_body(variant, accepted):
     raw = variant["raw"]
-    best = None
     with _INDEX_CACHE_LOCK:
-        for enc in ("br", "zstd", "gzip"):
-            if enc in accepted and enc in variant["encoded"]:
-                blob = variant["encoded"][enc]
+        for _, enc in ENCODINGS:
+            if enc in accepted:
+                blob = variant["encoded"].get(enc)
                 if blob is not None and len(blob) < len(raw):
-                    if best is None or len(blob) < len(best[0]):
-                        best = (blob, enc)
-    if best is not None:
-        return best
-    for enc in ("br", "gzip", "zstd"):
+                    return blob, enc
+    for _, enc in ENCODINGS:
         if enc not in accepted:
             continue
         blob = _compress_index_variant(raw, enc)
@@ -660,6 +687,7 @@ def _select_variant_body(variant, accepted):
 
 class Handler(http.server.SimpleHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    quiet = False
     origin = None
     experiments = ()
     audio_spec = None
@@ -1027,11 +1055,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if not os.path.isfile(local):
             return False
         accepted = self._accepted_encodings()
-        has_native_shard = (
-            ("zstd" in accepted and os.path.isfile(os.path.join(WEB, "assets.bin.zst")))
-            or ("br" in accepted and os.path.isfile(os.path.join(WEB, "assets.bin.br")))
-            or ("gzip" in accepted and os.path.isfile(os.path.join(WEB, "assets.bin.gz")))
-        )
+        has_native_shard = _encoded_sibling(os.path.join(WEB, "assets.bin"), accepted, shard=True)
         if not has_native_shard:
             return False
         try:
@@ -1067,65 +1091,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def send_encoded(self, path, head_only=False):
         local = self.translate_path(path)
-        if path in ("/assets.bin", "/assets_index.json", "/structures.bin", "/structures_index.json"):
-            accepted = self._accepted_encodings()
-            chosen = None
-            for suffix, enc_name in ((".zst", "zstd"), (".br", "br"), (".gz", "gzip")):
-                if enc_name in accepted:
-                    cand = local + suffix
-                    if os.path.isfile(cand):
-                        chosen = (cand, enc_name)
-                        break
-            if chosen is not None:
-                packed, enc_name = chosen
-                st = os.stat(packed)
-                etag = self._etag(st, enc_name)
-                stamp = email.utils.formatdate(st.st_mtime, usegmt=True)
-                inm = self.headers.get("If-None-Match")
-                if self._if_none_match(etag) or (not inm and self.headers.get("If-Modified-Since") == stamp):
-                    self.send_response(304)
-                    self.send_header("ETag", etag)
-                    self.send_header("Last-Modified", stamp)
-                    self.send_header("Vary", "Accept-Encoding")
-                    self.end_headers()
-                    return True
-                self.send_response(200)
-                self.send_header("Content-Type", self.guess_type(local))
-                self.send_header("Content-Encoding", enc_name)
-                self.send_header("Vary", "Accept-Encoding")
-                self.send_header("Content-Length", str(st.st_size))
-                self.send_header("Last-Modified", stamp)
-                self.send_header("ETag", etag)
-                self.end_headers()
-                if not head_only:
-                    self._stream_file(packed)
-                return True
-        if not COMPRESSIBLE.search(local):
+        shard = path in ("/assets.bin", "/assets_index.json", "/structures.bin", "/structures_index.json")
+        if not shard and not COMPRESSIBLE.search(local):
             return False
-        try:
-            local_st = os.stat(local)
-        except OSError:
+        chosen = _encoded_sibling(local, self._accepted_encodings(), shard=shard)
+        if not chosen:
             return False
-        if not stat.S_ISREG(local_st.st_mode):
-            return False
-        accepted = self._accepted_encodings()
-        local_mtime = local_st.st_mtime
-        best = None
-        for suffix, encoding in ((".br", "br"), (".zst", "zstd"), (".gz", "gzip")):
-            if encoding not in accepted:
-                continue
-            packed = local + suffix
-            try:
-                st = os.stat(packed)
-            except OSError:
-                continue
-            if not stat.S_ISREG(st.st_mode) or st.st_mtime < local_mtime or st.st_size >= local_st.st_size:
-                continue
-            if best is None or st.st_size < best[0]:
-                best = (st.st_size, encoding, packed, st)
-        if best is None:
-            return False
-        _, encoding, packed, st = best
+        packed, encoding, st, local_mtime = chosen
         etag = self._etag(st, encoding)
         stamp = email.utils.formatdate(local_mtime, usegmt=True)
         inm = self.headers.get("If-None-Match")
@@ -1149,7 +1121,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return True
 
     def log_message(self, fmt, *args):
-        if "--quiet" not in sys.argv:
+        if not self.quiet:
             super().log_message(fmt, *args)
 
 class QuietThreadingHTTPServer(http.server.ThreadingHTTPServer):
@@ -1187,6 +1159,7 @@ def main():
         print(format_experiments_help())
         return 0
     WEB = os.path.abspath(args.web)
+    Handler.quiet = args.quiet
     if args.precompress:
         precompress(WEB, args.brotli_quality, cache_dir=STAGE_CACHE)
         return 0

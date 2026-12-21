@@ -90,7 +90,6 @@ from minecraft_xz import (
     xutf3_xml_decode,
     xutf3_xml_encode,
 )
-from build_xz_decoder import build as build_decoder
 import asset_pack as ap
 import encode_relays
 from ogvp_v7 import encode_ogg_pack, ordered_shas_for_pack, OGVP_V7_JS_DECODER
@@ -105,7 +104,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(REPO, "site")
 STAGE_CACHE = os.path.join(REPO, "build", "stage-cache")
 OFFLINE_CACHE = os.path.join(REPO, "build", "offline-cache")
-MC_OBJECTS = os.path.join(os.path.expanduser("~"), "AppData", "Roaming", ".minecraft", "assets", "objects")
+MC_OBJECTS = os.path.join(tools.default_minecraft_dir(), "assets", "objects")
 DEFAULT_ZIG = os.environ.get("ZIG", "")
 MESH_WORKER_SPAWN = 'new Worker(new URL("minecraft-web-mesh-worker.js", location.href))'
 MESH_WORKER_RE = re.compile(r'new Worker\(\s*new URL\(\s*["\']minecraft-web-mesh-worker\.js["\']\s*,\s*location\.href\s*\)\s*\)')
@@ -357,7 +356,7 @@ def _opt_compact_png(data):
     """Opt-in --experiment compact-textures: 64-color quantize large non-font/non-colormap PNGs."""
     h = sha256(data)
     cpath = os.path.join(STAGE_CACHE, "tex-compact-v2-%s.png" % h)
-    if os.path.isfile(cpath):
+    if OFFLINE_CACHE and os.path.isfile(cpath):
         try:
             cached = read(cpath)
             if cached[:8] == b"\x89PNG\r\n\x1a\n":
@@ -378,7 +377,8 @@ def _opt_compact_png(data):
         q_png = buf.getvalue()
         if len(q_png) < len(data):
             cand, _ = _opt_png(q_png)
-            _cache_write_atomic(cpath, cand)
+            if OFFLINE_CACHE:
+                _cache_write_atomic(cpath, cand)
             return cand, True
     except Exception:
         pass
@@ -410,7 +410,7 @@ def pack_panorama_webp(pano_map, compact=False):
         tag = "pano-compact-v1" if compact else "pano-lossless-v1"
         cpath = os.path.join(STAGE_CACHE, "%s-%s.webp" % (tag, h))
         webp = None
-        if os.path.isfile(cpath):
+        if OFFLINE_CACHE and os.path.isfile(cpath):
             try:
                 cand = read(cpath)
                 if cand[:4] == b"RIFF" and cand[8:12] == b"WEBP":
@@ -439,7 +439,8 @@ def pack_panorama_webp(pano_map, compact=False):
                 check_im = Image.open(io.BytesIO(webp)).convert("RGB")
                 if check_im.size != im.size or check_im.tobytes() != im.tobytes():
                     raise ValueError("lossless WebP pixel mismatch on " + path)
-            _cache_write_atomic(cpath, webp)
+            if OFFLINE_CACHE:
+                _cache_write_atomic(cpath, webp)
         else:
             chk = Image.open(io.BytesIO(webp))
             w, ht = chk.size
@@ -1049,7 +1050,7 @@ def pack_structures_snbt(raw_bin, raw_idx_bytes):
         raise ValueError("SNBT02 round trip verification failed")
     return packed, ok_cnt, fb_cnt
 
-def _transcode_sfx_opus(sfx_paths, audio_mode, staged_audio_tag=None):
+def _transcode_sfx_opus(sfx_paths, audio_mode, staged_audio_tag=None, *, use_cache=True):
     """Opt-in --experiment super-compressed-audio / ultra-audio / aac-audio: ffmpeg transcode with disk cache."""
     ffmpeg = _find_ffmpeg()
     if audio_mode == "ultra-audio":
@@ -1073,7 +1074,8 @@ def _transcode_sfx_opus(sfx_paths, audio_mode, staged_audio_tag=None):
                    "-compression_level", "10", "-application", "audio", "-f", "webm"]
         valid_fn = lambda d: d[:4] == b"\x1a\x45\xdf\xa3"
     cache_dir = os.path.join(STAGE_CACHE, "exp-audio-" + profile)
-    os.makedirs(cache_dir, exist_ok=True)
+    if use_cache:
+        os.makedirs(cache_dir, exist_ok=True)
     items = sorted(sfx_paths.items())
 
     def _one(pair):
@@ -1087,7 +1089,7 @@ def _transcode_sfx_opus(sfx_paths, audio_mode, staged_audio_tag=None):
             except OSError:
                 pass
         cfile = os.path.join(cache_dir, sha + ext)
-        if os.path.isfile(cfile):
+        if use_cache and os.path.isfile(cfile):
             try:
                 data = read(cfile)
                 if valid_fn(data):
@@ -1108,7 +1110,8 @@ def _transcode_sfx_opus(sfx_paths, audio_mode, staged_audio_tag=None):
             data = read(tmp_p)
             if not valid_fn(data):
                 raise RuntimeError("ffmpeg output for %s is not valid %s" % (sha, codec_label))
-            _cache_write_atomic(cfile, data)
+            if use_cache:
+                _cache_write_atomic(cfile, data)
             return sha, data, False
         finally:
             try:
@@ -1299,7 +1302,7 @@ def object_pack(sounds_mode, use_ogvp=True, zig="zig", experiments=(), staged_au
     sfx_idx, sfx_concat, sfx_shas, sfx_profile = b"", b"", [], ""
     if exp_audio_paths:
         sfx_idx, sfx_concat, sfx_shas, sfx_profile = _transcode_sfx_opus(
-            exp_audio_paths, audio_exp, staged_audio_tag=staged_audio_tag)
+            exp_audio_paths, audio_exp, staged_audio_tag=staged_audio_tag, use_cache=use_cache)
     elif raw_sfx_blobs:
         items = sorted(raw_sfx_blobs.items())
         idx_out = bytearray(b"SFXIDX01")
@@ -2387,18 +2390,6 @@ window.__minecraftBootMain = async function (__ctx) {
 			for (var j = 0; j < part.length; j++) { out[n++] = part.charCodeAt(j); }
 		}
 		return out.subarray(0, n);
-	}
-	function idle() {
-		return new Promise(function (r) {
-			if (typeof requestAnimationFrame === "function") { requestAnimationFrame(function () { setTimeout(r, 0); }); }
-			setTimeout(r, 100); // hidden tabs pause animation frames
-		});
-	}
-	function getCacheKey() {
-		var metaEl = document.querySelector('meta[name="minecraft-cache-key"]');
-		if (metaEl && metaEl.content) { return metaEl.content; }
-		var buildEl = document.querySelector('meta[name="minecraft-build"]');
-		return buildEl && buildEl.content ? buildEl.content : "";
 	}
 	function isWasmMagic(b) {
 		return b && b.length >= 8 && b[0] === 0 && b[1] === 97 && b[2] === 115 && b[3] === 109;
@@ -4455,28 +4446,71 @@ def load_prebuilt_decoder(path):
     wasm, _, _ = _extract_loader_from_doc(doc, path)
     return wasm
 
+def _display_path(path):
+    try:
+        return os.path.relpath(path, REPO)
+    except ValueError:  # Different Windows drives.
+        return path
+
+
+def _archive_labels(archive, variant, experiments):
+    slug = format_experiment_slug(experiments)
+    tag = variant + "-" + slug if slug else variant
+    wasm_sha = archive["meta"]["wasmSha256"]
+    build_tag = "%s offline, engine %s, %s" % (archive["version"], wasm_sha[:12], tag)
+    if "rest_packed" not in archive:
+        return build_tag, "%s_%s" % (wasm_sha, tag)
+    digest = hashlib.sha256(archive["rest_packed"])
+    digest.update(archive.get("ppmd_packed", b""))
+    digest.update(archive.get("limg_packed", b""))
+    return build_tag, "%s_%s_%s" % (wasm_sha[:32], digest.hexdigest()[:16], tag)
+
+
+def _reuse_metadata(doc, meta_bytes, streams):
+    # Page labels alone cannot establish which sound variant or engine is packed.
+    if not meta_bytes:
+        raise ValueError("reused archive is missing packed metadata")
+    meta = ap.unpack_meta_v2(meta_bytes)
+    version = json.loads(text(os.path.join(SRC, "version.json")))["id"]
+    if not isinstance(meta, dict) or meta.get("version") != version:
+        raise ValueError("reused archive version does not match the staged site")
+    variant = next((key for key, mode in VARIANTS.items() if meta.get("sounds") == mode), None)
+    digest = meta.get("wasmSha256")
+    if not variant or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+        raise ValueError("reused archive has invalid variant or engine metadata")
+    if meta.get("profile", "extreme") not in ("fast", "extreme"):
+        raise ValueError("reused archive has an unknown profile")
+    experiments = parse_experiments(meta.get("experiments"))
+    streams.update(version=version, meta=meta, variant=variant, experiments=experiments)
+    build_tag, cache_key = _archive_labels(streams, variant, experiments)
+    build = re.search(r'<meta\s+name="minecraft-build"\s+content="([^"]*)"', doc)
+    cache = re.search(r'<meta\s+name="minecraft-cache-key"\s+content="([^"]*)"', doc)
+    exp = re.search(r'<meta\s+name="webcraft-experiments"\s+content="([^"]*)"', doc)
+    if (not build or build[1] != build_tag or (cache and cache[1] != cache_key)
+            or parse_experiments(exp[1] if exp else ()) != experiments):
+        raise ValueError("reused archive variant or metadata differs from its page")
+    app_version = io_utils.read_stamp(Path(SRC) / "webcraft-version.json").get("version")
+    app = re.search(r'<meta\s+name="webcraft-version"\s+content="([^"]*)"', doc)
+    if app_version and (not app or app[1] != app_version):
+        raise ValueError("reused archive Webcraft version differs from the staged site")
+    wasm_path = os.path.join(SRC, "wasm-gc", "classes263.wasm")
+    if os.path.isfile(wasm_path):
+        wasm, _ = strip_custom_sections(read(wasm_path))
+        if meta.get("profile") != "fast":
+            wasm, _ = sort_declarative_elem(wasm)
+        if sha256(wasm) != digest:
+            raise ValueError("reused archive engine differs from staged classes263.wasm")
+    return streams
+
+
 def load_archive_from_bundle(path, verify_archive=False):
-    """Reuse the verified XZ archive(s) + WASM XZ decoder from an existing offline bundle (<2s rebuild)."""
+    """Reuse packed streams only after checking the embedded manifest against the page and site."""
     started = time.time()
     _check_index_html()
     doc = _read_bundle_text(path)
+    if 'id="p-engine"' in doc:
+        raise ValueError("rebuild the archive for a bundle containing a mod engine")
     loader_wasm, loader_b64, boot_loader_js = _extract_loader_from_doc(doc, path)
-
-    version = json.loads(text(os.path.join(SRC, "version.json")))["id"]
-    wasm_sha = ""
-    inferred_variant = "silent"
-    meta_match = re.search(r'<meta\s+name="minecraft-build"\s+content="([^"]+)"', doc)
-    if meta_match:
-        build_match = re.match(r'^(\S+)\s+offline,\s+engine\s+([0-9a-f]+),\s+(\S+)$', meta_match.group(1).strip())
-        if build_match:
-            version = build_match.group(1)
-            wasm_sha = build_match.group(2)
-            inferred_variant = build_match.group(3).split("-exp-", 1)[0]
-    cache_match = re.search(r'<meta\s+name="minecraft-cache-key"\s+content="([0-9a-f]+)(?:_[0-9a-f]+)?_([^"_]+)"', doc)
-    if cache_match:
-        if len(cache_match.group(1)) >= len(wasm_sha):
-            wasm_sha = cache_match.group(1)
-        inferred_variant = cache_match.group(2).split("-exp-", 1)[0]
 
     wasm_body, wasm_enc = _extract_script_payload_with_enc(doc, "p-wasm")
     rest_body, rest_enc = _extract_script_payload_with_enc(doc, "p-rest")
@@ -4487,39 +4521,17 @@ def load_archive_from_bundle(path, verify_archive=False):
         r_raw, _ = _check_container_header(rest_packed, "p-rest in " + path)
         ppmd_body, ppmd_enc = _extract_script_payload_with_enc(doc, "p-ppmd")
         ppmd_packed = _decode_payload_text(ppmd_body, ppmd_enc) if ppmd_body is not None else None
-        meta = {"version": version, "wasmSha256": wasm_sha}
+        meta_bytes = unpack_container(rest_packed).get("meta")
         if verify_archive:
             unpack_container(wasm_packed)
-            rest_entries = unpack_container(rest_packed)
-            meta_bytes = rest_entries.get("meta")
-            if ppmd_packed is not None:
-                ppmd_entries = unpack_ppmd7_pack(ppmd_packed)
-                if meta_bytes is None:
-                    meta_bytes = ppmd_entries.get("meta")
-            if meta_bytes is not None:
-                meta = json.loads(meta_bytes.decode("utf-8")) if meta_bytes[:1] == b"{" else ap.unpack_meta_v2(meta_bytes)
-                version = meta.get("version", version)
-                wasm_sha = meta.get("wasmSha256", wasm_sha)
-        else:
-            wasm_path = os.path.join(SRC, "wasm-gc", "classes263.wasm")
-            if os.path.isfile(wasm_path):
-                cur_sha = sha256(read(wasm_path))
-                if wasm_sha and not cur_sha.startswith(wasm_sha):
-                    print("warning: staged classes263.wasm (%s) differs from reused archive (%s)" % (
-                        cur_sha[:12], wasm_sha[:12]), flush=True)
-                elif not wasm_sha:
-                    meta["wasmSha256"] = cur_sha
+        if ppmd_packed is not None and (verify_archive or meta_bytes is None):
+            ppmd_entries = unpack_ppmd7_pack(ppmd_packed)
+            if meta_bytes is None:
+                meta_bytes = ppmd_entries.get("meta")
         print("[reuse] loaded 2-stream archive from %s (loader %d B, wasm %.1f MB + rest %.1f MB -> %.1f MB raw) in %.2fs" % (
-            os.path.relpath(path, REPO), len(loader_wasm), len(wasm_packed) / 1e6, len(rest_packed) / 1e6,
+            _display_path(path), len(loader_wasm), len(wasm_packed) / 1e6, len(rest_packed) / 1e6,
             (w_raw + r_raw) / 1e6, time.time() - started), flush=True)
-        out = {"version": version, "meta": meta, "wasm_packed": wasm_packed, "rest_packed": rest_packed,
-               "loader": loader_b64, "variant": inferred_variant}
-        if "__minecraftUnpackWsc05" in doc or "__minecraftUnpackWsc05" in boot_loader_js or meta.get("wsc") == "v5":
-            out["wasm_format"] = "wsc05"
-        elif "__minecraftUnpackWsc04" in doc or "__minecraftUnpackWsc04" in boot_loader_js or meta.get("wsc") == "v4":
-            out["wasm_format"] = "wsc04"
-        elif "__minecraftUnpackWsc03" in doc or "__minecraftUnpackWsc03" in boot_loader_js or meta.get("wsc") == "v3":
-            out["wasm_format"] = "wsc03"
+        out = {"wasm_packed": wasm_packed, "rest_packed": rest_packed, "loader": loader_b64}
         if wasm_enc in ("b64", "uutf4", "uutf", "b122", "xutf", "xutf2", "xutf3"):
             out["wasm_" + wasm_enc] = wasm_body
         if rest_enc in ("b64", "uutf4", "uutf", "b122", "xutf", "xutf2", "xutf3"):
@@ -4543,9 +4555,19 @@ def load_archive_from_bundle(path, verify_archive=False):
             out["langs_packed"] = _decode_payload_text(lang_body, lang_enc)
             if lang_enc in ("b64", "uutf4", "uutf", "b122", "xutf", "xutf2", "xutf3"):
                 out["langs_" + lang_enc] = lang_body
-        exp_match = re.search(r'<meta\s+name="webcraft-experiments"\s+content="([^"]*)"', doc)
-        if exp_match and exp_match.group(1).strip():
-            out["experiments"] = tuple(x.strip() for x in exp_match.group(1).split(",") if x.strip())
+        _reuse_metadata(doc, meta_bytes, out)
+        meta = out["meta"]
+        if bool(meta.get("hasLangs")) != bool(out.get("langs_packed")):
+            raise ValueError("reused archive language stream differs from metadata")
+        has_sfx = bool(out.get("sfx_packed"))
+        if has_sfx != bool(meta.get("sfxMode") or meta.get("ogvp")) or (has_sfx and meta["sounds"] == "none"):
+            raise ValueError("reused archive sound stream differs from metadata")
+        if "__minecraftUnpackWsc05" in doc or "__minecraftUnpackWsc05" in boot_loader_js or meta.get("wsc") == "v5":
+            out["wasm_format"] = "wsc05"
+        elif "__minecraftUnpackWsc04" in doc or "__minecraftUnpackWsc04" in boot_loader_js or meta.get("wsc") == "v4":
+            out["wasm_format"] = "wsc04"
+        elif "__minecraftUnpackWsc03" in doc or "__minecraftUnpackWsc03" in boot_loader_js or meta.get("wsc") == "v3":
+            out["wasm_format"] = "wsc03"
         return out
 
     # Legacy single-stream bundle reuse
@@ -4554,17 +4576,12 @@ def load_archive_from_bundle(path, verify_archive=False):
         raise ValueError("neither p-wasm/p-rest nor p-xz found in %s" % path)
     packed_bytes = _decode_payload_text(xz_body, xz_enc)
     raw_size, _ = _check_container_header(packed_bytes, "p-xz in " + path)
-    meta = {"version": version, "wasmSha256": wasm_sha}
-    if verify_archive:
-        entries = unpack_container(packed_bytes)
-        meta = json.loads(entries["meta"].decode("utf-8"))
-        version = meta.get("version", version)
-        wasm_sha = meta.get("wasmSha256", wasm_sha)
+    out = _reuse_metadata(doc, unpack_container(packed_bytes).get("meta"),
+                          {"xz": xz_body, "xz_enc": xz_enc, "loader": loader_b64})
     print("[reuse] loaded legacy archive from %s (loader %d B, container %.1f MB -> %.1f MB raw) in %.2fs" % (
-        os.path.relpath(path, REPO), len(loader_wasm), len(packed_bytes) / 1e6, raw_size / 1e6,
+        _display_path(path), len(loader_wasm), len(packed_bytes) / 1e6, raw_size / 1e6,
         time.time() - started), flush=True)
-    return {"version": version, "meta": meta, "xz": xz_body, "xz_enc": xz_enc, "loader": loader_b64,
-            "variant": inferred_variant}
+    return out
 
 def _archive_timestamp():
     # For reproducible release builds keep the clock out of the rest
@@ -4651,7 +4668,7 @@ def _pack_langs_cached(lang_blobs, en_us_bytes, shared_cache, profile, xz_preset
     def pack():
         return offline_lang.pack_langs_container(
             lang_blobs, en_us_bytes, compression=comp, preset=preset, extreme=False,
-            deflate_level=9 if comp == "deflate-raw" else preset)
+            deflate_level=preset)
 
     def verify(fields):
         decoded = offline_lang.unpack_langs_d01(offline_lang.unpack_langs_container(fields["data"]))
@@ -4762,7 +4779,7 @@ def _pack_xz(name, entries, preset, extreme, prefer_7z=False):
                       validate=verify, report=True)
 
 
-def _extreme_assets(sounds_mode, compact_textures, english_only, xz_preset, xz_extreme, zig):
+def _extreme_assets(compact_textures, english_only, xz_preset, xz_extreme, zig):
     raw_assets = gzip.decompress(read(os.path.join(SRC, "assets.bin.gz")))
     raw_index = gzip.decompress(read(os.path.join(SRC, "assets_index.json.gz")))
     spans_map = _decode_index_spans(json.loads(raw_index.decode("utf-8")))
@@ -4893,8 +4910,8 @@ def _extreme_assets(sounds_mode, compact_textures, english_only, xz_preset, xz_e
                 "en_us_bytes": en_us_bytes,
             }
             st = av2["stats"]
-            print("[%s] OPT V2 lossless (LIMG06+UHEX03): raw %.1f MB -> pngp02 %.2f MB + nonpng %.2f MB + snbt03 %.2f MB [%d ok/%d fb] + aidx02 %.2f MB | p-limg %.2f MB (pano_l6 %.2f + png_limg %.2f [%d L4/%d L6] + uhex03 %.2f)" % (
-                sounds_mode, raw_assets_len / 1e6, len(av2["assets_pngp02"]) / 1e6, len(av2["assets_nonpng"]) / 1e6,
+            print("[assets] OPT V2 lossless (LIMG06+UHEX03): raw %.1f MB -> pngp02 %.2f MB + nonpng %.2f MB + snbt03 %.2f MB [%d ok/%d fb] + aidx02 %.2f MB | p-limg %.2f MB (pano_l6 %.2f + png_limg %.2f [%d L4/%d L6] + uhex03 %.2f)" % (
+                raw_assets_len / 1e6, len(av2["assets_pngp02"]) / 1e6, len(av2["assets_nonpng"]) / 1e6,
                 len(struct_snbt) / 1e6, struct_ok, struct_fb, len(av2["index_bin"]) / 1e6,
                 len(limg_packed) / 1e6, len(pano_limg) / 1e6, len(png_limg) / 1e6,
                 st.get("png_limg04", st["png_limg"]), st.get("png_limg06", 0),
@@ -4923,12 +4940,38 @@ def _extreme_assets(sounds_mode, compact_textures, english_only, xz_preset, xz_e
                 "raw_assets_len": raw_assets_len,
                 "en_us_bytes": en_us_bytes,
             }
-            print("[%s] OPT compact-textures: assets %.1f MB -> %.1f MB (+ snbt03 %.2f MB [%d ok/%d fb], pano_webp %.2f MB, uhex03 %.2f MB, compact_png=%d)" % (
-                sounds_mode, raw_assets_len / 1e6, len(assets) / 1e6, len(struct_snbt) / 1e6, struct_ok, struct_fb,
+            print("[assets] OPT compact-textures: assets %.1f MB -> %.1f MB (+ snbt03 %.2f MB [%d ok/%d fb], pano_webp %.2f MB, uhex03 %.2f MB, compact_png=%d)" % (
+                raw_assets_len / 1e6, len(assets) / 1e6, len(struct_snbt) / 1e6, struct_ok, struct_fb,
                 len(pano_webp) / 1e6, len(uhex03_buf) / 1e6, opt_counts["compact_png"]), flush=True)
         return a_cache
 
     return entry.get(pack, report=True)
+
+
+def _packed_net_js(relays_file, auto_relays, shared_cache):
+    key = ("js_net", relays_file, auto_relays)
+    if shared_cache is not None and key in shared_cache:
+        return shared_cache[key]
+    source = _resolve_net_js(relays_file=relays_file, auto_relays=auto_relays)
+    data = _maybe_minify_js_bytes(source.encode("utf-8"))
+    if shared_cache is not None:
+        shared_cache[key] = data
+    return data
+
+
+def _packed_sounds_json(sounds_mode):
+    raw = read(os.path.join(SRC, "sounds.json"))
+    if sounds_mode != "none":
+        return _opt_json(raw)[0].decode("utf-8")
+    try:
+        events = json.loads(raw)
+    except ValueError:
+        return "{}"
+    if not isinstance(events, dict):
+        return "{}"
+    subtitles = {key: {"sounds": [], "subtitle": event["subtitle"]}
+                 for key, event in events.items() if isinstance(event, dict) and event.get("subtitle")}
+    return json.dumps(subtitles, sort_keys=True, separators=(",", ":"))
 
 
 def build_archive(sounds_mode, xz_preset, xz_extreme, zig, shaderpacks_dir=None, prebuilt_decoder=None,
@@ -5001,6 +5044,7 @@ def build_archive(sounds_mode, xz_preset, xz_extreme, zig, shaderpacks_dir=None,
             elif english_only:
                 kept = {k: [off, length] for k, (off, length) in sorted(spans_map.items()) if k not in UNIFONT_PATHS}
                 raw_index = json.dumps(kept, separators=(",", ":")).encode("utf-8")
+            en_us_bytes = _extract_en_us_bytes(raw_assets, spans_map)
             if compact_textures:
                 raw_assets, raw_index_obj, _ = optimize_assets_bundle(
                     raw_assets, raw_index, compact_textures=True,
@@ -5024,14 +5068,14 @@ def build_archive(sounds_mode, xz_preset, xz_extreme, zig, shaderpacks_dir=None,
                 "has_wgsl": has_wgsl,
                 "struct_bin": struct_bin,
                 "struct_idx": struct_idx,
-                "en_us_bytes": _extract_en_us_bytes(raw_assets, spans_map),
+                "en_us_bytes": en_us_bytes,
             }
             if shared_cache is not None:
                 shared_cache["assets_fast"] = a_fast
 
         op = object_pack(
             sounds_mode, use_ogvp=False, zig=zig, experiments=experiments,
-            staged_audio_tag=staged_audio_tag, fast_raw_sfx=True,
+            staged_audio_tag=staged_audio_tag, fast_raw_sfx=True, use_cache=bool(OFFLINE_CACHE),
         )
         objects = op["objects"]
         sha_map = op["sha_map"]
@@ -5048,24 +5092,7 @@ def build_archive(sounds_mode, xz_preset, xz_extreme, zig, shaderpacks_dir=None,
 
         version_raw = text(os.path.join(SRC, "version.json"))
         version = json.loads(version_raw)["id"]
-        def _fast_subtitles(raw_text):
-            try:
-                events = json.loads(raw_text)
-            except Exception:
-                return "{}"
-            if not isinstance(events, dict):
-                return "{}"
-            slim = {}
-            for event_id, entry in events.items():
-                if isinstance(entry, dict) and entry.get("subtitle"):
-                    slim[event_id] = {"sounds": [], "subtitle": entry["subtitle"]}
-            return json.dumps(slim, sort_keys=True, separators=(",", ":"))
-        raw_sounds_json = text(os.path.join(SRC, "sounds.json"))
-        if sounds_mode == "none":
-            packed_sounds_json = _fast_subtitles(raw_sounds_json)
-        else:
-            opt_sounds_bytes, _ = _opt_json(raw_sounds_json.encode("utf-8"))
-            packed_sounds_json = opt_sounds_bytes.decode("utf-8")
+        packed_sounds_json = _packed_sounds_json(sounds_mode)
         opt_version_bytes, _ = _opt_json(version_raw.encode("utf-8"))
         files = {
             "lang_index.json": json.dumps(languages, separators=(",", ":")),
@@ -5120,14 +5147,7 @@ def build_archive(sounds_mode, xz_preset, xz_extreme, zig, shaderpacks_dir=None,
             rest_entries["structures_index"] = a_fast["struct_idx"]
         for entry_key, filename in PACKED_SCRIPTS:
             if entry_key == "js_net":
-                if shared_cache is not None and "js_net" in shared_cache:
-                    rest_entries[entry_key] = shared_cache["js_net"]
-                else:
-                    net_src = _resolve_net_js(relays_file=relays_file, auto_relays=auto_relays)
-                    net_bytes = _maybe_minify_js_bytes(net_src.encode("utf-8"))
-                    rest_entries[entry_key] = net_bytes
-                    if shared_cache is not None:
-                        shared_cache["js_net"] = net_bytes
+                rest_entries[entry_key] = _packed_net_js(relays_file, auto_relays, shared_cache)
                 continue
             script_path = os.path.join(SRC, filename)
             if os.path.isfile(script_path):
@@ -5169,7 +5189,8 @@ def build_archive(sounds_mode, xz_preset, xz_extreme, zig, shaderpacks_dir=None,
             if shared_cache is not None and "loader_wasm" in shared_cache:
                 loader_wasm = shared_cache["loader_wasm"]
             else:
-                loader_wasm = load_prebuilt_decoder(prebuilt_decoder) if prebuilt_decoder else build_decoder(zig)
+                loader_wasm = (load_prebuilt_decoder(prebuilt_decoder) if prebuilt_decoder
+                               else build_xz_decoder.cached(zig, STAGE_CACHE if OFFLINE_CACHE else None))
                 if shared_cache is not None:
                     shared_cache["loader_wasm"] = loader_wasm
 
@@ -5239,7 +5260,7 @@ def build_archive(sounds_mode, xz_preset, xz_extreme, zig, shaderpacks_dir=None,
         common = shared_cache.get(common_key) if shared_cache is not None and finish_pool else None
         if common is None:
             wasm_job = pool.submit(_pack_wasm, wasm, xz_preset, xz_extreme, zig, OFFLINE_CACHE, wasm_sha)
-            assets_job = pool.submit(_extreme_assets, sounds_mode, compact_textures, english_only,
+            assets_job = pool.submit(_extreme_assets, compact_textures, english_only,
                                      xz_preset, xz_extreme, zig)
             loader_wasm = (load_prebuilt_decoder(prebuilt_decoder) if prebuilt_decoder
                            else build_xz_decoder.cached(zig, STAGE_CACHE if OFFLINE_CACHE else None))
@@ -5272,25 +5293,7 @@ def build_archive(sounds_mode, xz_preset, xz_extreme, zig, shaderpacks_dir=None,
 
     version_raw = text(os.path.join(SRC, "version.json"))
     version = json.loads(version_raw)["id"]
-    def _subtitle_only_sounds_json(raw_text):
-        try:
-            events = json.loads(raw_text)
-        except Exception:
-            return "{}"
-        if not isinstance(events, dict):
-            return "{}"
-        slim = {}
-        for event_id, entry in events.items():
-            if isinstance(entry, dict) and entry.get("subtitle"):
-                slim[event_id] = {"sounds": [], "subtitle": entry["subtitle"]}
-        return json.dumps(slim, sort_keys=True, separators=(",", ":"))
-
-    raw_sounds_json = text(os.path.join(SRC, "sounds.json"))
-    if sounds_mode == "none":
-        packed_sounds_json = _subtitle_only_sounds_json(raw_sounds_json)
-    else:
-        opt_sounds_bytes, _ = _opt_json(raw_sounds_json.encode("utf-8"))
-        packed_sounds_json = opt_sounds_bytes.decode("utf-8")
+    packed_sounds_json = _packed_sounds_json(sounds_mode)
     opt_version_bytes, _ = _opt_json(version_raw.encode("utf-8"))
     files = {
         "lang_index.json": json.dumps(languages, separators=(",", ":")),
@@ -5372,14 +5375,7 @@ def build_archive(sounds_mode, xz_preset, xz_extreme, zig, shaderpacks_dir=None,
     hoisted_wasms = []
     for entry_key, filename in PACKED_SCRIPTS:
         if entry_key == "js_net":
-            if shared_cache is not None and "js_net" in shared_cache:
-                js_entries[entry_key] = shared_cache["js_net"]
-            else:
-                net_src = _resolve_net_js(relays_file=relays_file, auto_relays=auto_relays)
-                net_bytes = _maybe_minify_js_bytes(net_src.encode("utf-8"))
-                js_entries[entry_key] = net_bytes
-                if shared_cache is not None:
-                    shared_cache["js_net"] = net_bytes
+            js_entries[entry_key] = _packed_net_js(relays_file, auto_relays, shared_cache)
             continue
         script_path = os.path.join(SRC, filename)
         if os.path.isfile(script_path):
@@ -5547,7 +5543,7 @@ def _minify_css(css):
 
 def _minify_net_js(source):
     node_bin = _find_node()
-    uglify_bin = os.path.join(REPO, "build", "teavm", "source", "core", "node_modules", "uglify-js", "bin", "uglifyjs")
+    uglify_bin = ap.DEFAULT_UGLIFY
     if not node_bin or not os.path.isfile(uglify_bin):
         return source
     had_strict = ('"use strict"' in source) or ("'use strict'" in source)
@@ -5564,7 +5560,8 @@ def _minify_net_js(source):
             )
             if proc.returncode != 0 or not os.path.isfile(out_path):
                 return source
-            minified = open(out_path, encoding="utf-8").read()
+            with open(out_path, encoding="utf-8") as handle:
+                minified = handle.read()
             if not minified or re.search(r"</script|<!--|\]\]>", minified, re.I):
                 return source
             if had_strict and '"use strict"' not in minified and "'use strict'" not in minified:
@@ -5727,6 +5724,33 @@ def _strip_legacy_wsc01_decoder(source):
         flags=re.S,
     )
 
+def _collect_mod_engine(site):
+    root = Path(site)
+    index = (root / "index.html").read_text(encoding="utf-8")
+    parts = offline_engine._descriptor(index)
+    runtime = "wasm-gc/classes263.wasm-runtime.js"
+    if not parts or parts.get("runtime") == runtime:
+        return offline_engine.collect(root)
+    if parts.get("runtime") != runtime + "?v=" + io_utils.file_sha256(root / runtime)[:12]:
+        raise ValueError("Stale or mismatched mod engine runtime")
+
+    # The legacy collector accepts only the literal runtime path. Give it a
+    # private view with that one verified tag removed, retaining all its checks.
+    parts["runtime"] = runtime
+    with tempfile.TemporaryDirectory(prefix="offline-engine-") as tmp:
+        view = Path(tmp)
+        (view / "index.html").write_text("window.__minecraftEngineParts=" + json.dumps(parts), encoding="utf-8")
+        for filename in (*offline_engine._FILES.values(), offline_engine._FILES["wasm"] + ".gz"):
+            if (root / filename).is_file():
+                dest = view / filename
+                dest.parent.mkdir(exist_ok=True)
+                try:
+                    os.link(root / filename, dest)
+                except OSError:
+                    shutil.copyfile(root / filename, dest)
+        return offline_engine.collect(view)
+
+
 def page_parts(relays_file=None, auto_relays=True):
     scripts = []
     # Install minecraft-web-auth-vault.js FIRST in <head> before any other script snapshots browser globals.
@@ -5749,7 +5773,7 @@ def page_parts(relays_file=None, auto_relays=True):
             raise ValueError("%s missing from %s: stage the site first" % (required, SRC))
     return {
         "css": text(os.path.join(SRC, "minecraft-web.css")),
-        "mod_engine": offline_engine.collect(SRC),
+        "mod_engine": _collect_mod_engine(SRC),
         "scripts": scripts,
         "logo": _logo_data_uri(os.path.join(SRC, "boot-logo.png")),
         "icon": data_uri(os.path.join(SRC, "favicon.png"), "image/png"),
@@ -5808,14 +5832,7 @@ def render(fmt, parts, archive, variant, html_encoding="uutf4", xml_encoding="xu
     xml = fmt != "html"
     use_win1252 = (fmt == "html" and html_encoding == "win1252")
     active_exps = tuple(experiments) if experiments else tuple(archive.get("experiments") or ())
-    exp_slug = format_experiment_slug(active_exps)
-    wasm_sha = archive["meta"]["wasmSha256"]
-    rest_sha = sha256(
-        archive["rest_packed"] + archive.get("ppmd_packed", b"") + archive.get("limg_packed", b"")
-    )[:16] if "rest_packed" in archive else ""
-    var_tag = "%s-%s" % (variant, exp_slug) if exp_slug else variant
-    build_tag = "%s offline, engine %s, %s" % (archive["version"], wasm_sha[:12], var_tag)
-    cache_key = "%s_%s_%s" % (wasm_sha[:32], rest_sha, var_tag) if rest_sha else "%s_%s" % (wasm_sha, var_tag)
+    build_tag, cache_key = _archive_labels(archive, variant, active_exps)
 
     def script(source, name, attrs="", preminified=False):
         if not preminified:
@@ -6052,24 +6069,25 @@ def check_xml(path):
 
 @artifacts.tool_session()
 def main():
-    global SRC, OFFLINE_CACHE
-    original = SRC, OFFLINE_CACHE
+    global SRC, OFFLINE_CACHE, MC_OBJECTS
+    original = SRC, OFFLINE_CACHE, MC_OBJECTS
     try:
         return _main()
     finally:
-        SRC, OFFLINE_CACHE = original
+        SRC, OFFLINE_CACHE, MC_OBJECTS = original
 
 
 def _main():
-    global SRC, OFFLINE_CACHE
+    global SRC, OFFLINE_CACHE, MC_OBJECTS
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--web", help="the staged site folder to pack (default: site)")
+    parser.add_argument("--minecraft-dir", help="launcher folder for fallback sound, language and lazy assets")
     parser.add_argument("--out-dir", default=os.path.join(REPO, "dist"))
     parser.add_argument("--out", metavar="FILE",
                         help="write a single output file to this exact path (requires one format and one variant)")
     parser.add_argument("--formats", nargs="+", choices=FORMATS, default=list(FORMATS))
     parser.add_argument("--variants", nargs="+", choices=sorted(VARIANTS), default=None)
-    parser.add_argument("--profile", choices=("fast", "extreme"), default="fast",
+    parser.add_argument("--profile", choices=("fast", "extreme"),
                         help="fast: native DecompressionStream('deflate-raw') + base64 + raw stored OGG SFX for max boot speed & lowest RAM (default); "
                              "extreme: smallest-file WSC05+PPMd7+XZ+LIMG06+UHEX03+SNBT03+OGVP-V7")
     parser.add_argument("--deflate-level", type=int, choices=range(1, 10), default=6,
@@ -6090,25 +6108,30 @@ def _main():
     parser.add_argument("--zig", default=DEFAULT_ZIG if os.path.isfile(DEFAULT_ZIG) else "zig")
     parser.add_argument("--prebuilt-decoder", metavar="PATH",
                         help="use a prebuilt XZ decoder .wasm or extract p-loader from an existing offline bundle instead of running zig")
-    parser.add_argument("--reuse-archive-from", metavar="BUNDLE",
-                        help="fast mode: reuse the XZ archive and decoder from an existing offline bundle while re-inlining the latest page scripts/CSS/BOOT")
+    parser.add_argument("--reuse-archive-from", "--reuse-archive", metavar="BUNDLE",
+                        help="reuse a compatible bundle's packed streams and decoder, including its relay settings")
     parser.add_argument("--verify-archive", action="store_true",
                         help="with --reuse-archive-from, fully decompress and verify the reused XZ archive before writing")
     parser.add_argument("--shaderpacks", metavar="DIR",
                         help="optionally bundle shader packs listed in DIR/packs.json (none bundled by default)")
     parser.add_argument("--no-shaderpacks", action="store_true",
                         help="do not bundle any shader packs (default)")
-    parser.add_argument("--relays", metavar="FILE", default=None,
+    parser.add_argument("--relays", "--relay-file", metavar="FILE", default=None,
                         help="bake obfuscated built-in relays from FILE into the offline bundle "
                              "(default: keep staged site relays or use local relay settings)")
     parser.add_argument("--no-relays", action="store_true",
                         help="exclude all built-in relay entries, including those from the staged site")
     args = parser.parse_args()
+    requested_profile = args.profile
+    args.profile = args.profile or "fast"
     if args.zig == "zig":
         args.zig = minecraft_xz._find_zig_for_uutf(args.zig) or args.zig
     if args.no_cache:
         OFFLINE_CACHE = None
     _MINIFY_CACHE.clear()
+    if args.reuse_archive_from and (args.no_relays or args.relays is not None):
+        parser.error("--reuse-archive-from cannot change packed relays. Rebuild without archive reuse "
+                     "when using --no-relays, --relays or --relay-file.")
     if args.no_relays and args.relays:
         parser.error("Choose either --relays or --no-relays")
     if args.list_experiments:
@@ -6118,6 +6141,8 @@ def _main():
         args.shaderpacks = None
     if args.web:
         SRC = os.path.abspath(args.web)
+    if args.minecraft_dir:
+        MC_OBJECTS = os.path.join(os.path.abspath(args.minecraft_dir), "assets", "objects")
     staged_exps = []
     shard_meta_path = os.path.join(SRC, "shard_meta.json")
     if os.path.isfile(shard_meta_path):
@@ -6156,13 +6181,19 @@ def _main():
             parser.error("--reuse-archive-from holds one archive; pass at most one --variants value")
         if args.out and len(args.formats) != 1:
             parser.error("--out requires exactly one format and one variant")
-        archive = load_archive_from_bundle(args.reuse_archive_from, verify_archive=args.verify_archive)
+        try:
+            archive = load_archive_from_bundle(args.reuse_archive_from, verify_archive=args.verify_archive)
+        except ValueError as err:
+            parser.error(str(err))
+        if args.variants and args.variants[0] != archive["variant"]:
+            parser.error("--variants does not match the reused archive")
+        if experiments and experiments != archive["experiments"]:
+            parser.error("--experiment or staged experiments differ from the reused archive")
+        if requested_profile and requested_profile != archive["meta"].get("profile", "extreme"):
+            parser.error("--profile does not match the reused archive")
         if args.prebuilt_decoder:
             archive["loader"] = base64.b64encode(load_prebuilt_decoder(args.prebuilt_decoder)).decode("ascii")
-        if experiments:
-            archive["experiments"] = experiments
-        variants = args.variants if args.variants is not None else [archive.get("variant") or "silent"]
-        archive_iter = [(variants[0], archive)]
+        archive_iter = [(archive["variant"], archive)]
     else:
         variants = args.variants if args.variants is not None else ["sound", "silent"]
         if args.out and (len(variants) != 1 or len(args.formats) != 1):
@@ -6217,7 +6248,7 @@ def _main():
                     tmp.write_text(document, encoding="utf-8", newline="\n")
                 if fmt != "html":
                     check_xml(tmp)
-            print("wrote %s (%.1f MB)" % (os.path.relpath(out, REPO), os.path.getsize(out) / 1e6), flush=True)
+            print("wrote %s (%.1f MB)" % (_display_path(out), os.path.getsize(out) / 1e6), flush=True)
     return 0
 
 if __name__ == "__main__":

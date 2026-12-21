@@ -603,8 +603,9 @@ def main():
                 notes.append("stripped %s (%.1f KB)" % (
                     ",".join(n for n, _ in dropped), sum(sz for _, sz in dropped) / 1000.0))
         if sort_elem:
-            result, nseg = sort_declarative_elem(result)
-            if nseg and result != data:
+            before_sort = result
+            result, nseg = sort_declarative_elem(before_sort)
+            if nseg and result != before_sort:
                 notes.append("sorted %d declarative elem" % nseg)
         if not args.no_canon:
             canon_res, _ = canonicalize_wasm(result, return_funcmap=True)

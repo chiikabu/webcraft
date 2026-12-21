@@ -32,6 +32,7 @@ public final class WebWorkerLifecycle {
 	private static WebLifecycleMsg.OpenSpec current;
 
 	private static boolean stopping;
+	private static String stopFailure;
 
 	private static LevelLoadTracker loadTracker;
 
@@ -350,6 +351,14 @@ public final class WebWorkerLifecycle {
 	}
 
 	public static void requestOpen(final WebLifecycleMsg.OpenSpec spec) {
+		if (net.minecraft.client.web.mods.WebMods.isReloading() || stopping) {
+			return;
+		}
+		if (stopFailure != null) {
+			// Finish persisting the previous world before allowing a new session.
+			requestStop();
+			return;
+		}
 		if (WebWorkerNet.hasFailed()) {
 			System.out.println("[26.3-web] cannot open a singleplayer world: server worker failed");
 			queuedOpen = null;
@@ -420,16 +429,32 @@ public final class WebWorkerLifecycle {
 		if (stopping) {
 			return;
 		}
+		stopFailure = null;
 		stopping = true;
+		pending = null;
 		open = false;
 		pauseSent = -1;
 		loadTracker = null;
 		System.out.println("[26.3-web] ?worker: asking the worker to save and stop");
-		post(WebLifecycleMsg.encodeSimple(WebLifecycleMsg.STOP));
+		if (pipe == null) {
+			onFatal("The server worker is unavailable. The world save could not be confirmed.");
+			return;
+		}
+		try {
+			post(WebLifecycleMsg.encodeSimple(WebLifecycleMsg.STOP));
+		} catch (Throwable e) {
+			onFatal("Could not request a world save. " + e);
+		}
 	}
 
 	public static boolean active() {
-		return pending != null || open || stopping;
+		return pending != null || open || stopping || stopFailure != null;
+	}
+
+	/** Reload runs on a timer, independent of the GPU frame loop. */
+	public static String pollShutdown() {
+		WebWorkerNet.drainMessages();
+		return stopFailure;
 	}
 
 	public static boolean canPause() {
@@ -815,6 +840,9 @@ public final class WebWorkerLifecycle {
 	}
 
 	private static void onReady() {
+		if (stopping || stopFailure != null) {
+			return;
+		}
 		WebLifecycleMsg.OpenSpec spec = pending;
 		pending = null;
 		open = spec != null;
@@ -832,7 +860,13 @@ public final class WebWorkerLifecycle {
 	private static Screen afterStop;
 
 	private static void onStopped() {
+		if (!stopping) {
+			return;
+		}
+		stopFailure = null;
 		stopping = false;
+		pending = null;
+		open = false;
 		current = null;
 		loadTracker = null;
 		lanState = new WebLifecycleMsg.HostState();
@@ -843,13 +877,17 @@ public final class WebWorkerLifecycle {
 		Screen next = afterStop;
 		afterStop = null;
 		Minecraft minecraft = Minecraft.getInstance();
-		if (next != null && minecraft != null && minecraft.gui.screen() instanceof GenericMessageScreen) {
+		if (next != null && minecraft != null && !net.minecraft.client.web.mods.WebMods.isReloading()
+				&& minecraft.gui.screen() instanceof GenericMessageScreen) {
 			minecraft.setScreenAndShow(next);
 		}
 	}
 
 	private static void onFatal(final String message) {
 		workerModsRuntimeSent = false;
+		if (stopping || open) {
+			stopFailure = message == null ? "The server could not confirm the save." : message;
+		}
 		afterStop = null;
 		pending = null;
 		current = null;
@@ -861,6 +899,9 @@ public final class WebWorkerLifecycle {
 		WorldModProfile.clearActiveWorldProfile();
 		pauseSent = -1;
 		org.slf4j.LoggerFactory.getLogger("26.3-web").error("worker server failed: " + message);
+		if (net.minecraft.client.web.mods.WebMods.isReloading()) {
+			return;
+		}
 		Minecraft minecraft = Minecraft.getInstance();
 		if (minecraft != null) {
 			minecraft.gui.setScreen(new AlertScreen(

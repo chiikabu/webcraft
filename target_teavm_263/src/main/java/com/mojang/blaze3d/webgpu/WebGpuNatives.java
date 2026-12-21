@@ -64,10 +64,13 @@ public final class WebGpuNatives {
 	@JSBody(params = {}, script = "return !!window.__minecraftWebGpuDevice;")
 	static native boolean hasDevice();
 
-	@JSBody(params = {}, script =
+	@JSBody(params = {"earlyOnly"}, script =
 		"if (window.__minecraftWebGpuState) { return; }\n"
 		+ "var early = window.__minecraftEarlyWebGpu;\n"
-		+ "if (!early || typeof early.then !== 'function') { return; }\n"
+		+ "if (!early || typeof early.then !== 'function') {\n"
+		+ "  if (earlyOnly || !navigator.gpu || !navigator.gpu.requestAdapter) { return; }\n"
+		+ "  early = navigator.gpu.requestAdapter({powerPreference: 'high-performance'});\n"
+		+ "}\n"
 		+ "window.__minecraftWebGpuState = 'probing';\n"
 		+ "var t0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : 0;\n"
 		+ "function applyAdapter(adapter) {\n"
@@ -148,7 +151,11 @@ public final class WebGpuNatives {
 		+ "}).catch(function (e) {\n"
 		+ "  if (window.__minecraftWebGpuState === 'probing') { window.__minecraftWebGpuState = 'error: ' + e; }\n"
 		+ "});")
-	public static native void hookEarlyProbe();
+	static native void startProbe(boolean earlyOnly);
+
+	public static void hookEarlyProbe() {
+		startProbe(true);
+	}
 
 	@JSBody(params = {"fn", "timeoutMs"}, script =
 		"var cur = window.__minecraftWebGpuState || 'not-started';\n"

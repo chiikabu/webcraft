@@ -701,6 +701,18 @@ def pack_panorama_limg06(pano_map, zig=None, cache_dir=None, workers=6):
 # ==============================================================================
 # 2. GLSL Token-Exact Comment & Whitespace Stripper
 # ==============================================================================
+_GLSL_PUNCTUATION = frozenset(";,{}()[]?:*=<>!+-/%&|^~")
+_GLSL_JOINED = frozenset("++ -- // /* */ == != <= >= && || ^^ << >> += -= *= /= %= &= |= ^=".split())
+
+
+def _glsl_space(match):
+    line = match.string
+    left, right = line[match.start() - 1], line[match.end()]
+    if left + right in _GLSL_JOINED:
+        return " "
+    return "" if left in _GLSL_PUNCTUATION or right in _GLSL_PUNCTUATION else " "
+
+
 def strip_glsl_bytes(data):
     """100% token-exact GLSL comment & whitespace stripper preserving all # preprocessor directives."""
     text = data.decode("utf-8")
@@ -715,8 +727,7 @@ def strip_glsl_bytes(data):
         if s.startswith("#"):
             out.append("\n" + re.sub(r"[ \t]+", " ", s) + "\n")
         else:
-            s = re.sub(r"[ \t]+", " ", s)
-            s = re.sub(r"\s*([;,{}()\[\]?:\*=<>!+-/%&|^~])\s*", r"\1", s)
+            s = re.sub(r"\s+", _glsl_space, s)
             out.append(s + "\n")
     res = (re.sub(r"\n+", "\n", "".join(out)).strip() + "\n").encode("utf-8")
     return res if len(res) < len(data) else data
@@ -725,6 +736,19 @@ def strip_glsl_bytes(data):
 # ==============================================================================
 # 3. Assets V2: PNGP02 + LIMG04 Hybrid + LANG01 + Newline-JSON + GLSL + AIDX02
 # ==============================================================================
+def _png_baseline_sizes(inputs, workers):
+    # Palette and transparency bytes are part of the XZ input too.
+    unique = {}
+    digests = {}
+    for index, data in inputs:
+        digest = _sha256_hex(data)
+        unique.setdefault(digest, data)
+        digests[index] = digest
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        sizes = dict(zip(unique, pool.map(lambda data: len(_xz_est(data)), unique.values())))
+    return {index: sizes[digest] for index, digest in digests.items()}
+
+
 def _parse_png_chunks(blob):
     pos = 8
     ihdr = plte = trns = None
@@ -920,8 +944,7 @@ def pack_assets_v2(
             encoded = _limg04_encode_batch(batch_items, zig=zig, cache_dir=cache_dir, workers=workers)
             encoded_l6 = _limg06_encode_batch(batch_items_l6, zig=zig, cache_dir=cache_dir, workers=workers) if batch_items_l6 else {}
             encoded_l5 = _limg05_encode_batch(batch_items_l5, zig=zig, cache_dir=cache_dir, workers=workers) if batch_items_l5 else {}
-            with ThreadPoolExecutor(max_workers=workers) as pool:
-                solo_szs = dict(pool.map(lambda kv: (kv[0], len(_xz_est(kv[1]))), solo_inputs))
+            solo_szs = _png_baseline_sizes(solo_inputs, workers)
             for pi, lb4 in encoded.items():
                 lb6 = encoded_l6.get(pi)
                 lb5 = encoded_l5.get(pi)
@@ -1543,56 +1566,6 @@ def pack_unifont_uhex02(zip_map):
     if dec != orig_members:
         raise ValueError("UHEX02 byte-exact verification failed")
     return out
-
-
-def upgrade_uhex01_to_uhex02(uhex01):
-    """Convert an existing UHEX01 blob into 100% equivalent UHEX02."""
-    if uhex01[:6] != b"UHEX01":
-        raise ValueError("Invalid UHEX01 magic")
-    n_zips = uhex01[6]
-    up = 7
-    parsed_zips = []
-    for _ in range(n_zips):
-        apl = struct.unpack_from("<H", uhex01, up)[0]; up += 2
-        ap = uhex01[up:up + apl].decode("utf-8"); up += apl
-        nf = uhex01[up]; up += 1
-        files = []
-        for _ in range(nf):
-            kind = uhex01[up]; up += 1
-            fnl = struct.unpack_from("<H", uhex01, up)[0]; up += 2
-            fn = uhex01[up:up + fnl].decode("utf-8"); up += fnl
-            if kind == 0:
-                dl = struct.unpack_from("<I", uhex01, up)[0]; up += 4
-                files.append((0, fn, uhex01[up:up + dl])); up += dl
-            else:
-                flags = uhex01[up]; up += 1
-                nlines, lhdr, n16, n32 = struct.unpack_from("<IIII", uhex01, up); up += 16
-                hdr_b = uhex01[up:up + lhdr]; up += lhdr
-                g16_b = uhex01[up:up + n16 * 16]; up += n16 * 16
-                g32_b = uhex01[up:up + n32 * 32]; up += n32 * 32
-                lgoth = struct.unpack_from("<I", uhex01, up)[0]; up += 4
-                goth_b = uhex01[up:up + lgoth]; up += lgoth
-                ops = bytearray()
-                deltas = bytearray()
-                hp = 0
-                prev = -1
-                while hp < len(hdr_b):
-                    op = hdr_b[hp]; hp += 1
-                    ops.append(op)
-                    if op in (0, 1):
-                        prev += 1
-                    elif op in (2, 3):
-                        cp = struct.unpack_from("<I", hdr_b, hp)[0]; hp += 4
-                        deltas.extend(_uvar(cp - prev - 2))
-                        prev = cp
-                    else:
-                        cp = struct.unpack_from("<I", hdr_b, hp)[0]; hp += 4
-                        sl = hdr_b[hp]; hp += 1
-                        deltas.extend(_uvar(cp - prev - 1) + bytes([sl]))
-                        prev = cp
-                files.append((1, fn, (flags, nlines, bytes(ops), bytes(deltas), g16_b, g32_b, goth_b)))
-        parsed_zips.append((ap, files))
-    return _pack_uhex02_from_parsed(parsed_zips)
 
 
 def unpack_unifont_uhex02_members(buf):

@@ -38,8 +38,18 @@
 		return PIN_RE.test(s) ? s : "";
 	}
 
+	var cachedTable = T, entryCache = Object.create(null);
 	function unpackEntry(i) {
+		if (cachedTable !== T) { cachedTable = T; entryCache = Object.create(null); }
 		if (i < 0 || i >= T.length) { return null; }
+		var cached = entryCache[i];
+		if (!cached || cached.encoded !== T[i]) {
+			cached = entryCache[i] = { encoded: T[i], value: decodeEntry(i) };
+		}
+		return cached.value;
+	}
+
+	function decodeEntry(i) {
 		var raw = bytes(T[i]);
 		if (raw.length < 6) { return null; }
 		var nonce = u32(raw, 0);
@@ -679,19 +689,14 @@
 					});
 			});
 		} else {
-			var http = httpOrigin(real);
-			var get = function () {
-				return fetch(http + "/health", { cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", signal: sig })
-					.then(function (r) { return r.ok ? r.json() : null; });
-			};
-			p = get().then(function (first) {
-				if (!first) { return null; }
-				var t0 = performance.now();
-				return get().then(function (second) {
-					first.ms = Math.max(1, Math.round(performance.now() - t0));
-					return second || first;
-				}, function () { return first; }).then(function (v) { v.ms = first.ms; return v; });
-			});
+			var http = httpOrigin(real), start = performance.now();
+			p = fetch(http + "/health", { cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", signal: sig })
+				.then(function (r) { return r.ok ? r.json() : null; })
+				.then(function (health) {
+					if (!health || typeof health !== "object") { return null; }
+					health.ms = Math.max(1, Math.round(performance.now() - start));
+					return health;
+				});
 		}
 		return withTimeout(p, PROBE_MS).then(function (v) { if (!v && ctl) { try { ctl.abort(); } catch (e) {} } return v; });
 	}
@@ -1425,9 +1430,16 @@
 				}
 				parts = [];
 			}
+			function finish(reason, closeChannel) {
+				if (closed) { return; }
+				closed = true;
+				clearPartial();
+				if (closeChannel) { try { dc.close(); } catch (e) {} }
+				if (onClose) { onClose(reason); }
+			}
 			dc.onopen = function () { if (!closed && onOpen) { onOpen(); } };
-			dc.onclose = function () { if (!closed) { closed = true; clearPartial(); if (onClose) { onClose("P2P channel closed"); } } };
-			dc.onerror = function () { if (!closed) { closed = true; clearPartial(); if (onClose) { onClose("P2P channel error"); } } };
+			dc.onclose = function () { finish("P2P channel closed", false); };
+			dc.onerror = function () { finish("P2P channel error", true); };
 			dc.onmessage = function (ev) {
 				if (closed) { return; }
 				var u8 = new Uint8Array(ev.data);
@@ -1435,22 +1447,20 @@
 				var fin = (u8[0] & 1) !== 0;
 				var chunk = u8.subarray(1);
 				if (fin && parts.length === 0) {
-					if (chunk.length > maxFrameBytes) { try { dc.close(); } catch (e) {} return; }
+					if (chunk.length > maxFrameBytes) { finish("P2P frame too large", true); return; }
 					onMessage(chunk);
 					return;
 				}
 				if (parts.length >= MAX_CHUNKS_PER_FRAME
 						|| partBytes + chunk.length > maxFrameBytes
 						|| globalPartialBytes + chunk.length > MAX_GLOBAL_PARTIAL_BYTES) {
-					clearPartial();
-					try { dc.close(); } catch (e) {}
+					finish("P2P frame too large", true);
 					return;
 				}
 				if (parts.length === 0) {
 					partialTimer = setTimeout(function () {
 						if (!closed && parts.length > 0) {
-							clearPartial();
-							try { dc.close(); } catch (e) {}
+							finish("P2P frame timed out", true);
 						}
 					}, PARTIAL_FRAME_TIMEOUT_MS);
 				}
@@ -1468,8 +1478,7 @@
 				if (payload.length > maxFrameBytes) { return false; }
 				var curBuf = Number(dc.bufferedAmount) || 0;
 				if (curBuf + payload.length > MAX_P2P_BUFFERED_BYTES) {
-					clearPartial();
-					try { dc.close(); } catch (e) {}
+					finish("P2P send buffer full", true);
 					return false;
 				}
 				try {
@@ -1485,6 +1494,8 @@
 					}
 					return true;
 				} catch (e) {
+					// A sent prefix cannot be retracted or distinguished from the next frame.
+					finish("P2P channel send failed", true);
 					return false;
 				}
 			};
@@ -1588,6 +1599,7 @@
 					},
 					function () {
 						var wasOpen = !!hostPeers[streamId];
+						peer.dc = null;
 						closeHostPeer(streamId);
 						if (wasOpen && hostActive && hostOnWisp) {
 							var cf = makeWispHeader(0x04, streamId, new Uint8Array([0]));

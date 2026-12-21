@@ -443,29 +443,21 @@
 		}
 
 		var url = resolveWasmUrl();
-		compilePromise = fetch(url).then(function (resp) {
-			if (!resp || !resp.ok) {
-				throw new Error("Failed to fetch " + url + " (HTTP " + (resp ? resp.status : "?") + ")");
-			}
-			if (typeof WebAssembly.compileStreaming === "function") {
-				var fallbackResp = typeof resp.clone === "function" ? resp.clone() : null;
-				return WebAssembly.compileStreaming(resp).then(function (mod) {
-					if (fallbackResp && fallbackResp.body && typeof fallbackResp.body.cancel === "function") {
-						try { fallbackResp.body.cancel().catch(function () {}); } catch (eCancel) {}
-					}
-					fallbackResp = null;
-					return mod;
-				}, function (streamErr) {
-					if (!fallbackResp) { throw streamErr; }
-					var fr = fallbackResp;
-					fallbackResp = null;
-					return fr.arrayBuffer().then(function (buf) {
-						return WebAssembly.compile(buf);
-					});
-				});
-			}
-			return resp.arrayBuffer().then(function (buf) {
-				return WebAssembly.compile(buf);
+		function fetchModule() {
+			return fetch(url).then(function (resp) {
+				if (!resp || !resp.ok) {
+					throw new Error("Failed to fetch " + url + " (HTTP " + (resp ? resp.status : "?") + ")");
+				}
+				return resp;
+			});
+		}
+		function compileBytes(resp) {
+			return resp.arrayBuffer().then(function (buf) { return WebAssembly.compile(buf); });
+		}
+		compilePromise = fetchModule().then(function (resp) {
+			if (typeof WebAssembly.compileStreaming !== "function") { return compileBytes(resp); }
+			return WebAssembly.compileStreaming(resp).catch(function () {
+				return fetchModule().then(compileBytes);
 			});
 		}).then(function (mod) {
 			compiledModule = mod;
@@ -554,22 +546,10 @@
 			job.slot = slot;
 			try {
 				slot.w.postMessage({ type: "translate", seq: job.seq, vs: job.vs, fs: job.fs });
-				return;
 			} catch (e) {
-				slot.dead = true;
-				job.slot = null;
-				var alt = pickHealthyWorker();
-				if (alt) {
-					job.slot = alt;
-					try {
-						alt.w.postMessage({ type: "translate", seq: job.seq, vs: job.vs, fs: job.fs });
-						return;
-					} catch (eAlt) {
-						alt.dead = true;
-						job.slot = null;
-					}
-				}
+				handleWorkerFailure(slot, String(e));
 			}
+			return;
 		}
 		setTimeout(function () {
 			if (!inflight[job.seq]) { return; }

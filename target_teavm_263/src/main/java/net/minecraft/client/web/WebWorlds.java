@@ -4,6 +4,7 @@ package net.minecraft.client.web;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -42,7 +43,7 @@ public final class WebWorlds {
 	}
 
 	public static void install() {
-		installWorldInput(WebWorlds::acceptImport);
+		installWorldInput(WebWorlds::acceptImport, WebZipPack.MAX_ARCHIVE_BYTES);
 		SelectWorldScreen.importWorldOverride = WebWorlds::importWorld;
 		SelectWorldScreen.importWorldTitleOverride = Component.literal("Import World");
 		SelectWorldScreen.editWorldModsOverride = WebWorlds::openExistingWorldMods;
@@ -188,34 +189,73 @@ public final class WebWorlds {
 	private static void acceptImport(final String filename, final Int8Array data) {
 		byte[] archive = data.copyToJavaArray();
 		if (WebSaves.isSplit()) {
+			watchImport(filename, archive.length);
 			WebSavesIpc.request(WebSavesIpc.importRequest(filename, archive));
 			return;
 		}
 		String problem = importArchive(filename, archive);
 		if (problem != null) {
 			fail(problem);
+			showImportError(problem);
 			return;
 		}
 		refreshWorldList();
 	}
 
 	public static String importArchive(final String filename, final byte[] archive) {
-		Map<String, byte[]> entries = WebZipPack.unzip(archive);
+		String problem;
+		try {
+			problem = writeArchive(filename, readArchive(archive));
+		} catch (IOException e) {
+			problem = e.getMessage();
+			if (problem == null || problem.isEmpty()) {
+				problem = "Truncated world archive";
+			}
+		} catch (RuntimeException e) {
+			problem = "Invalid world archive or corrupt world data";
+		}
+		if (WebSaves.isSplit() && archive != null) {
+			reportImport(filename, archive.length, problem);
+		}
+		return problem;
+	}
+
+	/** Finish validating and converting before touching /saves in either realm. */
+	static Map<String, byte[]> readArchive(final byte[] archive) throws IOException {
+		if (archive == null || archive.length < 4) {
+			throw new IOException("Truncated world archive");
+		}
+		if (archive.length > WebZipPack.MAX_ARCHIVE_BYTES) {
+			throw new IOException("World archive is larger than 160 MiB");
+		}
+		Map<String, byte[]> entries;
+		if (WebEpkPack.matches(archive)) {
+			entries = WebEpkPack.unpack(archive);
+		} else if (WebRarPack.matches(archive)) {
+			entries = WebRarPack.unpack(archive);
+		} else {
+			entries = WebZipPack.unzip(archive, true);
+		}
 		if (entries == null) {
-			return filename + " is not a readable .zip";
+			throw new IOException("Unreadable, unsafe or oversized world archive. Choose a ZIP, EPK or RAR file.");
 		}
 		String root = levelRoot(entries.keySet());
 		if (root == null) {
-			return filename + " has no level.dat in it, so it is not a world save";
+			throw new IOException("No level.dat found in the world archive");
 		}
-		byte[] levelDat = entries.get(root + "level.dat");
-		int version = dataVersion(levelDat);
-		if (version != SharedConstants.WORLD_VERSION) {
-			return "world data version " + (version < 0 ? "unreadable" : Integer.toString(version))
-				+ ", this client is " + SharedConstants.WORLD_VERSION
-				+ "; the browser build ships no data fixers, so it will not convert it";
+		CompoundTag level = WebEpkPack.readLevel(entries.get(root + "level.dat"));
+		int version = level.getIntOr("DataVersion", -1);
+		if (version == SharedConstants.WORLD_VERSION) {
+			return entries;
 		}
+		if (version < 1451 && (version >= 0 || !level.contains("DataVersion"))) {
+			return WebEpkPack.convert(entries, root, level);
+		}
+		throw new IOException("Unsupported world data version " + version + ". This client uses " + SharedConstants.WORLD_VERSION);
+	}
 
+	private static String writeArchive(String filename, Map<String, byte[]> entries) {
+		String root = levelRoot(entries.keySet());
 		String folder = freeFolder(folderName(filename, root), WebWorlds::exists);
 		// Clear any orphaned page-realm config tombstone for this newly allocated folder name.
 		WorldModProfile.deleteConfigOnly(folder);
@@ -261,7 +301,7 @@ public final class WebWorlds {
 		String best = null;
 		for (String name : names) {
 			String normalized = name.replace('\\', '/');
-			if (!normalized.endsWith("level.dat")) {
+			if (!normalized.equals("level.dat") && !normalized.endsWith("/level.dat")) {
 				continue;
 			}
 			String prefix = normalized.substring(0, normalized.length() - "level.dat".length());
@@ -279,7 +319,7 @@ public final class WebWorlds {
 		}
 		String relative = normalized.substring(root.length());
 		if (relative.isEmpty() || relative.startsWith("/") || relative.endsWith("/") || relative.contains("//")
-			|| relative.contains(":")) {
+			|| relative.contains(":") || relative.indexOf('\0') >= 0) {
 			return null;
 		}
 		for (String segment : relative.split("/")) {
@@ -294,7 +334,8 @@ public final class WebWorlds {
 		String candidate = root.isEmpty() ? filename : root.substring(0, root.length() - 1);
 		int slash = Math.max(candidate.lastIndexOf('/'), candidate.lastIndexOf('\\'));
 		candidate = candidate.substring(slash + 1);
-		if (candidate.toLowerCase(Locale.ROOT).endsWith(".zip")) {
+		String lower = candidate.toLowerCase(Locale.ROOT);
+		if (lower.endsWith(".zip") || lower.endsWith(".epk") || lower.endsWith(".rar")) {
 			candidate = candidate.substring(0, candidate.length() - 4);
 		}
 		StringBuilder out = new StringBuilder();
@@ -321,18 +362,6 @@ public final class WebWorlds {
 
 	private static boolean exists(final String folder) {
 		return WebSaves.readFile(SAVES + "/" + folder + "/level.dat") != null;
-	}
-
-	private static int dataVersion(final byte[] levelDat) {
-		if (levelDat == null) {
-			return -1;
-		}
-		try {
-			CompoundTag root = NbtIo.readCompressed(new ByteArrayInputStream(levelDat), NbtAccounter.unlimitedHeap());
-			return root.getCompoundOrEmpty("Data").getIntOr("DataVersion", -1);
-		} catch (Throwable e) {
-			return -1;
-		}
 	}
 
 	public static void exportWorld(final String levelId) {
@@ -610,21 +639,40 @@ public final class WebWorlds {
 		void world(String filename, Int8Array data);
 	}
 
-	@JSBody(params = {"onWorld"}, script = ""
+	@JSBody(params = {"onWorld", "maxBytes"}, script = ""
 		+ "if (document.getElementById('minecraft-world-file')) { return; }"
 		+ "var input = document.createElement('input');"
-		+ "input.type = 'file'; input.accept = '.zip,application/zip';"
+		+ "input.type = 'file'; input.accept = '.zip,.epk,.rar,application/zip,application/x-rar-compressed,application/vnd.rar';"
 		+ "input.id = 'minecraft-world-file'; input.style.display = 'none';"
 		+ "input.onchange = function() {"
 		+ "  var f = input.files && input.files[0];"
 		+ "  input.value = '';"
 		+ "  if (!f) { return; }"
+		+ "  if (f.size > maxBytes) { window.alert('World archive is larger than 160 MiB.'); return; }"
 		+ "  var fr = new FileReader();"
+		+ "  fr.onerror = function() { window.alert('Could not read the world archive.'); };"
 		+ "  fr.onload = function() { onWorld(f.name, new Int8Array(fr.result)); };"
 		+ "  fr.readAsArrayBuffer(f);"
 		+ "};"
 		+ "document.body.appendChild(input);")
-	private static native void installWorldInput(WorldHandler onWorld);
+	private static native void installWorldInput(WorldHandler onWorld, int maxBytes);
+
+	@JSBody(params = {"message"}, script = "window.alert('World import failed. ' + message);")
+	private static native void showImportError(String message);
+
+	// SAV replies are logged by WebSavesIpc. Also surface failures on the picking page.
+	@JSBody(params = {"name", "size"}, script = ""
+		+ "try { var c = new BroadcastChannel('webcraft-import-' + size + '-' + name);"
+		+ "  var timer = setTimeout(function() { c.close(); }, 300000);"
+		+ "  c.onmessage = function(e) { clearTimeout(timer); c.close();"
+		+ "    if (e.data) { window.alert('World import failed. ' + e.data); } };"
+		+ "} catch (e) {}")
+	private static native void watchImport(String name, int size);
+
+	@JSBody(params = {"name", "size", "problem"}, script = ""
+		+ "try { var c = new BroadcastChannel('webcraft-import-' + size + '-' + name);"
+		+ "  c.postMessage(problem); c.close(); } catch (e) {}")
+	private static native void reportImport(String name, int size, String problem);
 
 	@JSBody(params = {}, script = ""
 		+ "var input = document.getElementById('minecraft-world-file');"

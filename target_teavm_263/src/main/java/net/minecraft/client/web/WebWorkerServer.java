@@ -555,6 +555,22 @@ public final class WebWorkerServer extends MinecraftServer {
 		finishOpen(prepared, false);
 	}
 
+	// MinecraftServer.exitServerLoop logs and catches exceptions from stopServer.
+	// Keep the result across halt() so a failed stop can never be acknowledged as saved.
+	private Throwable shutdownFailure;
+	private static String stopError;
+	private static boolean waitingForFlush;
+
+	@Override
+	protected void stopServer() {
+		try {
+			super.stopServer();
+		} catch (Throwable failure) {
+			shutdownFailure = failure;
+			throw failure;
+		}
+	}
+
 	public static void stop() {
 		openGeneration++;
 		awaitingOpenStructures = false;
@@ -563,7 +579,7 @@ public final class WebWorkerServer extends MinecraftServer {
 		if (pending != null) {
 			closePendingOpen(pending);
 		}
-		MinecraftServer server = current;
+		WebWorkerServer server = current;
 		pendingServerMods = null;
 		pendingHostModBlobs = java.util.Collections.emptyMap();
 		unloadServerMods();
@@ -573,6 +589,9 @@ public final class WebWorkerServer extends MinecraftServer {
 		WebGenLane.stop();
 		if (server != null) {
 			server.halt(false);
+			if (server.shutdownFailure != null || !server.isShutdown()) {
+				throw new IllegalStateException("World shutdown did not finish", server.shutdownFailure);
+			}
 		}
 		net.minecraft.server.Web263SpawnBiomes.clear();
 		net.minecraft.util.profiling.metrics.MetricsRegistry.INSTANCE.clear();
@@ -930,9 +949,49 @@ public final class WebWorkerServer extends MinecraftServer {
 		}
 	}
 
+	private static void saveAndStop() {
+		if (stopError != null) {
+			reply(WebLifecycleMsg.encodeFatal(stopError));
+			return;
+		}
+		if (!waitingForFlush) {
+			try {
+				stop();
+				waitingForFlush = true;
+			} catch (Throwable e) {
+				org.slf4j.LoggerFactory.getLogger("26.3-server").error("shutdown failed", e);
+				stopError = "World shutdown failed. Keep this tab open. " + e;
+				reply(WebLifecycleMsg.encodeFatal(stopError));
+				return;
+			}
+		}
+		try {
+			WebSaves.flushFinal(true, saved -> {
+				if (!saved) {
+					reply(WebLifecycleMsg.encodeFatal("World save failed. Check browser storage and free space, then retry."));
+					return;
+				}
+				waitingForFlush = false;
+				try {
+					WebServerMain.pushWorldList();
+				} catch (Throwable e) {
+					org.slf4j.LoggerFactory.getLogger("26.3-server").error("could not refresh saved world list", e);
+				}
+				reply(WebLifecycleMsg.encodeSimple(WebLifecycleMsg.STOPPED));
+			});
+		} catch (Throwable e) {
+			org.slf4j.LoggerFactory.getLogger("26.3-server").error("final save failed", e);
+			reply(WebLifecycleMsg.encodeFatal("World save failed. Keep this tab open and retry. " + e));
+		}
+	}
+
 	public static void serve(final byte[] message) {
 		switch (WebLifecycleMsg.opOf(message)) {
 			case WebLifecycleMsg.OPEN: {
+				if (waitingForFlush || stopError != null) {
+					reply(WebLifecycleMsg.encodeFatal("The previous world has not finished saving."));
+					return;
+				}
 				WebLifecycleMsg.OpenSpec spec = WebLifecycleMsg.decodeOpen(message);
 				if (spec == null) {
 					reply(WebLifecycleMsg.encodeFatal("malformed world open request"));
@@ -956,14 +1015,7 @@ public final class WebWorkerServer extends MinecraftServer {
 				break;
 			}
 			case WebLifecycleMsg.STOP:
-				try {
-					stop();
-				} catch (Throwable e) {
-					org.slf4j.LoggerFactory.getLogger("26.3-server").error("shutdown failed", e);
-				}
-				WebSaves.flush();
-				WebServerMain.pushWorldList();
-				reply(WebLifecycleMsg.encodeSimple(WebLifecycleMsg.STOPPED));
+				saveAndStop();
 				break;
 			case WebLifecycleMsg.HOST_OPEN:
 			case WebLifecycleMsg.P2P_HOST_OPEN: {
@@ -4591,6 +4643,9 @@ public final class WebWorkerServer extends MinecraftServer {
 
 	@Override
 	public void reportChunkSaveFailure(final Throwable throwable, final RegionStorageInfo storageInfo, final ChunkPos pos) {
+		if (isStopped()) {
+			shutdownFailure = throwable;
+		}
 		org.slf4j.LoggerFactory.getLogger("26.3-server").error("failed to save chunk " + pos, throwable);
 	}
 

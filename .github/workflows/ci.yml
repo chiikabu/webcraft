@@ -20,6 +20,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -27,4 +29,9 @@ jobs:
         with:
           node-version: '24'
       - run: 'python3 -m pip install --disable-pip-version-check --only-binary=:all: -r scripts/requirements-ci.txt'
-      - run: python3 scripts/dev_check.py --ci
+      - name: Run full offline checks against the event base
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]]; then BASE=HEAD; fi
+          python3 scripts/dev_check.py --ci --base "$BASE"

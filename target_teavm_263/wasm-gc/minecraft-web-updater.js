@@ -168,7 +168,8 @@
 		}
 		var opts = { cache: "no-store", mode: "cors" };
 		if (ctrl) { opts.signal = ctrl.signal; }
-		return fetch(url, opts).then(function (resp) {
+		// Publish the shared check promise before calling any host-provided fetch shim.
+		return Promise.resolve().then(function () { return fetch(url, opts); }).then(function (resp) {
 			if (timer) { clearTimeout(timer); }
 			if (!resp || !resp.ok) { throw new Error("HTTP " + (resp ? resp.status : 0)); }
 			return resp.json();
@@ -297,8 +298,12 @@
 		return urls;
 	}
 
+	var checkingPromise = null, forcePrompt = false;
 	function checkNow(forceShow) {
-		if (state.checking) { return Promise.resolve(state.available); }
+		if (state.checking) {
+			if (forceShow) { forcePrompt = true; }
+			return checkingPromise;
+		}
 		if (state.checked && !forceShow) { return Promise.resolve(state.available); }
 		var testParam = getQueryParam("testupdate");
 		if (testParam !== null && testParam !== "0" && testParam !== "false") {
@@ -316,19 +321,14 @@
 			return Promise.resolve(false);
 		}
 		state.checking = true;
+		forcePrompt = !!forceShow;
 		state.error = "";
 
 		function tryIndex(idx) {
-			if (idx >= urls.length) {
-				state.checking = false;
-				state.checked = true;
-				return false;
-			}
+			if (idx >= urls.length) { return null; }
 			return fetchJsonWithTimeout(urls[idx], FETCH_TIMEOUT_MS).then(function (data) {
 				if (data && typeof data.version === "string" && parseVersion(data.version)) {
-					state.checking = false;
-					state.checked = true;
-					return applyManifest(data, !!forceShow);
+					return data;
 				}
 				return tryIndex(idx + 1);
 			}, function (err) {
@@ -337,7 +337,13 @@
 			});
 		}
 
-		return tryIndex(0);
+		checkingPromise = tryIndex(0).then(function (manifest) {
+			state.checking = false;
+			state.checked = true;
+			checkingPromise = null;
+			return applyManifest(manifest, forcePrompt);
+		});
+		return checkingPromise;
 	}
 
 	function closePrompt() {

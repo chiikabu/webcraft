@@ -53,29 +53,11 @@ SLOP_WORDS = [
     "various improvements and bug fixes",
 ]
 
-GOOD_VERBS = (
-    "Fixed",
-    "Added",
-    "Reduced",
-    "Optimized",
-    "Removed",
-    "Updated",
-    "Changed",
-    "Improved",
-    "Replaced",
-    "Moved",
-    "Enabled",
-    "Disabled",
-    "Prevented",
-    "Cut",
-)
-
 
 def find_node() -> str | None:
     for cand in NODE_CANDIDATES:
         if cand.is_file():
             return str(cand)
-    import shutil
     return shutil.which("node")
 
 
@@ -349,10 +331,12 @@ def check_es5_script(script: str) -> list[str]:
     issues.extend(lex_issues)
 
     # Check ES6+ tokens outside strings/comments
-    if re.search(r"(?<![.$\w])const\s", code):
+    if re.search(r"(?<![.$\w])const(?=\s|\{|\[)", code):
         issues.append("ES6 'const'")
-    if re.search(r"(?<![.$\w])let\s", code):
+    if re.search(r"(?<![.$\w])let(?=\s|\{|\[)", code):
         issues.append("ES6 'let'")
+    if re.search(r"\?\.(?![0-9])", code):
+        issues.append("optional chaining '?.'")
     if "=>" in code:
         issues.append("ES6 arrow function '=>'")
     if re.search(r"\bObject\s*\.\s*assign\b", code):
@@ -453,13 +437,30 @@ def engine_destinations(loop: ast.For):
             yield dst.left
 
 
-def packer_script_paths(source: str) -> set[str]:
-    """Resolve literal script names and the packers' split engine paths without importing them."""
-    tree = ast.parse(source)
-    paths = {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant)
-             and isinstance(n.value, str) and n.value.endswith(".js")}
+def index_needles(tree: ast.Module) -> list[str]:
+    """Read the offline packer's literal launcher contract, without importing it."""
+    for fn in tree.body:
+        if isinstance(fn, ast.FunctionDef) and fn.name == "_check_index_html":
+            return [value for loop in ast.walk(fn) if isinstance(loop, ast.For)
+                    and isinstance(loop.target, ast.Name) and loop.target.id == "needle"
+                    for value in ast.literal_eval(loop.iter) if isinstance(value, str)]
+    return []
+
+
+def packer_script_paths(source: str | ast.Module, *, stage: bool | None = None) -> set[str]:
+    """Resolve shipped filenames only, never comments, error messages or validation needles."""
+    tree = ast.parse(source) if isinstance(source, str) else source
+    paths = set()
     directories = {"SRC": "", "out": ""}
     engine_files = []
+    for node in tree.body:
+        if not isinstance(node, ast.Assign) or not isinstance(node.targets[0], ast.Name):
+            continue
+        name = node.targets[0].id
+        if (name == "PAGE_FILES" and stage is not False) or (name == "PAGE_SCRIPTS" and stage is not True):
+            paths.update(p for p in ast.literal_eval(node.value) if p.endswith(".js"))
+        if name == "PACKED_SCRIPTS" and stage is not True:
+            paths.update(p for _, p in ast.literal_eval(node.value) if p.endswith(".js"))
 
     def joined_path(expr: ast.expr) -> str | None:
         if isinstance(expr, ast.Name):
@@ -485,12 +486,19 @@ def packer_script_paths(source: str) -> set[str]:
             directory = joined_path(node.value)
             if directory:
                 directories[name] = directory
-        elif isinstance(node, ast.Call) and ast.unparse(node.func) in ("read", "open") and node.args:
+        elif (stage is not False and isinstance(node, ast.Call) and ast.unparse(node.func) == "sources.append"
+              and node.args and isinstance(node.args[0], ast.Tuple) and len(node.args[0].elts) == 2):
+            # stage_page adds the blobstore from scripts/ outside PAGE_FILES.
+            destination = node.args[0].elts[1]
+            if isinstance(destination, ast.Constant) and isinstance(destination.value, str):
+                paths.add(destination.value)
+        elif (stage is not True and isinstance(node, ast.Call)
+              and ast.unparse(node.func) in ("read", "open") and node.args):
             # make_offline reads via wasm_dir = os.path.join(SRC, "wasm-gc").
             path = joined_path(node.args[0])
-            if path:
+            if path and path.startswith("wasm-gc/"):
                 paths.add(path)
-        elif isinstance(node, ast.For):
+        elif stage is not False and isinstance(node, ast.For):
             # stage_site copies ENGINE_FILES + ENGINE_DEBUG_FILES to engine / name.
             for dst in engine_destinations(node):
                 directory = joined_path(dst)
@@ -524,9 +532,6 @@ def audit_js_and_packers(node_bin: str | None, wasm_scripts: list[Path] | None =
                 errors.append(f"{rel}:{line} contains forbidden {bad!r}")
         for m in re.finditer(r"\.innerHTML\b", src):
             line = src.count("\n", 0, m.start()) + 1
-            # Pre-existing static SVG glyph button helper in touch controls (unrelated to modals/overlays)
-            if jf.name == "minecraft-web-touch.js" and line == 64:
-                continue
             errors.append(f"{rel}:{line} contains forbidden '.innerHTML'")
         if node_bin:
             proc = subprocess.run([node_bin, "--check", str(jf)], capture_output=True, text=True, timeout=30)
@@ -543,16 +548,25 @@ def audit_js_and_packers(node_bin: str | None, wasm_scripts: list[Path] | None =
         errors.append("minecraft-web.css contains forbidden '</style'")
 
     # Check index.html vs stage_site.py vs make_offline.py sync
-    script_srcs = re.findall(r'<script[^>]+src="([^"]+\.js)"', index_html)
+    script_srcs = set(re.findall(r"""<script\b[^>]*\ssrc\s*=\s*["']([^"']+\.js)["']""", index_html, re.I))
+    # Lazy-loaded scripts appear as literals in the launcher rather than script tags.
+    script_srcs.update(re.findall(r"""["'](minecraft-web-[\w-]+\.js)["']""", index_html))
     for packer in ("make_offline.py", "stage_site.py"):
         try:
-            paths = packer_script_paths((SCRIPTS_DIR / packer).read_text(encoding="utf-8"))
-        except SyntaxError as exc:
-            errors.append(f"{packer}:{exc.lineno}: {exc.msg}")
+            tree = ast.parse((SCRIPTS_DIR / packer).read_text(encoding="utf-8"))
+            paths = packer_script_paths(tree, stage=packer == "stage_site.py")
+            if packer == "make_offline.py":
+                for needle in index_needles(tree):
+                    if needle not in index_html:
+                        errors.append(f"{packer} _check_index_html() needle {needle!r} missing from index.html")
+                    if needle.endswith(".js") and not any(p.endswith("/" + needle) for p in script_srcs):
+                        script_srcs.add(needle)
+        except (SyntaxError, ValueError, TypeError) as exc:
+            errors.append(f"{packer}: {exc}")
             continue
-        for src in script_srcs:
+        for src in sorted(script_srcs):
             if src not in paths:
-                warnings.append(f"index.html script {src!r} not referenced in {packer}")
+                errors.append(f"index.html script {src!r} not referenced in {packer}")
 
     return checked, errors, warnings
 
@@ -578,6 +592,17 @@ def audit_webcraft_version() -> list[str]:
     return validate_webcraft_version(data)
 
 
+def release_key(version: object) -> tuple[int, ...] | None:
+    if not isinstance(version, str):
+        return None
+    number = r"(0|[1-9][0-9]*)"
+    match = re.fullmatch(rf"{number}\.{number}\.{number}(?:-(beta|rc)\.{number})?", version)
+    if not match:
+        return None
+    major, minor, patch, stage, serial = match.groups()
+    return int(major), int(minor), int(patch), ("beta", "rc", None).index(stage), int(serial or 0)
+
+
 def validate_webcraft_version(data: object) -> list[str]:
     if not isinstance(data, dict):
         return ["webcraft-version.json must be an object"]
@@ -590,20 +615,29 @@ def validate_webcraft_version(data: object) -> list[str]:
     if not valid_date(data.get("releaseDate")):
         errors.append("webcraft-version.json releaseDate must be a YYYY-MM-DD date")
     ver = data.get("version")
-    semver = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9.]+)?")
-    if not isinstance(ver, str) or not semver.fullmatch(ver):
+    if release_key(ver) is None:
         errors.append(f"webcraft-version.json invalid semver {ver!r}")
     releases = data.get("releases")
     if not isinstance(releases, list) or not releases:
         errors.append("webcraft-version.json releases must be a non-empty array")
     else:
+        seen = set()
+        previous = None
         for idx, rel in enumerate(releases):
             if not isinstance(rel, dict):
                 errors.append(f"releases[{idx}] must be an object")
                 continue
             version = rel.get("version")
-            if not isinstance(version, str) or not semver.fullmatch(version):
+            key = release_key(version)
+            if key is None:
                 errors.append(f"releases[{idx}].version invalid semver {version!r}")
+            else:
+                if key in seen:
+                    errors.append(f"releases[{idx}] duplicate version {version}")
+                elif previous is not None and key >= previous:
+                    errors.append(f"releases[{idx}] versions must be strictly descending: {version}")
+                seen.add(key)
+                previous = key
             if idx == 0 and version != ver:
                 errors.append(f"webcraft-version.json version ({ver}) != releases[0].version ({version})")
             if not valid_date(rel.get("date")):
@@ -627,10 +661,12 @@ def validate_webcraft_version(data: object) -> list[str]:
 
 def run_gradle_compile() -> list[str]:
     env = dict(os.environ)
-    jdk17 = Path(env["JAVA_HOME"]) if env.get("JAVA_HOME") else (_HOME / "Tools" / "jdk-17")
-    jdk25 = _HOME / "Tools" / "jdk-25"
+    jdk17 = Path(env.get("JDK17_HOME") or env.get("JAVA_HOME") or _HOME / "Tools" / "jdk-17")
+    jdk25 = Path(env.get("JDK25_HOME") or _HOME / "Tools" / "jdk-25")
     if jdk17.is_dir():
         env["JAVA_HOME"] = str(jdk17)
+    elif jdk25.is_dir():
+        env["JAVA_HOME"] = str(jdk25)
     env["JAVA_TOOL_OPTIONS"] = "-Xss32m"
     wrapper = str(REPO / ("gradlew.bat" if os.name == "nt" else "gradlew"))
     jdk_paths = [str(p) for p in (jdk17, jdk25) if p.is_dir()]
@@ -653,6 +689,8 @@ def run_gradle_compile() -> list[str]:
 def main() -> int:
     ap = argparse.ArgumentParser(description="Audit @JSBody ES5, HTML/XML safety, version schema, and Java compile.")
     ap.add_argument("--compile", action="store_true", help="Also run :target_teavm_263:compileJava")
+    ap.add_argument("--skip-js-syntax", action="store_true",
+                    help="Skip separate JS file parsing when covered by dev_check (still parses @JSBody)")
     scan = ap.add_mutually_exclusive_group()
     scan.add_argument("--path", action="append", help="Restrict Java @JSBody scan to specific path(s)")
     scan.add_argument("--tracked", action="store_true", help="Only discover Java and JS files in the Git index")
@@ -672,7 +710,7 @@ def main() -> int:
     print(f"[audit] @JSBody blocks checked: {jsbody_count} (errors={len(jsbody_errs)})")
     all_errors.extend(jsbody_errs)
 
-    js_count, js_errs, js_warns = audit_js_and_packers(node_bin, wasm_scripts)
+    js_count, js_errs, js_warns = audit_js_and_packers(None if args.skip_js_syntax else node_bin, wasm_scripts)
     print(f"[audit] JS/packer files checked: {js_count} (errors={len(js_errs)}, warnings={len(js_warns)})")
     for w in js_warns:
         print(f"  [WARN] {w}")

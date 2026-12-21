@@ -15,10 +15,10 @@ Validates generated offline bundles (silent & sound, HTML/XHTML/XML/SVG, default
      OR legacy p-loader WASM32 module (0 imports, exports decode/malloc/u4_*/ppmd7_decode).
    - Cross-verifies embedded WASM32 uutf4/xutf3 decoder in Node against Python SHA-256 on p-rest!
    - Validates p-ppmd (PP7P01): Python unpack + embedded WASM32 ppmd7_decode SHA-256 parity in Node!
-   - Validates p-wasm WSC04 (12-chunk shared PPMd7 + LZMA2-copy) / WSC03 / WSC01: Python unpack +
-     embedded JS __minecraftUnpackWsc04/__minecraftUnpackWsc03 SHA-256 parity +
+   - Validates p-wasm WSC05 and legacy WSC04 / WSC03 / WSC01: Python unpack +
+     embedded JS __minecraftUnpackWsc05 and legacy decoder SHA-256 parity +
      V8 WebAssembly.compile({ builtins: ['js-string'] }) + meta.wasmSha256 match!
-   - Validates wgsl_wsc04/wgsl_wsc03/wgsl_wasm, limg_wasm (0 imports), limg5_wasm (0 imports),
+   - Validates wgsl_wsc05/wgsl_wsc04/wgsl_wsc03/wgsl_wasm, limg_wasm (0 imports), limg5_wasm (0 imports),
      uhex_wasm (0 imports), ogvp_wasm (0 imports).
    - Validates every unpacked JS script passes `node --check`, zero forbidden tokens, and preserves
      "use strict" across all js_* and p-boot JS scripts.
@@ -30,7 +30,7 @@ Validates generated offline bundles (silent & sound, HTML/XHTML/XML/SVG, default
    - Validates SNBT03 (or SNBT02) structures via Python + embedded js_asset_pack.unpackSnbt03.
    - Validates english-only unifont.json stub parses as valid JSON with providers.
 4. Audio verification for sound bundles:
-   - Lossless OGVP-V6 (OGVP6M01) & OGVP-V5 (OGVP5M01): executes the bundle's OWN embedded JS + SIMD128
+   - Lossless OGVP-V7 (OGVP7M01) and legacy OGVP-V6/V5: executes the bundle's OWN embedded JS + SIMD128
      WASM decoder in Node on sampled tracks, asserts OggS header, meta.sfxSha256 match, and runs
      ffprobe + ffmpeg full null decode (vorbis).
    - Experiment compressed audio (SFXIDX01 WebM Opus / M4A AAC-LC): unpacks MCXC001 container,
@@ -53,6 +53,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import Literal
 from xml.parsers import expat
 
 REPO = Path(__file__).resolve().parent.parent
@@ -165,10 +166,10 @@ def decode_payload(raw_bytes: bytes, attrs: dict[str, str], is_xml: bool) -> tup
         return mxz.win1252_html_decode(body), "win1252"
 
 
-def probe_audio_bytes(blob: bytes) -> tuple[bool, str]:
+def probe_audio_bytes(blob: bytes) -> tuple[Literal["PASS", "FAIL", "SKIP"], str]:
     """Run ffprobe + ffmpeg full null decode on audio bytes."""
     if not FFPROBE_BIN.is_file() or not FFMPEG_BIN.is_file():
-        return True, "ffmpeg/ffprobe unavailable (skipped)"
+        return "SKIP", "ffmpeg/ffprobe unavailable"
     with tempfile.NamedTemporaryFile(suffix=".audio", delete=False) as tf:
         tf.write(blob)
         tmp = tf.name
@@ -191,7 +192,7 @@ def probe_audio_bytes(blob: bytes) -> tuple[bool, str]:
             timeout=20,
         )
         if p.returncode != 0:
-            return False, f"ffprobe failed: {(p.stderr or p.stdout).strip()}"
+            return "FAIL", f"ffprobe failed: {(p.stderr or p.stdout).strip()}"
         info = json.loads(p.stdout or "{}")
         fmt_name = (info.get("format") or {}).get("format_name", "?")
         st = (info.get("streams") or [{}])[0]
@@ -206,10 +207,10 @@ def probe_audio_bytes(blob: bytes) -> tuple[bool, str]:
             timeout=25,
         )
         if d.returncode != 0 or d.stderr.strip():
-            return False, f"ffmpeg decode error ({codec}): {d.stderr.strip()}"
+            return "FAIL", f"ffmpeg decode error ({codec}): {d.stderr.strip()}"
         if codec not in ("vorbis", "opus", "mp3", "aac", "flac", "pcm_s16le", "pcm_f32le", "pcm_u8"):
-            return False, f"unsupported browser WebAudio codec {codec!r}"
-        return True, f"{codec}({fmt_name}) {sr}Hz {ch}ch {dur}s"
+            return "FAIL", f"unsupported browser WebAudio codec {codec!r}"
+        return "PASS", f"{codec}({fmt_name}) {sr}Hz {ch}ch {dur}s"
     finally:
         try:
             os.unlink(tmp)
@@ -251,6 +252,29 @@ def verify_bundle(
 ) -> tuple[bool, dict]:
     errors: list[str] = []
     warnings: list[str] = []
+    skips: list[str] = []
+
+    def check_audio_samples(label, samples, total):
+        details = []
+        failures_before = len(errors)
+        for name, blob in samples:
+            status, detail = probe_audio_bytes(blob)
+            if status == "SKIP":
+                skips.append(f"{label} ffprobe/ffmpeg decode: {detail}")
+                return
+            if status == "FAIL":
+                errors.append(f"{label} {name} invalid: {detail}")
+            else:
+                details.append(detail)
+        if len(errors) != failures_before:
+            return
+        if not details:
+            skips.append(f"{label} ffprobe/ffmpeg decode: no samples")
+            return
+        codecs = sorted({d.split()[0] for d in details})
+        print(f"  [PASS] {label} ffprobe/ffmpeg decode ({len(details)}/{total} sampled, "
+              f"codecs={codecs}, ex={details[0]})")
+
     raw = bundle_path.read_bytes()
     size = len(raw)
     suffix = bundle_path.suffix.lower()
@@ -566,7 +590,9 @@ def verify_bundle(
         errors.append("missing window.__minecraftOffline = true flag (WebWorkerLifecycle.isWorkerHttpImportScriptsJs would skip server mods over HTTP!)")
 
     # 4c. Cross-verify embedded loader (uutf4/xutf3/b64 streaming, PPMd7, WSC) + V8 WASM compile in Node
-    if NODE_BIN.is_file() and loader_wasm is not None and inline_loader_js:
+    if not NODE_BIN.is_file():
+        skips.append("embedded WASM/loader cross-check: Node unavailable")
+    elif loader_wasm is not None and inline_loader_js:
         with tempfile.TemporaryDirectory(prefix="offwasm-") as td:
             loader_wasm_path = ""
             if len(loader_wasm) > 0:
@@ -901,6 +927,7 @@ const arg = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 
     # 5. Validate p-boot scripts + unpacked JS scripts + JSON/META02 entries
     node_bin = str(NODE_BIN) if NODE_BIN.is_file() else None
+    js_errors_before = len(errors)
     js_checked = 0
     json_checked = 0
     meta_obj: dict | None = None
@@ -971,7 +998,12 @@ const arg = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
         else:
             print(f"  [PASS] meta.wasmSha256 matches unpacked WASM ({wasm_unpacked_sha[:16]})")
 
-    print(f"  [PASS] JS & JSON/meta entries validated: js={js_checked} (all strict + node --check), json/meta={json_checked}")
+    if not check_js_syntax or not node_bin:
+        skips.append("node --check: " + ("Node unavailable" if not node_bin else "--skip-js-syntax"))
+    if len(errors) == js_errors_before and (js_checked or json_checked):
+        print(f"  [PASS] JS safety and JSON/meta validation: js={js_checked}, json/meta={json_checked}")
+        if check_js_syntax and node_bin and js_checked:
+            print(f"  [PASS] node --check: {js_checked} scripts")
 
     # 5b. Decode & verify p-limg (LMGS02 sidecar: PLMG02/PLMG01 + png_limg + UHEX03 / MCXC001(UHEX02 pb=4))
     pano_limg = b""
@@ -1409,24 +1441,17 @@ const arg = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
                         if not ok or not isinstance(out, dict) or not out.get("ok"):
                             errors.append(f"OGVP-V{ogvp_ver} embedded JS+WASM decode FAILED: {out}")
                         else:
-                            codecs = set()
-                            sample_details = []
-                            for item in out["files"]:
-                                ok_p, detail = probe_audio_bytes(Path(item["path"]).read_bytes())
-                                if not ok_p:
-                                    errors.append(f"OGVP-V{ogvp_ver} decoded idx={item['idx']} invalid: {detail}")
-                                else:
-                                    codecs.add(detail.split()[0])
-                                    if len(sample_details) < 3:
-                                        sample_details.append(detail)
-                            if not any(f"OGVP-V{ogvp_ver} decoded" in e for e in errors):
-                                print(
-                                    f"  [PASS] p-sfx OGVP-V{ogvp_ver} embedded SIMD128 decode + ffprobe/ffmpeg "
-                                    f"({len(out['files'])}/{n_ogvp} sampled, mem={out.get('memBytes', 0) / 1e6:.1f} MB, "
-                                    f"codecs={sorted(codecs)}, ex={sample_details[0] if sample_details else ''})"
-                                )
+                            label = f"p-sfx OGVP-V{ogvp_ver}"
+                            if sorted(item["idx"] for item in out["files"]) != idxs:
+                                errors.append(f"{label} embedded decoder returned unexpected samples")
+                            else:
+                                print(f"  [PASS] {label} embedded SIMD128 decode ({len(idxs)}/{n_ogvp} sampled, "
+                                      f"mem={out.get('memBytes', 0) / 1e6:.1f} MB)")
+                            samples = ((f"idx={item['idx']}", Path(item["path"]).read_bytes())
+                                       for item in out["files"])
+                            check_audio_samples(label, samples, n_ogvp)
                 else:
-                    print(f"  [PASS] p-sfx OGVP-V{ogvp_ver} lossless audio pack intact ({len(sfx_bytes):,} B, {n_ogvp} sounds)")
+                    skips.append(f"p-sfx OGVP-V{ogvp_ver} embedded decode and ffprobe/ffmpeg: Node unavailable")
             elif magic8[:4] in (b"OGV4", b"OGVP") or "ogvp_meta" in unpacked_entries:
                 print(f"  [PASS] p-sfx legacy OGVP lossless audio pack intact ({len(sfx_bytes):,} B)")
             else:
@@ -1491,22 +1516,7 @@ const arg = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
                 if audio_blobs:
                     step = max(1, len(audio_blobs) // max(1, sample_audio))
                     sampled = audio_blobs[::step][:sample_audio]
-                    codecs = set()
-                    sample_details = []
-                    for sname, sblob in sampled:
-                        ok_p, detail = probe_audio_bytes(sblob)
-                        if not ok_p:
-                            errors.append(f"p-sfx audio {sname} invalid: {detail}")
-                        else:
-                            codecs.add(detail.split()[0])
-                            if len(sample_details) < 3:
-                                sample_details.append(detail)
-                    if not any("p-sfx audio" in e for e in errors):
-                        print(
-                            f"  [PASS] p-sfx audio ffprobe/ffmpeg decode "
-                            f"({len(sampled)}/{len(audio_blobs)} sampled, codecs={sorted(codecs)}, "
-                            f"ex={sample_details[0] if sample_details else ''})"
-                        )
+                    check_audio_samples("p-sfx audio", sampled, len(audio_blobs))
                 else:
                     errors.append(f"p-sfx format unrecognized or empty for audio decode verification (magic={magic8[:4]!r})")
         except Exception as e:
@@ -1514,11 +1524,17 @@ const arg = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 
     for w in warnings:
         print(f"  [WARN] {w}")
+    for reason in skips:
+        print(f"  [SKIP] {reason}")
+    breakdown["status"] = "FAIL" if errors else "SKIP" if skips else "PASS"
     if errors:
         for e in errors:
             print(f"  [FAIL] {e}")
         return False, breakdown
-    print(f"  [PASS] {bundle_path.name} ALL CHECKS PASSED")
+    if skips:
+        print(f"  [SKIP] {bundle_path.name}: {len(skips)} checks skipped")
+    else:
+        print(f"  [PASS] {bundle_path.name} ALL CHECKS PASSED")
     return True, breakdown
 
 
@@ -1544,12 +1560,13 @@ def main() -> int:
         return 2
 
     all_ok = True
+    any_skipped = False
     for p in paths:
         if not p.is_file():
             print(f"[FAIL] Bundle not found: {p}", file=sys.stderr)
             all_ok = False
             continue
-        ok, _ = verify_bundle(
+        ok, breakdown = verify_bundle(
             p,
             expect_experiment=args.expect_experiment,
             expect_no_experiment=args.expect_no_experiment,
@@ -1557,11 +1574,12 @@ def main() -> int:
             check_js_syntax=not args.skip_js_syntax,
         )
         all_ok = all_ok and ok
+        any_skipped |= breakdown["status"] == "SKIP"
 
     if not all_ok:
         print("\nOFFLINE_SIZE_SELFCHECK_FAIL")
         return 1
-    print("\nOFFLINE_SIZE_SELFCHECK_PASS")
+    print("\nOFFLINE_SIZE_SELFCHECK_SKIP" if any_skipped else "\nOFFLINE_SIZE_SELFCHECK_PASS")
     return 0
 
 

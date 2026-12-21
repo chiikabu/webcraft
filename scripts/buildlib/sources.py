@@ -176,6 +176,22 @@ def apply_patches(manifest, raw, root, patches, stamp_path, *, force=False):
         if modified:
             print("replacing locally modified generated file: %s" % path.relative_to(root))
         write_bytes_atomic(path, result)
+    # A stale stamp must never authorize deleting arbitrary paths or local edits.
+    retired = previous.keys() - stamp["outputs"].keys()
+    if retired:
+        active = {root / name for name in stamp["outputs"]}
+        for name in sorted(retired):
+            record = previous[name]
+            path = root / name
+            if (not isinstance(record, dict) or record.get("path") != name
+                    or not name.startswith(("port263/java/", "target_teavm_263/src/main/java/"))
+                    or path.suffix != ".java" or ".." in Path(name).parts or path in active
+                    or path.is_symlink() or not path.is_file() or path.resolve() != root.resolve() / name):
+                continue
+            if file_sha256(path) == record.get("sha256"):
+                path.unlink()
+            else:
+                print("keeping locally modified retired source: %s" % name)
     if force or old != stamp or pending:
         write_stamp(stamp_path, stamp)
         print("patched %d sources from %d decompiled classes" % (len(pending), len(raw)))

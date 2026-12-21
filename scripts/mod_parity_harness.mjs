@@ -28,12 +28,14 @@ import vm from "node:vm";
 import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
 import { fork } from "node:child_process";
-import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
+import { createHash } from "node:crypto";
+import { Worker, isMainThread, parentPort } from "node:worker_threads";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "..");
 const WASM_GC = process.env.MOD_HARNESS_JS_DIR ? path.resolve(process.env.MOD_HARNESS_JS_DIR) : path.join(REPO, "target_teavm_263", "wasm-gc");
 const VANILLA_JAR = path.join(process.env.APPDATA || "", ".minecraft", "versions", "26.3", "26.3.jar");
+const MC_PACK_PATH = process.env.MOD_HARNESS_MC_PACK ? path.resolve(process.env.MOD_HARNESS_MC_PACK) : path.join(REPO, "build", "mc-classes.zip");
 
 // ---------------------------------------------------------------------------------------------
 // Minimal zip reader (central directory + raw inflate), enough for mod jars and nested jars.
@@ -324,8 +326,7 @@ function mcPackBytes() {
 	if (MC_PACK_BYTES !== undefined) return MC_PACK_BYTES;
 	MC_PACK_BYTES = null;
 	if (process.env.MC_PACK === "0") return null;
-	const p = process.env.MOD_HARNESS_MC_PACK ? path.resolve(process.env.MOD_HARNESS_MC_PACK) : path.join(REPO, "build", "mc-classes.zip");
-	if (fs.existsSync(p)) MC_PACK_BYTES = new Uint8Array(fs.readFileSync(p));
+	if (fs.existsSync(MC_PACK_PATH)) MC_PACK_BYTES = new Uint8Array(fs.readFileSync(MC_PACK_PATH));
 	return MC_PACK_BYTES;
 }
 
@@ -765,6 +766,7 @@ function runTarget(task) {
 		out.items.push({ slug: it.slug, filename, modId: info.id || it.modId || "", isRoot: !it.isDependency, env: info.env });
 	}
 	const root = allJarsByItem[allJarsByItem.length - 1];
+	if (!root || root.it.isDependency) throw new Error("missing root JAR at end of batch");
 	const rootEnv = root.info.env;
 	const batchMods = out.items.map((x) => ({ ...x }));
 
@@ -916,18 +918,39 @@ const IGNORABLE_CONSOLE = [
 	/Unimplemented native method: .*(Thread\.(yield|onSpinWait))/,
 ];
 
-function verdictFor(r) {
+export function verdictFor(r, noServer = false) {
 	const problems = [];
 	const notes = [];
-	const rootItem = r.items[r.items.length - 1];
+	if (r?.fatal) problems.push("FATAL: " + r.fatal);
+	const rootItem = Array.isArray(r?.items) && r.items.at(-1);
+	if (!rootItem?.filename || rootItem.isRoot === false) {
+		problems.push("missing root item");
+		return { pass: false, problems, notes, harnessGaps: [] };
+	}
 	const rootFile = rootItem.filename;
-	const sides = [["client", r.client], ["server", r.server]];
-	for (const [side, s] of sides) {
-		if (!s) continue;
+	const required = { client: rootItem.env !== "server", server: !noServer && rootItem.env !== "client" };
+	if (!required.client && !required.server) problems.push("no applicable side was tested");
+	for (const [side, needed] of Object.entries(required)) {
+		const s = r[side];
+		if (!s) {
+			if (needed) problems.push(side + ": missing required side");
+			continue;
+		}
 		if (s.fatal) { problems.push(`${side} FATAL: ${s.fatal}`); continue; }
+		if (!Object.hasOwn(s.reports || {}, rootFile) || !s.reports[rootFile]) {
+			problems.push(side + ": no report for " + rootFile);
+		}
+		if (!Array.isArray(s.steps?.errors)) {
+			problems.push(side + ": missing lifecycle results");
+			continue;
+		}
 		for (const e of s.steps.errors) problems.push(`${side} lifecycle: ${e}`);
 		for (const [fn, rep] of Object.entries(s.reports || {})) {
-			if (!rep) { if (fn === rootFile) problems.push(`${side}: no report for ${fn}`); continue; }
+			if (!rep) continue;
+			if (![rep.errors, rep.softStubs, rep.topMissing, rep.mcPackInitErrors, rep.unsupportedTargets].every(Array.isArray)) {
+				problems.push(side + ": incomplete report for " + fn);
+				continue;
+			}
 			const who = fn === rootFile ? "" : ` [dep ${fn}]`;
 			if (!rep.ok) problems.push(`${side}${who} load failed: ${rep.errors[0] || rep.runtimeReason}`);
 			for (const e of rep.errors) problems.push(`${side}${who} error: ${e}`);
@@ -966,7 +989,34 @@ function verdictFor(r) {
 // ---------------------------------------------------------------------------------------------
 function argValue(name, def) {
 	const i = process.argv.indexOf(name);
-	return i >= 0 && i + 1 < process.argv.length ? process.argv[i + 1] : def;
+	if (i < 0) return def;
+	const value = process.argv[i + 1];
+	if (!value || value.startsWith("--")) throw new Error("Missing value for " + name);
+	return value;
+}
+
+// Include actual bytes, not just the corpus's claimed hashes. Shared dependencies
+// are read once per run, even when hundreds of targets use them.
+function fingerprintForRun(noServer, watchdogMs, jarDir) {
+	const sha = bytes => createHash("sha256").update(bytes).digest("hex");
+	const digest = file => fs.existsSync(file) ? sha(fs.readFileSync(file)) : null;
+	const runtime = {
+		harness: digest(fileURLToPath(import.meta.url)),
+		scripts: ["translator", "bridge"].map(name => digest(path.join(WASM_GC, "minecraft-web-jvm-" + name + ".js"))),
+		vault: digest(path.join(WASM_GC, "minecraft-web-auth-vault.js")),
+		classPack: process.env.MC_PACK === "0" ? "disabled" : digest(MC_PACK_PATH),
+		vanilla: digest(VANILLA_JAR),
+		vanillaFiles: process.env.MOD_HARNESS_VANILLA_FILES !== "0",
+		node: process.version, noServer, watchdogMs,
+	};
+	const jars = new Map();
+	return target => {
+		const items = target.items.map(item => {
+			if (!jars.has(item.sha1)) jars.set(item.sha1, digest(path.join(jarDir, item.sha1 + ".jar")));
+			return [item, jars.get(item.sha1)];
+		});
+		return sha(JSON.stringify({ runtime, slug: target.slug, items }));
+	};
 }
 
 // Imported by other selfchecks for the same sandboxes: only run as a program when started directly.
@@ -1007,6 +1057,12 @@ if (!isMainThread) {
 	const limit = Number(argValue("--limit", "0"));
 	const workers = Math.max(1, Number(argValue("--workers", String(Math.max(1, Math.min(12, os.cpus().length - 2))))));
 	const minPass = Number(argValue("--min-pass", "0"));
+	const WATCHDOG_MS = Number(argValue("--watchdog-ms", "420000"));
+	if (!Number.isSafeInteger(workers) || !Number.isSafeInteger(limit) || limit < 0 ||
+		!Number.isFinite(minPass) || minPass < 0 || minPass > 1 ||
+		!Number.isSafeInteger(WATCHDOG_MS) || WATCHDOG_MS < 1 || WATCHDOG_MS > 2147483647) {
+		throw new Error("Invalid worker count, limit, minimum pass rate or watchdog timeout");
+	}
 	const noServer = process.argv.includes("--no-server");
 	const verbose = process.argv.includes("--verbose");
 	const corpus = JSON.parse(fs.readFileSync(path.resolve(REPO, argValue("--corpus-json", path.join(corpusDir, "corpus.json"))), "utf8"));
@@ -1015,8 +1071,11 @@ if (!isMainThread) {
 	if (only) {
 		const want = new Set(only.split(",").map((s) => s.trim()).filter(Boolean));
 		targets = targets.filter((t) => want.has(t.slug));
+		for (const t of targets) want.delete(t.slug);
+		if (want.size) throw new Error("No runnable target for " + [...want].join(", "));
 	}
 	if (limit > 0) targets = targets.slice(0, limit);
+	if (!targets.length) throw new Error("No runnable parity targets selected");
 	const skippedNoBuild = Object.values(corpus.targets).filter((t) => t && (!t.items || !t.items.length)).map((t) => ({ slug: t.slug, error: t.error || "" }));
 	fs.mkdirSync(outDir, { recursive: true });
 	console.log(`mod parity harness: ${targets.length} target(s), ${workers} worker(s)`);
@@ -1025,29 +1084,41 @@ if (!isMainThread) {
 	// Every finished target is appended to results.jsonl at once, so nothing is lost if the run is cut
 	// short; --resume skips the targets already recorded there.
 	const jsonlPath = path.join(outDir, "results.jsonl");
-	const done = new Set();
+	const jarDir = path.join(corpusDir, "jars");
+	const fingerprint = fingerprintForRun(noServer, WATCHDOG_MS, jarDir);
+	const selected = new Map(targets.map(t => [t.slug, { ...t, jarDir, noServer, fingerprint: fingerprint(t) }]));
+	if (selected.size !== targets.length) throw new Error("Duplicate parity target slug");
+	const done = new Map();
 	if (process.argv.includes("--resume") && fs.existsSync(jsonlPath)) {
 		for (const line of fs.readFileSync(jsonlPath, "utf8").split("\n")) {
 			if (!line.trim()) continue;
-			try {
-				const r = JSON.parse(line);
-				if (r && r.slug && !done.has(r.slug)) { done.add(r.slug); results.push(r); }
-			} catch (_e) { /* torn last line */ }
+			let r;
+			try { r = JSON.parse(line); } catch (_e) { continue; } // torn last line
+			const task = selected.get(r?.slug);
+			if (!task || r.fingerprint !== task.fingerprint) continue;
+			// Never trust a cached pass bit. Check the recorded evidence again.
+			done.set(task.slug, { ...r, title: task.title, rank: task.rank, downloads: task.downloads,
+				verdict: verdictFor(r, noServer) });
 		}
+		results.push(...done.values());
 		console.log(`resuming: ${done.size} target(s) already recorded`);
-	} else if (fs.existsSync(jsonlPath)) {
-		fs.rmSync(jsonlPath);
 	}
+	// Compact stale, duplicate and torn records before appending this run.
+	const tempPath = jsonlPath + "." + process.pid + ".tmp";
+	fs.writeFileSync(tempPath, results.map(r => JSON.stringify(r) + "\n").join(""));
+	fs.renameSync(tempPath, jsonlPath);
 	const record = (res) => {
+		res.fingerprint = selected.get(res.slug).fingerprint;
+		res.verdict = verdictFor(res, noServer);
 		results.push(res);
-		try { fs.appendFileSync(jsonlPath, JSON.stringify(res) + "\n"); } catch (_e) { /* report still has it */ }
+		fs.appendFileSync(jsonlPath, JSON.stringify(res) + "\n");
 	};
-	const queue = targets.filter((t) => !done.has(t.slug)).map((t) => ({ slug: t.slug, title: t.title, rank: t.rank, downloads: t.downloads, items: t.items, jarDir: path.join(corpusDir, "jars"), noServer }));
+	const queue = [...selected.values()].filter(t => !done.has(t.slug));
 	const total = queue.length + done.size;
 	let finished = done.size;
 	// A target that outlives both sandbox timeouts by this much is stuck outside the vm (or the host
 	// died silently); the host is killed and the target recorded as hung.
-	const WATCHDOG_MS = Number(argValue("--watchdog-ms", "420000"));
+	const workerCount = Math.min(workers, queue.length);
 	await new Promise((resolve) => {
 		let live = 0;
 		const spawn = () => {
@@ -1060,7 +1131,7 @@ if (!isMainThread) {
 				const t = current;
 				current = null;
 				if (watchdog) { clearTimeout(watchdog); watchdog = null; }
-				record({ slug: t.slug, title: t.title, rank: t.rank, items: [], fatal: why, verdict: { pass: false, problems: [why], harnessGaps: [] } });
+				record({ slug: t.slug, title: t.title, rank: t.rank, items: [], fatal: why });
 				finished++;
 				console.log(`[${String(finished).padStart(3)}/${total}] FAIL ${t.slug} :: ${why}`);
 			};
@@ -1076,10 +1147,10 @@ if (!isMainThread) {
 			host.on("message", (res) => {
 				if (watchdog) { clearTimeout(watchdog); watchdog = null; }
 				if (res && res.__crash) { crashed(res.__crash); return; }
+				if (!current || current.slug !== res?.slug) throw new Error("Unexpected parity worker result");
 				current = null;
-				const v = verdictFor(res.items && res.items.length ? res : { ...res, items: [{ filename: "?" }] });
-				res.verdict = v;
 				record(res);
+				const v = res.verdict;
 				finished++;
 				const tag = v.pass ? "PASS" : "FAIL";
 				console.log(`[${String(finished).padStart(3)}/${total}] ${tag} ${res.slug} (${res.ms}ms)${v.pass ? "" : " :: " + v.problems[0].slice(0, 200)}`);
@@ -1094,10 +1165,11 @@ if (!isMainThread) {
 			});
 			next();
 		};
-		for (let i = 0; i < Math.min(workers, queue.length); i++) spawn();
+		for (let i = 0; i < workerCount; i++) spawn();
 		if (!queue.length && live === 0) resolve();
 	});
 
+	if (results.length !== selected.size) throw new Error("Incomplete parity run");
 	results.sort((a, b) => (a.rank || 0) - (b.rank || 0));
 	const passed = results.filter((r) => r.verdict.pass);
 	const failed = results.filter((r) => !r.verdict.pass);
@@ -1114,8 +1186,8 @@ if (!isMainThread) {
 			if (!side || !side.reports) continue;
 			for (const rep of Object.values(side.reports)) {
 				if (!rep) continue;
-				for (const m of rep.topMissing) bump("MISSING " + m.sig, r.slug);
-				for (const s of rep.softStubs) bump("STUBCLASS " + s, r.slug);
+				for (const m of rep.topMissing || []) bump("MISSING " + m.sig, r.slug);
+				for (const s of rep.softStubs || []) bump("STUBCLASS " + s, r.slug);
 			}
 		}
 	}

@@ -32,12 +32,14 @@ import sys
 import tempfile
 import urllib.request
 import zipfile
+from pathlib import Path
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 BUILD = os.path.join(ROOT, "build")
 PATCHES = os.path.join(ROOT, "patches")
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 from buildlib import engine_cache, io_utils, sources as source_cache, tools
+from buildlib.tools import default_minecraft_dir
 from minecraft_xz import format_experiments_help, parse_experiments
 
 def fail(message):
@@ -45,9 +47,6 @@ def fail(message):
 
 def sha(path, kind="sha256"):
     return io_utils.file_hash(path, kind)
-
-def text_sha(text):
-    return io_utils.text_sha256(text)
 
 def read_text(path):
     return io_utils.read_text(path)
@@ -58,14 +57,6 @@ def write_text(path, text):
 def run(args, **kwargs):
     print("+ " + " ".join(str(a) for a in args[:6]) + (" ..." if len(args) > 6 else ""), flush=True)
     subprocess.run([str(a) for a in args], check=True, **kwargs)
-
-def default_minecraft_dir():
-    home = os.path.expanduser("~")
-    if os.name == "nt":
-        return os.path.join(os.environ.get("APPDATA", home), ".minecraft")
-    if sys.platform == "darwin":
-        return os.path.join(home, "Library", "Application Support", "minecraft")
-    return os.path.join(home, ".minecraft")
 
 def java(home, tool="java"):
     path = tools.resolve_java_tool(home, tool)
@@ -86,11 +77,25 @@ def _find_wgsl_wasm_opt():
         os.path.join(home, "emsdk", "upstream", "bin", wopt_exe),
     ])
 
-def _wgsl_translator_stamp(crate_dir, *, wasm_opt=True, wopt_identity=None):
+def _rustc_version(crate_dir, cargo=None):
+    # Use the same working directory as cargo so rustup honors toolchain overrides.
+    exe = "rustc.exe" if os.name == "nt" else "rustc"
+    rustc = find_tool("RUSTC", "rustc", [Path(cargo).with_name(exe)] if cargo else ())
+    if rustc:
+        try:
+            return subprocess.check_output([rustc, "-V"], cwd=crate_dir, text=True,
+                                           stderr=subprocess.DEVNULL, timeout=10).strip()
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return None
+
+
+def _wgsl_translator_stamp(crate_dir, *, wasm_opt=True, wopt_identity=None, cargo=None):
     h = hashlib.sha256()
     watched = [
         os.path.join(crate_dir, "Cargo.toml"),
         os.path.join(crate_dir, "Cargo.lock"),
+        os.path.join(crate_dir, "build.rs"),
         os.path.join(crate_dir, ".cargo", "config.toml"),
     ]
     src_dir = os.path.join(crate_dir, "src")
@@ -109,7 +114,8 @@ def _wgsl_translator_stamp(crate_dir, *, wasm_opt=True, wopt_identity=None):
             h.update(handle.read())
         h.update(b"\0")
     h.update(b"mode\0")
-    h.update(io_utils.json_bytes({"wasm_opt": bool(wasm_opt), "wopt": wopt_identity}))
+    h.update(io_utils.json_bytes({"wasm_opt": bool(wasm_opt), "wopt": wopt_identity,
+                                  "rustc": _rustc_version(crate_dir, cargo)}))
     return h.hexdigest()
 
 def build_wgsl_translator(force=False, wasm_opt=True, optional=False):
@@ -122,13 +128,6 @@ def build_wgsl_translator(force=False, wasm_opt=True, optional=False):
         if optional:
             return out_wasm if os.path.isfile(out_wasm) else None
         fail("wgsl-translator crate not found at " + crate_dir)
-    wopt = _find_wgsl_wasm_opt() if wasm_opt else None
-    wopt_identity = tools.tool_fingerprint(wopt) if wopt else None
-    stamp = _wgsl_translator_stamp(crate_dir, wasm_opt=wasm_opt, wopt_identity=wopt_identity)
-    if (not force and os.path.isfile(out_wasm) and os.path.isfile(stamp_path)
-            and read_text(stamp_path).strip() == stamp):
-        print("wgsl-translator up to date (%s)" % os.path.relpath(out_wasm, ROOT))
-        return out_wasm
     home = os.path.expanduser("~")
     cargo_exe = "cargo.exe" if os.name == "nt" else "cargo"
     cargo_home_env = os.environ.get("CARGO_HOME")
@@ -145,6 +144,13 @@ def build_wgsl_translator(force=False, wasm_opt=True, optional=False):
             print("wgsl-translator: cargo not found, skipping WebGPU shader pack translator build")
             return None
         fail("cargo not found (install Rust with target wasm32-unknown-unknown)")
+    wopt = _find_wgsl_wasm_opt() if wasm_opt else None
+    wopt_identity = tools.tool_fingerprint(wopt) if wopt else None
+    stamp = _wgsl_translator_stamp(crate_dir, wasm_opt=wasm_opt, wopt_identity=wopt_identity, cargo=cargo)
+    if (not force and os.path.isfile(out_wasm) and os.path.isfile(stamp_path)
+            and read_text(stamp_path).strip() == stamp):
+        print("wgsl-translator up to date (%s)" % os.path.relpath(out_wasm, ROOT))
+        return out_wasm
     env = dict(os.environ)
     env["CARGO_TARGET_DIR"] = os.path.join(out_dir, "target")
     rustup_default = os.path.join(home, ".rustup")
@@ -154,11 +160,12 @@ def build_wgsl_translator(force=False, wasm_opt=True, optional=False):
     tools_cargo = os.path.join(home, "Tools", "cargo")
     default_cache = os.path.join(home, ".cargo", "registry", "cache")
     tools_cache = os.path.join(tools_cargo, "registry", "cache")
+    # Cargo stores downloaded crates one level below cache, by registry.
+    def has_naga(cache):
+        return any(path.is_file() for path in Path(cache).glob("*/naga-30.0.1.crate"))
+
     if (not env.get("CARGO_HOME") and os.path.isdir(tools_cache)
-            and not any(os.path.isfile(os.path.join(r, "naga-30.0.1.crate"))
-                        for r, _, _ in os.walk(default_cache) if os.path.isdir(default_cache))
-            and any(os.path.isfile(os.path.join(r, "naga-30.0.1.crate"))
-                    for r, _, _ in os.walk(tools_cache))):
+            and not has_naga(default_cache) and has_naga(tools_cache)):
         env["CARGO_HOME"] = tools_cargo
         cmd.append("--offline")
     try:
@@ -383,13 +390,14 @@ def step_compiler(inputs):
     patch = os.path.join(PATCHES, "compiler.patch")
     if sha(patch) != recipe["patch_sha256"]:
         fail("patches/compiler.patch was altered (check out the repository without line-ending conversion)")
-    if os.path.isfile(version_jar) and os.path.isfile(stamp) and open(stamp).read() == recipe["patch_sha256"]:
+    if (not getattr(inputs, "force", False) and os.path.isfile(version_jar)
+            and os.path.isfile(stamp) and io_utils.read_text(stamp) == recipe["patch_sha256"]):
         print("compiler already built")
         return
+    env = dict(os.environ, JAVA_HOME=inputs.need("jdk17"))
     source = os.path.join(BUILD, "teavm", "source")
     shutil.rmtree(os.path.join(BUILD, "teavm"), ignore_errors=True)
     os.makedirs(source)
-    env = dict(os.environ, JAVA_HOME=inputs.need("jdk17"))
     git = ["git", "-C", source, "-c", "core.autocrlf=false", "-c", "core.longpaths=true"]
     run(["git", "init", "-q", source])
     run(git + ["fetch", "-q", "--depth=1", recipe["repository"], recipe["commit"]])
@@ -399,8 +407,7 @@ def step_compiler(inputs):
     run([wrapper, "-p", source, "--no-daemon", "--console=plain", "-Dmaven.repo.local=" + inputs.maven,
          "-Pteavm.project.version=" + recipe["version"], "-Pteavm.localNodeJS=true",
          "publishToMavenLocal", "-x", "javadoc"], env=env, cwd=source)
-    with open(stamp, "w") as f:
-        f.write(recipe["patch_sha256"])
+    io_utils.write_text_atomic(stamp, recipe["patch_sha256"])
 
 def step_link(inputs):
     if not os.path.isfile(inputs.patched_jar):
@@ -425,11 +432,34 @@ def step_link(inputs):
                                 size=size, force=getattr(inputs, "force", False))
     print("engine in " + os.path.relpath(engine, ROOT))
 
+def _publish_site(staged, out):
+    # Windows cannot replace a populated directory in one operation. Keep the
+    # old tree outside the temporary directory until both renames succeed.
+    if not out.exists():
+        os.replace(staged, out)
+        return
+    if not out.is_dir() or out.is_symlink() or (hasattr(out, "is_junction") and out.is_junction()):
+        fail("refusing to replace non-directory or linked site: %s" % out)
+    previous = staged.with_name(staged.name + ".previous")
+    os.replace(out, previous)
+    try:
+        os.replace(staged, out)
+    except BaseException:
+        try:
+            os.replace(previous, out)
+        except OSError as err:
+            raise RuntimeError("site rollback failed, last working site retained at %s" % previous) from err
+        raise
+    try:
+        shutil.rmtree(previous)
+    except OSError as err:
+        print("warning: could not remove previous site %s: %s" % (previous, err), file=sys.stderr)
+
+
 def step_site(inputs):
     inputs.check_jar()
     mod_engine = getattr(inputs, "mod_engine", None)
     if mod_engine:
-        # Check the optional input before removing an existing staged site.
         from stage_site import MOD_ENGINE_WASM, MOD_ENGINE_PARTS
         for filename in [MOD_ENGINE_WASM, *(name for _, name in MOD_ENGINE_PARTS)]:
             if not os.path.isfile(os.path.join(mod_engine, filename)):
@@ -439,22 +469,9 @@ def step_site(inputs):
         wasm_opt=getattr(inputs, "wasm_opt", True),
         optional=True,
     )
-    out = os.path.join(ROOT, "site")
-    saved_warm = None
-    old_baked_sha = None
-    warm_path = os.path.join(out, "shader-warm.json")
-    if os.path.isfile(warm_path):
-        try:
-            with open(warm_path, "rb") as handle:
-                saved_warm = handle.read()
-            old_baked_sha = _site_baked_sha256(out)
-        except OSError:
-            saved_warm = None
-            old_baked_sha = None
-    shutil.rmtree(out, ignore_errors=True)
     cmd = [sys.executable, os.path.join(ROOT, "scripts", "stage_site.py"), "--jar", inputs.jar,
            "--assets", os.path.join(inputs.minecraft_dir, "assets"),
-           "--engine", os.path.join(BUILD, "engine"), "--out", out,
+           "--engine", os.path.join(BUILD, "engine"),
            "--java", java(inputs.need("jdk25")), "--brotli-quality", str(inputs.brotli_quality)]
     naga = getattr(inputs, "naga", None) or find_naga()
     if naga:
@@ -471,16 +488,29 @@ def step_site(inputs):
         cmd += ["--no-relays"]
     for exp_tag in getattr(inputs, "experiments", ()) or ():
         cmd += ["--experiment", exp_tag]
-    run(cmd)
-    if saved_warm and old_baked_sha:
-        new_baked_sha = _site_baked_sha256(out)
-        if new_baked_sha and new_baked_sha == old_baked_sha:
-            with open(warm_path, "wb") as handle:
-                handle.write(saved_warm)
-            from serve_minecraft_web import precompress
-            precompress(out, inputs.brotli_quality, only=["shader-warm.json"],
-                        cache_dir=None if inputs.force else os.path.join(BUILD, "stage-cache"))
-            print("preserved site/shader-warm.json (baked shaders unchanged)")
+    out = Path(ROOT) / "site"
+    with tempfile.TemporaryDirectory(prefix=".site-", dir=ROOT, ignore_cleanup_errors=True) as tmp:
+        staged = Path(tmp)
+        run([*cmd, "--out", tmp])
+        for name in ("index.html", "shard_meta.json", "assets.bin.gz", "assets_index.json.gz",
+                     "objects.bin.gz", "wasm-gc/classes263.wasm", "wasm-gc/classes263.wasm-runtime.js"):
+            if not (staged / name).is_file() or not (staged / name).stat().st_size:
+                fail("incomplete staged site: missing or empty " + name)
+        json.loads(read_text(staged / "shard_meta.json"))
+        feed = Path(ROOT) / "webcraft-version.json"
+        if feed.is_file() and json.loads(read_text(staged / feed.name)) != json.loads(read_text(feed)):
+            fail("release metadata changed during staging")
+
+        warm = out / "shader-warm.json"
+        if warm.is_file():
+            old_baked_sha = _site_baked_sha256(out)
+            if old_baked_sha and _site_baked_sha256(staged) == old_baked_sha:
+                shutil.copyfile(warm, staged / warm.name)
+                from serve_minecraft_web import precompress
+                precompress(staged, inputs.brotli_quality, only=[warm.name],
+                            cache_dir=None if inputs.force else os.path.join(BUILD, "stage-cache"))
+                print("preserved site/shader-warm.json (baked shaders unchanged)")
+        _publish_site(staged, out)
     print("done: python scripts/serve_minecraft_web.py --web site")
 
 def step_package(inputs):
@@ -507,7 +537,7 @@ def step_package(inputs):
     if json.loads(read_text(os.path.join(site, "webcraft-version.json"))) != feed:
         fail("release metadata changed during staging")
     cmd = [sys.executable, os.path.join(ROOT, "scripts", "make_offline.py"),
-           "--web", site, "--formats", "html", "--variants", "sound", "silent",
+           "--web", site, "--minecraft-dir", inputs.minecraft_dir, "--formats", "html", "--variants", "sound", "silent",
            "--profile", "extreme", "--xz-preset", "9", "--zig", find_zig(), "--no-relays"]
     if inputs.force:
         cmd.append("--no-cache")

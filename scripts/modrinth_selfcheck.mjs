@@ -257,6 +257,7 @@ const mockSearchHandler = async (urlStr) => {
 		const hits = [];
 		if (pType === "mod" && offset === 0 && q === "__impossible_mix__") {
 			hits.push(
+				{ project_id: "bQhBuv7x", slug: "rinku", title: "Rinku", project_type: "mod", versions: ["26.3"], categories: ["fabric"] },
 				{ project_id: "AANobbMI", slug: "sodium", title: "Sodium", description: "Native renderer", author: "jellysquid3", project_type: "mod", icon_url: "", downloads: 999999, follows: 10000, latest_version: "v_sod", versions: ["26.3"], categories: ["fabric"], display_categories: ["optimization"], client_side: "required", server_side: "unsupported" },
 				{ project_id: "YL57xq9U", slug: "iris", title: "Iris Shaders", description: "Native shaders", author: "coderbot", project_type: "mod", icon_url: "", downloads: 888888, follows: 9000, latest_version: "v_iris", versions: ["26.3"], categories: ["fabric"], display_categories: ["optimization"], client_side: "required", server_side: "unsupported" },
 				{ project_id: "uCdwusMi", slug: "distanthorizons", title: "Distant Horizons", description: "LOD", author: "seibel", project_type: "mod", icon_url: "", downloads: 777777, follows: 8000, latest_version: "v_dh", versions: ["26.3"], categories: ["fabric"], display_categories: ["optimization"], client_side: "required", server_side: "optional" },
@@ -357,9 +358,9 @@ try {
 	const mixRes = await mockApi.search({ query: "__impossible_mix__", projectType: "mod", mcVersion: "any", sort: "downloads", offset: 0, limit: 20 });
 	const mixSlugs = mixRes.hits.map((h) => h.slug);
 	check(
-		!mixSlugs.includes("sodium") && !mixSlugs.includes("iris")
+		!mixSlugs.includes("sodium") && !mixSlugs.includes("iris") && !mixSlugs.includes("rinku")
 			&& mixSlugs.includes("distanthorizons") && mixSlugs.includes("lithium")
-			&& mixRes.nextOffset === 4,
+			&& mixRes.nextOffset === 5,
 		"mock_impossible_mods_filtered_preserve_pagination",
 		`slugs=${mixSlugs.join(",")} nextOffset=${mixRes.nextOffset}`,
 		true,
@@ -372,6 +373,39 @@ try {
 		"verified impossible vs blanket-patched & vivecraft",
 		true,
 	);
+	const nativeProjects = [
+		["xtym7fz7", "se-leafculling", "seleafculling"],
+		["vqqx0QiE", "sodium-extras", "sodium_extras"],
+		["ONZm0H7Y", "better-block-entities", "betterblockentities"],
+		["ndHYMY2K", "iris-flw-compat", "irisflw"],
+		["BzHgFoGz", "colorwheel"],
+		["G922NeHS", "watermedia"],
+		["4997XcoK", "watermedia-binaries", "watermedia_binaries"],
+		["yv6sGJzN", "iris-shader-folder", "iris_shader_folder"],
+		["G8yJPRdl", "sodium-core-shader-support", "sodiumcoreshadersupport"],
+		["nSRLvOHG", "fism", "fastershadowmapper"],
+		["696WgnvT", "sodium-extra-information", "sodiumextrainformation"],
+		["WTVzusYD", "reflex-antilag", "reflex"],
+		["iVSjpXol", "sodium-fullbright"],
+		["tu2FohxL", "better-sodium-video-settings-button", "bsvsb"],
+		["bkAgg84v", "irissearch", "iris_search"],
+		["iuZL1bXB", "not-enough-vulkan"],
+		["qtPMklut", "c2me-ocl", "c2me-opts-accel-opencl"],
+		["rYeGeBaO", "beryl"],
+		["yUGpMO4t", "ggtu", "resolutionscaler"],
+		["XTzhksrl", "waygl"],
+		["bQhBuv7x", "rinku"],
+		["2Q6jUEQa", "glfw-x11-fix", "glfw_x11_fix"],
+	];
+	for (const [id, slug, alias] of nativeProjects) {
+		const reason = mockApi.getImpossibleModReason(slug);
+		check(reason && mockApi.getImpossibleModReason("", id) === reason
+			&& (!alias || mockApi.getImpossibleModReason(alias) === reason),
+			"mock_native_" + slug, [id, slug, alias].filter(Boolean).join(" / "), true);
+	}
+	const supported = ["continuity", "particle-rain", "entity-model-features", "entity-texture-features",
+		"simple-voice-chat", "plasmo-voice", "replaymod", "flashback", "distanthorizons", "bobby", "vivecraft"];
+	check(supported.every((slug) => !mockApi.isImpossibleMod(slug)), "mock_supported_mods", supported.join(", "), true);
 	// When an entire search page is filtered out as impossible while more hits exist, auto-advance to next page.
 	const advRes = await mockApi.search({ query: "__impossible_page0__", projectType: "mod", mcVersion: "any", sort: "downloads", offset: 0, limit: 20 });
 	check(
@@ -388,7 +422,18 @@ try {
 // 3. Synthetic .mrpack Parsing, Hash Verification & Path-Traversal Security
 // =========================================================================
 console.log("=== 3. Synthetic .mrpack Parsing & Security Checks ===");
-
+// Alternate dynamic and fixed trees to catch stale counts or lookup entries.
+const varied = Buffer.alloc(192 * 1024);
+let seed = 731;
+for (let i = 0; i < varied.length; i++) {
+	seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+	varied[i] = (seed >>> 24) & (i < 65536 ? 63 : 15);
+}
+for (const strategy of [zlib.constants.Z_DEFAULT_STRATEGY, zlib.constants.Z_FIXED, zlib.constants.Z_HUFFMAN_ONLY]) {
+	const compressed = zlib.deflateRawSync(varied, { strategy });
+	const bytes = mockApi._crypto.inflateRaw(compressed, varied.length);
+	check(varied.equals(Buffer.from(bytes)), "inflate_reused_trees_" + strategy, "multiblock DEFLATE", true);
+}
 const modABytes = buildZip([
 	{
 		name: "fabric.mod.json",

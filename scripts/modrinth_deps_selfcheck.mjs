@@ -448,6 +448,51 @@ check(has(l, "quilt-263-mod", "2.0.0-quilt-26.3"), "L: Quilt 26.3 fallback wins 
 	check(/requires .*cannot run in a browser/i.test(irisAddonErr) && /Iris|YL57xq9U/i.test(irisAddonErr), "M8: unlisted mod requiring Iris as API dep is rejected before download", irisAddonErr);
 	check(jarDownloadCount === dlBeforeImp, "M9: rejected impossible mods trigger zero jar downloads", "downloads=" + (jarDownloadCount - dlBeforeImp));
 
+	// B10 covers both entry paths, including references where only the version is known.
+	const binaries = project("watermedia-binaries", { id: "4997XcoK" });
+	const binaryVersion = version(binaries, "1.0", ["26.3"], { id: "watermedia_binaries" });
+	for (const kind of ["required", "embedded"]) {
+		for (const pinned of [false, true]) {
+			const wrapper = project("media-" + kind + (pinned ? "-pinned" : ""), {});
+			const ref = pinned ? { version_id: binaryVersion.id } : { project_id: binaries.id };
+			const v = version(wrapper, "1.0", ["26.3"], { id: wrapper.slug }, [{ dependency_type: kind, ...ref }]);
+			const before = jarDownloadCount;
+			let error;
+			try {
+				if (pinned) { await api.resolveInstallPlan({ versionId: v.id, projectType: "mod", loader: "fabric" }); }
+				else { await plan(api, wrapper); }
+			} catch (err) { error = err; }
+			check(error?._impossibleMod && /4997XcoK/.test(error.message) && jarDownloadCount === before,
+				"B10: " + wrapper.slug + " rejected before any JAR download", String(error));
+		}
+	}
+	for (const type of ["resourcepack", "shader"]) {
+		const pack = project("media-" + type, { projectType: type, loaders: ["minecraft"] });
+		version(pack, "1.0", ["26.3"], null, [{ dependency_type: "required", project_id: bySlug.get("media-embedded-pinned").id }]);
+		const before = jarDownloadCount;
+		const result = await api.resolveInstallPlan({ projectId: pack.id, slug: pack.slug, projectType: type, inspectJars: true });
+		check(result.items.length === 1 && result.items[0].slug === pack.slug && jarDownloadCount === before,
+			"B10: " + type + " prunes the embedded native dependency and its wrapper", JSON.stringify(result.items.map((i) => i.slug)));
+	}
+	const optional = project("optional-media", {});
+	version(optional, "1.0", ["26.3"], { id: optional.slug }, [{ dependency_type: "optional", project_id: binaries.id },
+		{ dependency_type: "embedded", version_id: sodiumVer.id }]);
+	check(has(await plan(api, optional), optional.slug), "B10: optional native and embedded soft renderer deps allow installation");
+
+	// Exercise tryCandidate, bypassing the direct mod-ID match via a project alias.
+	for (const [slug, id] of [["sodium", "AANobbMI"], ["indium", "Orvt0mRa"], ["embeddium", "sk9rgfiA"], ["rubidium", "4ZqxOvjD"]]) {
+		const renderer = projects.get(id) || project(slug, { id });
+		const alias = "compat-" + slug;
+		bySlug.set(alias, renderer);
+		const visual = project("visual-" + slug, {});
+		version(visual, "1.0", ["26.3"], { id: visual.slug, depends: { [alias]: "*" } });
+		const before = jarDownloadCount;
+		const result = await plan(api, visual);
+		check(has(result, visual.slug) && !has(result, slug) && !result.missing.length && jarDownloadCount === before + 1
+			&& result.warnings.some((w) => w.toLowerCase().includes(slug) && w.includes("will try to run without it")),
+			"tryCandidate: " + alias + " skips the renderer and installs the visual mod", result.text);
+	}
+
 	// M9b: Unlisted mod declaring Sodium as a dependency skips Sodium and installs cleanly to try running without it.
 	const sodDepPlan = await plan(api, UNLISTED_SODIUM_DEP);
 	check(has(sodDepPlan, "continuity-like", "1.0.0+26.3") && !has(sodDepPlan, "sodium"),
@@ -498,6 +543,13 @@ check(has(l, "quilt-263-mod", "2.0.0-quilt-26.3"), "L: Quilt 26.3 fallback wins 
 	try { await plan(api, BUNDLED_IRIS_ROOT); } catch (err) { bundledIrisErr = String(err && err.message ? err.message : err); }
 	check(/requires iris.*cannot run in a browser/i.test(bundledIrisErr),
 		"M16: root mod bundling impossible Iris via JiJ is still rejected", bundledIrisErr);
+	const hiddenBundle = project("hidden-native-bundle", {});
+	version(hiddenBundle, "1.0", ["26.3"], { id: hiddenBundle.slug }, [], ["fabric"],
+		[{ name: "META-INF/jars/iris.jar", data: nestedIrisBytes }]);
+	let hiddenErr;
+	try { await plan(api, hiddenBundle); } catch (err) { hiddenErr = err; }
+	check(hiddenErr?._impossibleMod && /bundles iris/i.test(hiddenErr.message),
+		"M17: JAR inspection catches a bundled native mod omitted from API dependencies", String(hiddenErr));
 	const bobbyPlan = await plan(api, BOBBY_MOD);
 	check(has(bobbyPlan, "bobby", "5.2.0+26.3"), "M12: Bobby resolves cleanly", bobbyPlan.text);
 

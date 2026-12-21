@@ -16,6 +16,7 @@ import net.minecraft.client.ClientBootstrap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.PreferredGraphicsApi;
 import net.minecraft.client.User;
+import net.minecraft.client.web.mods.WebMods;
 import net.minecraft.client.gui.screens.options.VideoSettingsScreen;
 import net.minecraft.client.main.GameConfig;
 import net.minecraft.client.telemetry.TelemetryProperty;
@@ -359,7 +360,7 @@ public class WebMain {
 		}
 		System.out.println("[26.3-web] GL " + glIdentity(rawContext) + "; canvas "
 			+ canvas.getWidth() + "x" + canvas.getHeight() + " backing");
-		installGlContextLossGuard(canvas);
+		installGlContextLossGuard(canvas, () -> glContextLost = true, () -> WebMods.reloadForGpuRecovery(null));
 		initRenderThread();
 		WebGL2RenderingContext gl = rawContext.cast();
 		GlApi.captureMode = capture;
@@ -424,7 +425,7 @@ public class WebMain {
 		Window.current().getDocument().addEventListener("visibilitychange", event -> {
 			boolean hidden = queryPageHiddenRaw();
 			pageHiddenCached = hidden;
-			if (!hidden && com.mojang.blaze3d.webgpu.WebGpuBackend.live()) {
+			if (!hidden && !WebMods.isReloading() && com.mojang.blaze3d.webgpu.WebGpuBackend.live()) {
 				com.mojang.blaze3d.webgpu.WebGpuNatives.reconfigureSwapchain();
 			}
 		});
@@ -632,17 +633,9 @@ public class WebMain {
 
 	private static long frameAttempts;
 
-	private static long meshBudgetNanos(final long[] mark, final boolean throughput) {
-		if (minecraft == null || minecraft.options == null) {
-			return (long)(WebChunkBuildQueue.DEFAULT_BUDGET_MS * 1_000_000.0);
-		}
-		if (throughput) {
-			return (long)(WebChunkBuildQueue.LOADING_BUDGET_MS * 1_000_000.0);
-		}
-		int limit = minecraft.options.framerateLimit().get();
-		long other = mark[3] > mark[2] ? (mark[1] - mark[0]) + (mark[3] - mark[2]) + (mark[5] - mark[4]) : 0L;
-		return WebChunkBuildQueue.frameBudgetNanos(limit, other);
-	}
+	private static boolean glContextLost;
+	private static long lastRenderAndSaveNanos;
+	private static final long MIN_CHUNK_PROGRESS_NANOS = 250_000L;
 
 	private static boolean meshThroughputMode() {
 		return minecraft == null || minecraft.level == null || minecraft.gui.overlay() != null
@@ -654,38 +647,60 @@ public class WebMain {
 	private static boolean cachedLowEnd;
 
 	private static void pumpFrame() {
-		frameStartMs = System.nanoTime() / 1_000_000L;
+		if (WebMods.isReloading()) {
+			return;
+		}
+		if (glContextLost) {
+			WebWorkerNet.drainMessages();
+			setTimeoutRaw(guardedPump(), 50);
+			return;
+		}
+		long[] mark = frameMarks;
+		mark[0] = System.nanoTime();
+		frameStartMs = mark[0] / 1_000_000L;
 		frameAttempts++;
 		try {
 			WebMeshWorker.beginFrame();
 			WebWorkerNet.drainMessages();
-			WebWorkerLifecycle.updateDistances(minecraft.options.getEffectiveClientRenderDistance(), minecraft.options.simulationDistance().get());
-			long[] mark = frameMarks;
-			mark[0] = System.nanoTime();
-			drainDeferredWork();
-			mark[1] = System.nanoTime();
-			long offloadStart = mark[1];
-			net.minecraft.client.renderer.chunk.Web263MeshOffload.frame();
-			long offloadNanos = System.nanoTime() - offloadStart;
-			boolean throughput = meshThroughputMode();
-			long meshBudget = meshBudgetNanos(mark, throughput) - offloadNanos;
-			if (throughput) {
-				meshBudget = Math.max(4_000_000L, meshBudget);
+			if (WebMods.isReloading()) {
+				return;
 			}
-			WebChunkBuildQueue.drainForFrame(meshBudget, throughput);
+			WebWorkerLifecycle.updateDistances(minecraft.options.getEffectiveClientRenderDistance(), minecraft.options.simulationDistance().get());
+			boolean throughput = meshThroughputMode();
+			int limit = trackedFramerateLimit();
+			// Reserve the last render and save cost until this frame's actual cost is known.
+			long frameDeadline = mark[0] + 920_000_000L / (limit > 0 && limit < 260 ? limit : 60);
+			long meshDeadline = Math.min(frameDeadline - lastRenderAndSaveNanos,
+				mark[0] + WebChunkBuildQueue.frameBudgetNanos(limit, 0L));
+			drainDeferredWork(throughput ? Long.MAX_VALUE : meshDeadline - System.nanoTime());
+			mark[1] = System.nanoTime();
+			if (throughput) {
+				meshDeadline = mark[1] + (long)(WebChunkBuildQueue.LOADING_BUDGET_MS * 1_000_000.0);
+			}
+			WebMeshWorker.publishUntil(throughput ? 0L : meshDeadline);
+			long floor = throughput ? 4_000_000L : MIN_CHUNK_PROGRESS_NANOS;
+			WebChunkBuildQueue.drainForFrame(Math.max(floor, meshDeadline - System.nanoTime()), throughput);
 			mark[2] = System.nanoTime();
 			minecraft.runFrame();
+			if (WebMods.isReloading()) {
+				return;
+			}
 			net.minecraft.client.renderer.texture.CubeMapTexture.tickDeferredWorldEvict(minecraft);
 			try {
-				net.minecraft.client.web.mods.WebMods.onFrame();
+				WebMods.onFrame();
 				WebUpdater.onFrame(minecraft);
 				WebModErrors.onFrame(minecraft);
 			} catch (Throwable modErr) {
 				System.out.println("[webmods] onFrame error: " + modErr);
 			}
-			long elapsedNanos = System.nanoTime() - mark[0];
-			if (!net.minecraft.client.renderer.chunk.Web263MeshOffload.saturated() && elapsedNanos < 12_000_000L) {
-				WebChunkBuildQueue.drainPostFrameForWorker(Math.min(2_500_000L, 14_000_000L - elapsedNanos));
+			if (WebMods.isReloading()) {
+				return;
+			}
+			long now = System.nanoTime();
+			lastRenderAndSaveNanos = throughput ? 0L : now - mark[2];
+			long remaining = (throughput ? meshDeadline : frameDeadline) - now;
+			if (remaining > 0L && !net.minecraft.client.renderer.chunk.Web263MeshOffload.saturated()) {
+				WebChunkBuildQueue.drainPostFrameForWorker(Math.min(2_500_000L, remaining));
 			}
 			mark[3] = System.nanoTime();
 			mark[4] = System.nanoTime();
@@ -694,14 +709,21 @@ public class WebMain {
 				WebSavesIpc.reconcile();
 			}
 			mark[5] = System.nanoTime();
+			if (!throughput) {
+				lastRenderAndSaveNanos += mark[5] - mark[4];
+			}
 			if (net.minecraft.client.ClientPhaseProbe.enabled) {
 				net.minecraft.client.ClientPhaseProbe.takeFrame(innerPhaseMicros);
 			}
 			WebFrameProbe.record(mark, innerPhaseMicros);
 			consecutiveFrameFailures = 0;
 		} catch (Throwable e) {
-			if (com.mojang.blaze3d.webgpu.WebGpuBackend.live() && frames < com.mojang.blaze3d.webgpu.WebGpuBackend.STARTUP_FRAMES
-					&& consecutiveFrameFailures >= 2) {
+			if (WebMods.isReloading()) {
+				return;
+			}
+			if (com.mojang.blaze3d.webgpu.WebGpuBackend.live()
+					&& (com.mojang.blaze3d.webgpu.WebGpuBackend.deviceLost()
+					|| (frames < com.mojang.blaze3d.webgpu.WebGpuBackend.STARTUP_FRAMES && consecutiveFrameFailures >= 2))) {
 				com.mojang.blaze3d.webgpu.WebGpuBackend.reloadWithWebGl("frames failing: " + e);
 				return;
 			}
@@ -727,13 +749,9 @@ public class WebMain {
 		}
 		reportStatus();
 		if (com.mojang.blaze3d.webgpu.WebGpuBackend.live() && !com.mojang.blaze3d.webgpu.WebGpuBackend.startupHealthy(frames)) {
-			org.lwjgl.glfw.GLFW.setUnloadPrompt(false);
-			if (minecraft.isRunning() && !com.mojang.blaze3d.webgpu.WebGpuBackend.deviceLost()) {
-				setTimeoutRaw(guardedPump(), 500);
-			}
 			return;
 		}
-		org.lwjgl.glfw.GLFW.setUnloadPrompt(minecraft.level != null);
+		org.lwjgl.glfw.GLFW.setUnloadPrompt(minecraft.level != null || WebWorkerLifecycle.active());
 		if (frames++ == 0) {
 			System.out.println("[26.3-web] MILESTONE 4: first client frame presented "
 					+ (System.currentTimeMillis() - bootStartMs) + "ms after Play");
@@ -831,20 +849,20 @@ public class WebMain {
 		+ " } catch (e) { return false; }")
 	private static native boolean openTab(String url);
 
-	@JSBody(params = { "canvas" }, script = "if (!canvas || canvas.__wcGlLossHooked) { return; }"
+	@JSBody(params = { "canvas", "lost", "restored" }, script = "if (!canvas || canvas.__wcGlLossHooked) { return; }"
 		+ " canvas.__wcGlLossHooked = true;"
 		+ " canvas.addEventListener('webglcontextlost', function (e) {"
 		+ "   if (e && e.preventDefault) { e.preventDefault(); }"
+		+ "   lost();"
 		+ "   console.warn('[26.3-web] WebGL2 context lost (background tab / GPU reset); awaiting restore');"
 		+ " }, false);"
 		+ " canvas.addEventListener('webglcontextrestored', function () {"
 		+ "   console.warn('[26.3-web] WebGL2 context restored; reloading to rebuild GPU resources');"
-		+ "   try { if (!(window.MinecraftWeb && window.MinecraftWeb.inWorld)) { if (window.MinecraftWeb && window.MinecraftWeb.allowUnload) { window.MinecraftWeb.allowUnload(); } else { window.__minecraftUnloadArmed = false; } } } catch (e0) {}"
-		+ "   try { window.location.reload(); } catch (e) {}"
+		+ "   restored();"
 		+ " }, false);")
-	private static native void installGlContextLossGuard(HTMLCanvasElement canvas);
+	private static native void installGlContextLossGuard(HTMLCanvasElement canvas, FrameCallback lost, FrameCallback restored);
 
-	private static void drainDeferredWork() {
+	private static void drainDeferredWork(long remainingNanos) {
 		if (!Trampoline.hasDeferred()) {
 			deferredIdle = true;
 			return;
@@ -858,6 +876,7 @@ public class WebMain {
 		long budget = minecraft != null && minecraft.level != null
 			? 4L
 			: (isLoadingScreen() ? LOADING_DEFERRED_BUDGET_MS : DEFERRED_BUDGET_MS);
+		budget = Math.min(budget, Math.max(1L, remainingNanos / 1_000_000L));
 		if (Trampoline.drainDeferred(budget)) {
 			System.out.println("[26.3-web] background work drained at frame " + frames
 					+ ", " + (System.currentTimeMillis() - bootStartMs) + "ms after boot");
@@ -881,7 +900,7 @@ public class WebMain {
 	private static boolean workPumpArmed;
 
 	private static boolean backgroundWorkWanted() {
-		return minecraft != null && minecraft.level == null && !deferredIdle && Trampoline.hasDeferred();
+		return !glContextLost && !WebMods.isReloading() && minecraft != null && minecraft.level == null && !deferredIdle && Trampoline.hasDeferred();
 	}
 
 	private static void armWorkPump() {

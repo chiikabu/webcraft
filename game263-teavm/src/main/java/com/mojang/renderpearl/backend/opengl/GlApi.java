@@ -656,6 +656,7 @@ public final class GlApi {
 		java.util.Arrays.fill(shadowValidEnd, 0);
 		java.util.Arrays.fill(bufferWriteGen, 0);
 		java.util.Arrays.fill(bufferDirtyHi, 0);
+		java.util.Arrays.fill(bufferUploadedGen, 0);
 		java.util.Arrays.fill(utbOnlyBuffer, false);
 		java.util.Arrays.fill(nonUtbBuffer, false);
 		java.util.Arrays.fill(texBufSource, 0);
@@ -1262,9 +1263,6 @@ public final class GlApi {
 			if (buffer < bufferSizes.length) {
 				bufferSizes[buffer] = 0;
 			}
-			if (buffer < bufferDirtyHi.length) {
-				bufferDirtyHi[buffer] = 0;
-			}
 			if (buffer < utbOnlyBuffer.length) {
 				utbOnlyBuffer[buffer] = false;
 			}
@@ -1444,11 +1442,18 @@ public final class GlApi {
 		setBufferSize(buffer, size);
 		gl.bufferData(target, values, usage);
 	}
-	public static void glBufferSubData(int target, long offset, ByteBuffer data) { invalidateShadow(boundBuffer(target)); bufferSubData(target, (int)offset, data); }
+	public static void glBufferSubData(int target, long offset, ByteBuffer data) {
+		int buffer = boundBuffer(target);
+		flushUtbShadowToGl(buffer);
+		invalidateShadow(buffer);
+		bufferSubData(target, (int)offset, data);
+	}
 
 	private static int[] shadowValidEnd = new int[64];
 	private static int[] bufferSizes = new int[64];
 	private static int[] bufferWriteGen = new int[64];
+	// The dirty prefix includes every mapped write since this buffer's last texture upload.
+	private static int[] bufferUploadedGen = new int[64];
 	private static int[] bufferDirtyHi = new int[64];
 	private static boolean[] utbOnlyBuffer = new boolean[64];
 	private static boolean[] nonUtbBuffer = new boolean[64];
@@ -1458,10 +1463,7 @@ public final class GlApi {
 		if (buffer <= 0) {
 			return;
 		}
-		if (buffer >= bufferDirtyHi.length) {
-			bufferDirtyHi = java.util.Arrays.copyOf(bufferDirtyHi, Math.max(buffer + 1, bufferDirtyHi.length * 2));
-		}
-		bufferDirtyHi[buffer] = end;
+		bufferDirtyHi[buffer] = Math.max(bufferDirtyHi[buffer], end);
 	}
 
 	private static boolean isUtbOnly(final int buffer) {
@@ -1527,7 +1529,10 @@ public final class GlApi {
 			return;
 		}
 		if (buffer >= bufferWriteGen.length) {
-			bufferWriteGen = java.util.Arrays.copyOf(bufferWriteGen, Math.max(buffer + 1, bufferWriteGen.length * 2));
+			int cap = Math.max(buffer + 1, bufferWriteGen.length * 2);
+			bufferWriteGen = java.util.Arrays.copyOf(bufferWriteGen, cap);
+			bufferUploadedGen = java.util.Arrays.copyOf(bufferUploadedGen, cap);
+			bufferDirtyHi = java.util.Arrays.copyOf(bufferDirtyHi, cap);
 		}
 		bufferWriteGen[buffer] = ++nextBufferWriteGen;
 	}
@@ -1545,6 +1550,7 @@ public final class GlApi {
 			shadowValidEnd[buffer] = 0;
 		}
 		if (buffer >= 0 && buffer < bufferDirtyHi.length) {
+			bufferUploadedGen[buffer] = 0;
 			bufferDirtyHi[buffer] = 0;
 		}
 		if (buffer >= 0 && buffer < utbOnlyBuffer.length) {
@@ -1748,7 +1754,7 @@ public final class GlApi {
 					churnViewUploads++;
 					jsBufferSubDataLinear(gl, target, (int) m.offset, (int) m.fakeAddr, len);
 				}
-				bumpBufferWriteGen(buffer);
+				invalidateShadow(buffer);
 			} else {
 				ByteBuffer flush = m.shadow;
 				int prevPos = flush.position();
@@ -1762,22 +1768,21 @@ public final class GlApi {
 				}
 				int lo = flush.position(), hi = flush.limit();
 				int valid = buffer > 0 && buffer < shadowValidEnd.length ? shadowValidEnd[buffer] : 0;
-				boolean contiguousFromZero = m.fakeAddr == 0L && m.offset == 0L && lo <= valid;
-				if (contiguousFromZero && isUtbOnly(buffer)) {
-					// WebGL2 emulates UTB via 2D R8I texture straight from bufferShadows[buffer].
-					setBufferDirtyHi(buffer, hi);
+				int start = (int) m.offset + lo;
+				int end = (int) m.offset + hi;
+				boolean contiguous = m.fakeAddr == 0L && start <= valid;
+				if (!contiguous || !isUtbOnly(buffer)) {
+					flushUtbShadowToGl(buffer);
+					bufferSubData(target, start, flush);
+				}
+				if (m.fakeAddr == 0L) {
 					bumpBufferWriteGen(buffer);
-					markShadowValid(buffer, Math.max(valid, hi));
+					setBufferDirtyHi(buffer, end);
+					if (contiguous) {
+						markShadowValid(buffer, Math.max(valid, end));
+					}
 				} else {
-					if (isUtbOnly(buffer)) {
-						flushUtbShadowToGl(buffer);
-					}
-					bufferSubData(target, (int) m.offset + lo, flush);
-					bumpBufferWriteGen(buffer);
-					if (m.fakeAddr == 0L) {
-						setBufferDirtyHi(buffer, m.offset == 0L ? hi : 0);
-						markShadowValid(buffer, m.offset != 0L ? 0L : lo <= valid ? Math.max(valid, hi) : valid);
-					}
+					invalidateShadow(buffer);
 				}
 				flush.limit(prevLim).position(prevPos);
 			}
@@ -1805,6 +1810,7 @@ public final class GlApi {
 		if (m != null && m.live) {
 			int len = (int) length;
 			if (len > 0) {
+				flushUtbShadowToGl(boundBuffer(target));
 				long baseAddr = m.fakeAddr != 0L && org.lwjgl.system.MemoryUtil.LINEAR
 					? m.fakeAddr
 					: org.lwjgl.system.MemoryUtil.memLinearBase(m.shadow);
@@ -1816,8 +1822,8 @@ public final class GlApi {
 					flush.position((int) offset).limit((int) (offset + length));
 					bufferSubData(target, (int) (m.offset + offset), flush);
 				}
+				invalidateShadow(boundBuffer(target));
 			}
-			bumpBufferWriteGen(boundBuffer(target));
 		}
 	}
 
@@ -2233,7 +2239,11 @@ public final class GlApi {
 		ByteBuffer shadow = buffer < bufferShadows.length ? bufferShadows[buffer] : null;
 		int validEnd = buffer < shadowValidEnd.length ? shadowValidEnd[buffer] : 0;
 		int dirtyHi = (buffer > 0 && buffer < bufferDirtyHi.length) ? bufferDirtyHi[buffer] : 0;
-		int uploadBytes = (dirtyHi > 0 && dirtyHi <= size) ? dirtyHi : size;
+		// Other textures can reference older generations of the same buffer. Only the exact
+		// baseline has a tail known to be unchanged by the accumulated writes.
+		boolean sameBaseline = sameDims && texBufSource[tex] == buffer && texBufSize[tex] == size
+			&& bufferUploadedGen[buffer] != 0 && texBufGen[tex] == bufferUploadedGen[buffer];
+		int uploadBytes = sameBaseline && dirtyHi > 0 && dirtyHi < size ? dirtyHi : size;
 		if (shadow != null && validEnd >= uploadBytes) {
 			long addr = org.lwjgl.system.MemoryUtil.memLinearAddress(shadow);
 			if (addr >= 0L) {
@@ -2260,6 +2270,9 @@ public final class GlApi {
 		}
 
 		if (!uploaded) {
+			// The WebGL buffer can lag behind a prefix kept exclusively in the CPU shadow.
+			flushUtbShadowToGl(buffer);
+			markUtbOnly(buffer);
 			Int8Array source = Int8Array.create(size);
 			int restore = boundBuffer(36662);
 			gl.bindBuffer(36662, buffers.get(buffer));
@@ -2281,6 +2294,8 @@ public final class GlApi {
 			ensureTexBufCap(tex);
 			texBufSource[tex] = buffer;
 			texBufGen[tex] = gen;
+			bufferUploadedGen[buffer] = gen;
+			bufferDirtyHi[buffer] = 0;
 			texBufFmt[tex] = internalformat;
 			texBufSize[tex] = size;
 			texBufW[tex] = width;

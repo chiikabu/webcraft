@@ -8,50 +8,53 @@
 var _HOP=Object.prototype.hasOwnProperty,_M="net/minecraft/",_MC=_M+"client/",_MG=_MC+"gui/",_MGC=_MG+"components/",_MGS=_MG+"screens/",_MR=_MC+"renderer/",_MRS=_MR+"state/",_MCR=_MC+"resources/",_MCM=_MC+"multiplayer/",_MCLM=_MC+"model/",_MW=_M+"world/",_ML=_MW+"level/",_MB=_ML+"block/",_MBE=_MB+"entity/",_MBS=_MB+"state/",_ME=_MW+"entity/",_MI=_MW+"item/",_MP=_MW+"phys/",_MN=_M+"network/",_MO=_M+"core/",_MOC=_MO+"component/",_MRES=_M+"resources/",_MS=_M+"server/",_F="net/fabricmc/",_FA=_F+"fabric/api/",_FC=_FA+"client/",_CM="com/mojang/",_RP=_CM+"renderpearl/api/",_B3=_CM+"blaze3d/",_CS=_CM+"serialization/",_GC="com/google/common/",_GJ="com/google/gson/",_FU="it/unimi/dsi/fastutil/",_SM="org/spongepowered/asm/mixin/",_OJ="org/joml/",_JL="java/lang/",_JU="java/util/",_JUC=_JU+"concurrent/",_JUF=_JU+"function/",_JN="java/nio/",_JI="java/io/";
 var _DOO="(Ljava/lang/Object;)Ljava/lang/Object;";var _DOOO="(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;";var _DOOI="(Ljava/lang/Object;Ljava/lang/Object;)I";var _DOV="(Ljava/lang/Object;)V";var _DOZ="(Ljava/lang/Object;)Z";var _DCIR="Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable;";var _DCI="Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;";
 var REDACTED_SESSION_TOKEN="webcraft-protected-session";
-var AUTH_PROTECTED_PREFIXES=Object.freeze([
-_MC+"web/WebProfile",
-_MC+"web/ProfileScreen",
-_MC+"web/WebAccountVault",
-_MC+"web/WebRelayAuth",
-_MC+"web/WebRelayRpc",
-_MC+"web/WebRelays",
-_MC+"web/RelayStore",
-_MC+"web/WebLoginHooks",
-_CM+"authlib/minecraft/SessionService",
-_CM+"authlib/minecraft/MinecraftSessionService",
-_CM+"authlib/minecraft/UserApiService",
-_CM+"authlib/yggdrasil/YggdrasilMinecraftSessionService",
-_CM+"authlib/yggdrasil/YggdrasilAuthenticationService",
-_CM+"authlib/yggdrasil/YggdrasilUserApiService",
-_CM+"authlib/yggdrasil/MinecraftServicesDiscoveryService",
-_CM+"authlib/yggdrasil/HttpDiscoveryService",
-_CM+"realmsclient/client/FileUpload",
-_MC+"User",
-_MCM+"AccountProfileKeyPairManager",
-_MCM+"ProfileKeyPairManager",
-_ME+"player/ProfileKeyPair",
-_M+"util/Crypt",
-_MCM+"ClientHandshakePacketListenerImpl",
-_MCM+"ClientLoginPacketListenerImpl",
-_MN+"protocol/login/ServerboundKeyPacket",
-_MN+"protocol/login/ClientboundHelloPacket",
-_M+"class_320",
-_M+"class_635",
-_M+"class_2905",
-_M+"class_2917",
-_M+"class_3515",
-_M+"class_7427",
-_M+"class_7434",
-_M+"class_7853"]);
-var AUTH_PROTECTED_MEMBERS=Object.freeze({
-accessToken:1,field_1983:1,getAccessToken:1,method_1674:1,
-sessionId:1,getSessionId:1,method_1675:1,xuid:1,clientId:1,privateKey:1,
-refreshToken:1,xblToken:1,xstsToken:1,msToken:1,oauthToken:1,
-minecraftToken:1,bearerToken:1,joinServer:1,hasJoinedServer:1});
-var AUTH_PROTECTED_DOMAINS=Object.freeze([
-"login.live.com","login.microsoftonline.com","user.auth.xboxlive.com",
-"xsts.auth.xboxlive.com","xboxlive.com","api.minecraftservices.com",
-"minecraftservices.com","sessionserver.mojang.com","authserver.mojang.com","api.mojang.com"]);
+var AUTH_PROTECTED_CLASSES=Object.freeze(new Set([
+"net/minecraft/client/web/WebProfile",
+"net/minecraft/client/web/ProfileScreen",
+"net/minecraft/client/web/WebAccountVault",
+"net/minecraft/client/web/WebRelayAuth",
+"net/minecraft/client/web/WebRelayRpc",
+"net/minecraft/client/web/WebRelays",
+"net/minecraft/client/web/RelayStore",
+"net/minecraft/client/web/WebLoginHooks",
+"net/minecraft/client/web/SessionService",
+"com/mojang/authlib/minecraft/SessionService",
+"net/minecraft/client/User",
+"net/minecraft/class_320",
+"com/mojang/authlib/minecraft/MinecraftSessionService",
+"com/mojang/authlib/minecraft/UserApiService",
+"com/mojang/authlib/minecraft/client/MinecraftClient",
+"com/mojang/authlib/minecraft/MinecraftServicesDiscoveryService",
+"com/mojang/authlib/minecraft/HttpDiscoveryService",
+"net/minecraft/client/multiplayer/AccountProfileKeyPairManager",
+"net/minecraft/class_7434",
+"net/minecraft/client/multiplayer/ProfileKeyPairManager",
+"net/minecraft/class_7853",
+"net/minecraft/client/multiplayer/ClientHandshakePacketListenerImpl",
+"net/minecraft/class_635",
+"net/minecraft/client/multiplayer/ClientLoginPacketListenerImpl",
+"net/minecraft/network/protocol/login/ServerboundKeyPacket",
+"net/minecraft/class_2917",
+"net/minecraft/network/protocol/login/ClientboundHelloPacket",
+"net/minecraft/class_2905",
+"net/minecraft/world/entity/player/ProfileKeyPair",
+"net/minecraft/class_7427",
+"net/minecraft/util/Crypt",
+"net/minecraft/class_3515",
+"com/mojang/realmsclient/client/FileUpload"]));
+var AUTH_PROTECTED_PREFIXES=Object.freeze(["com/mojang/authlib/yggdrasil/"]);
+var AUTH_SENSITIVE_MEMBERS=Object.freeze(new Set([
+"accessToken","field_1983","getAccessToken","method_1674",
+"sessionId","getSessionId","method_1675","xuid","getXuid","clientId","getClientId",
+"privateKey","sessionToken","refreshToken","msaToken","xblToken","msToken","oauthToken",
+"xstsToken","mcToken","minecraftToken","bearerToken","authHeader","accountBlob","vaultKey","secretKey",
+"joinServer","hasJoinedServer"]));
+function matchesAuthClass(name){
+const inner=name.indexOf("$");
+const base=inner<0?name:name.slice(0,inner);
+if(AUTH_PROTECTED_CLASSES.has(base))return true;
+for(const prefix of AUTH_PROTECTED_PREFIXES)if(base.startsWith(prefix))return true;
+return false;}
 var SECRET_JWT_RE=/eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g;
 var SECRET_BEARER_RE=/\b(Bearer\s+)[A-Za-z0-9._~+/-]{16,}=*/gi;
 var SECRET_TOKEN_PAIR_RE=/\btoken:[A-Za-z0-9._-]{16,}:[0-9a-fA-F-]{32,36}\b/g;
@@ -70,35 +73,37 @@ if(s.indexOf("token:")>=0){s=s.replace(SECRET_TOKEN_PAIR_RE,"token:[REDACTED]");
 return s;}
 function isAuthProtectedClass(ctx,clsName){
 if(!clsName){return false;}
-var raw=String(clsName).replace(/\./g,"/");
+var raw=String(clsName).trim();
+if(raw.indexOf(".")>=0){raw=raw.replace(/\./g,"/");}
+while(raw.charAt(0)==="["){raw=raw.slice(1);}
+if(raw.charAt(0)==="L"&&raw.endsWith(";")){raw=raw.slice(1,-1);}
 var cn=(ctx&&ctx.aliases&&ctx.aliases[raw])||raw;
-for(var i=0;i<AUTH_PROTECTED_PREFIXES.length;i++){
-var p=AUTH_PROTECTED_PREFIXES[i];
-if(cn===p||raw===p||cn.indexOf(p+"$")===0||raw.indexOf(p+"$")===0){return true;}}
-var guard=root&&root.__webcraftAuthGuard;
-if(guard&&typeof guard.isProtectedClass==="function"){
-try{if(guard.isProtectedClass(cn)||(raw!==cn&&guard.isProtectedClass(raw))){return true;}}catch(_eAg){}}
-var rt0=ctx&&ctx.rt;
-if(rt0&&typeof rt0.isAuthProtectedClass==="function"){
-try{if(rt0.isAuthProtectedClass(cn)){return true;}}catch(_eRtAg){}}
-return false;}
+var guard=root&&root.__webcraftAuthGuard,check=guard&&guard.isProtectedClass;
+var rt0=ctx&&ctx.rt,epoch=rt0&&rt0._cacheEpoch;
+var cache=ctx&&ctx._authClassChecks;
+if(!cache||cache.guard!==guard||cache.check!==check||cache.epoch!==epoch){
+cache={guard:guard,check:check,epoch:epoch,results:new Map()};
+if(ctx){ctx._authClassChecks=cache;}}
+var key=raw===cn?raw:raw+"\0"+cn;
+var hit=cache.results.get(key);
+if(hit!==undefined){return hit;}
+var blocked=matchesAuthClass(raw)||(cn!==raw&&matchesAuthClass(cn));
+var cacheable=true;
+if(!blocked&&typeof check==="function"){
+try{blocked=!!(check.call(guard,cn)||(raw!==cn&&check.call(guard,raw)));}catch(_eAg){cacheable=false;}}
+if(!blocked&&rt0&&typeof rt0.isAuthProtectedClass==="function"){
+try{blocked=!!rt0.isAuthProtectedClass(cn);}catch(_eRtAg){return false;}}
+if(!cacheable){return blocked;}
+if(cache.results.size>=4096){cache.results.clear();}
+cache.results.set(key,blocked);
+return blocked;}
 function isAuthProtectedMember(ctx,clsName,memberName){
 if(!isAuthProtectedClass(ctx,clsName)){return false;}
 var m=String(memberName||"");
-if(AUTH_PROTECTED_MEMBERS[m]){return true;}
+if(AUTH_SENSITIVE_MEMBERS.has(m)){return true;}
 var rt0=ctx&&ctx.rt;
 if(rt0&&typeof rt0.isAuthProtectedMember==="function"){
 try{if(rt0.isAuthProtectedMember(clsName,m)){return true;}}catch(_eRm){}}
-return false;}
-function isAuthProtectedDomain(hostOrUrl){
-var s=String(hostOrUrl||"").toLowerCase();
-if(!s){return false;}
-for(var i=0;i<AUTH_PROTECTED_DOMAINS.length;i++){
-var d=AUTH_PROTECTED_DOMAINS[i];
-if(s===d||s.indexOf("."+d)>=0||s.indexOf("://"+d)>=0||s.indexOf("/"+d)>=0){return true;}}
-var guard=root&&root.__webcraftAuthGuard;
-if(guard&&typeof guard.isProtectedDomain==="function"){
-try{if(guard.isProtectedDomain(s)){return true;}}catch(_eAd){}}
 return false;}
 var nextIdentityHash=0x100001;
 var identityHashes=typeof WeakMap==="function"?new WeakMap():null;
@@ -598,8 +603,21 @@ try{c=rt._resolveClassNoInit(clsName);}catch(_eRc){c=null;}}
 if(!c&&rt.definedClasses&&typeof rt.definedClasses.get==="function"){c=rt.definedClasses.get(clsName);}
 if(!c&&rt.classes){c=typeof rt.classes.get==="function"?rt.classes.get(clsName):rt.classes[clsName];}
 return c||null;}
+var callbackMethodDefs=new WeakMap();
 function findCallbackMethodDef(rt,clsName,names,desc,arity){
 if(!rt||!clsName){return null;}
+var cache=callbackMethodDefs.get(rt);
+if(!cache||cache.epoch!==rt._cacheEpoch){
+cache={epoch:rt._cacheEpoch,methods:new Map()};
+callbackMethodDefs.set(rt,cache);}
+var key=JSON.stringify([clsName,names,desc,arity]);
+var hit=cache.methods.get(key);
+if(hit!==undefined){return hit;}
+var result=scanCallbackMethodDef(rt,clsName,names,desc,arity);
+if(cache.methods.size>=4096){cache.methods.clear();}
+cache.methods.set(key,result);
+return result;}
+function scanCallbackMethodDef(rt,clsName,names,desc,arity){
 var nameSet=Object.create(null);
 for(var ni=0;ni<names.length;ni++){if(names[ni]){nameSet[names[ni]]=1;}}
 var bestNamed=null,bestNamedRank=999;
@@ -10913,12 +10931,6 @@ if(clsObj===null||clsObj===undefined){throw rt.makeException(_JL+"NullPointerExc
 if(!cn||!rt||typeof rt._isAssignableFrom!=="function"||!rt._isAssignableFrom(cn,_JL+"Enum")||cn===_JL+"Enum"){
 throw rt.makeException(_JL+"ClassCastException",esJavaName(cn||"?")+" not an enum");}}
 function esEnumStr(e){return toJsStr(javaToString(rt,e));}
-function makeEnumSet(items,elemCls){
-var cn=enumClsName(elemCls);
-if(!cn&&items){for(var i=0;i<items.length;i++){if(items[i]!==null&&items[i]!==undefined){cn=enumDeclType(items[i]);break;}}}
-var s=esMake(cn,elemCls,null);
-if(items){for(var j=0;j<items.length;j++){if(items[j]!==null&&items[j]!==undefined){esAdd(s,items[j]);}}}
-return s;}
 var enumSetMethods={
 "add(Ljava/lang/Object;)Z"(e){return esAdd(this,e);},
 "addAll(Ljava/util/Collection;)Z"(c){
@@ -16874,6 +16886,35 @@ engine.answer(_MC+"Minecraft","getProfileKeyPairManager()Lnet/minecraft/client/m
 engine.answer(_M+"world/entity/player/Player","getGameProfile()Lcom/mojang/authlib/GameProfile;",function(r,self){
 if(!self._profile){self._profile=ctx._engineProfile(r.invokeVirtual(self,"getUUID","()Ljava/util/UUID;",[]),r.asJsString(r.invokeVirtual(self,"getPlainTextName","()Ljava/lang/String;",[])));}
 return self._profile;},"gameProfile");}
+// Fabric Transfer uses block/fluid identity and amounts in droplets per level.
+function installCauldronFluidContent(ctx){
+var rt=ctx.rt,cn=_FA+"transfer/v1/fluid/CauldronFluidContent";
+var byBlock=new Map(),byFluid=new Map();
+function registerCauldron(block,fluid,amount,levelProperty){
+if(byBlock.has(block)){return byBlock.get(block);}
+if(byFluid.has(fluid)){throw rt.makeException(_JL+"IllegalArgumentException","Fluid already registered for another cauldron");}
+var maxLevel=1;
+if(levelProperty){
+maxLevel=levelProperty._max|0;
+if(levelProperty._min!==1||maxLevel<1){throw rt.makeException(_JL+"IllegalStateException","Cauldron levels must start at 1");}}
+var content=ctx.makeObj(cn,{block:block,fluid:fluid,amountPerLevel:amount,amount:amount,maxLevel:maxLevel,levelProperty:levelProperty||null});
+byBlock.set(block,content);
+byFluid.set(fluid,content);
+return content;}
+var fluids=ctx.nativeDefs[_ML+"material/Fluids"].statics;
+var bucket=makeLong(ctx,81000);
+var empty=registerCauldron(rt.getStatic(_MB+"Blocks","CAULDRON"),fluids.EMPTY,bucket,null);
+var water=registerCauldron(rt.getStatic(_MB+"Blocks","WATER_CAULDRON"),fluids.WATER,makeLong(ctx,27000),rt.getStatic(_MB+"LayeredCauldronBlock","LEVEL"));
+var lava=registerCauldron(rt.getStatic(_MB+"Blocks","LAVA_CAULDRON"),fluids.LAVA,bucket,null);
+ctx.regClass(cn,{
+statics:{EMPTY:empty,WATER:water,LAVA:lava},
+staticMethods:{registerCauldron:registerCauldron,
+getForBlock(block){return byBlock.get(block)||null;},
+getForFluid(fluid){return byFluid.get(fluid)||null;}},
+methods:{currentLevel(state){
+if(this.fluid===fluids.EMPTY){return 0;}
+if(!this.levelProperty){return 1;}
+return toInt(ctx.nativeDefs[_MBS+"StateHolder"].methods.getValue.call(state,this.levelProperty));}}});}
 function installFabricAndBrigadier(ctx){var _R=ctx.regClass,_O=ctx.makeObj,_SF=ctx.setStaticField,_ND=ctx.nativeDefs,parseIdentifier=ctx.parseIdentifier;
 var rt=ctx.rt;
 ctx.regIfaces([_F+"api/ModInitializer",_F+"api/ClientModInitializer",_F+"api/DedicatedServerModInitializer",_F+"api/Environment"]);
@@ -21042,7 +21083,7 @@ populateScreen(this);};
 scr.resize=function(a,b,c){scr.init.apply(this,arguments);};
 scr.onClose=function(){openModScreen(ctx0,this._parent||null);};
 return scr;}
-ctx._buildInteractiveConfigScreen=buildInteractiveConfigScreen;
+ctx._buildInteractiveConfigScreen=buildInteractiveConfigScreen;}
 var ecoCoreLibsInstalled=false;
 function ensureEcoCoreLibs(){
 if(ecoCoreLibsInstalled){return true;}
@@ -21881,6 +21922,7 @@ if(rt&&typeof rt==="object"){
 rt._deferInvalidate=prevDef;
 if(!prevDef&&typeof rt._invalidateCaches==="function"){rt._invalidateCaches();}}}
 return true;}
+if(!forgeOnly){
 fb("org/ladysnake/cca/api/v3/component/Component",{isInterface:true,methods:{readFromNbt:NOOP,writeToNbt:NOOP}});
 fb("org/ladysnake/cca/api/v3/component/sync/AutoSyncedComponent",{isInterface:true,interfaces:["org/ladysnake/cca/api/v3/component/Component"]});
 var ccaContainerMethods={
@@ -54424,10 +54466,6 @@ return tr.inflateRaw(body,expected||0);}
 if(typeof require==="function"){
 try{return new Uint8Array(require("zlib").inflateSync(zBytes));}catch(eZ){}}
 return null;}
-function paethPredictor(a,b,c){
-var p=a+b-c;
-var pa=Math.abs(p-a),pb=Math.abs(p-b),pc=Math.abs(p-c);
-return(pa<=pb&&pa<=pc)?a:(pb<=pc?b:c);}
 function decodePngSync(u8){
 if(!u8||u8.length<33){return null;}
 if(u8[0]!==137||u8[1]!==80||u8[2]!==78||u8[3]!==71){return null;}
@@ -55189,16 +55227,6 @@ var v=typeof val==="number"?val:toNum(val);
 if(!isFinite(v)){v=0.0;}
 tex._depthClearVal=v;
 tex._depthPendingClear=true;}
-function testDepthCompare(opName,z,curD){
-if(opName==="ALWAYS_PASS"){return true;}
-if(opName==="NEVER_PASS"){return false;}
-if(opName==="LESS_THAN"){return z<curD-1e-6;}
-if(opName==="LESS_THAN_OR_EQUAL"){return z<=curD+1e-5;}
-if(opName==="GREATER_THAN"){return z>curD+1e-6;}
-if(opName==="GREATER_THAN_OR_EQUAL"){return z>=curD-1e-5;}
-if(opName==="EQUAL"){return Math.abs(z-curD)<=1e-5;}
-if(opName==="NOT_EQUAL"){return Math.abs(z-curD)>1e-5;}
-return true;}
 function blendFactorName(f,defName){
 if(!f){return defName;}
 return String(f._enumName||f.name||defName);}
@@ -62916,14 +62944,23 @@ if(paren>=0){s=s.slice(0,paren);}
 var dot=s.lastIndexOf(".");
 if(dot>=0){s=s.slice(dot+1);}
 return s.trim();}
+var selectorRegexes=new Map();
+function selectorRegex(spec,isRegex){
+var key=(isRegex?"r":"w")+spec,rx=selectorRegexes.get(key);
+if(rx!==undefined){return rx;}
+try{
+var pattern=isRegex?spec.slice(1,-1):"^"+spec.replace(/[.+?^${}()|[\]\\]/g,"\\$&").replace(/\*/g,".*")+"$";
+rx=new RegExp(pattern);}catch(e){rx=null;}
+if(selectorRegexes.size>=512){selectorRegexes.delete(selectorRegexes.keys().next().value);}
+selectorRegexes.set(key,rx);
+return rx;}
 function matchMethodSelector(rawSpec,mName,mDesc,rt){
 var s=String(rawSpec||"").trim();
 if(!s){return false;}
 if(s==="*"){return true;}
 if(s.length>=2&&s.charAt(0)==="/"&&s.charAt(s.length-1)==="/"){
-try{
-var rx=new RegExp(s.slice(1,-1));
-return rx.test(mName)||rx.test(mName+(mDesc||""));}catch(e){return false;}}
+var rx=selectorRegex(s,true);
+return !!rx&&(rx.test(mName)||rx.test(mName+(mDesc||"")));}
 var semi=s.indexOf(";");
 if(semi>=0&&s.charAt(0)==="L"){s=s.slice(semi+1);}
 var paren=s.indexOf("(");
@@ -62935,9 +62972,8 @@ wantName=wantName.trim();
 var nameOk=false;
 if(wantName==="*"||wantName===mName){
 nameOk=true;}else if(wantName.indexOf("*")>=0){
-try{
-var esc=wantName.replace(/[.+?^${}()|[\]\\]/g,"\\$&").replace(/\*/g,".*");
-nameOk=new RegExp("^"+esc+"$").test(mName);}catch(e2){nameOk=false;}}
+var wildcard=selectorRegex(wantName,false);
+nameOk=!!wildcard&&wildcard.test(mName);}
 if(!nameOk){return false;}
 if(!wantDesc){return true;}
 if(mDesc===wantDesc){return true;}
@@ -63226,11 +63262,7 @@ if(!entry){
 var isRegex=m.length>=2&&m.charAt(0)==="/"&&m.charAt(m.length-1)==="/";
 var isWild=!isRegex&&m.indexOf("*")>=0;
 if(isRegex||isWild){
-var rx=null;
-try{
-rx=isRegex
-?new RegExp(m.slice(1,-1))
-:new RegExp("^"+m.replace(/[.+?^${}()|[\]\\]/g,"\\$&").replace(/\*/g,".*")+"$");}catch(eRx){rx=null;}
+var rx=selectorRegex(m,isRegex);
 if(rx){
 var keys=Object.keys(bag);
 for(var ki=0;ki<keys.length;ki++){
@@ -68197,10 +68229,13 @@ var tk=due[ti];
 if(!tk.running&&!tk.future._done&&nowMs>=tk.nextRunMs){ran++;tk.run();}}
 for(var i=tasks.length-1;i>=0;i--){if(tasks[i].future._done){tasks.splice(i,1);}}
 return ran;}
-// The worker caches its hook mask across ticks. A thread may outlive
-// the hook that started it, or start without any tick callback installed.
+// An executor can queue work without creating a thread or installing a tick hook.
+function hasBackgroundWork(rt){
+if(!rt){return false;}
+if(typeof rt.hasBackgroundWork==="function"){return rt.hasBackgroundWork();}
+return !!((rt._bgThreads&&rt._bgThreads.length)||(rt._bgPendingExecs&&rt._bgPendingExecs.size));}
 function serverWorkEpoch(ctx0){
-var pending=!!(ctx0.rt&&ctx0.rt._bgThreads&&ctx0.rt._bgThreads.length);
+var pending=hasBackgroundWork(ctx0.rt);
 if(pending!==!!ctx0._serverBgPending){
 ctx0._serverBgPending=pending;
 ctx0._hookEpoch=((ctx0._hookEpoch|0)+1)|0;}
@@ -68208,7 +68243,7 @@ return ctx0._hookEpoch|0;}
 function stepBgThreadsForEvent(ctx0,kind){
 if(ctx0&&ctx0._scheduledTasks&&ctx0._scheduledTasks.length>0&&(kind==="prepareTick"||kind==="frameStart")){runScheduledTasks(ctx0,false);}
 var rt0=ctx0&&ctx0.rt;
-if(!rt0||!rt0._bgThreads||rt0._bgThreads.length===0||typeof rt0.stepBackgroundThreads!=="function"){
+if(!hasBackgroundWork(rt0)||typeof rt0.stepBackgroundThreads!=="function"){
 return;}
 var low=isLowEndDevice();
 var now=bgPerfNow();
@@ -68653,7 +68688,7 @@ rt.__bridgeCtx=ctx;
 // An engine worker already runs the game's Fabric tick events. Advance
 // only the work queue here, bound to this runtime rather than a global.
 rt.__stepEngineThreads=ctx._envSide==="SERVER"?function(){
-if(rt._bgThreads.length||(ctx._scheduledTasks&&ctx._scheduledTasks.length)){
+if(hasBackgroundWork(rt)||(ctx._scheduledTasks&&ctx._scheduledTasks.length)){
 stepBgThreadsForEvent(ctx,"prepareTick");}}:null;
 ctx._modResById=new Map();
 ctx._modLazyById=new Map();
@@ -68802,6 +68837,7 @@ ctx._ensureGpuBridge();
 return!!(ctx.nativeDefs[cn]||(rt.nativeClasses&&rt.nativeClasses.has(cn)));}
 return false;});
 installMinecraftWorldBridge(ctx);
+installCauldronFluidContent(ctx);
 installMixinClasses(ctx);
 installModEcosystemShims(ctx);
 if(typeof ctx._applyFacadeFieldParity==="function"){ctx._applyFacadeFieldParity();}}finally{

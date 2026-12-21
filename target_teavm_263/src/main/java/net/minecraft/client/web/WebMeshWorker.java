@@ -17,6 +17,8 @@ public final class WebMeshWorker implements Web263MeshOffload.Bridge {
 	private boolean canTagCached;
 	private boolean canTagValue;
 	private int knownCapacity = -1;
+	private long publishDeadline;
+	private boolean tookResult;
 	private int cachedJsResyncEpoch = -1;
 	private int lastResyncEpoch;
 
@@ -34,6 +36,9 @@ public final class WebMeshWorker implements Web263MeshOffload.Bridge {
 	public static void beginFrame() {
 		WebMeshWorker w = instance;
 		if (w != null) {
+			// A worker can disappear between frames without a registry resync.
+			w.capsCached = false;
+			w.canTagCached = false;
 			w.knownCapacity = -1;
 			w.cachedJsResyncEpoch = -1;
 		}
@@ -42,7 +47,7 @@ public final class WebMeshWorker implements Web263MeshOffload.Bridge {
 	/** True when the off-thread mesh worker is installed, active, and has queue headroom. */
 	public static boolean isActive() {
 		WebMeshWorker w = instance;
-		return w != null && w.caps() != 0 && !Web263MeshOffload.saturated();
+		return w != null && (w.caps() & Web263MeshOffload.CAP_ACTIVE) != 0 && !Web263MeshOffload.saturated();
 	}
 
 	public static void install(final boolean disabled) {
@@ -127,14 +132,28 @@ public final class WebMeshWorker implements Web263MeshOffload.Bridge {
 		jsReference((int)address, length);
 	}
 
+	static void publishUntil(long deadline) {
+		WebMeshWorker w = instance;
+		if (w != null) {
+			w.publishDeadline = deadline;
+			w.tookResult = false;
+		}
+		Web263MeshOffload.frame();
+	}
+
 	@Override
 	public int peek() {
+		// Allow one result even on an over-budget frame so the worker can release a slot.
+		if (tookResult && publishDeadline != 0L && System.nanoTime() >= publishDeadline) {
+			return -1;
+		}
 		return jsPeek();
 	}
 
 	@Override
 	public void take(final long address) {
 		jsTake((int)address);
+		tookResult = true;
 		this.knownCapacity = -1;
 		this.cachedJsResyncEpoch = -1;
 	}

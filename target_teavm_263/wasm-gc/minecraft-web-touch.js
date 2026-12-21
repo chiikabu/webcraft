@@ -59,9 +59,24 @@
 		setDiagonals(false);
 	}
 
-	function btn(cls, label, glyph) {
+	function svgNode(tag, attrs) {
+		var node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+		Object.keys(attrs).forEach(function (name) { node.setAttribute(name, attrs[name]); });
+		return node;
+	}
+
+	function icon(shapes, cls) {
+		var svg = svgNode("svg", { viewBox: "0 0 16 16", "aria-hidden": "true" });
+		if (cls) { svg.setAttribute("class", cls); }
+		if (typeof shapes === "string") { svg.appendChild(svgNode("path", { d: shapes })); }
+		else { shapes.forEach(function (shape) { svg.appendChild(shape); }); }
+		return svg;
+	}
+
+	function btn(cls, label, glyph, alternate) {
 		var b = T.el("button", { class: "tc-t " + cls, "aria-label": label, type: "button" });
-		b.innerHTML = glyph || "";
+		b.appendChild(glyph);
+		if (alternate) { b.appendChild(alternate); }
 		return b;
 	}
 
@@ -88,7 +103,6 @@
 		b.addEventListener("pointercancel", function () { b.classList.remove("on"); });
 	}
 
-	var ARROW = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3 14 11H2z"/></svg>';
 	var diagonals = [];
 	function setDiagonals(on) {
 		for (var i = 0; i < diagonals.length; i++) { diagonals[i].hidden = !on; }
@@ -106,8 +120,8 @@
 		var nodes = cells.map(function (c) {
 			if (!c) { return pad.appendChild(T.el("span")); }
 			var b = c[0] === "mid"
-				? btn("tc-sneak", "Sneak", '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1"/></svg>')
-				: btn("tc-dir tc-" + c[0], c[1], ARROW);
+				? btn("tc-sneak", "Sneak", icon([svgNode("rect", { x: 4, y: 4, width: 8, height: 8, rx: 1 })]))
+				: btn("tc-dir tc-" + c[0], c[1], icon("M8 3 14 11H2z"));
 			if (c[0] !== "mid") { b.firstChild.style.transform = "rotate(" + c[3] + "deg)"; }
 			if (c[0] === "ul" || c[0] === "ur") { b.hidden = true; diagonals.push(b); }
 			b.tabIndex = -1;
@@ -168,22 +182,25 @@
 		resetPad = function () { padFinger = null; padRect = null; select(-1); };
 		root.appendChild(pad);
 
-		var jump = btn("tc-jump", "Jump", '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2 14 9H10v5H6V9H2z"/></svg>');
+		var jump = btn("tc-jump", "Jump", icon("M8 2 14 9H10v5H6V9H2z"));
 		holdable(jump, function () { key("jump", true); }, function () { key("jump", false); });
 		root.appendChild(jump);
 
 		var top = T.el("div", { class: "tc-top" });
 		var pause = btn("tc-small-btn tc-esc", "Pause or back",
-			'<svg xmlns="http://www.w3.org/2000/svg" class="tc-when-playing" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="3" width="3" height="10"/><rect x="9" y="3" width="3" height="10"/></svg>'
-			+ '<svg xmlns="http://www.w3.org/2000/svg" class="tc-when-menu" viewBox="0 0 16 16" aria-hidden="true"><path d="M7 3 2 8l5 5V10h7V6H7z"/></svg>');
+			icon([svgNode("rect", { x: 4, y: 3, width: 3, height: 10 }),
+				svgNode("rect", { x: 9, y: 3, width: 3, height: 10 })], "tc-when-playing"),
+			icon("M7 3 2 8l5 5V10h7V6H7z", "tc-when-menu"));
 		tappable(pause, function () { tapKey("pause"); });
-		var chat = btn("tc-small-btn", "Chat", '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12v8H7l-3 3v-3H2z"/></svg>');
+		var chat = btn("tc-small-btn", "Chat", icon("M2 3h12v8H7l-3 3v-3H2z"));
 		tappable(chat, openChat);
 		top.appendChild(pause);
 		top.appendChild(chat);
 		root.appendChild(top);
 
-		var inv = btn("tc-inv", "Inventory", '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r="1.6"/><circle cx="8" cy="8" r="1.6"/><circle cx="13" cy="8" r="1.6"/></svg>');
+		var inv = btn("tc-inv", "Inventory", icon([3, 8, 13].map(function (x) {
+			return svgNode("circle", { cx: x, cy: 8, r: 1.6 });
+		})));
 		tappable(inv, function () { tapKey("inventory"); });
 		root.appendChild(inv);
 
@@ -214,7 +231,7 @@
 		window.addEventListener("resize", T.layoutHotbar);
 		T.layoutHotbar();
 
-		var kb = btn("tc-small-btn tc-kb", "Keyboard", '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" aria-hidden="true"><path d="M1 4h14v8H1zM3 6v1h1V6zm2 0v1h1V6zm2 0v1h1V6zm2 0v1h1V6zm2 0v1h1V6zM4 9v1h8V9z"/></svg>');
+		var kb = btn("tc-small-btn tc-kb", "Keyboard", icon("M1 4h14v8H1zM3 6v1h1V6zm2 0v1h1V6zm2 0v1h1V6zm2 0v1h1V6zm2 0v1h1V6zM4 9v1h8V9z"));
 		tappable(kb, function () { T.openKeyboard(false); });
 		root.appendChild(kb);
 
@@ -335,12 +352,10 @@
 				var onFallbackStatus = function () { if (!following) { setPlaying(!!T.inWorld && T.screen === "-"); } };
 				if (T.on) { T.on("status", onFallbackStatus); }
 				var tries = 0, timer = setInterval(function () {
-					if (followEngineMode()) {
+					if (followEngineMode() || ++tries > 120) {
 						following = true;
 						clearInterval(timer);
 						if (T.off) { T.off("status", onFallbackStatus); }
-					} else if (++tries > 120) {
-						clearInterval(timer);
 					}
 				}, 500);
 			}

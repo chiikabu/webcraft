@@ -3,6 +3,10 @@
 (function (root) {
 "use strict";
 
+// Persist diagnostics across error reads and device recreation.
+let totalErrors = 0, lastError = 0;
+function recordError(code) { totalErrors++; lastError = code; }
+
 // Only instantiate the constant tables and DSP implementation on first use.
 function loadBackend() {
 // LWJGL 3 public enumerants. Keep parameter bounds in sync with the Java shim.
@@ -336,8 +340,8 @@ function createDevice(ctx, implicit) {
 	let contextId = implicit ? nextHandle++ : 0, current = contextId;
 	let next = 1, error = 0, alcError = 0, sends = SENDS;
 	let model = A.AL_INVERSE_DISTANCE_CLAMPED, perSource = false;
-	function fail(code) { if (!error) error = code; return []; }
-	function deviceFail(code) { if (!alcError) alcError = code; return []; }
+	function fail(code) { recordError(code); if (!error) error = code; return []; }
+	function deviceFail(code) { recordError(code); if (!alcError) alcError = code; return []; }
 	const invalid = () => fail(A.AL_INVALID_VALUE);
 	const badEnum = () => fail(A.AL_INVALID_ENUM);
 	const badName = () => fail(A.AL_INVALID_NAME);
@@ -524,9 +528,10 @@ function createDevice(ctx, implicit) {
 		}
 	}
 
-	function clearRoutes(s) {
+	function clearRoutes(s, keepBindings = false) {
 		for (const r of [s.direct, ...s.sends]) {
 			disconnect(r);
+			if (keepBindings) continue;
 			r.filter = null;
 			r.filterId = r.slot = 0;
 		}
@@ -872,10 +877,16 @@ function createDevice(ctx, implicit) {
 		},
 		setContext(context) {
 			if (!context || context === ctx) return;
+			for (const s of sources.values()) {
+				// Preserve logical filter/send bindings, never nodes from the old graph.
+				if (s.control && s.gain && s.gain.context === context) continue;
+				clearRoutes(s, true);
+				s.gain = s.panner = null;
+			}
 			ctx = context;
 			for (const e of effects.values()) e.ir = null;
 			for (const slot of slots.values()) { destroyBus(slot); applySlot(slot); }
-			for (const s of sources.values()) if (!s.control && !s.gain) standalone(s);
+			for (const s of sources.values()) if (!s.control) standalone(s);
 		},
 		listenerMoved() {
 			for (const s of sources.values()) retune(s);
@@ -919,6 +930,8 @@ function load() { return backend || (backend = loadBackend()); }
 // No audio nodes, source records or impulse buffers until an AL consumer is present.
 root.WebcraftOpenAL = {
 	get constants() { return load().constants; },
+	get totalErrors() { return totalErrors; },
+	get lastError() { return lastError; },
 	active: null,
 	context: null,
 	get() { return this.active || (this.active = load().createDevice(this.context, allowImplicitContext)); },

@@ -1,5 +1,6 @@
 """Exercise the class flipper without the game, using the same ASM jars as Gradle."""
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -32,7 +33,37 @@ def with_major(data, major):
     return data[:6] + struct.pack(">H", major) + data[8:]
 
 
+def isolated_twins():
+    prefix = "target_teavm_263/src/main/java/"
+    manifest = json.loads((ROOT / "patches/manifest.json").read_text(encoding="utf-8"))
+    return {out["path"]: out["path"][len(prefix):-len(".java")]
+            for entry in manifest["classes"].values() if entry.get("isolated") is True
+            for out in entry["outputs"] if out["path"].startswith(prefix) and out["path"].endswith(".java")}
+
+
 class InputChecks(unittest.TestCase):
+    def test_isolated_twins(self):
+        twins = isolated_twins()
+        self.assertTrue(twins)
+        records = subprocess.check_output(
+            ["git", "check-ignore", "--no-index", "-v", "-z", "--stdin"], cwd=ROOT,
+            input=b"".join(path.encode("utf-8") + b"\0" for path in twins)).decode("utf-8").split("\0")
+        # -v -z emits source, line number, matched pattern, path.
+        ignored = {path for source, pattern, path in zip(records[::4], records[2::4], records[3::4])
+                   if source == ".gitignore" and not pattern.startswith("!")}
+        self.assertEqual(set(twins) - ignored, set(), "Isolated twin missing from .gitignore")
+
+        # test_exclusions restricts this file to literals and single '*'.
+        # FlipClassVersions.antPattern confines '*' to a segment, matches
+        # case-sensitively and excludes children of a matched directory.
+        lines = EXCLUDES.read_text(encoding="utf-8").splitlines()
+        patterns = [re.escape(s).replace(r"\*", "[^/]*") for line in lines
+                    if (s := line.strip()) and not s.startswith("#")]
+        excluded = re.compile("(?:" + "|".join(patterns) + ")(?:/.*)?")
+        for name in twins.values():
+            for suffix in (".class", "$Inner$Nested.class"):
+                self.assertIsNotNone(excluded.fullmatch(name + suffix), name + suffix)
+
     def test_exclusions(self):
         lines = EXCLUDES.read_text(encoding="utf-8").splitlines()
         patterns = [line for line in lines if line.strip() and not line.lstrip().startswith("#")]
@@ -148,6 +179,9 @@ class FlipClassVersionsTests(unittest.TestCase):
         gui = "net/minecraft/server/gui/MinecraftServerGui"
         audio = "net/minecraft/client/sounds/JOrbisAudioStream"
         excluded = [api, api + "$1", api + "$Inner$Nested", gui, gui + "$1", gui + "Helper", audio + "Impl"]
+        # Also exercise the actual Java predicate for every isolated twin.
+        excluded.extend(name + suffix for name in isolated_twins().values()
+                        for suffix in ("", "$1", "$Inner$Nested") if name + suffix not in excluded)
         kept = [api + "Extra", api + "Extra$1", api.lower(), "other/MinecraftServerGui", audio[:-1]]
         with zipfile.ZipFile(self.source, "w") as jar:
             for name in excluded + kept:

@@ -43,7 +43,16 @@
 				if (window.__minecraftWebGpuState === "ready") { return; }
 				if (typeof OffscreenCanvas === "undefined" || typeof Worker === "undefined") { return; }
 				shaderWarmStarted = true;
-				var done = "";
+				var timeoutMs = 15000, timer, worker, url;
+				function finish() {
+					clearTimeout(timer);
+					if (worker) {
+						worker.onmessage = worker.onerror = null;
+						try { worker.terminate(); } catch (e) {}
+						worker = null;
+					}
+					if (url) { URL.revokeObjectURL(url); url = null; }
+				}
 				try {
 					var src = "onmessage = function (e) {\n"
 						+ "  var t0 = performance.now(), skip = e.data.skip;\n"
@@ -66,6 +75,7 @@
 						+ "    gl.flush();\n"
 						+ "    var next = 0;\n"
 						+ "    var poll = function () {\n"
+						+ "      if (performance.now() - t0 >= e.data.timeoutMs) { postMessage({ n: 0 }); return; }\n"
 						+ "      if (par) {\n"
 						+ "        while (next < progs.length) {\n"
 						+ "          if (!gl.getProgramParameter(progs[next], 0x91B1)) { setTimeout(poll, 25); return; }\n"
@@ -79,17 +89,18 @@
 						+ "    if (par) { setTimeout(poll, 25); } else { poll(); }\n"
 						+ "  }).catch(function (err) { postMessage({ n: 0, error: String(err) }); });\n"
 						+ "};\n";
-					var url = URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
-					var worker = new Worker(url);
-					var finish = function () { try { worker.terminate(); } catch (e) {} URL.revokeObjectURL(url); };
+					url = URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
+					worker = new Worker(url);
+					// Also stop a worker blocked inside a driver call.
+					timer = setTimeout(finish, timeoutMs);
 					worker.onmessage = function (e) {
 						var d = e.data || {};
 						window.__minecraftShaderWarm = { programs: d.n, linked: d.ok, workerMs: d.ms, doneAt: Math.round(performance.now()) };
 						finish();
 					};
 					worker.onerror = finish;
-					worker.postMessage({ url: new URL("shader-warm.json", location.href).href, skip: done });
-				} catch (e) {}
+					worker.postMessage({ url: new URL("shader-warm.json", location.href).href, skip: "", timeoutMs: timeoutMs });
+				} catch (e) { finish(); }
 			};
 			if (!earlyGpuWanted) {
 				window.__minecraftStartShaderWarm();
@@ -447,7 +458,7 @@
 			window.addEventListener("resize", fitCanvas);
 			function onShaderPackChange(e) {
 				if (e && e.type === "storage" && e.key && e.key !== "minecraft.shaderpack.selected") { return; }
-				window.dispatchEvent(new Event("resize"));
+				fitCanvas();
 			}
 			window.addEventListener("minecraft-web:shaderpack", onShaderPackChange);
 			window.addEventListener("storage", onShaderPackChange);
@@ -706,8 +717,9 @@
 					define("response", isArrayBuffer
 						? hit.buffer.slice(hit.byteOffset, hit.byteOffset + hit.byteLength) : body);
 					var fire = function () {
-						if (self.onreadystatechange) { self.onreadystatechange(); }
-						if (self.onload) { self.onload(); }
+						// Native XHR dispatch covers both event attributes and registered listeners.
+						self.dispatchEvent(new Event("readystatechange"));
+						self.dispatchEvent(typeof ProgressEvent === "function" ? new ProgressEvent("load") : new Event("load"));
 					};
 					if (this.__eagAsync) { setTimeout(fire, 0); } else { fire(); }
 				};

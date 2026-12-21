@@ -1240,7 +1240,7 @@
 			(function (m) {
 				var orig = nativeConsole[m];
 				if (typeof orig !== "function") { return; }
-				var notifyLines = (m === "log" || m === "info");
+				var notifyLines = (m === "log" || m === "info" || m === "error");
 				var wrapped = function () {
 					var n = arguments.length;
 					var safeArgs = [];
@@ -1255,13 +1255,22 @@
 						}
 					}
 					var ret = uncurryApply(orig, rawConsole, safeArgs);
-					if (notifyLines && consoleLineListeners.length > 0 && consoleListenerDepth < 2 && typeof safeArgs[0] === "string") {
+					if (notifyLines && n && consoleLineListeners.length > 0 && consoleListenerDepth < 2) {
 						var firstLine = safeArgs[0];
+						if (m === "error") {
+							// Forward only scrubbed strings. Never coerce objects for listeners.
+							firstLine = "";
+							for (var k = 0; k < n; k++) {
+								if (typeof safeArgs[k] === "string") { firstLine += (firstLine ? " " : "") + safeArgs[k]; }
+							}
+							firstLine = scrubText(firstLine);
+						}
+						if (typeof firstLine !== "string") { return ret; }
 						var snapListeners = callArrSlice(consoleLineListeners);
 						consoleListenerDepth++;
 						try {
 							for (var li = 0; li < snapListeners.length; li++) {
-								try { snapListeners[li](firstLine); } catch (le) {}
+								try { snapListeners[li](firstLine, m); } catch (le) {}
 							}
 						} finally {
 							consoleListenerDepth--;
@@ -4039,10 +4048,6 @@
 	// =========================================================================
 	// 8. DIRECT-FIRST SNAPSHOTTED HTTP DISPATCHER (WITH CORS DIAGNOSTICS)
 	// =========================================================================
-	function isAllowedDirectAuthUrl(url) {
-		return typeof url === "string" && !!ALLOWED_DIRECT_URLS[url];
-	}
-
 	function buildCorsHelpMessage(stepName, url) {
 		var host = parseUrlParts(url).host;
 		return "Browser CORS blocked direct request to " + host + " (" + stepName

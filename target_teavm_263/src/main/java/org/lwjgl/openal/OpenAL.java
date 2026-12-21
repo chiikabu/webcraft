@@ -11,6 +11,10 @@ import org.teavm.jso.JSObject;
 final class OpenAL {
 	private OpenAL() {}
 
+	// JS consumes these synchronously. Preserve the supplied length for short vectors.
+	private static final int[][] INT_SCRATCH = {new int[0], new int[1], new int[2], new int[3]};
+	private static final float[][] FLOAT_SCRATCH = {new float[0], new float[1], new float[2], new float[3]};
+
 	@JSBody(params = {"k"}, script = "return globalThis.WebcraftOpenAL.get().gen(k);")
 	static native int gen(String k);
 
@@ -99,26 +103,27 @@ final class OpenAL {
 
 	static void set(String kind, int id, int p, IntBuffer src) {
 		if (src == null) { invalid(); return; }
-		int[] values = new int[Math.min(3, src.remaining())];
-		src.duplicate().get(values);
+		int[] values = INT_SCRATCH[Math.min(3, src.remaining())];
+		for (int i = 0; i < values.length; i++) values[i] = src.get(src.position() + i);
 		set(kind, id, p, values);
 	}
 
 	static void get(String kind, int id, int p, int[] dest, boolean vector) {
 		JSObject result = read(kind, id, p, false, dest == null ? 0 : dest.length, vector);
-		for (int i = 0; i < length(result); i++) dest[i] = (int)at(result, i);
+		for (int i = 0, n = length(result); i < n; i++) dest[i] = (int)at(result, i);
 	}
 
 	static void get(String kind, int id, int p, IntBuffer dest, boolean vector) {
 		JSObject result = read(kind, id, p, false, dest == null || dest.isReadOnly() ? 0 : dest.remaining(), vector);
-		for (int i = 0; i < length(result); i++) dest.put(dest.position() + i, (int)at(result, i));
+		for (int i = 0, n = length(result); i < n; i++) dest.put(dest.position() + i, (int)at(result, i));
 	}
 
 	static void get3(int id, int p, IntBuffer x, IntBuffer y, IntBuffer z) {
 		if (x == null || y == null || z == null || !x.hasRemaining() || !y.hasRemaining() || !z.hasRemaining()
 			|| x.isReadOnly() || y.isReadOnly() || z.isReadOnly()) { invalid(); return; }
 		JSObject v = read("Source", id, p, false, 3, true);
-		if (length(v) != 3) { if (length(v) != 0) invalid(); return; }
+		int n = length(v);
+		if (n != 3) { if (n != 0) invalid(); return; }
 		x.put(x.position(), (int)at(v, 0));
 		y.put(y.position(), (int)at(v, 1));
 		z.put(z.position(), (int)at(v, 2));
@@ -126,26 +131,27 @@ final class OpenAL {
 
 	static void set(String kind, int id, int p, FloatBuffer src) {
 		if (src == null) { invalid(); return; }
-		float[] values = new float[Math.min(3, src.remaining())];
-		src.duplicate().get(values);
+		float[] values = FLOAT_SCRATCH[Math.min(3, src.remaining())];
+		for (int i = 0; i < values.length; i++) values[i] = src.get(src.position() + i);
 		set(kind, id, p, values);
 	}
 
 	static void get(String kind, int id, int p, float[] dest, boolean vector) {
 		JSObject result = read(kind, id, p, true, dest == null ? 0 : dest.length, vector);
-		for (int i = 0; i < length(result); i++) dest[i] = (float)at(result, i);
+		for (int i = 0, n = length(result); i < n; i++) dest[i] = (float)at(result, i);
 	}
 
 	static void get(String kind, int id, int p, FloatBuffer dest, boolean vector) {
 		JSObject result = read(kind, id, p, true, dest == null || dest.isReadOnly() ? 0 : dest.remaining(), vector);
-		for (int i = 0; i < length(result); i++) dest.put(dest.position() + i, (float)at(result, i));
+		for (int i = 0, n = length(result); i < n; i++) dest.put(dest.position() + i, (float)at(result, i));
 	}
 
 	static void get3(int id, int p, FloatBuffer x, FloatBuffer y, FloatBuffer z) {
 		if (x == null || y == null || z == null || !x.hasRemaining() || !y.hasRemaining() || !z.hasRemaining()
 			|| x.isReadOnly() || y.isReadOnly() || z.isReadOnly()) { invalid(); return; }
 		JSObject v = read("Source", id, p, true, 3, true);
-		if (length(v) != 3) { if (length(v) != 0) invalid(); return; }
+		int n = length(v);
+		if (n != 3) { if (n != 0) invalid(); return; }
 		x.put(x.position(), (float)at(v, 0));
 		y.put(y.position(), (float)at(v, 1));
 		z.put(z.position(), (float)at(v, 2));

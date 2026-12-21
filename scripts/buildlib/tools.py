@@ -3,8 +3,18 @@
 import os
 import shutil
 import subprocess
+import sys
 
 from .io_utils import file_sha256
+
+
+def default_minecraft_dir():
+    home = os.path.expanduser("~")
+    if os.name == "nt":
+        return os.path.join(os.environ.get("APPDATA", home), ".minecraft")
+    if sys.platform == "darwin":
+        return os.path.join(home, "Library", "Application Support", "minecraft")
+    return os.path.join(home, ".minecraft")
 
 
 def _first_executable(candidates):
@@ -60,9 +70,7 @@ def resolve_java_tool(home=None, tool="java", *, explicit=None):
 def tool_fingerprint(path, version_flag="--version"):
     if not path:
         return None
-    stat = os.stat(path)
-    identity = dict(path=os.path.realpath(path), size=stat.st_size, mtime=stat.st_mtime_ns,
-                    sha256=file_sha256(path))
+    identity = {"sha256": file_sha256(path)}
     try:
         proc = subprocess.run([path, version_flag], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                               text=True, errors="replace", timeout=10)

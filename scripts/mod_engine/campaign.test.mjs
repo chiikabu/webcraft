@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {mkdirSync,mkdtempSync,renameSync,rmSync,symlinkSync,writeFileSync} from "node:fs";
-import {join} from "node:path";
+// Evidence manifests use forward slashes, including on Windows.
+import {join} from "node:path/posix";
+import {resolve} from "node:path";
 import {distribution,evidencePath} from "./evidence.mjs";
 import {auditLine,sessionGuard,checkedPack,reviewSelection,selectReviews,siteVerdict,summarize} from "./campaign.mjs";
 import {assessBatch} from "./compatibility.mjs";
@@ -173,10 +175,23 @@ test("distribution includes all relative paths and bytes and rejects links",t=>{
     assert.notEqual(first.sha256,distribution(b).sha256);
     renameSync(join(a,"sub"),join(a,"assets"));
     assert.notEqual(first.sha256,distribution(a).sha256);
-    symlinkSync("assets",join(a,"linked"));
+    assert.throws(()=>evidencePath("build/../private"),/Invalid/);
+    try {
+        symlinkSync("assets",join(a,"linked"),"dir");
+    } catch (error) {
+        if (process.platform !== "win32" || error.code !== "EPERM") throw error;
+        // Node exposes directory junctions through the same isSymbolicLink()
+        // predicate, even without the Windows symlink privilege.
+        try {
+            symlinkSync(resolve(a,"assets"),join(a,"linked"),"junction");
+        } catch (junctionError) {
+            if (junctionError.code !== "EPERM") throw junctionError;
+            t.diagnostic("SKIP symlink checks (Windows EPERM creating directory link)");
+            return;
+        }
+    }
     assert.throws(()=>distribution(a),/Non-regular/);
     assert.throws(()=>evidencePath(join(a,"linked","asset.bin")),/Symbolic/);
-    assert.throws(()=>evidencePath("build/../private"),/Invalid/);
 });
 
 test("one batch checks each manifest against a common site and the next batch rehashes it",t=>{
