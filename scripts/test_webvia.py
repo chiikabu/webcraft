@@ -166,6 +166,12 @@ public final class WebVia113Probe implements ViaPlatform<Object>, ViaInjector, V
         if (!lowest.olderThanOrEqualTo(ProtocolVersion.v1_12_2)) {
             throw new AssertionError("Expected lowest supported protocol <= 1.12.2, got " + lowest);
         }
+        // Wait for Protocol1_12_2To1_13's async mapping/block-connection init before inspecting ConnectionData.
+        Protocol1_12_2To1_13 proto = manager.getProtocolManager().getProtocol(Protocol1_12_2To1_13.class);
+        if (proto == null) {
+            throw new AssertionError("Protocol1_12_2To1_13 not registered");
+        }
+        manager.getProtocolManager().completeMappingDataLoading(Protocol1_12_2To1_13.class);
         if (!(ConnectionData.blockConnectionProvider instanceof PacketBlockConnectionProvider)) {
             throw new AssertionError("ConnectionData.blockConnectionProvider was not initialized: "
                 + ConnectionData.blockConnectionProvider);
@@ -178,11 +184,6 @@ public final class WebVia113Probe implements ViaPlatform<Object>, ViaInjector, V
         }
 
         // Exercise Protocol1_12_2To1_13 RESPAWN handler (EntityPacketRewriter1_13$2) on dimension switch.
-        Protocol1_12_2To1_13 proto = manager.getProtocolManager().getProtocol(Protocol1_12_2To1_13.class);
-        if (proto == null) {
-            throw new AssertionError("Protocol1_12_2To1_13 not registered");
-        }
-        manager.getProtocolManager().completeMappingDataLoading(Protocol1_12_2To1_13.class);
         io.netty.channel.embedded.EmbeddedChannel channel = new io.netty.channel.embedded.EmbeddedChannel();
         UserConnection user = new UserConnectionImpl(channel, true);
         new ProtocolPipelineImpl(user);
