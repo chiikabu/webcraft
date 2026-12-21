@@ -6134,6 +6134,7 @@
 		var depSatisfiedReg = createModIdRegistry();
 		var visitedPids = Object.create(null);
 		var visitedModIds = Object.create(null);
+		var blockedJarDeps = Object.create(null);
 		var nodeByPid = Object.create(null);
 		var depNodeList = [];
 
@@ -6825,6 +6826,12 @@
 			if (isModIdSatisfiedForNode(depModId, parentNode)) {
 				return Promise.resolve();
 			}
+			function blockRequiredDep(issue) {
+				return blockModNode(parentNode, issue.id, parentNode.title + " requires " + depModId + " (" + issue.detail + ")");
+			}
+			if (isRootDep && blockedJarDeps[lookupFlat]) {
+				return blockRequiredDep(blockedJarDeps[lookupFlat]);
+			}
 			if (visitedModIds[lookupFlat]) {
 				var existingPid = visitedModIds[lookupFlat];
 				if (existingPid && existingPid !== "missed" && existingPid !== "pending" && parentNode.apiDepPids.indexOf(existingPid) < 0) {
@@ -6848,9 +6855,16 @@
 				? parentNode.version.gameVersions
 				: defaultMcVersions;
 			var rejected = [];
+			var candidateIssue = null;
 
 			function giveUp() {
 				visitedModIds[lookupFlat] = "missed";
+				// Only block after both direct and search candidates (including fallbacks)
+				// are exhausted. Other mods in the same pack may require this ID too.
+				if (candidateIssue) {
+					blockedJarDeps[lookupFlat] = candidateIssue;
+					if (isRootDep) { return blockRequiredDep(candidateIssue); }
+				}
 				pushUniqStr(missingUnresolved, depModId);
 				if (rejected.length) {
 					pushUniqStr(warnings, "Missing dependency '" + depModId + "' (required by " + parentNode.title + "): no Modrinth project for Minecraft 26.3 provides it (checked " + rejected.join(", ") + ")");
@@ -6994,7 +7008,9 @@
 						// A search hit may be an unrelated addon. Never fetch an unusable
 						// candidate just to learn which mod ID it provides.
 						if (issue) {
-							rejected.push((meta.slug || pid) + " " + issue.detail);
+							var detail = (meta.slug || pid) + " " + issue.detail;
+							candidateIssue = candidateIssue || { id: issue.id, detail: detail };
+							rejected.push(detail);
 							return tryCandidate(cands, ci + 1, onExhausted, fallbackCand);
 						}
 						return inspectVersionFile(meta, picked).then(function (mm) {

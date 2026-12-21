@@ -39,6 +39,7 @@ import _lzma
 import argparse
 import base64
 import concurrent.futures
+from functools import partial
 import gzip
 import hashlib
 import io
@@ -4503,7 +4504,23 @@ def _reuse_metadata(doc, meta_bytes, streams):
     return streams
 
 
-def load_archive_from_bundle(path, verify_archive=False):
+def _unpack_wasm_stream(packed, ppmd_decode):
+    """Return the engine bytes and format tag from the single entry in p-wasm."""
+    (name, data), = unpack_container(packed).items()
+    if name == "wasm":
+        return data, name
+    if name == "wsc05":
+        return wsc05.unpack_wsc05(data, ppmd_decode=ppmd_decode), name
+    if name == "wsc04":
+        return wsc04.unpack_wsc04(data, ppmd_decode=ppmd_decode), name
+    if name == "wsc03":
+        return wsc03.unpack_wsc03(data), name
+    if name == "wsc01":
+        return unpack_wasm_c01(data), data[:5].decode("ascii").lower()
+    raise ValueError("unknown p-wasm entry: " + name)
+
+
+def load_archive_from_bundle(path, verify_archive=False, zig=None):
     """Reuse packed streams only after checking the embedded manifest against the page and site."""
     started = time.time()
     _check_index_html()
@@ -4522,10 +4539,8 @@ def load_archive_from_bundle(path, verify_archive=False):
         ppmd_body, ppmd_enc = _extract_script_payload_with_enc(doc, "p-ppmd")
         ppmd_packed = _decode_payload_text(ppmd_body, ppmd_enc) if ppmd_body is not None else None
         meta_bytes = unpack_container(rest_packed).get("meta")
-        if verify_archive:
-            unpack_container(wasm_packed)
         if ppmd_packed is not None and (verify_archive or meta_bytes is None):
-            ppmd_entries = unpack_ppmd7_pack(ppmd_packed)
+            ppmd_entries = unpack_ppmd7_pack(ppmd_packed, zig=zig)
             if meta_bytes is None:
                 meta_bytes = ppmd_entries.get("meta")
         print("[reuse] loaded 2-stream archive from %s (loader %d B, wasm %.1f MB + rest %.1f MB -> %.1f MB raw) in %.2fs" % (
@@ -4557,6 +4572,10 @@ def load_archive_from_bundle(path, verify_archive=False):
                 out["langs_" + lang_enc] = lang_body
         _reuse_metadata(doc, meta_bytes, out)
         meta = out["meta"]
+        if verify_archive:
+            wasm, _ = _unpack_wasm_stream(wasm_packed, partial(ppmd7_decode, zig=zig))
+            if sha256(wasm) != meta["wasmSha256"]:
+                raise ValueError("reused archive p-wasm SHA-256 differs from metadata")
         if bool(meta.get("hasLangs")) != bool(out.get("langs_packed")):
             raise ValueError("reused archive language stream differs from metadata")
         has_sfx = bool(out.get("sfx_packed"))
@@ -4696,7 +4715,7 @@ def _pack_wasm(wasm, preset, extreme, zig, cache_dir, source_sha=None):
                           scripts.parent / "port263/split_huge_wasm.py", codec, _lzma.__file__),
     ])
     enc = lambda d, o, m: ppmd7_encode(d, order=o, mem_mb=m, zig=zig)
-    dec = lambda c, n, o, m: ppmd7_decode(c, n, order=o, mem_mb=m, zig=zig)
+    dec = partial(ppmd7_decode, zig=zig)
 
     def pack():
         start = time.perf_counter()
@@ -4718,22 +4737,11 @@ def _pack_wasm(wasm, preset, extreme, zig, cache_dir, source_sha=None):
 
     def produce():
         packed = pack()
-        (name, data), = unpack_container(packed).items()
-        if name == "wsc05":
-            got = wsc05.unpack_wsc05(data, ppmd_decode=dec)
-        elif name == "wsc04":
-            got = wsc04.unpack_wsc04(data, ppmd_decode=dec)
-        elif name == "wsc03":
-            got = wsc03.unpack_wsc03(data)
-        elif name == "wsc01":
-            got = unpack_wasm_c01(data)
-        else:
-            got = data
+        got, tag = _unpack_wasm_stream(packed, dec)
         if got != wasm:
             raise ValueError("wasm archive round trip failed")
         # Bind the verified packed bytes to the exact decoded module. A hit
         # must match both hashes, including the recipe and decoder sources.
-        tag = data[:5].decode("ascii").lower() if name == "wsc01" else name
         return {"packed": packed, "format": tag, "decoded": sha256(got)}
 
     fields = entry.get(produce, report=True)
@@ -6182,7 +6190,7 @@ def _main():
         if args.out and len(args.formats) != 1:
             parser.error("--out requires exactly one format and one variant")
         try:
-            archive = load_archive_from_bundle(args.reuse_archive_from, verify_archive=args.verify_archive)
+            archive = load_archive_from_bundle(args.reuse_archive_from, verify_archive=args.verify_archive, zig=args.zig)
         except ValueError as err:
             parser.error(str(err))
         if args.variants and args.variants[0] != archive["variant"]:

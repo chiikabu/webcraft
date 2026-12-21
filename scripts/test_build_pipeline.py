@@ -502,7 +502,7 @@ class Packaging(Workspace):
                 stage_site.stage_page(SimpleNamespace(no_cache=flag, engine=self.root), None, out, self.root)
         self.assertEqual(calls, [(b"patched", True), (b"patched", False)])
 
-    def test_reuse_checks_packed_variant_engine_and_experiments(self):
+    def reuse_inputs(self):
         page = {"css": "", "scripts": [], "logo": "", "icon": ""}
         self.write("version.json", b'{"id":"26.3"}')
         self.write("wasm-gc/classes263.wasm", MODULE)
@@ -516,9 +516,24 @@ class Packaging(Workspace):
         self.stack.enter_context(patch.object(offline, "_check_index_html"))
         self.stack.enter_context(patch.object(offline, "_minify_inline_js", side_effect=lambda s: s))
         self.stack.enter_context(patch.object(offline, "_deflate_raw_best", side_effect=lambda b: zlib.compress(b)[2:-4]))
+        return page, archive
+
+    def test_verify_archive_checks_wasm_payload_digest(self):
+        page, archive = self.reuse_inputs()
+        # Both the staged engine and the page match the manifest, but p-wasm holds a different valid module.
+        archive["wasm_packed"] = mx.container({"wasm": MODULE[:8]}, compression="deflate-raw")[0]
+        doc = offline.render("html", page, archive, "silent", html_encoding="b64")
+        src = str(self.write("mismatch.html", doc.encode()))
+        self.assertEqual(offline.load_archive_from_bundle(src)["meta"], archive["meta"])
+        with self.assertRaisesRegex(ValueError, "p-wasm.*SHA-256"):
+            offline.load_archive_from_bundle(src, verify_archive=True)
+
+    def test_reuse_checks_packed_variant_engine_and_experiments(self):
+        page, archive = self.reuse_inputs()
+        meta = archive["meta"]
         doc = offline.render("html", page, archive, "silent", html_encoding="b64")
         src = str(self.write("old.html", doc.encode()))
-        self.assertEqual(offline.load_archive_from_bundle(src)["meta"], meta)
+        self.assertEqual(offline.load_archive_from_bundle(src, verify_archive=True)["meta"], meta)
         self.write("webcraft-version.json", b'{"version":"26.3.999"}')
         with self.assertRaisesRegex(ValueError, "Webcraft version"):
             offline.load_archive_from_bundle(src)

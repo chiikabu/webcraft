@@ -352,10 +352,12 @@
 				var onFallbackStatus = function () { if (!following) { setPlaying(!!T.inWorld && T.screen === "-"); } };
 				if (T.on) { T.on("status", onFallbackStatus); }
 				var tries = 0, timer = setInterval(function () {
-					if (followEngineMode() || ++tries > 120) {
+					if (followEngineMode()) {
 						following = true;
 						clearInterval(timer);
 						if (T.off) { T.off("status", onFallbackStatus); }
+					} else if (++tries > 120) {
+						clearInterval(timer);
 					}
 				}, 500);
 			}

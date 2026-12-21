@@ -436,7 +436,7 @@ test("XHR cache hits deliver handler properties and respect listener removal", (
 	assert.deepEqual(calls, ["state property", "readystatechange", "load property", "load"]);
 });
 
-test("touch builds namespaced icons and unregisters the fallback when retries expire", () => {
+function touchControls() {
 	const icons = [], listeners = new Set();
 	let tick;
 	function element() {
@@ -448,7 +448,8 @@ test("touch builds namespaced icons and unregisters the fallback when retries ex
 	}
 	const ctx = browser({
 		location: new URL("file:///webcraft.html?touch=1"),
-		setInterval(fn) { tick = fn; return 1; }, clearInterval() { tick = null; },
+		setInterval(fn, ms) { assert.equal(ms, 500); tick = fn; return 1; },
+		clearInterval(id) { assert.equal(id, 1); tick = null; },
 		MinecraftWeb: {
 			el: element, ready: fn => fn(),
 			on: (_, fn) => listeners.add(fn), off: (_, fn) => listeners.delete(fn)
@@ -464,10 +465,42 @@ test("touch builds namespaced icons and unregisters the fallback when retries ex
 		}
 	});
 	run(ctx, "touch");
+	assert.equal(listeners.size, 1);
+	return { ctx, icons, listeners, get tick() { return tick; } };
+}
+
+test("touch builds namespaced icons and hands off status tracking to the engine observer", () => {
+	const controls = touchControls();
+	const { ctx, icons, listeners } = controls;
 	assert.equal(icons.length, 13);
 	assert.ok(icons.every(icon => icon.firstChild && icon["aria-hidden"] === "true"));
-	assert.equal(listeners.size, 1);
-	for (let i = 0; i < 125 && tick; i++) tick();
-	assert.equal(tick, null);
+	const forward = { style: { display: "none" } };
+	let onChange;
+	ctx.document.querySelector = () => forward;
+	ctx.MutationObserver = class {
+		constructor(fn) { onChange = fn; }
+		observe(node) { assert.equal(node, forward); }
+	};
+	controls.tick();
+	assert.equal(controls.tick, null);
 	assert.equal(listeners.size, 0);
+	assert.equal(ctx.MinecraftWeb.touchPlaying, false);
+	forward.style.display = "";
+	onChange();
+	assert.equal(ctx.MinecraftWeb.touchPlaying, true);
+});
+
+test("touch stops polling after 121 retries and still follows gameplay status", () => {
+	const controls = touchControls();
+	const game = controls.ctx.MinecraftWeb;
+	for (let i = 0; i < 121; i++) controls.tick();
+	assert.equal(controls.tick, null);
+	assert.equal(controls.listeners.size, 1);
+	game.inWorld = true;
+	game.screen = "-";
+	for (const listener of controls.listeners) listener();
+	assert.equal(game.touchPlaying, true);
+	game.screen = "InventoryScreen";
+	for (const listener of controls.listeners) listener();
+	assert.equal(game.touchPlaying, false);
 });

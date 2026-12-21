@@ -72,7 +72,7 @@ def relevant_checks(paths: list[str], names: list[str]) -> set[str]:
             selected.update(("patches-composition", "python-unit-tests", "translator-wiring", "webgpu-selfcheck"))
         elif path.startswith("scripts/mod_engine/"):
             selected.update(("mod-engine-node-tests", "python-unit-tests", "translator-wiring"))
-        elif path.startswith("scripts/test_"):
+        elif path.startswith("scripts/test_") and path.endswith(".py"):
             selected.add("relay-privacy" if path == "scripts/test_relay_privacy.py" else "python-unit-tests")
         elif path == "webcraft-version.json" or path == "scripts/java_es5_audit.py":
             selected.update(("java-es5-audit", "python-unit-tests"))

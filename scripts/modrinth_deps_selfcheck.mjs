@@ -448,6 +448,33 @@ check(has(l, "quilt-263-mod", "2.0.0-quilt-26.3"), "L: Quilt 26.3 fallback wins 
 	check(/requires .*cannot run in a browser/i.test(irisAddonErr) && /Iris|YL57xq9U/i.test(irisAddonErr), "M8: unlisted mod requiring Iris as API dep is rejected before download", irisAddonErr);
 	check(jarDownloadCount === dlBeforeImp, "M9: rejected impossible mods trigger zero jar downloads", "downloads=" + (jarDownloadCount - dlBeforeImp));
 
+	// The root only names its dependency in fabric.mod.json. The helper only names Iris on Modrinth.
+	const helper = project("irishelper", {});
+	version(helper, "1.0", ["26.3"], { id: helper.slug }, [{ dependency_type: "required", project_id: IRIS_IMP.id }]);
+	const root = project("helper-user", {});
+	version(root, "1.0", ["26.3"], { id: root.slug, depends: { irishelper: "*" } });
+	const beforeHelper = jarDownloadCount;
+	let helperError;
+	try { await plan(api, root); } catch (err) { helperError = err; }
+	check(helperError?._impossibleMod && /irishelper/.test(helperError.message) && helperError.message.includes(IRIS_IMP.id)
+		&& jarDownloadCount === beforeHelper + 1,
+		"JAR dependency requiring Iris rejects its parent before downloading the helper", String(helperError));
+	for (const type of ["resourcepack", "shader"]) {
+		const pack = project("helper-" + type, { projectType: type, loaders: ["minecraft"] });
+		version(pack, "1.0", ["26.3"], null, [{ dependency_type: "required", project_id: root.id }]);
+		const before = jarDownloadCount;
+		const result = await loadApi().resolveInstallPlan({ projectId: pack.id, slug: pack.slug, projectType: type, inspectJars: true });
+		check(result.items.length === 1 && result.items[0].slug === pack.slug && jarDownloadCount === before + 1
+			&& result.incompatibleDeps.includes(IRIS_IMP.id),
+			type + " prunes the mod whose JAR dependency requires Iris", JSON.stringify(result.items.map(i => i.slug)));
+	}
+	const alternative = project("irishelper-api", {});
+	version(alternative, "1.0", ["26.3"], { id: "irishelper" });
+	searchHits.set("irishelper", [alternative.id]);
+	const alternatePlan = await plan(loadApi(), root);
+	check(has(alternatePlan, root.slug) && has(alternatePlan, alternative.slug) && !has(alternatePlan, helper.slug),
+		"A compatible search result can replace the impossible direct candidate", alternatePlan.text);
+
 	// B10 covers both entry paths, including references where only the version is known.
 	const binaries = project("watermedia-binaries", { id: "4997XcoK" });
 	const binaryVersion = version(binaries, "1.0", ["26.3"], { id: "watermedia_binaries" });

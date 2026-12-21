@@ -116,12 +116,17 @@ class DevCheckTests(unittest.TestCase):
     def test_changed_and_ci_selection(self):
         groups = dev_check.checks([])
         with patch.object(dev_check, "tracked_files", return_value=[]), \
-                patch.object(dev_check, "git_paths", return_value=["scripts/test_dev_check.py"]), \
+                patch.object(dev_check, "git_paths", return_value=["scripts/test_dev_check.py"]) as paths, \
                 patch.object(dev_check, "checks", return_value={n: [lambda: None] for n in groups}):
             with redirect_stdout(io.StringIO()) as output:
                 self.assertEqual(dev_check.main(["--changed"]), 0)
             self.assertIn("PASS  python-unit-tests", output.getvalue())
             self.assertNotIn("js-syntax", output.getvalue())
+            paths.return_value = ["scripts/test_runtime_js_fixes.mjs"]
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(dev_check.main(["--changed"]), 0)
+            self.assertIn("PASS  js-syntax", output.getvalue())
+            self.assertIn("PASS  node-selfchecks", output.getvalue())
             with redirect_stdout(io.StringIO()) as output:
                 self.assertEqual(dev_check.main(["--ci", "--changed", "HEAD"]), 0)
             for name in groups:

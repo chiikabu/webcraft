@@ -93,6 +93,54 @@ class HarnessInvariants(unittest.TestCase):
             assert.equal(verdictFor({items:items('server')},true).pass,false);
         """], cwd=ROOT, check=True, timeout=20)
 
+    def test_parity_rejects_incomplete_report_counters(self):
+        subprocess.run(["node", "--input-type=module", "-e", """
+            import assert from 'node:assert/strict';
+            import {summarizeReport, verdictFor} from './scripts/mod_parity_harness.mjs';
+            const report = summarizeReport({ok:true, stubMethodCalls:1});
+            const check = root => {
+                const result = verdictFor({items:[{filename:'root',env:'client'}],
+                    client:{steps:{errors:[]}, reports:{root}}});
+                assert.equal(result.pass, false);
+                assert.ok(result.problems.some(p => p.includes('incomplete report')), result.problems);
+            };
+            const missing = {...report};
+            delete missing.stubFieldWrites;
+            check(missing);
+            for (const key of ['stubMethodCalls','stubStaticFields','nativeStubCalls','stubFieldReads',
+                               'stubFieldWrites','mixinsUnsupported','hookSkips']) {
+                for (const value of [NaN, Infinity, -1, 0.5, '0', null, Number.MAX_SAFE_INTEGER + 1]) {
+                    check({...report, stubMethodCalls:0, [key]:value});
+                }
+            }
+        """], cwd=ROOT, check=True, timeout=20)
+
+    def test_filtered_parity_resume_preserves_other_completed_targets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            targets = {slug: {"slug": slug, "rank": rank, "items": [{"sha1": slug * 40}]}
+                       for rank, slug in enumerate("ab")}
+            (root / "corpus.json").write_text(json.dumps({"targets": targets}), encoding="utf-8")
+            cache = root / "results.jsonl"
+
+            def resume(*filters):
+                # Missing JARs produce real, fingerprinted failure records without booting a game.
+                result = subprocess.run(["node", "scripts/mod_parity_harness.mjs", "--corpus", tmp,
+                                         "--out", tmp, "--resume", "--workers", "1", *filters],
+                                        cwd=ROOT, capture_output=True, encoding="utf-8", timeout=30, check=True)
+                report = json.loads((root / "report.json").read_text(encoding="utf-8"))
+                records = [json.loads(line) for line in cache.read_text(encoding="utf-8").splitlines()]
+                self.assertCountEqual([r["slug"] for r in records], ["a", "b"])
+                if filters:
+                    self.assertIn("resuming: 1 target(s)", result.stdout)
+                    self.assertEqual([r["slug"] for r in report["results"]], ["a"])
+                    self.assertEqual(report["targets"], 1)
+                return next(r for r in records if r["slug"] == "b")
+
+            previous = resume()
+            self.assertEqual(resume("--only", "a"), previous)
+            self.assertEqual(resume("--limit", "1"), previous)
+
     def test_parity_resume_requires_selected_matching_evidence(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

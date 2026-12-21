@@ -918,6 +918,10 @@ const IGNORABLE_CONSOLE = [
 	/Unimplemented native method: .*(Thread\.(yield|onSpinWait))/,
 ];
 
+function isCounter(value) {
+	return Number.isSafeInteger(value) && value >= 0;
+}
+
 export function verdictFor(r, noServer = false) {
 	const problems = [];
 	const notes = [];
@@ -947,7 +951,9 @@ export function verdictFor(r, noServer = false) {
 		for (const e of s.steps.errors) problems.push(`${side} lifecycle: ${e}`);
 		for (const [fn, rep] of Object.entries(s.reports || {})) {
 			if (!rep) continue;
-			if (![rep.errors, rep.softStubs, rep.topMissing, rep.mcPackInitErrors, rep.unsupportedTargets].every(Array.isArray)) {
+			if (![rep.errors, rep.softStubs, rep.topMissing, rep.mcPackInitErrors, rep.unsupportedTargets].every(Array.isArray)
+				|| ![rep.mixinsUnsupported, rep.stubMethodCalls, rep.stubStaticFields, rep.nativeStubCalls,
+					rep.stubFieldReads, rep.stubFieldWrites, rep.hookSkips].every(isCounter)) {
 				problems.push(side + ": incomplete report for " + fn);
 				continue;
 			}
@@ -970,7 +976,10 @@ export function verdictFor(r, noServer = false) {
 			for (const c of s.steps.commands) if (!c.handled) problems.push(`server command /${c.root} not handled ${c.error}`);
 		}
 	}
-	if (r.content) {
+	if (r.content && ![r.content.missingItemCount, r.content.missingBlockCount, r.content.brokenAssetCount,
+		r.content.modelOnlyCount, r.content.orphanCount, r.content.compatOnlyCount].every(isCounter)) {
+		problems.push("content: incomplete report");
+	} else if (r.content) {
 		if (r.content.missingItemCount) problems.push(`content: ${r.content.missingItemCount} declared item(s) never registered: ${r.content.missingItems.slice(0, 8).join(", ")}`);
 		if (r.content.missingBlockCount) problems.push(`content: ${r.content.missingBlockCount} declared block(s) never registered: ${r.content.missingBlocks.slice(0, 8).join(", ")}`);
 		// Static check of the jars' own model files: a texture missing here is missing on Java too, so it
@@ -1067,6 +1076,7 @@ if (!isMainThread) {
 	const verbose = process.argv.includes("--verbose");
 	const corpus = JSON.parse(fs.readFileSync(path.resolve(REPO, argValue("--corpus-json", path.join(corpusDir, "corpus.json"))), "utf8"));
 	let targets = Object.values(corpus.targets).filter((t) => t && Array.isArray(t.items) && t.items.length > 0);
+	const runnableSlugs = new Set(targets.map(t => t.slug));
 	targets.sort((a, b) => a.rank - b.rank);
 	if (only) {
 		const want = new Set(only.split(",").map((s) => s.trim()).filter(Boolean));
@@ -1089,13 +1099,19 @@ if (!isMainThread) {
 	const selected = new Map(targets.map(t => [t.slug, { ...t, jarDir, noServer, fingerprint: fingerprint(t) }]));
 	if (selected.size !== targets.length) throw new Error("Duplicate parity target slug");
 	const done = new Map();
+	const unselected = new Map();
 	if (process.argv.includes("--resume") && fs.existsSync(jsonlPath)) {
 		for (const line of fs.readFileSync(jsonlPath, "utf8").split("\n")) {
 			if (!line.trim()) continue;
 			let r;
 			try { r = JSON.parse(line); } catch (_e) { continue; } // torn last line
 			const task = selected.get(r?.slug);
-			if (!task || r.fingerprint !== task.fingerprint) continue;
+			if (!task) {
+				// Defer fingerprint checks until this target is selected, without reading its JARs now.
+				if (runnableSlugs.has(r?.slug) && r.fingerprint) unselected.set(r.slug, r);
+				continue;
+			}
+			if (r.fingerprint !== task.fingerprint) continue;
 			// Never trust a cached pass bit. Check the recorded evidence again.
 			done.set(task.slug, { ...r, title: task.title, rank: task.rank, downloads: task.downloads,
 				verdict: verdictFor(r, noServer) });
@@ -1105,7 +1121,7 @@ if (!isMainThread) {
 	}
 	// Compact stale, duplicate and torn records before appending this run.
 	const tempPath = jsonlPath + "." + process.pid + ".tmp";
-	fs.writeFileSync(tempPath, results.map(r => JSON.stringify(r) + "\n").join(""));
+	fs.writeFileSync(tempPath, [...unselected.values(), ...results].map(r => JSON.stringify(r) + "\n").join(""));
 	fs.renameSync(tempPath, jsonlPath);
 	const record = (res) => {
 		res.fingerprint = selected.get(res.slug).fingerprint;
