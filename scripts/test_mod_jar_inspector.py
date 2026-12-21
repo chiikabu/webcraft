@@ -76,7 +76,7 @@ public final class WebModDynamicRegistry {
 """
 
 
-HARNESS_JAVA = r"""
+HARNESS_JAVA = r'''
 package net.minecraft.client.web.mods;
 
 import java.io.ByteArrayInputStream;
@@ -222,6 +222,119 @@ public final class ModJarInspectorTest {
         check(lt.contains("\"count\":{\"min\":2,\"max\":4,\"type\":\"minecraft:uniform\"}"), "Count uniform provider missing type: " + lt);
         check(lt.contains("\"rolls\":{\"min\":1,\"max\":3,\"type\":\"minecraft:uniform\"}"), "Rolls uniform provider missing type: " + lt);
         check(lt.contains("\"limit\":{\"min\":1,\"max\":3}"), "IntRange limit_count must not get uniform type: " + lt);
+    }
+
+    private static void testLootProvidersAndPredicateBounds() throws Exception {
+        Map<String, byte[]> jar = new LinkedHashMap<>();
+        jar.put("fabric.mod.json", utf8("{\"schemaVersion\":1,\"id\":\"example\",\"version\":\"1\"}"));
+        String pair = "{\"min\":1,\"max\":1}";
+        String uniform = "{\"min\":1,\"max\":1,\"type\":\"minecraft:uniform\"}";
+        String table = "data/example/loot_table/advancements/reward.json";
+        jar.put(table, utf8("""
+            {"pools":[{"rolls":1,"bonus_rolls":{"min":1,"max":1},"entries":[
+              {"type":"item","name":"minecraft:stone","functions":[
+                {"function":"set_count","count":{"min":1,"max":1}}]}]}]}
+            """));
+        String modifiers = "data/example/item_modifier/quantity.json";
+        jar.put(modifiers, utf8("""
+            [{"type":"minecraft:set_count","add":true,"count":{"type":"minecraft:binomial",
+              "n":{"min":1,"max":1},"p":{"min":1,"max":1}}},
+             {"type":"set_damage","damage":{"min":{"min":1,"max":1},"max":2}},
+             {"type":"enchant_with_levels","levels":{"min":1,"max":1}},
+             {"type":"limit_count","limit":{"min":{"min":1,"max":1},"max":4}},
+             {"type":"filtered","item_filter":{"count":{"min":1,"max":1},"damage":{"min":1,"max":1}},
+              "modifier":{"type":"set_count","count":{"type":"example:custom","min":1,"max":1}}},
+             {"type":"set_count","condition":{"type":"int_value_check","value":1,"test":{"min":1,"max":1}},
+              "count":{"min":1,"max":1,"other":true}}]
+            """));
+        String predicate = "data/example/predicate/filter.json";
+        jar.put(predicate, utf8("""
+            {"type":"match_tool","predicate":{"count":{"min":1,"max":1},"enchantments":[{"levels":{"min":1,"max":1}}]}}
+            """));
+        byte[] archive = makeZip(jar);
+        ModJarInspector.ModInfo info = ModJarInspector.inspect("example.jar", archive);
+        Map<String, byte[]> pack = readZip(ModJarInspector.buildDataPackZip(archive, info, 121, 0, false));
+        String reward = str(pack, table);
+        check(reward.contains("\"type\":\"set_count\"") && reward.contains("\"count\":" + uniform)
+            && reward.contains("\"bonus_rolls\":" + uniform), "Legacy reward failed: " + reward);
+        String out = str(pack, modifiers);
+        for (String key : new String[]{"n", "p", "levels"}) {
+            check(out.contains("\"" + key + "\":" + uniform), "Missing " + key + " provider: " + out);
+        }
+        check(out.contains("\"damage\":{\"min\":" + uniform + ",\"max\":2,\"type\":\"minecraft:uniform\"}"), out);
+        check(out.contains("\"limit\":{\"min\":" + uniform + ",\"max\":4}"), out);
+        check(out.contains("\"add\":true") && out.contains("\"test\":" + pair), out);
+        check(out.contains("\"count\":" + pair + ",\"damage\":" + pair), out);
+        check(out.contains("\"count\":{\"type\":\"example:custom\",\"min\":1,\"max\":1}"), out);
+        check(out.contains("\"count\":{\"min\":1,\"max\":1,\"other\":true}"), out);
+        check(!str(pack, predicate).contains("uniform"), "Item predicate bounds are not providers");
+    }
+
+    private static void checkStored(byte[] zip, String path, byte[] expected) throws Exception {
+        try (ZipInputStream stream = new ZipInputStream(new ByteArrayInputStream(zip))) {
+            for (ZipEntry entry; (entry = stream.getNextEntry()) != null;) {
+                if (!entry.getName().equals(path)) continue;
+                check(entry.getMethod() == ZipEntry.STORED, "Recompressed " + path);
+                check(entry.getSize() == expected.length && entry.getCompressedSize() == expected.length, path);
+                var crc = new java.util.zip.CRC32();
+                crc.update(expected);
+                check(entry.getCrc() == crc.getValue(), "Wrong CRC " + path);
+                check(java.util.Arrays.equals(stream.readAllBytes(), expected), "Wrong contents " + path);
+                return;
+            }
+        }
+        throw new AssertionError("Missing " + path);
+    }
+
+    private static byte[] assets(Map<String, byte[]> jar) throws Exception {
+        byte[] bytes = makeZip(jar);
+        var info = ModJarInspector.inspect("example.jar", bytes);
+        byte[] pack = ModJarInspector.buildResourcePackZip(bytes, info, 85, 2, true);
+        check(info.hasAssets() == (pack != null), "Inspector and asset selection disagree");
+        return pack;
+    }
+
+    private static void testStoredMediaAndBuiltinAssets() throws Exception {
+        Map<String, byte[]> jar = new LinkedHashMap<>();
+        jar.put("fabric.mod.json", utf8("{\"schemaVersion\":1,\"id\":\"demo_pack\",\"version\":\"1\"}"));
+        String path = "assets/example/sounds/test.ogg";
+        byte[] bytes = new byte[]{0, 1, 2, -1, -128};
+        jar.put("resourcepacks/alt/" + path, bytes);
+        jar.put("resourcepacks/data_only/data/example/foo.txt", bytes);
+        checkStored(assets(jar), path, bytes);
+        jar.put("resourcepacks/alt2/assets/example/models/item/optional.json", utf8("{\"parent\":\"item/generated\"}"));
+        check(assets(jar) == null, "Unrelated presets were merged");
+        String root = "resourcepacks/demo-pack/";
+        jar.put(root + "assets/example/primary.png", bytes);
+        jar.put(root + "pack.mcmeta", utf8("""
+            {"overlays":{"entries":[{"directory":"now","min_format":[85,2],"max_format":[85,2]},
+             {"directory":"later","min_format":[85,3],"max_format":86}]},
+             "fabric:overlays":{"entries":[{"directory":"opt"}]}}
+            """));
+        jar.put(root + "now/assets/example/primary.png", utf8("new"));
+        jar.put(root + "later/assets/example/primary.png", utf8("later"));
+        jar.put(root + "opt/" + path, bytes);
+        byte[] selected = assets(jar);
+        checkStored(selected, "assets/example/primary.png", utf8("new"));
+        check(!readZip(selected).containsKey(path), "Optional preset or conditional overlay leaked");
+        Map<String, byte[]> outer = new LinkedHashMap<>();
+        outer.put("META-INF/jars/child.jar", makeZip(jar));
+        checkStored(assets(outer), "assets/example/primary.png", utf8("new"));
+        String[] extensions = {"ogg", "png", "jpg", "jpeg", "webp", "MP3", "zip", "jar", "gz"};
+        for (String ext : extensions) jar.put("assets/example/media." + ext, bytes);
+        jar.put("pack.png", bytes);
+        jar.put("data/example/media.gz", bytes);
+        byte[] top = assets(jar);
+        for (String ext : extensions) checkStored(top, "assets/example/media." + ext, bytes);
+        checkStored(top, "pack.png", bytes);
+        for (String entry : readZip(top).keySet()) {
+            check(!entry.contains("primary") && !entry.contains("optional") && !entry.equals(path), entry);
+        }
+        byte[] archive = makeZip(jar);
+        var info = ModJarInspector.inspect("example.jar", archive);
+        byte[] data = ModJarInspector.buildDataPackZip(archive, info, 121, 0, false);
+        checkStored(data, "data/example/media.gz", bytes);
+        checkStored(data, "pack.png", bytes);
     }
 
     private static void testTectonicBuiltinPackLoweringAndMaterialRulePruning() throws Exception {
@@ -487,6 +600,8 @@ public final class ModJarInspectorTest {
     public static void main(final String[] args) throws Exception {
         testIntegerPreservationAndLoaderOverlayStripping();
         testLegacyLootTableUpgrade();
+        testLootProvidersAndPredicateBounds();
+        testStoredMediaAndBuiltinAssets();
         testTectonicBuiltinPackLoweringAndMaterialRulePruning();
         testAssetOverlaysNestedJarsAtlasesAndCustomModels();
         testLegacySpawnEggModels();
@@ -494,7 +609,7 @@ public final class ModJarInspectorTest {
         System.out.println("ALL_MOD_JAR_INSPECTOR_TESTS_PASSED");
     }
 }
-"""
+'''
 
 
 class ModJarInspectorTests(unittest.TestCase):
@@ -540,8 +655,8 @@ class BootHint {
     def test_revision_and_webmods_minor_wiring(self):
         mji = MOD_JAR_INSPECTOR.read_text(encoding="utf-8")
         wm = WEB_MODS.read_text(encoding="utf-8")
-        self.assertIn("DATA_PACK_REVISION = 18;", mji)
-        self.assertIn("ASSET_PACK_REVISION = 18;", mji)
+        self.assertIn("DATA_PACK_REVISION = 19;", mji)
+        self.assertIn("ASSET_PACK_REVISION = 19;", mji)
         self.assertIn("int resourceMinor = currentPackMinor(PackType.CLIENT_RESOURCES, 0);", wm)
         self.assertIn("buildResourcePackZip(bytes, mod.info, resourceMajor, resourceMinor, sanitizeAssets)", wm)
 

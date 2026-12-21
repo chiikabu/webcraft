@@ -158,14 +158,38 @@ test("Transformed static @Accessor interface falls back cleanly if target lacks 
     assert.equal(out, sentinel);
 });
 
-test("Mixin incremental cache hasSessionSynth rejects $md$ entries and cache keys are bumped", () => {
-    assert.match(
-        translatorSrc,
-        /bytesContainAscii\(b,"\$mixinextras\$"\)\|\|bytesContainAscii\(b,"\$md\$"\)/,
-        "hasSessionSynth must reject cached classes containing per-session $md$ symbols"
-    );
-    assert.match(translatorSrc, /const key="v13:"\+side\+":"\+keyHex;/);
-    assert.match(translatorSrc, /const incKey="v14:"\+side\+":"\+pd\[0\]\+":"\+pd\[1\]\+":"\+pd\[2\];/);
+test("incremental cache restores $md$ owners atomically with matching interfaces and generated classes", () => {
+    const ctx = vm.createContext({TextEncoder, TextDecoder, Uint8Array, performance, setTimeout, clearTimeout});
+    ctx.self = ctx.window = ctx;
+    vm.runInContext(translatorSrc.replace("function restoreMixinTarget(",
+        "globalThis.restore=restoreMixinTarget; globalThis.key=mixinTargetKey; function restoreMixinTarget("), ctx);
+    const bytes = s => new TextEncoder().encode(s);
+    const owner = "test/Owner", iface = "test/Accessor", method = "access$md$123456$1";
+    const deps = [["test/Owner$Anonymous$123", bytes("generated")]];
+    const target = [bytes(method), ["edit"], bytes("base"), ["restored"], deps];
+    const accessor = [bytes(method)];
+    const cached = new Map(), extras = new Map();
+    const restore = (rec, pairs, expected, live = true, sig = "Aa") =>
+        ctx.restore([ctx.key(owner, "Aa"), rec, 1, "Aa", pairs], owner, sig, new Set(expected), live, cached, extras);
+    assert.equal(ctx.key(owner, "BB"), ctx.key(owner, "Aa"), "fixture must collide");
+    assert.equal(restore(target, [], []), false, "unpaired $md$ must never replay");
+    assert.equal(restore(target, [], [iface]), false);
+    assert.equal(restore(target, [[iface, null]], [iface]), false);
+    assert.equal(restore(target, [[iface, accessor]], [iface], false), false, "no cross-profile session reuse");
+    assert.equal(restore(target, [[iface, accessor]], [iface], true, "BB"), false, "compare full decisions");
+    for (const name of ["$Args$1", "org/spongepowered/asm/synthetic/args/Args$1", "$mixinextras$bridge$1", "$Anonymous$1"]) {
+        assert.equal(restore([bytes(name)], [], []), false, name);
+    }
+    assert.equal(cached.size, 0);
+    assert.equal(extras.size, 0);
+    assert.equal(restore(target, [[iface, accessor]], [iface]), true);
+    assert.deepEqual(cached.get(owner).bytes, cached.get(iface).bytes);
+    assert.deepEqual(cached.get(owner).edits, ["edit"]);
+    assert.deepEqual(cached.get(owner).base, bytes("base"));
+    assert.deepEqual(cached.get(owner).restored, ["restored"]);
+    assert.deepEqual(extras.get(deps[0][0]), bytes("generated"));
+    assert.match(translatorSrc, /const key="v15:"\+side\+":"\+keyHex;/);
+    assert.match(translatorSrc, /const incKey="v16:"\+side\+":"\+pd\[0\]\+":"\+pd\[1\]\+":"\+pd\[2\];/);
 });
 
 test("sun.misc.Unsafe supports object-offset and static-offset primitive/object access plus array parity", () => {

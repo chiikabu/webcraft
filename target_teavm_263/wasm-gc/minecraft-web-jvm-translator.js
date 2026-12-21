@@ -79866,15 +79866,42 @@ locals=Math.max(locals,u.md.code.maxLocals);}
 out.push(0xB1);
 return{name:"web$made",descriptor:"()V",accessFlags:0x1001,annotations:[],code:{bytes:new Uint8Array(out),exceptionTable:table,maxStack:stack,maxLocals:locals}};}
 // ---- The library itself.
+// Keep the owner, static accessor interfaces and generated definitions in one
+// row. Never import half a pair or trust a hash without its complete signature.
+function mixinTargetKey(name,sig){
+return name+"\n"+javaStringHashCode(sig);}
+function restoreMixinTarget(row,name,sig,ifaces,live,cached,extras){
+if(!row||row[3]!==sig||!_IA(row[4])||row[4].length!==(ifaces?ifaces.size:0))return false;
+const paired=live&&row[4].length>0;
+const records=new Map();
+function read(n,rec){
+if(rec===null&&!paired){records.set(n,null);return true;}
+if(!_IA(rec)||!rec[0])return false;
+const b=rec[0] instanceof Uint8Array?rec[0]:new Uint8Array(rec[0]);
+if(bytesContainAscii(b,"org/spongepowered/asm/synthetic/")||bytesContainAscii(b,"$Args$"))return false;
+if(!paired&&bytesContainAscii(b,"$md$"))return false;
+if(!_IA(rec[4])&&(bytesContainAscii(b,"$mixinextras$")||bytesContainAscii(b,"mixinextras/sugar/impl/ref/generated/")||bytesContainAscii(b,"$Anonymous$")))return false;
+records.set(n,{bytes:b,edits:rec[1]||null,base:rec[2]?(rec[2] instanceof Uint8Array?rec[2]:new Uint8Array(rec[2])):null,restored:rec[3]||null});
+return true;}
+if(!read(name,row[1]))return false;
+for(const pair of row[4]){
+if(!pair||!ifaces.has(pair[0])||records.has(pair[0])||!read(pair[0],pair[1]))return false;}
+const deps=row[1]&&row[1][4];
+if(deps){
+if(!_IA(deps)||deps.some(function(p){return !_IA(p)||!p[0]||!p[1];}))return false;
+for(const[n,b]of deps)extras.set(n,b instanceof Uint8Array?b:new Uint8Array(b));}
+for(const[n,rec]of records)cached.set(n,rec);
+return true;}
 /** o: {configs:[{name,mod,level}], side, say(text,error), mixinCache?:{key,hit,save}} */
 function createEngineMixins(rt,o){
 const EM=rt._engine,WM=MIXIN_NS+"WebMixin",HN=MIXIN_NS+"JsHost",pack=getMixinPack();
 const targets=new Set(),dropped=[],prunedCompat=[],busy=[],early=new Set(),failedTargets=new Set(),times=Object.create(null);
 const modOf=new Map();
 const mc=o.mixinCache&&typeof o.mixinCache==="object"?o.mixinCache:null;
-let persistentCache=false;
-const cachedMap=new Map(),extrasMap=new Map(),rawBytesCache=new Map(),signedBytesCache=new Map(),incHitExtrasByCfg=new Map();
-let incSigByTarget=null,incIfacesByTarget=null,incSaveEntries=[];
+let persistentCache=false,staticConfigs=false;
+const cachedMap=new Map(),extrasMap=new Map(),rawBytesCache=new Map(),signedBytesCache=new Map();
+let incSigByTarget=null,incIfacesByTarget=null;
+const reusedTargets=new Set();
 let owned=[],ready=false,applied=0,launcher=null,liveReady=false,configErrors=0,inArm=false,lastCacheRec=undefined,saveTimer=null,cacheDirty=false;
 const MIXIN_ANNO_BYTES=(function(){const s="org/spongepowered/asm/mixin/Mixin",a=new Uint8Array(s.length);for(let i=0;i<s.length;i++)a[i]=s.charCodeAt(i);return a;})();
 function bytesHasAscii(buf,pat){
@@ -80519,8 +80546,8 @@ const name=k.replace(/\./g,"/");
 if(!extrasMap.has(name))extrasMap.set(name,new Uint8Array(v.buffer,v.byteOffset,v.byteLength).slice());}}
 }catch(_e){}
 try{
-for(const v of cachedMap.values()){
-if(!v||!v.bytes||v.bytes.length<10)continue;
+for(const[owner,v]of cachedMap){
+if(reusedTargets.has(owner)||!v||!v.bytes||v.bytes.length<10)continue;
 const parsed=parseClass(v.bytes);
 if(!parsed||!_IA(parsed.cp))continue;
 for(let ci=1;ci<parsed.cp.length;ci++){
@@ -80543,6 +80570,78 @@ if(!mc||!mc.jarHashes)return "";
 let cur=m;
 while(cur&&cur.parent)cur=cur.parent;
 return(cur&&cur.file&&mc.jarHashes[cur.file])||"";}
+const hasStaticAccOrInv=function(pm){
+if(!pm||!_IA(pm.methods))return false;
+for(let mi=0;mi<pm.methods.length;mi++){
+const mdm=pm.methods[mi];
+if(!mdm||((mdm.accessFlags||0)&ACC_STATIC)===0||mdm.name==="<clinit>")continue;
+const an=mdm.annotations;
+if(!_IA(an))continue;
+for(let ai=0;ai<an.length;ai++){
+const t=an[ai]&&(an[ai].internalName||an[ai].type||"");
+if(t.indexOf("org/spongepowered/asm/mixin/gen/Accessor")>=0||t.indexOf("org/spongepowered/asm/mixin/gen/Invoker")>=0)return true;}}
+return false;};
+// Only a bare RETURN can be replayed. Follow inherited implementations and
+// default methods too. Missing bytecode or an unknown parent stays live.
+function hasApplyHook(name,seen){
+if(name===_OBJ||name==="org/spongepowered/asm/mixin/extensibility/IMixinConfigPlugin"||seen.has(name))return false;
+seen.add(name);
+try{
+const b=rt.getResourceBytes(name+".class");
+if(!b)return true;
+const pc=parseClass(b);
+for(const md of pc.methods){
+if(md.name!=="preApply"&&md.name!=="postApply")continue;
+const code=md.code&&md.code.bytes;
+if(!code||code.length!==1||code[0]!==0xB1)return true;}
+if(pc.superName&&hasApplyHook(pc.superName,seen))return true;
+for(const itf of pc.interfaces)if(hasApplyHook(itf,seen))return true;
+return false;
+}catch(_e){return true;}}
+// Read the actual prepared lists used by WebMixin.mixinsFor. Sponge has already
+// run onLoad, shouldApplyMixin, acceptTargets and getMixins, including dynamic
+// additions. Never instantiate a second plugin or predict a decision from JSON.
+function analyzeLiveTargets(){
+const ext="org/spongepowered/asm/mixin/extensibility/";
+const arrayOf=function(list){return rt.invokeInterface(list,_COL,"toArray","()[Ljava/lang/Object;",_EA);};
+const configs=new Map(),byTarget=new Map(),unsafe=new Set(),mixins=new Map();
+const sigs=new Map(),ifacesByTarget=new Map(),interfaces=[];
+const failedConfigs=new Set(dropped.map(function(d){return d.config;}));
+for(const c of o.configs)if(!configs.has(c.name))configs.set(c.name,c);
+for(const config of arrayOf(rt.getStatic(WM,"CONFIGS","Ljava/util/List;"))){
+const name=rt.invokeInterface(config,ext+"IMixinConfig","getName",_DS,_EA);
+const c=configs.get(name),cfg=c&&readMixinConfig(c);
+const plugin=cfg&&typeof cfg.plugin==="string"?cfg.plugin.trim().replace(/\./g,"/"):"";
+const mutates=!cfg||cfg.parent||failedConfigs.has(name)||plugin&&hasApplyHook(plugin,new Set());
+for(const dot of arrayOf(rt.invokeInterface(config,ext+"IMixinConfig","getTargets","()Ljava/util/Set;",_EA))){
+const tn=dot.replace(/\./g,"/");
+const active=arrayOf(rt.invokeVirtual(config,"getMixinsFor","(Ljava/lang/String;)Ljava/util/List;",[dot]));
+for(const info of active){
+const cn=rt.invokeInterface(info,ext+"IMixinInfo","getClassName",_DS,_EA).replace(/\./g,"/");
+if(mutates)unsafe.add(tn);
+if(!byTarget.has(tn))byTarget.set(tn,[]);
+byTarget.get(tn).push([name,c&&c.mod.id,c&&c.level,cn]);
+if(!mixins.has(cn))mixins.set(cn,[]);
+mixins.get(cn).push(tn);}}}
+for(const[cn,tgts]of mixins){
+const bytes=classBytes(cn);
+if(!bytes){for(const tn of tgts)unsafe.add(tn);continue;}
+const pc=parseClass(bytes);
+if(!(pc.accessFlags&ACC_INTERFACE)||!hasStaticAccOrInv(pc))continue;
+if(tgts.some(function(tn){return rt.isAuthProtectedClass(tn);}))continue;
+interfaces.push([cn,bytes,tgts,true]);
+// Accessor bodies contain the target's session-specific $md$ names. A
+// multi-target accessor cannot be safely replayed with just one owner.
+if(tgts.length!==1){for(const tn of tgts)unsafe.add(tn);continue;}
+const tn=tgts[0];
+if(!ifacesByTarget.has(tn))ifacesByTarget.set(tn,new Set());
+ifacesByTarget.get(tn).add(cn);}
+for(const[tn,effective]of byTarget){
+if(unsafe.has(tn))continue;
+// The full key binds the engine, side, all JARs and config bytes. Use the
+// exact ordered decision vector to validate each hashed target key.
+sigs.set(tn,JSON.stringify([mc.key,effective]));}
+return{sigs,ifacesByTarget,interfaces};}
 function analyzeStaticTargets(){
 if(!mc||!mc.jarHashes)return null;
 try{
@@ -80573,7 +80672,7 @@ const pkg=String(cfgJson.package||"").replace(/\./g,"/");
 if(pkg){
 const pk=pkg.endsWith("/")?pkg:(pkg+"/");
 if(pkgList.indexOf(pk)<0)pkgList.push(pk);}
-const cSig=c.name+"="+jh;
+const cSig=[c.name,m.id,c.level,jh];
 const mixList=[];
 if(_IA(cfgJson.mixins))for(const x of cfgJson.mixins)mixList.push(x);
 if(o.side==="client"&&_IA(cfgJson.client))for(const x of cfgJson.client)mixList.push(x);
@@ -80585,17 +80684,6 @@ if(!mxBytesRaw)return null;
 const mxBytes=remap262ClassBytes(mxBytesRaw,INTERMEDIARY_CLASSES.size>0,SRG_METHODS.size>0);
 const parsedMx=parseClass(mxBytes);
 if(isWebUiTakeoverMixin(parsedMx))continue;
-const hasStaticAccOrInv=function(pm){
-if(!pm||!_IA(pm.methods))return false;
-for(let mi=0;mi<pm.methods.length;mi++){
-const mdm=pm.methods[mi];
-if(!mdm||((mdm.accessFlags||0)&ACC_STATIC)===0||mdm.name==="<clinit>")continue;
-const an=mdm.annotations;
-if(!_IA(an))continue;
-for(let ai=0;ai<an.length;ai++){
-const t=an[ai]&&(an[ai].internalName||an[ai].type||"");
-if(t.indexOf("org/spongepowered/asm/mixin/gen/Accessor")>=0||t.indexOf("org/spongepowered/asm/mixin/gen/Invoker")>=0)return true;}}
-return false;};
 const isMxIface=!!(parsedMx&&(parsedMx.accessFlags&ACC_INTERFACE)!==0&&hasStaticAccOrInv(parsedMx));
 const mxInternal=rel.slice(0,-6);
 const anns=parsedMx&&parsedMx.annotations;
@@ -80607,7 +80695,7 @@ if(!tn)return;
 const norm=String(tn).replace(/\./g,"/");
 let s=byTarget.get(norm);
 if(!s){s=new Set();byTarget.set(norm,s);}
-s.add(cSig);foundTgt=true;
+s.add(JSON.stringify([cSig,mxInternal]));foundTgt=true;
 if(isMxIface){
 let ifs=ifacesByTarget.get(norm);
 if(!ifs){ifs=new Set();ifacesByTarget.set(norm,ifs);}
@@ -80617,7 +80705,7 @@ if(_IA(ann.values.targets))for(const t of ann.values.targets)addTgt(t);}
 if(!foundTgt)return null;}}
 const sigs=new Map();
 for(const[tn,cfgs]of byTarget){
-const cfgArr=Array.from(cfgs).sort().join(",");
+const cfgArr=JSON.stringify(Array.from(cfgs));
 const atArr=atByTarget.has(tn)?atByTarget.get(tn).slice().sort().join(";"):"";
 sigs.set(tn,cfgArr+"|"+atArr);}
 return{sigs,pkgList,ifacesByTarget};
@@ -80644,17 +80732,7 @@ const mxBytesRaw=rt.getResourceBytes(rel)||(m&&m.dir&&m.dir.entries.has(rel)?ext
 if(!mxBytesRaw)continue;
 const mxBytes=remap262ClassBytes(mxBytesRaw,INTERMEDIARY_CLASSES.size>0,SRG_METHODS.size>0);
 const parsedMx=parseClass(mxBytes);
-if(parsedMx&&(parsedMx.accessFlags&ACC_INTERFACE)!==0&&_IA(parsedMx.methods)){
-let hasStaticAcc=false;
-for(let mi=0;mi<parsedMx.methods.length&&!hasStaticAcc;mi++){
-const mdm=parsedMx.methods[mi];
-if(!mdm||((mdm.accessFlags||0)&ACC_STATIC)===0||mdm.name==="<clinit>")continue;
-const an=mdm.annotations;
-if(!_IA(an))continue;
-for(let ai=0;ai<an.length;ai++){
-const t=an[ai]&&(an[ai].internalName||an[ai].type||"");
-if(t.indexOf("org/spongepowered/asm/mixin/gen/Accessor")>=0||t.indexOf("org/spongepowered/asm/mixin/gen/Invoker")>=0){hasStaticAcc=true;break;}}}
-if(!hasStaticAcc)continue;
+if(parsedMx&&(parsedMx.accessFlags&ACC_INTERFACE)!==0&&hasStaticAccOrInv(parsedMx)){
 const ifaceTargets=[];
 let hitsAuth=false;
 if(_IA(parsedMx.annotations))for(const ann of parsedMx.annotations){
@@ -80670,39 +80748,67 @@ if(hitsAuth)continue;
 out.push([cn,mxBytes,ifaceTargets,true]);}}
 }catch(_eIf){}}
 return out;}
+// A bridge method inside its own class is self-contained. Generated classes
+// are different: keep the exact definitions the cached bytecode references.
+// Session-numbered Args holders can collide with a fresh weave, so stay live.
+function targetExtras(bytes){
+if(!bytes||bytes.length<10)return [];
+const deps=[];
+for(const e of parseClass(bytes).cp){
+if(!e||e.tag!==7||!e.name)continue;
+const n=e.name;
+if(n.startsWith("org/spongepowered/asm/synthetic/")||n.includes("$Args$"))return null;
+if(!extrasMap.has(n)&&!n.includes("$Anonymous$")&&!/\$[0-9a-f]{32}$/.test(n)
+&&!n.includes("$mixinextras$")&&!n.includes("mixinextras/sugar/impl/ref/generated/"))continue;
+let b=extrasMap.get(n);
+if(!b){
+const raw=java("generate","(Ljava/lang/String;)[B",[n.replace(/\//g,".")]);
+if(!raw||!raw.buffer)return null;
+b=new Uint8Array(raw.buffer,raw.byteOffset,raw.byteLength).slice();
+extrasMap.set(n,b);}
+deps.push([n,b]);}
+return deps;}
 function flushCache(){
 if(!persistentCache||typeof mc.save!=="function"||early.size!==0||configErrors!==0)return;
 if(!cacheDirty)return;
 cacheDirty=false;
-collectExtras();
+if(!inArm)collectExtras();
 try{
+if(staticConfigs){
 const transformed=[];
 for(const[k,v]of cachedMap){
 if(v===null)transformed.push([k,null]);
 else transformed.push([k,v.bytes,v.edits,v.base,v.restored]);}
 const extras=[];
 for(const[k,v]of extrasMap)extras.push([k,v]);
-mc.save(mc.key,{v:4,side:o.side,ts:Date.now(),pluginFree:true,targets:Array.from(targets),owned:owned.slice(),
-dropped:dropped.slice(),launcher:launcher?Array.from(launcher):null,transformed,extras});
+mc.save(mc.key,{v:5,side:o.side,ts:Date.now(),pluginFree:true,targets:Array.from(targets),owned:owned.slice(),
+dropped:dropped.slice(),launcher:launcher?Array.from(launcher):null,transformed,extras});}
 if(mc.incKey&&incSigByTarget){
 const prevByKey=new Map();
-if(mc.incHit&&mc.incHit.v===4&&_IA(mc.incHit.byKey)){
+if(mc.incHit&&mc.incHit.v===5&&mc.incHit.side===o.side&&_IA(mc.incHit.byKey)){
 for(const row of mc.incHit.byKey)if(row&&typeof row[0]==="string")prevByKey.set(row[0],row);}
 const nowTs=Date.now();
 for(const[tCls,tSig]of incSigByTarget){
-const k2=tCls+"\n"+tSig;
+if(reusedTargets.has(tCls)||failedTargets.has(tCls)||dropped.some(function(d){return d.target===tCls.replace(/\//g,".");}))continue;
+const k2=mixinTargetKey(tCls,tSig);
 const v2=cachedMap.get(tCls);
 if(v2===undefined)continue;
-prevByKey.set(k2,v2===null?[k2,null,nowTs]:[k2,[v2.bytes,v2.edits,v2.base,v2.restored],nowTs]);
+let deps=null;
+if(!staticConfigs&&v2){
+try{deps=targetExtras(v2.bytes);}catch(_e){continue;}
+if(!deps)continue;}
 const ifs=incIfacesByTarget&&incIfacesByTarget.get(tCls);
+const paired=[];
 if(ifs)for(const ifCls of ifs){
 const kv=cachedMap.get(ifCls);
-if(kv===undefined)continue;
-const ki=ifCls+"\n"+tSig;
-prevByKey.set(ki,kv===null?[ki,null,nowTs]:[ki,[kv.bytes,kv.edits,kv.base,kv.restored],nowTs]);}}
+if(kv===undefined)break;
+paired.push([ifCls,kv===null?null:[kv.bytes,kv.edits,kv.base,kv.restored]]);}
+if(ifs&&paired.length!==ifs.size)continue;
+const record=v2===null?null:[v2.bytes,v2.edits,v2.base,v2.restored,deps];
+prevByKey.set(k2,[k2,record,nowTs,tSig,paired]);}
 let rows=Array.from(prevByKey.values());
 if(rows.length>1500){rows.sort(function(a,b){return(b[2]||0)-(a[2]||0);});rows=rows.slice(0,1500);}
-mc.save(mc.incKey,{v:4,side:o.side,ts:nowTs,byKey:rows});}
+mc.save(mc.incKey,{v:5,side:o.side,ts:nowTs,byKey:rows});}
 }catch(_e){}}
 function scheduleSaveCache(now){
 if(!persistentCache||typeof mc.save!=="function"||early.size!==0||configErrors!==0)return;
@@ -80743,11 +80849,12 @@ rt._deferInvalidate=true;
 try{install();}finally{
 rt._deferInvalidate=defer;
 rt._invalidateCaches();}
-const hit=mc&&mc.hit&&mc.hit.v===4&&mc.hit.side===o.side&&_IA(mc.hit.targets)&&_IA(mc.hit.owned)&&_IA(mc.hit.transformed)?mc.hit:null;
+const hit=mc&&mc.hit&&mc.hit.v===5&&mc.hit.pluginFree===true&&mc.hit.side===o.side&&_IA(mc.hit.targets)&&_IA(mc.hit.owned)&&_IA(mc.hit.transformed)?mc.hit:null;
 // Only the full key binds this decision to the side and every JAR digest.
 // Otherwise check before importing *any* cached class, including incremental entries.
-persistentCache=!!mc&&(hit&&hit.pluginFree===true||pluginFree());
-if(persistentCache&&hit!==null){
+staticConfigs=!!mc&&(hit!==null||pluginFree());
+persistentCache=staticConfigs;
+if(hit!==null){
 for(let i=0;i<hit.targets.length;i++)targets.add(hit.targets[i]);
 owned=hit.owned.slice();
 if(_IA(hit.dropped))for(let i=0;i<hit.dropped.length;i++)dropped.push(hit.dropped[i]);
@@ -80775,35 +80882,24 @@ EM.restoreCallers();
 times.apply=clock()-t1;
 if(typeof console!=="undefined"&&console.log)console.log("[mods] "+o.side+" mixin cache hit ("+applied+" classes in "+Math.round(times.apply)+" ms)");
 return;}
-let incPartialHits=0;
-const analyzed=persistentCache?analyzeStaticTargets():null;
+let analyzed=staticConfigs?analyzeStaticTargets():null;
+if(mc&&!staticConfigs){
+ensureLiveMixin();
+if(mc.key&&mc.incKey&&!configErrors){
+try{analyzed=analyzeLiveTargets();persistentCache=true;}
+catch(x){o.say("Could not inspect prepared mixins for caching",x);}}}
 if(analyzed){
 incSigByTarget=analyzed.sigs;
 incIfacesByTarget=analyzed.ifacesByTarget;
-if(mc&&mc.incHit&&mc.incHit.v===4&&_IA(mc.incHit.byKey)){
+if(mc&&mc.incHit&&mc.incHit.v===5&&mc.incHit.side===o.side&&_IA(mc.incHit.byKey)){
 const incMap=new Map();
-for(const row of mc.incHit.byKey)if(row&&typeof row[0]==="string")incMap.set(row[0],row[1]);
-const putInc=function(clsN,hitRec){
-if(hitRec===null)cachedMap.set(clsN,null);
-else cachedMap.set(clsN,{bytes:hitRec[0] instanceof Uint8Array?hitRec[0]:new Uint8Array(hitRec[0]),
-edits:hitRec[1]||null,base:hitRec[2]?(hitRec[2] instanceof Uint8Array?hitRec[2]:new Uint8Array(hitRec[2])):null,restored:hitRec[3]||null});};
-const hasSessionSynth=function(hitRec){
-if(!hitRec||!hitRec[0])return false;
-const b=hitRec[0] instanceof Uint8Array?hitRec[0]:new Uint8Array(hitRec[0]);
-return bytesContainAscii(b,"org/spongepowered/asm/synthetic/")||bytesContainAscii(b,"$Args$")||bytesContainAscii(b,"$mixinextras$")||bytesContainAscii(b,"$md$");};
+for(const row of mc.incHit.byKey)if(row&&typeof row[0]==="string")incMap.set(row[0],row);
 for(const[tCls,tSig]of incSigByTarget){
-const hitRec=incMap.get(tCls+"\n"+tSig);
-if(hitRec===undefined||hasSessionSynth(hitRec))continue;
-const ifs=incIfacesByTarget&&incIfacesByTarget.get(tCls);
-let allIfHit=true;
-if(ifs)for(const ifCls of ifs){
-const ifRec=incMap.get(ifCls+"\n"+tSig);
-if(ifRec===undefined||hasSessionSynth(ifRec)){allIfHit=false;break;}}
-if(!allIfHit)continue;
-incPartialHits++;
-putInc(tCls,hitRec);
-if(ifs)for(const ifCls of ifs)putInc(ifCls,incMap.get(ifCls+"\n"+tSig));}}
-if(incSigByTarget.size>0&&incPartialHits===incSigByTarget.size){
+const row=incMap.get(mixinTargetKey(tCls,tSig));
+const ifs=incIfacesByTarget.get(tCls);
+if(restoreMixinTarget(row,tCls,tSig,ifs,!staticConfigs,cachedMap,extrasMap)){
+reusedTargets.add(tCls);}}}
+if(staticConfigs&&incSigByTarget.size>0&&reusedTargets.size===incSigByTarget.size){
 for(const tCls of incSigByTarget.keys())targets.add(tCls);
 owned=analyzed.pkgList.slice();
 const t1=clock();
@@ -80836,7 +80932,7 @@ EM.options.base=getBase;
 EM.options.restored=getRestored;
 EM.options.generate=generate;
 for(const n of targets)if(EM.isTable(n)&&!rt.isAuthProtectedClass(n))rt._resolveClassNoInit(n);
-const mxIfaces=collectMixinInterfaceClasses();
+const mxIfaces=analyzed&&analyzed.interfaces||collectMixinInterfaceClasses();
 for(let ii=0;ii<mxIfaces.length;ii++){
 const icn=mxIfaces[ii][0],iraw=mxIfaces[ii][1],itgts=mxIfaces[ii][2],iStatic=mxIfaces[ii][3];
 if(iStatic&&_IA(itgts)){
@@ -80848,9 +80944,12 @@ if(_IA(itgts)&&itgts.length>0&&itgts.every(function(tn){return early.has(tn)||fa
 if(!cachedMap.has(icn))transform(icn,iraw);}
 EM.restoreCallers();
 collectExtras();
+times.reused=reusedTargets.size;
 times.apply=clock()-t2;
-if(typeof console!=="undefined"&&console.log)console.log("[mods] "+o.side+" mixin timing: setup="+Math.round(times.setup)+"ms prepare="+Math.round(times.prepare)+"ms apply="+Math.round(times.apply)+"ms (reused "+incPartialHits+"/"+targets.size+")");
-scheduleSaveCache(true);
+if(typeof console!=="undefined"&&console.log)console.log("[mods] "+o.side+" mixin timing: setup="+Math.round(times.setup)+"ms prepare="+Math.round(times.prepare)+"ms apply="+Math.round(times.apply)+"ms (reused "+reusedTargets.size+"/"+targets.size+")");
+if(staticConfigs)scheduleSaveCache(true);
+else if(incSigByTarget)for(const n of incSigByTarget.keys()){
+if(!reusedTargets.has(n)&&cachedMap.has(n)){scheduleSaveCache(true);break;}}
 }finally{inArm=false;rt.currentModId=mod;rawBytesCache.clear();signedBytesCache.clear();}}
 function wants(n){
 if(targets.has(n))return true;
@@ -83767,6 +83866,42 @@ for(const dk of ["source_entity","direct_entity"]){
 if(dp[dk]&&typeof dp[dk]==="object"){const er=normEntityPred(dp[dk]);if(er.ch){dp[dk]=er.val;dc=true;}}}
 if(dc){o=Object.assign({},o,{predicate:dp});ch=true;}}
 return{val:o,ch};};
+// Raw mod resources can reach RegistryLoadTask without going through the
+// extracted ZIP. Match ModJarInspector's provider slots on that path too.
+function normLootNumbers(root){
+let changed=false;
+function provider(v,depth){
+if(!v||typeof v!=="object"||_IA(v)||depth>48)return;
+const endpoint=function(n){return typeof n==="number"||n&&typeof n==="object"&&!_IA(n);};
+if(v.type===undefined&&_OK(v).length===2&&endpoint(v.min)&&endpoint(v.max)){
+v.type="minecraft:uniform";changed=true;}
+for(const k of ["min","max","n","p","input","left","right","base","exponent","on_true","on_false","fallback","default"]){
+if(v[k]!=null)provider(v[k],depth+1);}
+if(_IA(v.inputs))for(const child of v.inputs)provider(child,depth+1);
+if(_IA(v.cases))for(const row of v.cases)if(row)provider(row.value,depth+1);}
+function visit(m,depth){
+if(!m||typeof m!=="object"||depth>48)return;
+if(_IA(m)){for(const item of m)visit(item,depth+1);return;}
+if(_IA(m.entries)){provider(m.rolls,depth);provider(m.bonus_rolls,depth);}
+const type=String(m.type||m.function||m.condition||"").replace(/^minecraft:/,"");
+switch(type){
+case "set_count":case "enchanted_count_increase":case "looting_enchant":provider(m.count,depth);break;
+case "set_damage":provider(m.damage,depth);break;
+case "enchant_with_levels":provider(m.levels,depth);break;
+case "set_ominous_bottle_amplifier":provider(m.amplifier,depth);break;
+case "set_random_dyes":provider(m.number_of_dyes,depth);break;
+case "random_chance":provider(m.chance,depth);break;
+case "set_enchantments":if(m.enchantments)for(const k of _OK(m.enchantments))provider(m.enchantments[k],depth);break;
+case "set_attributes":if(_IA(m.modifiers))for(const row of m.modifiers)if(row)provider(row.amount,depth);break;
+case "set_stew_effect":if(_IA(m.effects))for(const row of m.effects)if(row)provider(row.duration,depth);break;
+case "limit_count":case "value_check":case "int_value_check":case "float_value_check":{
+const limit=type==="limit_count",bounds=limit?m.limit:m.test||m.range;
+if(!limit)provider(m.value,depth);
+if(bounds){provider(bounds.min,depth);provider(bounds.max,depth);}
+break;}}
+for(const k of _OK(m))visit(m[k],depth+1);}
+visit(root,0);
+return changed;}
 const normLootFunc=function(fn){
 if(!fn||typeof fn!=="object")return{val:fn,ch:false};
 let ch=false,o=fn;
@@ -83927,7 +84062,11 @@ if(!hasNew&&hasOld){rec.feature={type:"minecraft:no_op"};return true;}
 return false;};
 rt._compatNormDataObj=function(kind,parsed){
 if(kind==="advancement"){return{val:parsed,ch:normAdvancementObj(parsed)};}
-if(kind==="loot_table"){return{val:parsed,ch:normLootTableObj(parsed)};}
+if(kind==="loot_table"||kind==="item_modifier"){
+const result=kind==="loot_table"?{val:parsed,ch:normLootTableObj(parsed)}:
+_IA(parsed)?normLootFuncsList(parsed):normLootFunc(parsed);
+if(normLootNumbers(result.val))result.ch=true;
+return result;}
 if(kind==="loot_cond"){return normLootCond(parsed,false);}
 if(kind==="recipe"){return{val:parsed,ch:normRecipeObj(parsed)};}
 if(kind==="placed_feature"){return{val:parsed,ch:normPlacedFeatureObj(parsed)};}
@@ -84424,6 +84563,7 @@ if(m){regS=m[1];nsS=m[2];}}
 if(!nsS||nsS==="minecraft")return null;
 if(regS==="minecraft:advancement")return"advancement";
 if(regS==="minecraft:loot_table")return"loot_table";
+if(regS==="minecraft:item_modifier")return"item_modifier";
 if(regS==="minecraft:predicate")return"loot_cond";
 if(regS==="minecraft:recipe")return"recipe";
 if(regS==="minecraft:worldgen/placed_feature")return"placed_feature";
@@ -84798,7 +84938,7 @@ const u=raw instanceof Uint8Array?raw:new Uint8Array(raw);
 const out=u.length>2&&u[0]===0x1F&&u[1]===0x8B?await engineGunzip(u):u;
 if(Number.isSafeInteger(size)&&size>0&&out.length!==size)throw new Error("Engine payload size mismatch");
 return out;}
-const MIXIN_CACHE_DB="minecraft_web263_mxcache",MIXIN_CACHE_STORE="entries",MIXIN_CACHE_MAX=4;
+const MIXIN_CACHE_DB="minecraft_web263_mxcache",MIXIN_CACHE_STORE="entries",MIXIN_CACHE_PER_BUCKET=4;
 async function sha256Hex(u8){
 const c=globalScope.crypto;
 if(!c||!c.subtle||typeof c.subtle.digest!=="function")return null;
@@ -84838,15 +84978,22 @@ os.put(entry,key);
 const ks=os.getAllKeys();
 tx.oncomplete=tx.onabort=function(){db.close();};
 ks.onsuccess=function(){
-// Values include the transformed class bytes. Only clone them when we need eviction timestamps.
-const keys=ks.result;
-if(keys.length<=MIXIN_CACHE_MAX)return;
-const vs=os.getAll();
+// Four profiles per (side, full/incremental) bucket. Never clone other
+// buckets' class bytes or evict a server entry to make room for a client.
+const prefix=(key.match(/^v\d+:(?:client|server):/)||[""])[0];
+const keys=ks.result.filter(function(k){
+if(typeof k==="string"&&/^v1[34]:/.test(k)){os.delete(k);return false;}
+return true;});
+const bucket=keys.filter(function(k){return typeof k==="string"&&k.startsWith(prefix);});
+if(bucket.length<=MIXIN_CACHE_PER_BUCKET)return;
+const range=prefix&&globalScope.IDBKeyRange?globalScope.IDBKeyRange.bound(prefix,prefix+"\uffff"):undefined;
+const vs=os.getAll(range);
 vs.onsuccess=function(){
-const vals=vs.result;
-const list=keys.map(function(k,i){return{k,ts:(vals[i]&&vals[i].ts)||0};});
+const list=[];
+(range?bucket:keys).forEach(function(k,i){
+if(k!==key&&typeof k==="string"&&k.startsWith(prefix))list.push({k,ts:(vs.result[i]&&vs.result[i].ts)||0});});
 list.sort(function(a,b){return b.ts-a.ts;});
-for(let i=MIXIN_CACHE_MAX;i<list.length;i++)if(list[i].k!==key)os.delete(list[i].k);};};
+for(let i=MIXIN_CACHE_PER_BUCKET-1;i<list.length;i++)os.delete(list[i].k);};};
 }catch(e){
 db.close();
 if(typeof console!=="undefined"&&console.warn)console.warn("[mods] Could not save Mixin cache: "+formatErrorShort(e));}});}
@@ -84862,8 +85009,8 @@ if(jarHashes.some(function(h){return!h;}))return{cache:null,digests:pd};
 const spec="mcweb-mxcache-v1|"+side+"|"+pd[0]+"|"+pd[1]+"|"+pd[2]+"|"+sorted.map(function(j,i){return j.filename+":"+j.bytes.length+":"+jarHashes[i];}).join(",");
 const keyHex=await sha256Hex(new TextEncoder().encode(spec));
 if(!keyHex)return{cache:null,digests:pd};
-const key="v13:"+side+":"+keyHex;
-const incKey="v14:"+side+":"+pd[0]+":"+pd[1]+":"+pd[2];
+const key="v15:"+side+":"+keyHex;
+const incKey="v16:"+side+":"+pd[0]+":"+pd[1]+":"+pd[2];
 const both=await Promise.all([readMixinCache(key),readMixinCache(incKey)]);
 const jarMap=Object.create(null);
 for(let i=0;i<sorted.length;i++)jarMap[sorted[i].filename]=jarHashes[i];

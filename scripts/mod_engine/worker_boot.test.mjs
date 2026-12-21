@@ -266,13 +266,48 @@ test("bridge Window singleton supplies getGuiScaledWidth even in _engine mode",(
     assert.ok(/w\.getGuiScaledHeight=/.test(winSection[0]));
 });
 
-test("translator prepareMixinCache includes incremental v14 per-target reuse with mixin interface pairing",()=>{
-    assert.ok(source.includes('const incKey="v14:"+side+":"+pd[0]+":"+pd[1]+":"+pd[2];'));
+test("translator prepareMixinCache includes incremental v16 per-target reuse with mixin interface pairing",()=>{
+    assert.ok(source.includes('const incKey="v16:"+side+":"+pd[0]+":"+pd[1]+":"+pd[2];'));
     assert.ok(source.includes("function analyzeStaticTargets()"));
     assert.ok(source.includes("function collectMixinInterfaceClasses()"));
     assert.ok(source.includes("function isWebUiTakeoverMixin(parsedMx)"));
     assert.ok(source.includes("function engineRecoverFromFailure(error,stage,opts)"));
     assert.ok(source.includes('if(name.indexOf("$md$")>=0)'));
+});
+
+test("client and server retain separate bounded full and incremental Mixin cache entries", async()=>{
+    const data=new Map([["v13:client:old",{}],["v14:server:old",{}]]);
+    const request=result=>{
+        const rq={result};
+        queueMicrotask(()=>rq.onsuccess());
+        return rq;
+    };
+    const store={
+        getAllKeys:()=>request([...data.keys()]),
+        getAll({low,high}){
+            const values=[...data].filter(([k])=>k>=low&&k<=high).map(([,v])=>v);
+            assert.equal(values.length,5, "only read the overflowing bucket");
+            return request(values);
+        },
+        put:(value,key)=>data.set(key,value),
+        delete:key=>data.delete(key)
+    };
+    const db={transaction:()=>({objectStore:()=>store}),close(){}};
+    const ctx=vm.createContext({TextEncoder,TextDecoder,Uint8Array,performance,setTimeout,clearTimeout,
+        IDBKeyRange:{bound:(low,high)=>({low,high})},indexedDB:{open:()=>request(db)}});
+    ctx.self=ctx.window=ctx;
+    vm.runInContext(source.replace("function writeMixinCache(",
+        "globalThis.save=writeMixinCache; function writeMixinCache("),ctx);
+    for(const prefix of ["v15:client:", "v16:client:", "v15:server:", "v16:server:"]){
+        for(let i=0;i<6;i++){
+            ctx.save(prefix+i,{ts:i});
+            await new Promise(resolve=>setImmediate(resolve));
+        }
+    }
+    assert.equal(data.size,16);
+    for(const prefix of ["v15:client:", "v16:client:", "v15:server:", "v16:server:"]){
+        assert.deepEqual([...data.keys()].filter(k=>k.startsWith(prefix)),[2,3,4,5].map(i=>prefix+i));
+    }
 });
 
 function buildTinyZip(entries) {

@@ -56,7 +56,11 @@ class SourceTests(unittest.TestCase):
             family, = (v for k, v in manifest["classes"].items() if k.endswith("/" + name))
             twin = name in ("JoinMultiplayerScreen", "ServerSelectionList")
             output, = (o for o in family["outputs"] if o["edits"].startswith("twins/") == twin)
-            self.assertIn(marker, read(ROOT / "patches" / output["edits"]), name)
+            patch = read(ROOT / "patches" / output["edits"])
+            self.assertIn(marker, patch, name)
+            if name == "CreateWorldScreen":
+                for guard in ("guardWorldLoad", "worldLoadExecutor", "result.completeExceptionally"):
+                    self.assertIn(guard, patch)
 
     def test_worker_boot_crash_and_save_handoff(self):
         main = read(WEB / "WebMain.java")
@@ -151,6 +155,55 @@ class ReplayedSourceTests(unittest.TestCase):
         clear = between(src, "void clearCachedVanillaContext()", "void prewarmVanillaContext(")
         self.assertIn("web263VanillaContext = null", clear)
         self.assertIn("web263VanillaPrewarm = null", clear)
+
+    def test_creation_and_pack_validation_guard_both_executors(self):
+        src = read(WORLDS / "CreateWorldScreen.java")
+        opening = between(src, "CompletableFuture<WorldCreationContext> loadWorldContext(", "private static Executor worldLoadExecutor")
+        validation = between(src, "private void applyNewPackConfig(", "private static InitConfig createDefaultLoadConfig")
+        for body in (opening, validation):
+            self.assertLess(body.index("guardWorldLoad(result ->"), body.index("WorldLoader."))
+            self.assertIn("worldLoadExecutor(result, Util.backgroundExecutor()", body)
+            self.assertRegex(body, r"worldLoadExecutor\(result, (?:this\.)?minecraft\)")
+        self.assertIn(".thenAcceptAsync(this.uiState::setSettings, apply)", validation)
+        self.assertLess(validation.index(".handleAsync("), validation.index("new ConfirmScreen("))
+
+    @unittest.skipUnless(shutil.which("java"), "requires Java")
+    def test_creation_task_failure_completes_even_when_event_loop_swallows_errors(self):
+        src = read(WORLDS / "CreateWorldScreen.java")
+        methods = between(src, "private static Executor worldLoadExecutor(", "public static CreateWorldScreen createFromExisting(")
+        code = """
+import java.util.concurrent.*;
+import java.util.function.Function;
+class WorldLoadCheck {
+""" + methods + """
+    public static void main(String[] args) {
+        var failure = new AssertionError("Registry Loading");
+        var queue = new java.util.ArrayDeque<Runnable>();
+        for (Executor executor : new Executor[]{queue::add, Runnable::run, r -> { throw failure; }}) {
+            CompletableFuture<String> source = new CompletableFuture<>();
+            CompletableFuture<String> result = guardWorldLoad(f -> {
+                worldLoadExecutor(f, executor).execute(() -> { throw failure; });
+                return source;
+            });
+            int[] notices = {0};
+            result.whenComplete((value, error) -> { if (error == failure) notices[0]++; });
+            while (!queue.isEmpty()) {
+                try { queue.remove().run(); } catch (Throwable ignored) {}
+            }
+            assert result.isCompletedExceptionally() && notices[0] == 1;
+            source.complete("late success");
+            assert result.isCompletedExceptionally() && notices[0] == 1;
+        }
+        assert guardWorldLoad(f -> { throw failure; }).isCompletedExceptionally();
+        assert guardWorldLoad(f -> CompletableFuture.failedFuture(failure)).isCompletedExceptionally();
+        assert "ok".equals(guardWorldLoad(f -> CompletableFuture.completedFuture("ok")).join());
+    }
+}
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            harness = Path(directory) / "WorldLoadCheck.java"
+            harness.write_text(code, encoding="utf-8")
+            run(["java", "-ea", str(harness)], cwd=directory)
 
     def test_stale_ping_and_session_notice(self):
         screen = read(MULTI / "JoinMultiplayerScreen.java")

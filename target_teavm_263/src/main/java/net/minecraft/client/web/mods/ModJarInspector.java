@@ -18,6 +18,7 @@ import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.zip.CRC32;
 import java.util.zip.DataFormatException;
 import java.util.zip.Inflater;
 import java.util.zip.ZipEntry;
@@ -36,9 +37,9 @@ public final class ModJarInspector {
 	private static final int MAX_NESTED_JARS = 128;
 	private static final int MAX_HEADER_SCAN_BYTES = 4096;
 	/** Format revision stamped into extracted mod datapack {@code pack.mcmeta} for cache auto-healing. */
-	public static final int DATA_PACK_REVISION = 18;
+	public static final int DATA_PACK_REVISION = 19;
 	/** Format revision stamped into extracted mod resource-pack {@code pack.mcmeta} for cache auto-healing. */
-	public static final int ASSET_PACK_REVISION = 18;
+	public static final int ASSET_PACK_REVISION = 19;
 
 	private static boolean isNestedJarPath(final String pathLower) {
 		return pathLower != null
@@ -429,8 +430,7 @@ public final class ModJarInspector {
 
 			if (pathLower.endsWith(".class") && !isNonExecutableClass(pathLower)) {
 				classCount++;
-			} else if ((path.startsWith("assets/") && path.length() > "assets/".length())
-					|| extractBuiltinResourcePackAssetPath(path) != null) {
+			} else if (path.startsWith("assets/") && path.length() > "assets/".length()) {
 				assetCount++;
 			} else if (path.startsWith("data/") && path.length() > "data/".length()) {
 				dataCount++;
@@ -501,8 +501,8 @@ public final class ModJarInspector {
 			}
 			dataCount += extraData;
 		}
-		if (topLevelAssetCount == 0 && packMcmetaBytes != null) {
-			assetCount += countOverlayAssetEntries(entries, "", packMcmetaBytes);
+		if (topLevelAssetCount == 0) {
+			assetCount += countAdditionalAssets(entries, bytes, meta.id, packMcmetaBytes);
 		}
 
 		// Umbrella JiJ bundles (e.g. outer environment "*" with only a modmenu config entrypoint,
@@ -1149,9 +1149,7 @@ public final class ModJarInspector {
 		meta = meta.substring(0, meta.length() - 1) + ",\"mcweb_engine\":1}";
 		ByteArrayOutputStream baos = new ByteArrayOutputStream(256);
 		try (ZipOutputStream zos = new ZipOutputStream(baos)) {
-			zos.putNextEntry(new ZipEntry("pack.mcmeta"));
-			zos.write(meta.getBytes(StandardCharsets.UTF_8));
-			zos.closeEntry();
+			writePackEntry(zos, "pack.mcmeta", meta.getBytes(StandardCharsets.UTF_8));
 		} catch (IOException e) {
 			return null;
 		}
@@ -1395,9 +1393,7 @@ public final class ModJarInspector {
 		try (ZipOutputStream zos = new ZipOutputStream(baos)) {
 			zos.setLevel(1);
 			for (Map.Entry<String, byte[]> e : outEntries.entrySet()) {
-				zos.putNextEntry(new ZipEntry(e.getKey()));
-				zos.write(e.getValue());
-				zos.closeEntry();
+				writePackEntry(zos, e.getKey(), e.getValue());
 			}
 		} catch (IOException e) {
 			return null;
@@ -1405,29 +1401,24 @@ public final class ModJarInspector {
 		return baos.toByteArray();
 	}
 
-	/**
-	 * Maps a Fabric/Quilt builtin resource-pack entry ({@code resourcepacks/<pack>/assets/<ns>/...})
-	 * to its canonical resource-pack path ({@code assets/<ns>/...}). Returns {@code null} for
-	 * non-asset entries (such as {@code pack.mcmeta}, {@code pack.png}, {@code data/...}, or directories).
-	 */
-	private static String extractBuiltinResourcePackAssetPath(final String path) {
-		if (path == null || !path.startsWith("resourcepacks/") || path.endsWith("/")) {
-			return null;
+	private static void writePackEntry(final ZipOutputStream zos, final String path, final byte[] bytes) throws IOException {
+		ZipEntry entry = new ZipEntry(path);
+		int dot = path.lastIndexOf('.');
+		if (dot >= 0) {
+			switch (path.substring(dot).toLowerCase(Locale.ROOT)) {
+				case ".ogg", ".png", ".jpg", ".jpeg", ".webp", ".mp3", ".zip", ".jar", ".gz" -> {
+					CRC32 crc = new CRC32();
+					crc.update(bytes, 0, bytes.length);
+					entry.setMethod(ZipEntry.STORED);
+					entry.setSize(bytes.length);
+					entry.setCompressedSize(bytes.length);
+					entry.setCrc(crc.getValue());
+				}
+			}
 		}
-		int afterPrefix = "resourcepacks/".length();
-		int nextSlash = path.indexOf('/', afterPrefix);
-		if (nextSlash <= afterPrefix) {
-			return null;
-		}
-		String rel = path.substring(nextSlash + 1);
-		if (!rel.startsWith("assets/") || rel.length() <= "assets/".length()) {
-			return null;
-		}
-		int nsEnd = rel.indexOf('/', "assets/".length());
-		if (nsEnd <= "assets/".length() || nsEnd + 1 >= rel.length()) {
-			return null;
-		}
-		return rel;
+		zos.putNextEntry(entry);
+		zos.write(bytes);
+		zos.closeEntry();
 	}
 
 	/**
@@ -1539,19 +1530,23 @@ public final class ModJarInspector {
 				dataPacks.add(bpPrefix);
 			}
 		}
-		if (dataPacks.isEmpty()) {
+		return primaryPackPrefix(dataPacks, modId);
+	}
+
+	private static String primaryPackPrefix(final List<String> packs, final String modId) {
+		if (packs.isEmpty()) {
 			return null;
 		}
 		String normModId = normalizePackSegment(modId);
 		if (!normModId.isEmpty()) {
-			for (String bpPrefix : dataPacks) {
+			for (String bpPrefix : packs) {
 				String packName = bpPrefix.substring("resourcepacks/".length(), bpPrefix.length() - 1);
 				if (normModId.equals(normalizePackSegment(packName))) {
 					return bpPrefix;
 				}
 			}
 		}
-		return dataPacks.size() == 1 ? dataPacks.get(0) : null;
+		return packs.size() == 1 ? packs.get(0) : null;
 	}
 
 	private static void extractBuiltinDataPackEntries(
@@ -1667,19 +1662,18 @@ public final class ModJarInspector {
 		return count;
 	}
 
-	private static int countOverlayAssetEntries(
-			final Map<String, LazyZipEntry> entries,
-			final String packPrefix,
-			final byte[] packMcmetaBytes) {
-		List<String> dirs = parseVanillaOverlayDirs(packMcmetaBytes, 0, 0, true);
-		if (dirs.isEmpty()) {
-			return 0;
+	private static int countAdditionalAssets(final Map<String, LazyZipEntry> entries,
+			final byte[] archive, final String modId, final byte[] meta) {
+		List<String> overlays = parseVanillaOverlayDirs(meta, 0, 0, true);
+		Map<String, LazyZipEntry> selected = primaryAssets(entries, archive, modId, overlays, 0, 0);
+		if (selected != entries) {
+			return selected.size() - entries.size();
 		}
 		int count = 0;
-		for (String dir : dirs) {
-			String assetPrefix = packPrefix + dir + "/assets/";
+		for (String dir : overlays) {
+			String prefix = dir + "/assets/";
 			for (String path : entries.keySet()) {
-				if (path.startsWith(assetPrefix) && path.length() > assetPrefix.length() && !path.endsWith("/")) {
+				if (path.startsWith(prefix) && !path.endsWith("/")) {
 					count++;
 				}
 			}
@@ -1717,6 +1711,66 @@ public final class ModJarInspector {
 		}
 	}
 
+	// Resolve the pack once per archive, before indexing models and streaming assets.
+	// Reuse the lazy entries so this never inflates media just to select a pack.
+	private static Map<String, LazyZipEntry> primaryAssets(
+			final Map<String, LazyZipEntry> entries, final byte[] archive, final String modId,
+			final List<String> overlays, final int major, final int minor) {
+		Map<String, List<String>> builtin = new LinkedHashMap<>();
+		for (String path : entries.keySet()) {
+			if (path.startsWith("assets/")) {
+				return entries;
+			}
+			if (path.startsWith("resourcepacks/")) {
+				int slash = path.indexOf('/', "resourcepacks/".length());
+				if (slash > "resourcepacks/".length()) {
+					builtin.computeIfAbsent(path.substring(0, slash + 1), k -> new ArrayList<>()).add(path);
+				}
+			}
+		}
+		if (builtin.isEmpty()) {
+			return entries;
+		}
+		for (String dir : overlays) {
+			String prefix = dir + "/assets/";
+			for (String path : entries.keySet()) {
+				if (path.startsWith(prefix)) {
+					return entries;
+				}
+			}
+		}
+		Map<String, Map<String, LazyZipEntry>> candidates = new LinkedHashMap<>();
+		for (String prefix : builtin.keySet()) {
+			List<String> roots = new ArrayList<>();
+			roots.add(prefix);
+			byte[] meta = readLazyEntry(archive, entries.get(prefix + "pack.mcmeta"));
+			for (String dir : parseVanillaOverlayDirs(meta, major, minor, major == 0)) {
+				roots.add(prefix + dir + "/");
+			}
+			for (String root : roots) {
+				String assets = root + "assets/";
+				for (String path : builtin.get(prefix)) {
+					if (!path.startsWith(assets) || path.endsWith("/")) {
+						continue;
+					}
+					int nsEnd = path.indexOf('/', assets.length());
+					if (nsEnd > assets.length() && nsEnd + 1 < path.length()) {
+						candidates.computeIfAbsent(prefix, k -> new LinkedHashMap<>())
+							.put(path.substring(root.length()), entries.get(path));
+					}
+				}
+			}
+		}
+		String primary = primaryPackPrefix(new ArrayList<>(candidates.keySet()),
+			modId != null ? modId : resolveNestedModId(archive, entries));
+		if (primary == null) {
+			return entries;
+		}
+		Map<String, LazyZipEntry> selected = new LinkedHashMap<>(entries);
+		selected.putAll(candidates.get(primary));
+		return selected;
+	}
+
 	private static Set<String> buildAssetKnownPaths(
 			final Map<String, LazyZipEntry> entries, final List<String> matchingOverlayDirs) {
 		Set<String> extra = null;
@@ -1734,15 +1788,6 @@ public final class ModJarInspector {
 						}
 					}
 				}
-			}
-		}
-		for (String p : entries.keySet()) {
-			String mapped = extractBuiltinResourcePackAssetPath(p);
-			if (mapped != null && !entries.containsKey(mapped)) {
-				if (extra == null) {
-					extra = new HashSet<>();
-				}
-				extra.add(mapped);
 			}
 		}
 		if (extra == null) {
@@ -1772,6 +1817,7 @@ public final class ModJarInspector {
 		List<String> nestedOverlays = nestedMeta != null
 			? parseVanillaOverlayDirs(nestedMeta, formatMajor, formatMinor, false)
 			: Collections.emptyList();
+		nestedEntries = primaryAssets(nestedEntries, jarBytes, null, nestedOverlays, formatMajor, formatMinor);
 		for (String p : buildAssetKnownPaths(nestedEntries, nestedOverlays)) {
 			if (p.startsWith("assets/") && !p.endsWith("/")) {
 				outKnown.add(p);
@@ -1836,9 +1882,7 @@ public final class ModJarInspector {
 			String path = se.getKey();
 			byte[] bytes = se.getValue();
 			if (path != null && bytes != null && written.add(path)) {
-				zos.putNextEntry(new ZipEntry(path));
-				zos.write(bytes);
-				zos.closeEntry();
+				writePackEntry(zos, path, bytes);
 			}
 		}
 	}
@@ -1986,7 +2030,7 @@ public final class ModJarInspector {
 	 */
 	private static byte[] buildStreamedAssetPackZip(
 			final byte[] modArchive,
-			final Map<String, LazyZipEntry> entries,
+			final Map<String, LazyZipEntry> archiveEntries,
 			final ModInfo info,
 			final String folderPrefix,
 			final String suffixLabel,
@@ -1995,10 +2039,12 @@ public final class ModJarInspector {
 			final boolean sanitizeUnbakedMod) {
 		ByteArrayOutputStream baos = new ByteArrayOutputStream();
 		Set<String> written = new HashSet<>();
-		byte[] existingMeta = readLazyEntry(modArchive, entries.get("pack.mcmeta"));
+		byte[] existingMeta = readLazyEntry(modArchive, archiveEntries.get("pack.mcmeta"));
 		List<String> matchingOverlayDirs = ("assets/".equals(folderPrefix) && existingMeta != null)
 			? parseVanillaOverlayDirs(existingMeta, formatMajor, formatMinor, false)
 			: Collections.emptyList();
+		Map<String, LazyZipEntry> entries = primaryAssets(archiveEntries, modArchive, info != null ? info.id : null,
+			matchingOverlayDirs, formatMajor, formatMinor);
 		Set<String> knownPaths = new HashSet<>(buildAssetKnownPaths(entries, matchingOverlayDirs));
 		if ("assets/".equals(folderPrefix)) {
 			int[] preScanNested = new int[]{0};
@@ -2042,9 +2088,7 @@ public final class ModJarInspector {
 									if (BLOCKS_ATLAS_PATH.equals(targetPath)) {
 										deferredBlocksAtlas[0] = data;
 									} else {
-										zos.putNextEntry(new ZipEntry(targetPath));
-										zos.write(data);
-										zos.closeEntry();
+										writePackEntry(zos, targetPath, data);
 									}
 								}
 							}
@@ -2064,36 +2108,13 @@ public final class ModJarInspector {
 							if (BLOCKS_ATLAS_PATH.equals(path)) {
 								deferredBlocksAtlas[0] = data;
 							} else {
-								zos.putNextEntry(new ZipEntry(path));
-								zos.write(data);
-								zos.closeEntry();
+								writePackEntry(zos, path, data);
 							}
 						}
 					}
 				}
 			}
-			// Extract Fabric/Quilt builtin resource packs (resourcepacks/<pack>/assets/<ns>/... -> assets/<ns>/...)
-			// strictly after top-level assets/ so top-level entries always win on exact path collisions.
 			if ("assets/".equals(folderPrefix)) {
-				for (Map.Entry<String, LazyZipEntry> e : entries.entrySet()) {
-					String rawPath = e.getKey();
-					String mappedPath = extractBuiltinResourcePackAssetPath(rawPath);
-					if (mappedPath != null && !written.contains(mappedPath)) {
-						byte[] data = readLazyEntry(modArchive, e.getValue());
-						if (data != null && written.add(mappedPath)) {
-							byte[] pngBytes = readCompanionPngBytes(modArchive, entries, rawPath, mappedPath, data);
-							data = sanitizeAssetEntryBytes(mappedPath, data, knownPaths, sanitizeUnbakedMod, pngBytes, fallbackCtx);
-							collectExtraBlockAtlasSpritesFromModel(mappedPath, data, knownPaths, extraBlockAtlasSprites);
-							if (BLOCKS_ATLAS_PATH.equals(mappedPath)) {
-								deferredBlocksAtlas[0] = data;
-							} else {
-								zos.putNextEntry(new ZipEntry(mappedPath));
-								zos.write(data);
-								zos.closeEntry();
-							}
-						}
-					}
-				}
 				writeSyntheticAssets(fallbackCtx, zos, written);
 			}
 			int[] nestedPackCount = new int[]{0};
@@ -2121,9 +2142,7 @@ public final class ModJarInspector {
 			if ("assets/".equals(folderPrefix)) {
 				byte[] mergedBlocksAtlas = mergeExtraSpritesIntoBlocksAtlas(deferredBlocksAtlas[0], extraBlockAtlasSprites);
 				if (mergedBlocksAtlas != null) {
-					zos.putNextEntry(new ZipEntry(BLOCKS_ATLAS_PATH));
-					zos.write(mergedBlocksAtlas);
-					zos.closeEntry();
+					writePackEntry(zos, BLOCKS_ATLAS_PATH, mergedBlocksAtlas);
 					written.add(BLOCKS_ATLAS_PATH);
 				}
 			}
@@ -2131,9 +2150,7 @@ public final class ModJarInspector {
 			if (iconEntry != null) {
 				byte[] icon = readLazyEntry(modArchive, iconEntry);
 				if (icon != null && written.add("pack.png")) {
-					zos.putNextEntry(new ZipEntry("pack.png"));
-					zos.write(icon);
-					zos.closeEntry();
+					writePackEntry(zos, "pack.png", icon);
 				}
 			}
 			String existingDesc = null;
@@ -2170,9 +2187,7 @@ public final class ModJarInspector {
 					: ((info != null && !info.name.isEmpty() ? info.name : "Browser Mod") + " (" + suffixLabel + ")");
 				metaBytes = buildPackMcmetaJson(label, formatMajor, false, true).getBytes(StandardCharsets.UTF_8);
 			}
-			zos.putNextEntry(new ZipEntry("pack.mcmeta"));
-			zos.write(metaBytes);
-			zos.closeEntry();
+			writePackEntry(zos, "pack.mcmeta", metaBytes);
 		} catch (IOException e) {
 			return null;
 		}
@@ -2201,7 +2216,7 @@ public final class ModJarInspector {
 				}
 			}
 		}
-		return extractBuiltinResourcePackAssetPath(rawPath);
+		return null;
 	}
 
 	private static void synthesizeMissingItemDefinitions(
@@ -2259,9 +2274,7 @@ public final class ModJarInspector {
 			}
 			if (written.add(itemDefPath)) {
 				String json = "{\"model\":{\"type\":\"minecraft:model\",\"model\":\"" + escapeJson(modelId) + "\"}}";
-				zos.putNextEntry(new ZipEntry(itemDefPath));
-				zos.write(json.getBytes(StandardCharsets.UTF_8));
-				zos.closeEntry();
+				writePackEntry(zos, itemDefPath, json.getBytes(StandardCharsets.UTF_8));
 			}
 		}
 	}
@@ -2378,9 +2391,7 @@ public final class ModJarInspector {
 			}
 			if (resolvedBlockModel != null && written.add(bsPath)) {
 				String json = "{\"variants\":{\"\":{\"model\":\"" + escapeJson(resolvedBlockModel) + "\"}}}";
-				zos.putNextEntry(new ZipEntry(bsPath));
-				zos.write(json.getBytes(StandardCharsets.UTF_8));
-				zos.closeEntry();
+				writePackEntry(zos, bsPath, json.getBytes(StandardCharsets.UTF_8));
 			}
 		}
 	}
@@ -2526,6 +2537,7 @@ public final class ModJarInspector {
 		List<String> nestedOverlays = ("assets/".equals(folderPrefix) && nestedMeta != null)
 			? parseVanillaOverlayDirs(nestedMeta, formatMajor, formatMinor, false)
 			: Collections.emptyList();
+		nestedEntries = primaryAssets(nestedEntries, jarBytes, null, nestedOverlays, formatMajor, formatMinor);
 		Set<String> nestedKnown;
 		if (sharedKnownPaths != null) {
 			nestedKnown = sharedKnownPaths;
@@ -2554,9 +2566,7 @@ public final class ModJarInspector {
 										deferredBlocksAtlas[0] = data;
 									}
 								} else {
-									zos.putNextEntry(new ZipEntry(targetPath));
-									zos.write(data);
-									zos.closeEntry();
+									writePackEntry(zos, targetPath, data);
 								}
 							}
 						}
@@ -2578,9 +2588,7 @@ public final class ModJarInspector {
 								deferredBlocksAtlas[0] = data;
 							}
 						} else {
-							zos.putNextEntry(new ZipEntry(p));
-							zos.write(data);
-							zos.closeEntry();
+							writePackEntry(zos, p, data);
 						}
 					}
 				}
@@ -2600,27 +2608,6 @@ public final class ModJarInspector {
 			}
 		}
 		if ("assets/".equals(folderPrefix)) {
-			for (Map.Entry<String, LazyZipEntry> e : nestedEntries.entrySet()) {
-				String rawPath = e.getKey();
-				String mapped = extractBuiltinResourcePackAssetPath(rawPath);
-				if (mapped != null && !written.contains(mapped)) {
-					byte[] data = readLazyEntry(jarBytes, e.getValue());
-					if (data != null && written.add(mapped)) {
-						byte[] pngBytes = readCompanionPngBytes(jarBytes, nestedEntries, rawPath, mapped, data);
-						data = sanitizeAssetEntryBytes(mapped, data, nestedKnown, sanitizeUnbakedMod, pngBytes, nestedFallbackCtx);
-						collectExtraBlockAtlasSpritesFromModel(mapped, data, nestedKnown, extraBlockAtlasSprites);
-						if (BLOCKS_ATLAS_PATH.equals(mapped) && deferredBlocksAtlas != null) {
-							if (deferredBlocksAtlas[0] == null) {
-								deferredBlocksAtlas[0] = data;
-							}
-						} else {
-							zos.putNextEntry(new ZipEntry(mapped));
-							zos.write(data);
-							zos.closeEntry();
-						}
-					}
-				}
-			}
 			writeSyntheticAssets(nestedFallbackCtx, zos, written);
 			if (sanitizeUnbakedMod) {
 				synthesizeMissingItemDefinitions(jarBytes, nestedEntries, nestedFallbackCtx, zos, written);
@@ -4332,14 +4319,6 @@ public final class ModJarInspector {
 		if (entry == null) {
 			entry = ctx.entries.get(entryPath);
 		}
-		if (entry == null && ctx.knownPaths != null && ctx.knownPaths.contains(entryPath)) {
-			for (Map.Entry<String, LazyZipEntry> e : ctx.entries.entrySet()) {
-				if (entryPath.equals(extractBuiltinResourcePackAssetPath(e.getKey()))) {
-					entry = e.getValue();
-					break;
-				}
-			}
-		}
 		if (entry == null) {
 			return null;
 		}
@@ -5399,10 +5378,6 @@ public final class ModJarInspector {
 		return changed;
 	}
 
-	private static final Set<String> LOOT_NUMBER_PROVIDER_KEYS = Set.of(
-		"count", "rolls", "bonus_rolls", "levels", "damage", "duration", "amount", "amplifier"
-	);
-
 	private static boolean isTypelessUniformRangeMap(final Map<?, ?> m) {
 		if (m == null || m.size() != 2 || m.containsKey("type")) {
 			return false;
@@ -5411,6 +5386,89 @@ public final class ModJarInspector {
 		Object maxV = m.get("max");
 		return (minV instanceof Number || minV instanceof Map<?, ?>)
 			&& (maxV instanceof Number || maxV instanceof Map<?, ?>);
+	}
+
+	// Only enter this recursion from a ContextIntProvider / ContextFloatProvider
+	// field. A pair of bounds in an item predicate is not a random distribution.
+	@SuppressWarnings("unchecked")
+	private static boolean upgradeLootNumber(final Object node, final int depth) {
+		if (depth > 48 || !(node instanceof Map<?, ?> map)) {
+			return false;
+		}
+		boolean changed = false;
+		if (isTypelessUniformRangeMap(map)) {
+			((Map<String, Object>) map).put("type", "minecraft:uniform");
+			changed = true;
+		}
+		for (Map.Entry<?, ?> entry : map.entrySet()) {
+			Object value = entry.getValue();
+			switch (String.valueOf(entry.getKey())) {
+				case "min", "max", "n", "p", "input", "left", "right", "base", "exponent",
+						"on_true", "on_false", "fallback", "default" -> changed |= upgradeLootNumber(value, depth + 1);
+				case "inputs", "cases" -> {
+					if (value instanceof List<?> list) {
+						for (Object child : list) {
+							Object input = "cases".equals(entry.getKey()) && child instanceof Map<?, ?> row
+								? row.get("value") : child;
+							changed |= upgradeLootNumber(input, depth + 1);
+						}
+					}
+				}
+			}
+		}
+		return changed;
+	}
+
+	private static boolean upgradeLootNumberFields(final Map<String, Object> map, final int depth) {
+		if (map.get("entries") instanceof List<?>) {
+			boolean changed = upgradeLootNumber(map.get("rolls"), depth);
+			changed |= upgradeLootNumber(map.get("bonus_rolls"), depth);
+			return changed;
+		}
+		// In 26.3 set_count/set_damage.add is boolean. limit_count.limit is
+		// IntLimit, and value checks use range predicates: only their endpoints
+		// are providers. EnchantedCountIncrease.limit is a plain integer.
+		String type = stripMinecraftPrefix(asString(map.get("type")));
+		return switch (type) {
+			case "set_count", "enchanted_count_increase", "looting_enchant" -> upgradeLootNumber(map.get("count"), depth);
+			case "set_damage" -> upgradeLootNumber(map.get("damage"), depth);
+			case "enchant_with_levels" -> upgradeLootNumber(map.get("levels"), depth);
+			case "set_ominous_bottle_amplifier" -> upgradeLootNumber(map.get("amplifier"), depth);
+			case "set_random_dyes" -> upgradeLootNumber(map.get("number_of_dyes"), depth);
+			case "random_chance" -> upgradeLootNumber(map.get("chance"), depth);
+			case "set_enchantments" -> {
+				boolean changed = false;
+				if (map.get("enchantments") instanceof Map<?, ?> levels) {
+					for (Object level : levels.values()) {
+						changed |= upgradeLootNumber(level, depth);
+					}
+				}
+				yield changed;
+			}
+			case "set_attributes", "set_stew_effect" -> {
+				boolean attributes = "set_attributes".equals(type);
+				boolean changed = false;
+				if (map.get(attributes ? "modifiers" : "effects") instanceof List<?> rows) {
+					for (Object row : rows) {
+						if (row instanceof Map<?, ?> fields) {
+							changed |= upgradeLootNumber(fields.get(attributes ? "amount" : "duration"), depth);
+						}
+					}
+				}
+				yield changed;
+			}
+			case "limit_count", "int_value_check", "float_value_check", "value_check" -> {
+				boolean limit = "limit_count".equals(type);
+				boolean changed = !limit && upgradeLootNumber(map.get("value"), depth);
+				Object bounds = limit ? map.get("limit") : map.getOrDefault("test", map.get("range"));
+				if (bounds instanceof Map<?, ?> range) {
+					changed |= upgradeLootNumber(range.get("min"), depth);
+					changed |= upgradeLootNumber(range.get("max"), depth);
+				}
+				yield changed;
+			}
+			default -> false;
+		};
 	}
 
 	@SuppressWarnings("unchecked")
@@ -5441,22 +5499,12 @@ public final class ModJarInspector {
 			if (m.get("functions") instanceof List<?> rawFns) {
 				m.remove("functions");
 				changed = true;
-				List<Object> upgradedFns = new ArrayList<>(rawFns.size());
-				for (Object fnItem : rawFns) {
-					upgradeLegacyLootDataNode(fnItem, depth + 1);
-					upgradedFns.add(fnItem);
-				}
-				if (!upgradedFns.isEmpty() && !m.containsKey("modifier")) {
-					m.put("modifier", upgradedFns.size() == 1 ? upgradedFns.get(0) : upgradedFns);
+				if (!rawFns.isEmpty() && !m.containsKey("modifier")) {
+					m.put("modifier", rawFns.size() == 1 ? rawFns.get(0) : rawFns);
 				}
 			}
-			for (Map.Entry<String, Object> e : m.entrySet()) {
-				String k = e.getKey();
-				Object v = e.getValue();
-				if (LOOT_NUMBER_PROVIDER_KEYS.contains(k) && v instanceof Map<?, ?> vm && isTypelessUniformRangeMap(vm)) {
-					((Map<String, Object>) vm).put("type", "minecraft:uniform");
-					changed = true;
-				}
+			changed |= upgradeLootNumberFields(m, depth);
+			for (Object v : m.values()) {
 				if (upgradeLegacyLootDataNode(v, depth + 1)) {
 					changed = true;
 				}
@@ -8628,14 +8676,14 @@ public final class ModJarInspector {
 			}
 		}
 		int localDataCount = 0;
+		int localAssetCount = 0;
 		for (Map.Entry<String, LazyZipEntry> entry : nestedIndex.entrySet()) {
 			String p = entry.getKey();
 			String pLower = p.toLowerCase(Locale.ROOT);
 			if (pLower.endsWith(".class") && !isNonExecutableClass(pLower)) {
 				stats.classCount++;
-			} else if ((p.startsWith("assets/") && p.length() > "assets/".length())
-					|| extractBuiltinResourcePackAssetPath(p) != null) {
-				stats.assetCount++;
+			} else if (p.startsWith("assets/") && p.length() > "assets/".length()) {
+				localAssetCount++;
 			} else if (p.startsWith("data/") && p.length() > "data/".length()) {
 				localDataCount++;
 			} else if (depth < 3 && isNestedJarPath(pLower)) {
@@ -8652,6 +8700,11 @@ public final class ModJarInspector {
 				stats.hasMixins = true;
 			}
 		}
+		if (localAssetCount == 0) {
+			localAssetCount = countAdditionalAssets(nestedIndex, jarBytes, null,
+				readLazyEntry(jarBytes, nestedIndex.get("pack.mcmeta")));
+		}
+		stats.assetCount += localAssetCount;
 		if (localDataCount == 0) {
 			LazyZipEntry nestedMeta = nestedIndex.get("pack.mcmeta");
 			if (nestedMeta != null) {

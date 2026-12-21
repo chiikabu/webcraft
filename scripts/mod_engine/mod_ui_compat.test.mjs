@@ -526,16 +526,32 @@ test("mixin plugins initialize on every boot and re-evaluate cached targets", ()
     const mixin = buildInterfaceClassBytes("example/mixins/Hook", [], [], target);
     const json = value => new TextEncoder().encode(JSON.stringify(value));
 
-    function boot(pluginName, apply, hit, incHit) {
+    function boot(pluginName, apply, hit, incHit, hook = "", extra = false, parent = false) {
+        const dynamic = !!pluginName?.trim();
+        const other = "example/Other";
         const resources = new Map([
             ["hooks.json", json({ package: "example.mixins", client: ["Hook"] })],
             ["example/mixins/Hook.class", mixin],
-            ["options.json", json({ package: "example.options", plugin: pluginName })]
+            ["example/options/Choice.class", buildInterfaceClassBytes("example/options/Choice", [], [], target)],
+            ["example/options/Extra.class", buildInterfaceClassBytes("example/options/Extra", [], [], target)],
+            ["options.json", json({ package: "example.options", plugin: pluginName, parent: parent ? "parent.json" : undefined })],
         ]);
-        const state = { loads: 0, starts: 0, reads: 0, config: null };
+        if (dynamic) {
+            resources.set(pluginName.replaceAll(".", "/") + ".class", buildInterfaceClassBytes("example/Plugin", [],
+                ["preApply", "postApply"].map(name => ({ name, flags: 1, desc: "()V",
+                    buildCode: () => name === hook ? [0x03, 0x57, 0xb1] : [0xb1] }))));
+        }
+        const state = { loads: 0, starts: 0, reads: 0, config: null, decisions: 0, hooks: 0,
+            accepted: 0, queries: 0, weaves: [] };
         const plugin = {
             onLoad() { state.loads++; state.config = { apply }; },
-            shouldApplyMixin() { return state.config.apply; }
+            acceptTargets() { state.accepted++; },
+            getMixins() { state.queries++; return extra ? ["example.options.Extra"] : []; },
+            shouldApplyMixin() {
+                state.decisions++;
+                if (!state.config) throw Error("Config not loaded yet");
+                return state.config.apply;
+            }
         };
         const mod = { id: "example", file: "example.jar", errors: [] };
         const configs = ["hooks.json", "options.json"].map(name => ({ name, mod, level: 0 }));
@@ -543,18 +559,41 @@ test("mixin plugins initialize on every boot and re-evaluate cached targets", ()
             key: "full", incKey: "partial", hit, incHit, jarHashes: { "example.jar": "hash" },
             save(key, value) { state[key] = structuredClone(value); }
         };
-        // Substitute only the library/engine boundary. The real arm, target discovery,
-        // cache serialization, replay and class transform dispatch run in the translator.
+        const prepared = [
+            { name: "hooks.json", targets: { "example.Game": ["example.mixins.Hook"] } },
+            { name: "options.json", targets: {} }
+        ];
+        // The test library exposes its prepared mixin lists only after its
+        // plugin lifecycle. Weaving itself must never evaluate a second time.
         const host = {
-            options: {}, isTable: name => name === target, restoreCallers() {},
-            classBytes: () => Uint8Array.of(1)
+            options: {}, isTable: name => name === target || name === other, restoreCallers() {},
+            classBytes: name => resources.get(name + ".class") || Uint8Array.of(1)
         };
         const rt = {
             _engine: host, nativeClasses: new Map(), _registerServiceProvider() {}, addMethod() {},
             _invalidateCaches() {}, newInstance: () => ({}), isAuthProtectedClass: () => false,
             getResourceBytes(name) { state.reads++; return resources.get(name); },
             _resolveClassNoInit(name) {
-                if (name === target) state.bytes = host.options.transform(name, host.classBytes(name));
+                if (host.isTable(name)) {
+                    const bytes = host.options.transform(name, host.classBytes(name));
+                    if (name === target) {
+                        state.bytes = bytes;
+                        state.edits = Array.from(host.options.edits() || []);
+                        state.base = host.options.base()?.[0];
+                        state.restored = Array.from(host.options.restored() || []);
+                    }
+                }
+            },
+            getStatic(owner, field) { assert.equal(field, "CONFIGS"); return prepared; },
+            invokeVirtual(obj, method, desc, [name]) {
+                assert.equal(method, "getMixinsFor");
+                return obj.targets[name];
+            },
+            invokeInterface(obj, owner, method) {
+                if (method === "toArray" || method === "getClassName") return obj;
+                if (method === "getName") return obj.name;
+                if (method === "getTargets") return Object.keys(obj.targets);
+                assert.fail(method);
             },
             invokeStatic(owner, method, desc, args) {
                 switch (method) {
@@ -564,16 +603,35 @@ test("mixin plugins initialize on every boot and re-evaluate cached targets", ()
                         if (cfg.plugin?.trim()) plugin.onLoad();
                         break;
                     }
-                    case "targets": return [target];
-                    case "packages": return ["example.mixins."];
-                    case "transform":
-                        if (args[0] !== "example.Game") return args[1];
-                        return !pluginName?.trim() || plugin.shouldApplyMixin() ? Uint8Array.of(2) : args[1];
+                    case "finish":
+                        if (dynamic) {
+                            prepared[0].targets = { "example.Game": ["example.mixins.Hook"], "example.Other": ["example.mixins.Hook"] };
+                            const selected = plugin.shouldApplyMixin() ? ["example.options.Choice"] : [];
+                            plugin.acceptTargets();
+                            selected.push(...plugin.getMixins());
+                            if (selected.length) prepared[1].targets["example.Game"] = selected;
+                        }
+                        break;
+                    case "targets": return dynamic ? [target, other] : [target];
+                    case "packages": return ["example.mixins.", "example.options."];
+                    case "edits": return ["handler()V"];
+                    case "base": return Uint8Array.of(9);
+                    case "restored": return ["original()V"];
+                    case "transform": {
+                        if (args[0] === "net.minecraft.SharedConstants") return args[1];
+                        state.weaves.push(args[0]);
+                        if (args[0] !== "example.Game") return Uint8Array.of(7);
+                        const active = prepared[1].targets[args[0]] || [];
+                        if (hook && active.length) state.hooks++;
+                        return !dynamic || active.length ? Uint8Array.of(2 + Math.max(0, active.length - 1)) : args[1];
+                    }
                 }
                 return null;
             }
         };
-        ctx.createEngineMixins(rt, { side: "client", configs, mixinCache, say: assert.fail }).arm();
+        const engine = ctx.createEngineMixins(rt, { side: "client", configs, mixinCache, say: assert.fail });
+        engine.arm();
+        state.reused = engine.times.reused;
         return state;
     }
 
@@ -585,20 +643,72 @@ test("mixin plugins initialize on every boot and re-evaluate cached targets", ()
     assert.equal(fast.bytes[0], 2);
     assert.equal(boot("  ", true, null, plain.partial).starts, 0);
 
-    for (const name of ["example.DynamicPlugin", "net.fabricmc.fabric.impl.client.indigo.IndigoMixinConfigPlugin"]) {
+    for (const name of ["example.DynamicPlugin", "net.fabricmc.fabric.impl.client.indigo.IndigoMixinConfigPlugin",
+        "net.raphimc.immediatelyfast.injection.ImmediatelyFastMixinPlugin"]) {
         const cold = boot(name, true);
-        assert.equal(cold.loads, 1);
         assert.equal(cold.bytes[0], 2);
-        assert.equal(cold.full, undefined, "plugin decisions must not enter persistent caches");
-        // Simulate a pre-fix full entry with the actual cold output, then an
-        // incremental entry for a shared class from a plugin-free launch.
-        const old = { v: 4, side: "client", targets: [target], owned: [], transformed: [[target, cold.bytes]] };
-        for (const warm of [boot(name, false, old), boot(name, false, null, plain.partial)]) {
-            assert.equal(warm.loads, 1);
-            assert.equal(warm.config.apply, false);
-            assert.equal(warm.bytes[0], 1, "shouldApplyMixin changed since the previous launch");
+        assert.equal(cold.full, undefined, "a plugin must never create a plugin-free full hit");
+        assert.equal(cold.partial.byKey.length, 2);
+        const warm = boot(name, true, null, cold.partial);
+        assert.equal(warm.reused, 2);
+        assert.deepEqual(warm.weaves, []);
+        assert.equal(warm.bytes[0], 2);
+        assert.deepEqual(warm.edits, ["handler()V"]);
+        assert.equal(warm.base, 9);
+        assert.deepEqual(warm.restored, ["original()V"]);
+        const changed = boot(name, false, null, cold.partial);
+        assert.equal(changed.reused, 1);
+        assert.deepEqual(changed.weaves, ["example.Game"]);
+        assert.equal(changed.bytes[0], 1);
+        const added = boot(name, true, null, cold.partial, "", true);
+        assert.equal(added.reused, 1);
+        assert.equal(added.bytes[0], 3);
+        for (const run of [cold, warm, changed, added]) {
+            assert.equal(run.loads, 1);
+            assert.equal(run.decisions, 1);
+            assert.equal(run.accepted, 1);
+            assert.equal(run.queries, 1);
+            assert.equal(run.config.apply, run !== changed);
         }
+        const old = { v: 4, side: "client", targets: [target], owned: [], transformed: [[target, cold.bytes]] };
+        for (const replay of [boot(name, false, old), boot(name, false, null, plain.partial)]) {
+            assert.equal(replay.loads, 1);
+            assert.equal(replay.config.apply, false);
+            assert.equal(replay.bytes[0], 1, "shouldApplyMixin changed since the previous launch");
+        }
+        for (const hook of ["preApply", "postApply"]) {
+            const first = boot(name, true, null, null, hook);
+            assert.equal(first.hooks, 1);
+            assert.equal(first.partial.byKey.length, 1, "only the unaffected class can be saved");
+            for (const run of [boot(name, true, null, first.partial, hook), boot(name, true, null, cold.partial, hook)]) {
+                assert.equal(run.hooks, 1);
+                assert.equal(run.reused, 1, "mutators veto only their target");
+                assert.deepEqual(run.weaves, ["example.Game"]);
+            }
+        }
+        const unknown = boot(name, true, null, cold.partial, "", false, true);
+        assert.deepEqual(unknown.weaves, ["example.Game"]);
     }
+});
+
+test("raw mod loot uses provider codecs without changing predicate and limit bounds", () => {
+    const {ctx} = makeTranslatorRuntime(true);
+    const {runtime} = ctx.EaglerJvmTranslator.engineMods({side:"client", table:{allocs:[],strings:[],classes:[]}, jars:[]});
+    const range = () => ({min:1, max:1});
+    const entry = {type:"item", name:"example:reward", functions:[{function:"set_count",count:range()}]};
+    const pool = {entries:[entry], rolls:{type:"binomial",n:range(),p:range()}, bonus_rolls:range()};
+    const result = runtime._compatNormDataObj("loot_table",{pools:[pool]});
+    assert.ok(result.ch);
+    assert.equal(entry.modifier.type, "set_count");
+    for (const n of [entry.modifier.count, pool.rolls.n, pool.rolls.p, pool.bonus_rolls]) {
+        assert.equal(n.type, "minecraft:uniform");
+    }
+    assert.equal(runtime._compatNormDataObj("loot_table",result.val).ch,false);
+    const limit = {type:"limit_count",limit:{min:range(),max:5},condition:{type:"match_tool",predicate:{count:range()}}};
+    assert.ok(runtime._compatNormDataObj("item_modifier",limit).ch);
+    assert.equal(limit.limit.min.type,"minecraft:uniform");
+    assert.equal(limit.limit.type,undefined);
+    assert.deepEqual(limit.condition.predicate.count,range());
 });
 
 test("InvocationHandler.invokeDefault executes interface default methods on Proxy instances", () => {
