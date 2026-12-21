@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.58",
+  "version": "26.3.3-beta.59",
   "minecraftVersion": "26.3",
   "releaseDate": "2026-12-20",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
@@ -8,6 +8,15 @@
   "offlineHtmlUrl": "https://chiikabu.moe/minecraft/download",
   "offlineSilentHtmlUrl": "https://chiikabu.moe/minecraft/download-silent",
   "releases": [
+    {
+      "version": "26.3.3-beta.59",
+      "date": "2026-12-20",
+      "changes": [
+        "Preserved linked Microsoft accounts across updates, tab switches, and backgrounded tabs via trusted visibilitychange vault flushing.",
+        "Stopped new tabs from deleting runtime-sealed vault records and prevented stale 401 responses from wiping rotated credentials.",
+        "Updated offline updater guidance to remind players to replace the existing HTML file in place to keep saves and logins."
+      ]
+    },
     {
       "version": "26.3.3-beta.58",
       "date": "2026-12-20",
