@@ -267,6 +267,10 @@ public final class WebSaves {
 		return split;
 	}
 
+	static boolean persistenceEnabled() {
+		return enabled;
+	}
+
 	static boolean mirrored(final String path) {
 		for (String root : roots) {
 			if (path.startsWith(root + "/")) {
@@ -389,12 +393,13 @@ public final class WebSaves {
 		return true;
 	}
 
-	private static void rememberPieceCount(String path, Map<String, Integer> previousPieces) {
+	private static void rememberPieceCount(String path, Map<String, Integer> counts) {
 		int[] was = pieceHashes.get(path);
-		Integer restored = restoredPieces.get(path);
-		int count = Math.max(was == null ? 0 : was.length / 2, restored == null ? 0 : restored);
+		Integer size = mirroredSizes.get(path);
+		int count = Math.max(was == null ? 0 : was.length / 2, size == null ? 0 : pieceCount(size));
+		count = Math.max(count, restoredPieces.getOrDefault(path, 0));
 		if (count > 0) {
-			previousPieces.put(path, count);
+			counts.merge(path, count, Math::max);
 		}
 	}
 
@@ -407,6 +412,8 @@ public final class WebSaves {
 		for (String path : batchChanged) {
 			// Also retry a deletion if this file disappeared while the transaction was pending.
 			snapshot.put(path, new long[]{-1L, -1L});
+			// A later transaction may already have extended this file. Keep its tail for forget().
+			rememberPieceCount(path, restoredPieces);
 			pieceHashes.remove(path);
 			mirroredSizes.remove(path);
 			fullDirtyPaths.add(path);

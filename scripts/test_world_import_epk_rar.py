@@ -124,10 +124,20 @@ def number(name, n):
     return tag(3, name, pack(">i", n))
 
 
-def level(version=None):
+def string(name, value):
+    return tag(8, name, utf(value.encode()))
+
+
+def compounds(name, *values):
+    return tag(9, name, pack(">BI", 10, len(values)) + b"".join(value + b"\0" for value in values))
+
+
+def level(version=None, flat=None):
     fields = tag(8, "LevelName", utf(b"Ancient")) + tag(4, "RandomSeed", pack(">q", -5000000000))
     if version is not None:
         fields += number("DataVersion", version)
+    if flat is not None:
+        fields += string("generatorName", "flat") + string("generatorOptions", flat)
     fields += number("SpawnX", -9) + number("SpawnY", 72) + number("SpawnZ", 515)
     fields += tag(4, "Time", pack(">q", 64000)) + tag(4, "DayTime", pack(">q", 12000))
     fields += number("GameType", 1) + tag(1, "Difficulty", b"\3") + tag(1, "hardcore", b"\1")
@@ -141,7 +151,7 @@ def level(version=None):
     return gzip.compress(compound("", compound("Data", fields + compound("Player", player))))
 
 
-def chunk(broken=False):
+def chunk(broken=False, detailed=False):
     def array(name, data):
         return tag(7, name, pack(">I", len(data)) + data)
     ids, meta, add = bytearray(4096), bytearray(2048), bytearray(2048)
@@ -150,11 +160,70 @@ def chunk(broken=False):
     add[3] = 0x10
     ids[8:40] = bytes(range(32))  # > 16 distinct states, including indices across a long boundary
     ids[4095] = 49
+    if detailed:
+        # Same metadata, different distances. The first log is at the top of section 4.
+        ids[3840:3844] = bytes([17, 18, 18, 18])
+        ids[3855] = 18  # no wrapping from x=0 to x=15
+        ids[64:76] = bytes([63, 137, 52, 219, 138, 117, 116, 84, 176, 26, 144, 54])
+        meta[37] = 1
     section = tag(1, "Y", b"\4") + array("Blocks", ids[:5] if broken else ids)
     section += array("Data", meta) + array("Add", add) + array("SkyLight", bytes(2048)) + b"\0"
     fields = number("xPos", -1) + number("zPos", 32) + array("Biomes", bytes([4] * 128 + [2] * 128))
-    fields += tag(9, "Sections", pack(">BI", 10, 1) + section)
+    if detailed:
+        upper = bytearray(4096)
+        upper[:7] = bytes([18] * 7)
+        upper[16] = 161
+        section += tag(1, "Y", b"\5") + array("Blocks", upper) + b"\0"
+        fields += legacy_contents()
+    fields += tag(9, "Sections", pack(">BI", 10, 2 if detailed else 1) + section)
     return compound("", compound("Level", fields))
+
+
+def legacy_contents():
+    def stack(item, slot=0, extra=b""):
+        return string("id", "minecraft:" + item) + tag(1, "Count", b"\1") + tag(1, "Slot", bytes([slot])) + extra
+
+    def tile(x, name, extra=b""):
+        return string("id", name) + number("x", x - 16) + number("y", 64) + number("z", 516) + extra
+
+    def mob(name, extra=b""):
+        return (string("id", name) + tag(9, "Pos", pack(">BIddd", 6, 3, -8.5, 65, 516.5))
+                + tag(9, "Rotation", pack(">BIff", 5, 2, 90, 0)) + extra)
+
+    sword_tags = compound("display", string("Name", '{"text":"Excalibur","bold":true}'))
+    sword_tags += compounds("ench", tag(2, "id", pack(">h", 16)) + number("lvl", 4))
+    sword_tags += compounds("Enchantments", string("id", "minecraft:unbreaking") + number("lvl", 2))
+    sword_tags += tag(1, "Unbreakable", b"\1") + number("Damage", 23)
+    sword = stack("diamond_sword", 7, compound("tag", sword_tags))
+    stored = compounds("StoredEnchantments", number("id", 70) + number("lvl", 1))
+    book = stack("enchanted_book", 8, compound("tag", stored))
+    box = stack("red_shulker_box", 5, compound("tag", compound("BlockEntityTag", compounds("Items", sword, book))))
+    sign = string("Text1", '{"text":"Hello","extra":[{"text":" world"}]}') + string("Text2", "plain text")
+    sign += string("Text3", '"quoted"') + string("Text4", '{"text":"green","color":"green"}')
+    tiles = compounds("TileEntities",
+                      tile(0, "Sign", sign), tile(1, "Control", string("Command", "say hello")),
+                      tile(2, "MobSpawner", string("EntityId", "CaveSpider") +
+                           compounds("SpawnPotentials", string("Type", "Pig") + number("Weight", 3))),
+                      tile(3, "ShulkerBox", compounds("Items", box)), tile(4, "Beacon", number("Primary", 1)),
+                      tile(5, "BrewingStand", compounds("Items", stack("blaze_powder", 4))),
+                      tile(6, "EnchantTable", string("CustomName", "Library")),
+                      tile(7, "RecordPlayer", number("Record", 2257)),
+                      tile(8, "Banner", number("Base", 1) + compounds("Patterns", string("Pattern", "cr") + number("Color", 4))),
+                      tile(9, "Bed", number("color", 11)),
+                      tile(10, "Skull", number("SkullType", 3) + compound("Owner", string("Name", "Alex"))),
+                      tile(11, "Chest", compounds("Items", box)))
+    owner = string("OwnerUUID", "11223344-5566-7788-99aa-bbccddeeff00")
+    wolf = owner + tag(4, "UUIDMost", pack(">q", 20)) + tag(4, "UUIDLeast", pack(">q", 50))
+    wolf += string("CustomName", "Rex") + tag(1, "Sitting", b"\1")
+    trade = compound("buy", stack("emerald")) + compound("sell", book) + number("maxUses", 12)
+    villager = number("Profession", 1) + number("CareerLevel", 3) + compound("Offers", compounds("Recipes", trade))
+    hanging = number("TileX", -9) + number("TileY", 65) + number("TileZ", 516) + tag(1, "Facing", b"\2")
+    return tiles + compounds("Entities", mob("Wolf", wolf), mob("Villager", villager),
+                             mob("ArmorStand", compounds("HandItems", sword, b"") + tag(1, "ShowArms", b"\1")),
+                             mob("Boat", string("Type", "spruce")), mob("MinecartChest", compounds("Items", box)),
+                             mob("ItemFrame", hanging + compound("Item", book)),
+                             mob("Painting", hanging + string("Motive", "SkullAndRoses")),
+                             mob("minecraft:cow"), mob("Ozelot", owner + number("CatType", 2)), mob("PigZombie"))
 
 
 def region():
@@ -194,6 +263,37 @@ def fixtures(folder):
                "epkmca": epk2({b"Old/level.dat": level(1343), b"Old/region/r.-1.1.mca": region()}, kind=b"epk/world112")}
     for method in "GZ0":
         entries[method] = epk2(files, method.encode())
+        # At the wide layout's predicted compression offset the compact archive contains file data.
+        compact = epk2({b"padding": method.encode() * 1600, **files}, compact=True)
+        wide_method = 25 + 2 + unpack_from(">H", compact, 25)[0] + 12
+        assert compact[wide_method:wide_method + 1] == method.encode()
+        entries["compact" + method] = compact
+        entries["footer" + method] = compact + b":::YEE:>"
+    for name, options in (("named", "3;minecraft:bedrock,2*minecraft:dirt,minecraft:grass_block;1;"),
+                          ("numeric", "2;7,2x3,2;1;"), ("custom", "2;7,4x1:1,12;2;"),
+                          ("customNamed", "3;minecraft:bedrock,4*minecraft:stone:1,minecraft:sand;2;"),
+                          ("badflat", "3;bad:block,999999999999999*minecraft:air;2;")):
+        entries[name] = epk2({b"Old/level.dat": level(1343, options),
+                              b"Old/region/c.-1.w.dat": gzip.compress(chunk(detailed=True)),
+                              b"Old/region/.DS_Store": b"metadata", b"Old/region/Thumbs.db": b"data",
+                              b"Old/region/r.-1.1.mca.bak": b"backup"})
+    # zipfile normalizes backslashes on Windows. Patch equal-length paths after writing.
+    distinct = zipped({b"World/level.dat": modern, b"Other/level.dat": modern})
+    entries["duplicates"] = distinct.replace(b"Other/level.dat", b"World\\level.dat")
+    oversized = zipped(files)
+    central = oversized.index(b"PK\1\2")
+    entries["hugeCentral"] = oversized[:central+24] + pack("<I", 0xffffffff) + oversized[central+28:]
+    cumulative = bytearray(zipped({str(i).encode(): b"one" for i in range(5)}))
+    for match in re.finditer(b"PK\1\2", cumulative):
+        cumulative[match.start()+24:match.start()+28] = pack("<I", 32 * 1024 * 1024)
+    entries["hugeTotal"] = bytes(cumulative)
+    local = zipped({b"data": bytes(range(256)) * 1000})
+    entries["hugeLocal"] = local[:22] + pack("<I", 33554433) + local[26:]
+    entries["duplicateLocal"] = distinct.replace(b"Other/level.dat", b"World\\level.dat", 1)
+    forged = bytearray(entries["zipbomb"])
+    for offset in (22, forged.index(b"PK\1\2") + 24):
+        forged[offset:offset + 4] = pack("<I", 1)
+    entries["forgedSizes"] = bytes(forged)
     for i, data in enumerate(COMPRESSED, 4):
         entries[f"compressed{i}"] = base64.b64decode(data)
         damaged = bytearray(entries[f"stored{i}"])
@@ -259,7 +359,8 @@ class ArchiveCheck {
         }
     }
     public static void main(String... args) throws Exception {
-        for (String name : List.of("G","Z","0","compact","compactEOF","v1","v1gz","stored4","stored5")) {
+        for (String name : List.of("G","Z","0","compact","compactEOF","compactG","compactZ","compact0",
+                                   "footerG","footerZ","footer0","v1","v1gz","stored4","stored5")) {
             byte[] bytes = load(name);
             check(Arrays.equals(decode(bytes).get("level.dat"),load("expected")),name);
             reject(Arrays.copyOf(bytes,bytes.length-1),name,null);
@@ -286,7 +387,8 @@ class ArchiveCheck {
         reject(load("epksize"),"epk oversized","32 mib");
         reject(load("delimiter"),"epk record","terminator");
         reject(load("ppmd"),"rar ppmd","ppmd");
-        for (String name : List.of("zipbad","zipbomb","zippath"))
+        for (String name : List.of("zipbad","zipbomb","zippath","duplicates","hugeCentral","hugeTotal",
+                                   "hugeLocal","duplicateLocal","forgedSizes"))
             check(WebZipPack.unzip(load(name),true)==null,name);
         var budget = new WebZipPack.Budget();
         for(int i=0;i<4;i++) budget.reserve(32*1024*1024);
@@ -294,6 +396,38 @@ class ArchiveCheck {
         budget = new WebZipPack.Budget();
         for(int i=0;i<16384;i++) budget.reserve(0);
         try { budget.reserve(0); throw new AssertionError("count"); } catch(IOException good) {}
+    }
+}
+"""
+
+# JDK ZipInputStream.close does not perform the extra read TeaVM makes in closeEntry.
+# Instrument only the standalone archive test. The full test compiles the unmodified reader.
+ZIP_PROBE = r"""
+class ZipProbe extends java.util.zip.ZipInputStream {
+    static int opened;
+    final InputStream compressed;
+    ZipProbe(InputStream source) { super(source); compressed = source; opened++; }
+    static boolean cutOff;
+    static boolean drained;
+    boolean closing;
+    @Override public void closeEntry() throws IOException {
+        if (closing) drained = true;
+        super.closeEntry();
+    }
+    @Override public void close() throws IOException {
+        cutOff = compressed.read() == -1;
+        closing = true;
+        closeEntry();
+        super.close();
+    }
+    public static void main(String... args) throws Exception {
+        for (String name : List.of("hugeCentral", "hugeTotal", "duplicates")) {
+            ArchiveCheck.check(WebZipPack.unzip(ArchiveCheck.load(name),true)==null && opened==0, name);
+        }
+        ArchiveCheck.check(WebZipPack.unzip(ArchiveCheck.load("hugeLocal"),true)==null && opened==1 && cutOff && !drained,
+                           "compressed input still readable during close");
+        ArchiveCheck.check(WebZipPack.unzip(ArchiveCheck.load("duplicateLocal"),true)==null && opened==2 && cutOff && !drained,
+                           "duplicate local member drained on close");
     }
 }
 """
@@ -324,16 +458,28 @@ import java.util.zip.InflaterInputStream;
 import com.mojang.serialization.*;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.*;
+import net.minecraft.core.component.*;
 import net.minecraft.core.registries.*;
 import net.minecraft.resources.*;
 import net.minecraft.nbt.*;
+import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.ItemStackWithSlot;
+import net.minecraft.world.entity.*;
+import net.minecraft.world.entity.npc.villager.*;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.item.trading.MerchantOffers;
 import net.minecraft.world.level.*;
 import net.minecraft.world.level.biome.*;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.*;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.chunk.PalettedContainerFactory;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.chunk.storage.SerializableChunkData;
 import net.minecraft.world.level.levelgen.WorldGenSettings;
+import net.minecraft.world.level.levelgen.FlatLevelSource;
 import net.minecraft.world.level.storage.*;
 import static net.minecraft.client.web.ArchiveCheck.*;
 
@@ -345,6 +491,102 @@ class WorldCheck {
         var file = nbt(WebSaves.saved.get("/saves/Old/data/minecraft/" + name + ".dat"));
         check(file.getIntOr("DataVersion",0)==5023,name);
         return file.getCompoundOrEmpty("data");
+    }
+    static CompoundTag readChunk(String folder) throws IOException {
+        byte[] region = WebSaves.saved.get("/saves/Old/dimensions/minecraft/"+folder+"/r.-1.1.mca");
+        check(region!=null && region.length%4096==0,folder+" region");
+        var table = new DataInputStream(new ByteArrayInputStream(region,31*4,4));
+        int loc = table.readInt(), pos = (loc>>>8)*4096;
+        check(pos>=8192 && pos+(loc&255)*4096<=region.length,"location");
+        var in = new DataInputStream(new ByteArrayInputStream(region,pos,region.length-pos));
+        int size = in.readInt();
+        check(in.readByte()==2 && size+4<=(loc&255)*4096,"zlib");
+        return NbtIo.read(new DataInputStream(new InflaterInputStream(new ByteArrayInputStream(in.readNBytes(size-1)))));
+    }
+    static void verifyEntities(HolderLookup.Provider provider, DynamicOps<Tag> ops) throws Exception {
+        var chunk = readChunk("overworld/entities");
+        check(chunk.getIntOr("DataVersion",0)==5023,"entity version");
+        check(ChunkPos.CODEC.parse(ops,chunk.get("Position")).getOrThrow().equals(new ChunkPos(-1,32)),"entity position");
+        Map<String, CompoundTag> entities = new HashMap<>();
+        for (Tag t : chunk.getListOrEmpty("Entities")) {
+            var e = (CompoundTag)t;
+            var input = TagValueInput.create(ProblemReporter.DISCARDING,provider,e);
+            var type = EntityType.by(input).orElseThrow();
+            check(net.minecraft.world.phys.Vec3.CODEC.parse(ops,e.get("Pos")).getOrThrow().x==-8.5,"entity coordinates");
+            entities.put(EntityType.getKey(type).getPath(),e);
+        }
+        check(entities.keySet().equals(Set.of("wolf","cat","villager","armor_stand","cow","zombified_piglin",
+            "spruce_boat","chest_minecart","item_frame","painting")),entities.keySet().toString());
+        var wolf = entities.get("wolf");
+        check(UUIDUtil.CODEC.parse(ops,wolf.get("UUID")).getOrThrow().equals(new UUID(20,50)),"wolf UUID");
+        var owner = EntityReference.codec().parse(ops,wolf.get("Owner")).getOrThrow();
+        check(owner.getUUID().equals(UUID.fromString("11223344-5566-7788-99aa-bbccddeeff00")),"owner");
+        check(wolf.getBooleanOr("Sitting",false) && wolf.getStringOr("CustomName","").equals("Rex"),"wolf");
+        var villager = entities.get("villager");
+        var data = VillagerData.CODEC.parse(ops,villager.get("VillagerData")).getOrThrow();
+        check(data.level()==3 && data.profession().is(VillagerProfession.LIBRARIAN),"profession");
+        var offers = MerchantOffers.CODEC.parse(ops,villager.get("Offers")).getOrThrow();
+        check(offers.get(0).getResult().is(Items.ENCHANTED_BOOK),"trades");
+        var stand = entities.get("armor_stand");
+        var equipment = EntityEquipment.CODEC.parse(ops,stand.get("equipment")).getOrThrow();
+        check(stand.getBooleanOr("ShowArms",false) && equipment.get(EquipmentSlot.MAINHAND).is(Items.DIAMOND_SWORD),"stand");
+        var frame = entities.get("item_frame");
+        check(BlockPos.CODEC.parse(ops,frame.get("block_pos")).getOrThrow().equals(new BlockPos(-9,65,516)),"frame");
+        check(ItemStack.CODEC.parse(ops,frame.get("Item")).getOrThrow().is(Items.ENCHANTED_BOOK),"frame book");
+        check(Direction.LEGACY_ID_CODEC.parse(ops,frame.get("Facing")).getOrThrow()==Direction.NORTH,"frame direction");
+        var painting = entities.get("painting");
+        check(Direction.LEGACY_ID_CODEC_2D.parse(ops,painting.get("facing")).getOrThrow()==Direction.NORTH,"painting direction");
+        var variant = Identifier.CODEC.parse(ops,painting.get("variant")).getOrThrow();
+        check(variant.getPath().equals("skull_and_roses") &&
+            provider.lookupOrThrow(Registries.PAINTING_VARIANT).get(ResourceKey.create(Registries.PAINTING_VARIANT,variant)).isPresent(),"painting");
+        var cart = entities.get("chest_minecart").getListOrEmpty("Items");
+        check(ItemStackWithSlot.CODEC.parse(ops,cart.get(0)).getOrThrow().slot()==5,"minecart items");
+    }
+    static void verifyContents(HolderLookup.Provider provider, DynamicOps<Tag> ops, PalettedContainerFactory factory) throws Exception {
+        var parsed = SerializableChunkData.parse(LevelHeightAccessor.create(-64,384),factory,readChunk("overworld/region"));
+        var lower = parsed.sectionData().stream().filter(s->s.y()==4).findFirst().orElseThrow().chunkSection();
+        var upper = parsed.sectionData().stream().filter(s->s.y()==5).findFirst().orElseThrow().chunkSection();
+        for(int i=1;i<=3;i++) check(lower.getBlockState(i,15,0).getValue(BlockStateProperties.DISTANCE)==i,"same-section leaves");
+        for(int i=0;i<=6;i++) check(upper.getBlockState(i,0,0).getValue(BlockStateProperties.DISTANCE)==i+1,"cross-section leaves "+i);
+        check(lower.getBlockState(15,15,0).getValue(BlockStateProperties.DISTANCE)==7,"isolated leaves");
+        check(upper.getBlockState(0,0,1).getValue(BlockStateProperties.DISTANCE)==2,"acacia leaves");
+        check(lower.getBlockState(9,0,4).is(BuiltInRegistries.BLOCK.getOptional(Identifier.parse("minecraft:blue_bed")).orElseThrow()),"bed color");
+        check(lower.getBlockState(8,0,4).is(BuiltInRegistries.BLOCK.getOptional(Identifier.parse("minecraft:red_banner")).orElseThrow()),"banner base");
+        check(lower.getBlockState(10,0,4).is(Blocks.PLAYER_HEAD),"skull");
+        Map<String, CompoundTag> tiles = new HashMap<>();
+        for (var tile : parsed.blockEntities()) {
+            int x = tile.getIntOr("x",0);
+            var block = lower.getBlockState(x&15,0,4);
+            var loaded = BlockEntity.loadStatic(new BlockPos(x,64,516),block,tile,provider);
+            check(loaded!=null && loaded.getType().isValid(block),"tile "+tile);
+            if (loaded instanceof CommandBlockEntity cmd) check(cmd.getCommandBlock().getCommand().equals("say hello"),"command");
+            tiles.put(tile.getStringOr("id","").substring(10),tile);
+        }
+        check(tiles.keySet().equals(Set.of("sign","command_block","mob_spawner","shulker_box","beacon","brewing_stand",
+              "enchanting_table","jukebox","banner","skull","chest")),tiles.keySet().toString());
+        var sign = SignText.CODEC.parse(ops,tiles.get("sign").get("front_text")).getOrThrow();
+        check(sign.getMessages(false).stream().map(c->c.getString()).toList()
+              .equals(List.of("Hello world","plain text","quoted","green")),"sign messages");
+        var spawner = tiles.get("mob_spawner");
+        var spawn = SpawnData.CODEC.parse(ops,spawner.get("SpawnData")).getOrThrow();
+        check(spawn.entityToSpawn().getStringOr("id","").equals("minecraft:cave_spider"),"spawner mob");
+        SpawnData.LIST_CODEC.parse(ops,spawner.get("SpawnPotentials")).getOrThrow();
+        check(tiles.get("beacon").getStringOr("primary_effect","").equals("minecraft:speed"),"beacon");
+        check(ItemStack.CODEC.parse(ops,tiles.get("jukebox").get("RecordItem")).getOrThrow().is(Items.MUSIC_DISC_CAT),"disc");
+        BannerPatternLayers.CODEC.parse(ops,tiles.get("banner").get("patterns")).getOrThrow();
+        net.minecraft.world.item.component.ResolvableProfile.CODEC.parse(ops,tiles.get("skull").get("profile")).getOrThrow();
+        var boxTag = (CompoundTag)tiles.get("shulker_box").getListOrEmpty("Items").get(0);
+        DataComponentPatch.CODEC.parse(ops,boxTag.get("components")).getOrThrow();
+        var box = ItemStackWithSlot.CODEC.parse(ops,boxTag).getOrThrow();
+        check(box.slot()==5 && box.stack().is(BuiltInRegistries.ITEM.getOptional(Identifier.parse("minecraft:red_shulker_box")).orElseThrow()),"shulker");
+        var items = box.stack().get(DataComponents.CONTAINER).itemCopies().toList();
+        var sword = items.get(7);
+        check(sword.is(Items.DIAMOND_SWORD) && sword.getCustomName().getString().equals("Excalibur"),"sword");
+        check(sword.getDamageValue()==23 && sword.has(DataComponents.UNBREAKABLE),"sword components");
+        var enchants = provider.lookupOrThrow(Registries.ENCHANTMENT);
+        check(sword.get(DataComponents.ENCHANTMENTS).getLevel(enchants.getOrThrow(Enchantments.SHARPNESS))==4,"sharpness");
+        check(sword.get(DataComponents.ENCHANTMENTS).getLevel(enchants.getOrThrow(Enchantments.UNBREAKING))==2,"unbreaking");
+        check(items.get(8).get(DataComponents.STORED_ENCHANTMENTS).getLevel(enchants.getOrThrow(Enchantments.MENDING))==1,"book");
     }
     static void verifyStates() {
         for (int id=0;id<256;id++) for (int m=0;m<16;m++) {
@@ -369,6 +611,25 @@ class WorldCheck {
         provider.lookupOrThrow(Registries.BIOME).listElements().forEach(h -> biomes.register(h.key(),h.value(),RegistrationInfo.BUILT_IN));
         biomes.freeze();
         var factory = PalettedContainerFactory.create(new RegistryAccess.ImmutableRegistryAccess(List.of(biomes)));
+        for(String name : List.of("named","numeric","custom","customNamed","badflat")) {
+            WebSaves.saved.clear();
+            String error = WebWorlds.importArchive("Old.epk",load(name));
+            check(error==null,name+" "+error);
+            var gen = WorldGenSettings.CODEC.parse(ops,saved("world_gen_settings")).getOrThrow();
+            var flat = (FlatLevelSource)gen.dimensions().overworld();
+            var layers = flat.settings().getLayersInfo();
+            boolean custom = name.startsWith("custom");
+            check(layers.size()==4 && layers.get(0).getHeight()==64 && layers.get(0).getBlockState().isAir(),"old min Y");
+            check(layers.get(1).getBlockState().is(Blocks.BEDROCK),"bedrock");
+            check(layers.get(2).getHeight()==(custom?4:2) && layers.get(2).getBlockState().is(custom?Blocks.GRANITE:Blocks.DIRT),"layer");
+            check(layers.get(3).getBlockState().is(custom?Blocks.SAND:Blocks.GRASS_BLOCK),"surface");
+            check(flat.getSpawnHeight(LevelHeightAccessor.create(-64,384))==(custom?6:4),"terrain height");
+            check(flat.settings().getBiome().is(custom?Biomes.DESERT:Biomes.PLAINS),"flat biome");
+            if (name.equals("named")) {
+                verifyContents(provider,ops,factory);
+                verifyEntities(provider,ops);
+            }
+        }
         for(String name: List.of("Test.zip","Test.EpK","Test.RAR"))
             check(WebWorlds.folderName(name,"").equals("Test"),name);
         check(WebWorlds.folderName("ignore.rar","dir/Actual/").equals("Actual"),"nested root");
@@ -419,15 +680,7 @@ class WorldCheck {
             for(String dimension: List.of("overworld","the_nether","the_end")) {
                 boolean main = dimension.equals("overworld");
                 if (!main && !n.equals("eagler") && !n.equals("loose")) continue;
-                byte[] region = WebSaves.saved.get("/saves/Old/dimensions/minecraft/"+dimension+"/region/r.-1.1.mca");
-                check(region.length%4096==0,"region");
-                var table = new DataInputStream(new ByteArrayInputStream(region,31*4,4));
-                int loc = table.readInt(), pos = (loc>>>8)*4096;
-                check(pos>=8192 && pos+(loc&255)*4096<=region.length,"location");
-                var in = new DataInputStream(new ByteArrayInputStream(region,pos,region.length-pos));
-                int size = in.readInt();
-                check(in.readByte()==2 && size+4<=(loc&255)*4096,"zlib");
-                var chunk = NbtIo.read(new DataInputStream(new InflaterInputStream(new ByteArrayInputStream(in.readNBytes(size-1)))));
+                var chunk = readChunk(dimension+"/region");
                 check(chunk.getIntOr("DataVersion",0)==5023 && chunk.getIntOr("yPos",1)==(main?-4:0),"chunk version");
                 var parsed = SerializableChunkData.parse(LevelHeightAccessor.create(main?-64:0,main?384:256),factory,chunk);
                 check(parsed.chunkPos().equals(new ChunkPos(-1,32)) && !parsed.lightCorrect() && parsed.chunkStatus()==ChunkStatus.FULL,"status");
@@ -502,7 +755,7 @@ class JavaTests(unittest.TestCase):
                 (folder / name).write_text(text, encoding="utf8")
                 return name
 
-            archive = write("ArchiveCheck.java", ARCHIVE_CHECK)
+            archive = write("ArchiveCheck.java", ARCHIVE_CHECK + ("" if full else ZIP_PROBE))
             if full:
                 compile_java(*(WEB / (name + ".java") for name in
                                ["WebWorlds", "WebZipPack", "WebEpkPack", "WebRarPack"]), archive)
@@ -510,7 +763,7 @@ class JavaTests(unittest.TestCase):
             else:
                 # No Mojang types on CI. Compile the archive-only portion with a JDK checksum adapter.
                 epk = (WEB / "WebEpkPack.java").read_text(encoding="utf8").split("private static final int VERSION")[0]
-                epk = re.sub(r"import net\.minecraft\.(?:nbt\.\w+|SharedConstants);", "", epk)
+                epk = re.sub(r"import (?!java\.|net\.minecraft\.client\.web\.mods\.ModJarInspector;)[\w.]+;", "", epk)
                 adapter = """package net.minecraft.client.web.mods;
                 public class ModJarInspector {
                     public static String sha1Hex(byte[] data) {
@@ -518,9 +771,12 @@ class JavaTests(unittest.TestCase):
                         catch (Exception e) { throw new AssertionError(e); }
                     }
                 }"""
-                compile_java(WEB / "WebRarPack.java", WEB / "WebZipPack.java", write("WebEpkPack.java", epk + "}"),
+                zip_source = (WEB / "WebZipPack.java").read_text(encoding="utf8")
+                zip_source = zip_source.replace("new java.util.zip.ZipInputStream(", "new ZipProbe(")
+                compile_java(WEB / "WebRarPack.java", write("WebZipPack.java", zip_source), write("WebEpkPack.java", epk + "}"),
                              write("Nullable.java", "package org.jspecify.annotations; public @interface Nullable {}"),
                              write("ModJarInspector.java", adapter), archive)
+                run("java", "-Xmx256m", "-cp", cp, PACKAGE + ".ZipProbe")
             run("java", "-Xmx256m", "-cp", cp, PACKAGE + ".ArchiveCheck")
             if full:
                 run("java", "-Xmx1g", "-cp", cp, PACKAGE + ".WorldCheck")

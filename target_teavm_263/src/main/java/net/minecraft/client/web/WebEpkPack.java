@@ -2,6 +2,8 @@
 
 package net.minecraft.client.web;
 
+import com.google.gson.JsonParser;
+import com.mojang.serialization.JsonOps;
 import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -12,6 +14,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.zip.CRC32;
@@ -20,12 +23,17 @@ import java.util.zip.GZIPInputStream;
 import java.util.zip.InflaterInputStream;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.web.mods.ModJarInspector;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.ComponentSerialization;
+import net.minecraft.resources.Identifier;
 
 /** Eaglercraft archives and pre-flattening Anvil saves. No browser or filesystem dependencies. */
 final class WebEpkPack {
@@ -62,11 +70,26 @@ final class WebEpkPack {
 		int start = end - bytes.available();
 		int wide = start + 2 + header.readUnsignedShort() + 8;
 		int narrow = start + 1 + (archive[start] & 255) + 8;
-		boolean compact = !hasCompression(archive, wide, end) && hasCompression(archive, narrow, end);
-		if (!compact && !footer) throw new IOException("Missing EPK footer");
-		int countAt = compact ? narrow : wide;
+		// Only the wide format requires a footer. Its compression byte offset
+		// can point anywhere in a compact archive's payload.
+		if (footer) {
+			try {
+				return unpackRecords(archive, wide, end, false, true);
+			} catch (IOException wideError) {
+				try {
+					return unpackRecords(archive, narrow, end, true, true);
+				} catch (IOException invalidCompact) {
+					throw wideError;
+				}
+			}
+		}
+		return unpackRecords(archive, narrow, end, true, false);
+	}
+
+	private static Map<String, byte[]> unpackRecords(byte[] archive, int countAt, int end,
+			boolean compact, boolean footer) throws IOException {
 		if (countAt > end - 5) throw new IOException("Truncated EPK header");
-		header = new DataInputStream(new ByteArrayInputStream(archive, countAt, end - countAt));
+		DataInputStream header = new DataInputStream(new ByteArrayInputStream(archive, countAt, end - countAt));
 		int count = header.readInt(); // includes HEAD objects
 		if (count < 0 || count > WebZipPack.MAX_ENTRIES) throw new IOException("Invalid EPK entry count");
 		InputStream stream = switch (header.readUnsignedByte()) {
@@ -121,10 +144,6 @@ final class WebEpkPack {
 			if (in.read() != -1) throw new IOException("Unexpected data after EPK records");
 		}
 		return files;
-	}
-
-	private static boolean hasCompression(byte[] a, int i, int end) {
-		return i <= end - 5 && (a[i + 4] == '0' || a[i + 4] == 'G' || a[i + 4] == 'Z');
 	}
 
 	private static Map<String, byte[]> unpackOld(byte[] archive) throws IOException {
@@ -245,7 +264,7 @@ final class WebEpkPack {
 						conversion.region(bytes, d);
 					} else if (path.endsWith(".mcr") || path.endsWith(".mcc")) {
 						throw new IOException("Unsupported legacy region format");
-					} else {
+					} else if (looseChunk(path.substring(path.lastIndexOf('/') + 1), bytes)) {
 						int codec = bytes.length >= 2 && (bytes[0] & 255) == 31 && (bytes[1] & 255) == 139 ? 1 : 2;
 						conversion.chunk(bytes, 0, bytes.length, codec, d);
 					}
@@ -260,6 +279,14 @@ final class WebEpkPack {
 			conversion.put(entry.getKey(), entry.getValue().finish());
 		}
 		return conversion.output;
+	}
+
+	private static boolean looseChunk(String name, byte[] data) {
+		if (name.matches("c\\.-?[0-9a-zA-Z]{1,7}\\.-?[0-9a-zA-Z]{1,7}\\.dat")) return true;
+		if (name.endsWith(".dat")) return name.substring(0, name.length() - 4).matches("[0-9a-zA-Z]{1,12}");
+		// Some exporters omit the extension. Require gzip or zlib as well so a README isn't a chunk.
+		return name.matches("[0-9a-zA-Z]{1,12}") && data.length >= 2
+			&& ((data[0] == 31 && (data[1] & 255) == 139) || (data[0] & 15) == 8 && ((data[0] & 255) * 256 + (data[1] & 255)) % 31 == 0);
 	}
 
 	private static final class Conversion {
@@ -308,13 +335,7 @@ final class WebEpkPack {
 			}
 			int x = level.getIntOr("xPos", 0), z = level.getIntOr("zPos", 0);
 			if (x < -1875000 || x >= 1875000 || z < -1875000 || z >= 1875000) throw new IOException("Invalid chunk coordinates");
-			String path = "dimensions/minecraft/" + DIMENSIONS[dimension] + "/region/r." + (x >> 5) + "." + (z >> 5) + ".mca";
-			Region region = regions.get(path);
-			if (region == null) {
-				regionBytes += 8192;
-				region = new Region();
-				regions.put(path, region);
-			}
+			String directory = "dimensions/minecraft/" + DIMENSIONS[dimension] + "/";
 			CompoundTag modern = new CompoundTag();
 			modern.putInt("DataVersion", VERSION);
 			modern.putInt("xPos", x);
@@ -324,11 +345,31 @@ final class WebEpkPack {
 			modern.putLong("InhabitedTime", level.getLongOr("InhabitedTime", 0));
 			modern.putString("Status", "minecraft:full");
 			modern.putBoolean("isLightOn", false);
-			modern.put("sections", convertSections(sections, level.getByteArray("Biomes").orElse(null), dimension));
-			modern.put("block_entities", blockEntities(level.getListOrEmpty("TileEntities"), x, z));
+			Map<Integer, CompoundTag> tileStates = new HashMap<>();
+			modern.put("block_entities", blockEntities(level.getListOrEmpty("TileEntities"), x, z, tileStates));
+			modern.put("sections", convertSections(sections, level.getByteArray("Biomes").orElse(null), dimension, tileStates));
 			modern.put("block_ticks", new ListTag());
 			modern.put("fluid_ticks", new ListTag());
 			modern.put("structures", new CompoundTag());
+			writeChunk(directory + "region", x, z, modern);
+			ListTag entities = entities(level.getListOrEmpty("Entities"));
+			if (!entities.isEmpty()) {
+				CompoundTag entityChunk = new CompoundTag();
+				entityChunk.putInt("DataVersion", VERSION);
+				entityChunk.putIntArray("Position", new int[]{x, z});
+				entityChunk.put("Entities", entities);
+				writeChunk(directory + "entities", x, z, entityChunk);
+			}
+		}
+
+		void writeChunk(String directory, int x, int z, CompoundTag modern) throws IOException {
+			String path = directory + "/r." + (x >> 5) + "." + (z >> 5) + ".mca";
+			Region region = regions.get(path);
+			if (region == null) {
+				regionBytes += 8192;
+				region = new Region();
+				regions.put(path, region);
+			}
 			ByteArrayOutputStream out = new ByteArrayOutputStream();
 			try (DataOutputStream data = new DataOutputStream(new DeflaterOutputStream(out))) {
 				NbtIo.write(modern, data);
@@ -367,7 +408,7 @@ final class WebEpkPack {
 					hi = 0x0000000000004000L;
 					lo = 0x8000000000000000L | (data.getLongOr("RandomSeed", 0) & 0x3fffffffffffffffL);
 				}
-				int[] id = {(int)(hi >>> 32), (int)hi, (int)(lo >>> 32), (int)lo};
+				int[] id = uuidParts(hi, lo);
 				data.putIntArray("singleplayer_uuid", id);
 				player.putIntArray("UUID", id);
 				player.putInt("DataVersion", VERSION);
@@ -397,12 +438,17 @@ final class WebEpkPack {
 				CompoundTag stem = new CompoundTag();
 				stem.putString("type", id);
 				CompoundTag generator = new CompoundTag();
-				generator.putString("type", "minecraft:noise");
-				generator.putString("settings", preset);
-				CompoundTag biomes = new CompoundTag();
-				biomes.putString("type", d == 2 ? id : "minecraft:multi_noise");
-				if (d != 2) biomes.putString("preset", preset);
-				generator.put("biome_source", biomes);
+				if (d == 0 && "flat".equalsIgnoreCase(data.getStringOr("generatorName", ""))) {
+					generator.putString("type", "minecraft:flat");
+					generator.put("settings", flatSettings(data.getStringOr("generatorOptions", "")));
+				} else {
+					generator.putString("type", "minecraft:noise");
+					generator.putString("settings", preset);
+					CompoundTag biomes = new CompoundTag();
+					biomes.putString("type", d == 2 ? id : "minecraft:multi_noise");
+					if (d != 2) biomes.putString("preset", preset);
+					generator.put("biome_source", biomes);
+				}
 				stem.put("generator", generator);
 				dimensions.put(id, stem);
 			}
@@ -438,6 +484,56 @@ final class WebEpkPack {
 			root.put("data", data);
 			put("data/minecraft/" + name + ".dat", compressed(root));
 		}
+	}
+
+	private static CompoundTag flatSettings(String options) {
+		CompoundTag settings = new CompoundTag();
+		String[] parts = options.split(";", 4);
+		ListTag layers = new ListTag();
+		int biomeId = 1;
+		try {
+			if (parts.length >= 2 && ("2".equals(parts[0]) || "3".equals(parts[0]))) {
+				boolean numeric = "2".equals(parts[0]);
+				int height = 0;
+				for (String layer : parts[1].split(",", -1)) {
+					int sep = layer.indexOf(numeric ? 'x' : '*');
+					int count = sep < 0 ? 1 : Integer.parseInt(layer.substring(0, sep));
+					String block = vanillaName(layer.substring(sep + 1));
+					int colon = block.indexOf(':');
+					int meta = colon < 0 ? 0 : Integer.parseInt(block.substring(colon + 1));
+					if (colon >= 0) block = block.substring(0, colon);
+					int id = numeric ? Integer.parseInt(block) : legacyBlockId(block);
+					if (count < 1 || count > 256 - height || meta < 0 || meta > 15
+							|| (numeric && (id < 0 || id > 255))) throw new NumberFormatException();
+					if (id >= 0) block = blockName(id, meta);
+					Identifier key = Identifier.tryParse("minecraft:" + block);
+					if (key == null || BuiltInRegistries.BLOCK.getOptional(key).isEmpty()) throw new NumberFormatException();
+					layers.add(flatLayer(block, count));
+					height += count;
+				}
+				if (parts.length > 2 && !parts[2].isEmpty()) biomeId = Integer.parseInt(parts[2]);
+			}
+		} catch (NumberFormatException invalidPreset) {
+			layers.clear();
+		}
+		if (layers.isEmpty()) {
+			layers.add(flatLayer("bedrock", 1));
+			layers.add(flatLayer("dirt", 2));
+			layers.add(flatLayer("grass_block", 1));
+		}
+		// FlatLevelSource starts at the dimension minimum. Match WorldGenSettingsHeightAndBiomeFix
+		// so the legacy bottom layer remains at Y=0 beside the imported chunks.
+		layers.add(0, flatLayer("air", 64));
+		settings.put("layers", layers);
+		settings.putString("biome", "minecraft:" + biome(biomeId));
+		return settings;
+	}
+
+	private static CompoundTag flatLayer(String block, int height) {
+		CompoundTag layer = new CompoundTag();
+		layer.putString("block", "minecraft:" + block);
+		layer.putInt("height", height);
+		return layer;
 	}
 
 	private static byte[] compressed(CompoundTag tag) throws IOException {
@@ -490,10 +586,12 @@ final class WebEpkPack {
 		}
 	}
 
-	private static ListTag convertSections(ListTag old, byte[] biomes, int dimension) throws IOException {
+	private static ListTag convertSections(ListTag old, byte[] biomes, int dimension,
+			Map<Integer, CompoundTag> tileStates) throws IOException {
 		if (biomes != null && biomes.length != 256) throw new IOException("Invalid legacy biome array");
 		// Index by Y so doors and double plants can read their other half across a section boundary.
 		int[][] blocks = new int[16][];
+		int logs = 0, leaves = 0;
 		for (Tag tag : old) {
 			if (!(tag instanceof CompoundTag section)) throw new IOException("Invalid legacy section");
 			int y = section.getIntOr("Y", -1);
@@ -507,9 +605,12 @@ final class WebEpkPack {
 			blocks[y] = new int[4096];
 			for (int i = 0; i < 4096; i++) {
 				int id = (ids[i] & 255) | (nibble(add, i) << 8);
+				if (id == 17 || id == 162) logs++;
+				if (id == 18 || id == 161) leaves++;
 				blocks[y][i] = id > 255 ? 16 : (id << 4) | nibble(data, i);
 			}
 		}
+		byte[] distances = leaves == 0 || logs == 0 ? null : leafDistances(blocks, logs + leaves);
 		ListTag sections = new ListTag();
 		CompoundTag biomeData = biomePalette(biomes, dimension);
 		CompoundTag air = new CompoundTag();
@@ -520,7 +621,7 @@ final class WebEpkPack {
 			CompoundTag section = new CompoundTag();
 			section.putByte("Y", (byte)y);
 			section.put("biomes", biomeData);
-			section.put("block_states", y < 0 || y >= 16 || blocks[y] == null ? air : blockPalette(blocks, y));
+			section.put("block_states", y < 0 || y >= 16 || blocks[y] == null ? air : blockPalette(blocks, y, distances, tileStates));
 			sections.add(section);
 		}
 		return sections;
@@ -530,19 +631,53 @@ final class WebEpkPack {
 		return data == null ? 0 : (data[index >> 1] >> (4 * (index & 1))) & 15;
 	}
 
-	private static CompoundTag blockPalette(int[][] blocks, int y) {
+	private static final int[] NEIGHBORS = {-1, 1, -16, 16, -256, 256};
+
+	// Multi-source BFS in YZX order. Only unvisited leaves have distance 7.
+	private static byte[] leafDistances(int[][] blocks, int capacity) {
+		byte[] distances = new byte[65536];
+		int[] queue = new int[capacity];
+		int tail = 0;
+		for (int y = 0; y < blocks.length; y++) {
+			if (blocks[y] == null) continue;
+			for (int i = 0; i < 4096; i++) {
+				int id = blocks[y][i] >> 4, pos = (y << 12) | i;
+				if (id == 17 || id == 162) queue[tail++] = pos;
+				if (id == 18 || id == 161) distances[pos] = 7;
+			}
+		}
+		for (int head = 0; head < tail; head++) {
+			int pos = queue[head], next = distances[pos] + 1;
+			for (int step : NEIGHBORS) {
+				if ((step == -1 && (pos & 15) == 0) || (step == 1 && (pos & 15) == 15)
+						|| (step == -16 && (pos & 240) == 0) || (step == 16 && (pos & 240) == 240)) continue;
+				int neighbor = pos + step;
+				if (neighbor < 0 || neighbor >= distances.length || distances[neighbor] != 7) continue;
+				distances[neighbor] = (byte)next;
+				if (next < 6) queue[tail++] = neighbor;
+			}
+		}
+		return distances;
+	}
+
+	private static CompoundTag blockPalette(int[][] blocks, int y, byte[] distances, Map<Integer, CompoundTag> tileStates) {
 		int[] indices = new int[4096];
-		int[] cached = new int[4096];
+		int[] cached = new int[4096 + 2 * 16 * 8];
 		ListTag palette = new ListTag();
 		Map<CompoundTag, Integer> ids = new HashMap<>();
 		for (int i = 0; i < 4096; i++) {
 			int code = blocks[y][i], block = code >> 4, meta = code & 15;
-			if (cached[code] != 0) {
-				indices[i] = cached[code] - 1;
+			int pos = (y << 12) | i;
+			boolean leaf = block == 18 || block == 161;
+			int distance = leaf && distances != null ? distances[pos] : 0;
+			int key = leaf ? 4096 + (block == 161 ? 128 : 0) + meta * 8 + distance : code;
+			boolean tile = block == 26 || block == 144 || block == 176 || block == 177 || block == 84;
+			if (cached[key] != 0) {
+				indices[i] = cached[key] - 1;
 				continue;
 			}
 			boolean paired = block == 64 || block == 71 || block == 175 || (block >= 193 && block <= 197);
-			int other = 0;
+			int other = distance;
 			if (paired) {
 				int adjacent = (y << 12) + i + ((meta & 8) == 0 ? 256 : -256);
 				if (adjacent >= 0 && adjacent < 65536 && blocks[adjacent >> 12] != null) {
@@ -551,6 +686,7 @@ final class WebEpkPack {
 				}
 			}
 			CompoundTag entry = state(block, meta, other);
+			if (tile) applyTileState(entry, block, meta, tileStates.get(pos));
 			Integer index = ids.get(entry);
 			if (index == null) {
 				index = palette.size();
@@ -558,7 +694,7 @@ final class WebEpkPack {
 				palette.add(entry);
 			}
 			indices[i] = index;
-			if (!paired) cached[code] = index + 1;
+			if (!paired && !tile) cached[key] = index + 1;
 		}
 		return packed(palette, indices, 4);
 	}
@@ -733,7 +869,10 @@ final class WebEpkPack {
 			case 6 -> p.putString("stage", "" + (m >> 3));
 			case 8, 9, 10, 11 -> p.putString("level", "" + m);
 			case 17, 162, 170, 202, 216 -> p.putString("axis", variant(m >> 2, "y", "x", "z"));
-			case 18, 161 -> p.putString("persistent", Boolean.toString((m & 4) != 0));
+			case 18, 161 -> {
+				p.putString("persistent", Boolean.toString((m & 4) != 0));
+				p.putString("distance", "" + (other >= 1 && other <= 6 ? other : 7));
+			}
 			case 23, 29, 33, 34, 137, 158, 198, 210, 211, 218 -> {
 				p.putString("facing", side);
 				if (id == 29 || id == 33) p.putString("extended", Boolean.toString(m >= 8));
@@ -840,31 +979,405 @@ final class WebEpkPack {
 		return entry;
 	}
 
-	private static ListTag blockEntities(ListTag old, int x, int z) {
+	private static ListTag blockEntities(ListTag old, int x, int z, Map<Integer, CompoundTag> tileStates) {
 		ListTag result = new ListTag();
 		for (Tag tag : old) {
-			if (!(tag instanceof CompoundTag tile) || (tile.getIntOr("x", 0) >> 4) != x || (tile.getIntOr("z", 0) >> 4) != z) continue;
-			String id = switch (tile.getStringOr("id", "")) {
-				case "Chest", "minecraft:chest" -> "chest";
-				case "minecraft:trapped_chest" -> "trapped_chest";
-				case "Furnace", "minecraft:furnace" -> "furnace";
-				case "Hopper", "minecraft:hopper" -> "hopper";
-				case "Dropper", "minecraft:dropper" -> "dropper";
-				case "Trap", "minecraft:dispenser" -> "dispenser";
-				case "Cauldron", "minecraft:brewing_stand" -> "brewing_stand";
-				case "minecraft:shulker_box" -> "shulker_box";
+			if (!(tag instanceof CompoundTag tile)) continue;
+			int bx = tile.getIntOr("x", 0), by = tile.getIntOr("y", -1), bz = tile.getIntOr("z", 0);
+			if ((bx >> 4) != x || (bz >> 4) != z || by < 0 || by > 255) continue;
+			String id = switch (vanillaName(tile.getStringOr("id", "")).toLowerCase(Locale.ROOT)) {
+				case "chest" -> "chest";
+				case "trapped_chest" -> "trapped_chest";
+				case "furnace" -> "furnace";
+				case "hopper" -> "hopper";
+				case "dropper" -> "dropper";
+				case "trap", "dispenser" -> "dispenser";
+				case "cauldron", "brewingstand", "brewing_stand" -> "brewing_stand";
+				case "shulkerbox", "shulker_box" -> "shulker_box";
+				case "sign" -> "sign";
+				case "control", "commandblock", "command_block" -> "command_block";
+				case "mobspawner", "mob_spawner" -> "mob_spawner";
+				case "beacon" -> "beacon";
+				case "enchanttable", "enchanting_table" -> "enchanting_table";
+				case "recordplayer", "jukebox" -> "jukebox";
+				case "banner" -> "banner";
+				case "bed" -> "bed";
+				case "skull" -> "skull";
 				default -> null;
 			};
 			if (id == null) continue;
+			if (id.equals("bed") || id.equals("banner") || id.equals("skull") || id.equals("jukebox")) {
+				tileStates.put((by << 8) | ((bz & 15) << 4) | (bx & 15), tile);
+				// 26.3 stores the bed color entirely in the block, with no bed block entity.
+				if (id.equals("bed")) continue;
+			}
 			CompoundTag entity = new CompoundTag();
 			entity.putString("id", "minecraft:" + id);
-			entity.putInt("x", tile.getIntOr("x", 0));
-			entity.putInt("y", tile.getIntOr("y", 0));
-			entity.putInt("z", tile.getIntOr("z", 0));
-			entity.put("Items", items(tile.getListOrEmpty("Items")));
+			entity.putInt("x", bx);
+			entity.putInt("y", by);
+			entity.putInt("z", bz);
+			if (tile.contains("Items")) entity.put("Items", items(tile.getListOrEmpty("Items")));
+			if (tile.contains("CustomName")) entity.put(id.equals("skull") ? "custom_name" : "CustomName",
+				legacyText(tile.getStringOr("CustomName", "")));
+			switch (id) {
+				case "sign" -> {
+					CompoundTag front = new CompoundTag();
+					ListTag messages = new ListTag();
+					for (int line = 1; line <= 4; line++) messages.add(legacyText(tile.getStringOr("Text" + line, "")));
+					front.put("messages", messages);
+					entity.put("front_text", front);
+				}
+				case "command_block" -> copyFields(tile, entity, "Command", "SuccessCount", "TrackOutput",
+					"powered", "conditionMet", "auto", "UpdateLastExecution", "LastExecution");
+				case "mob_spawner" -> spawner(tile, entity);
+				case "beacon" -> {
+					copyFields(tile, entity, "Levels");
+					beaconEffect(entity, "primary_effect", tile.getIntOr("Primary", 0));
+					beaconEffect(entity, "secondary_effect", tile.getIntOr("Secondary", 0));
+				}
+				case "brewing_stand" -> copyFields(tile, entity, "BrewTime", "Fuel");
+				case "furnace" -> {
+					entity.putInt("lit_time_remaining", tile.getIntOr("BurnTime", 0));
+					entity.putInt("cooking_time_spent", tile.getIntOr("CookTime", 0));
+					entity.putInt("cooking_total_time", tile.getIntOr("CookTimeTotal", 200));
+				}
+				case "hopper" -> copyFields(tile, entity, "TransferCooldown");
+				case "jukebox" -> {
+					CompoundTag record = tile.getCompoundOrEmpty("RecordItem");
+					if (record.isEmpty() && tile.getIntOr("Record", 0) > 0) {
+						record.putInt("id", tile.getIntOr("Record", 0));
+						record.putInt("Count", 1);
+					}
+					CompoundTag disc = item(record);
+					if (disc != null) entity.put("RecordItem", disc);
+				}
+				case "banner" -> entity.put("patterns", bannerPatterns(tile.getListOrEmpty("Patterns")));
+				case "skull" -> skullProfile(tile, entity);
+			}
 			result.add(entity);
 		}
 		return result;
+	}
+
+	private static void applyTileState(CompoundTag state, int block, int meta, CompoundTag tile) {
+		if (tile == null) return;
+		if (block == 26) {
+			int color = tile.getIntOr("color", tile.getIntOr("Color", 14));
+			state.putString("id", "minecraft:" + COLOR[color & 15] + "_bed");
+		} else if (block == 176 || block == 177) {
+			String color = COLOR[15 - (tile.getIntOr("Base", 15) & 15)];
+			state.putString("id", "minecraft:" + color + (block == 176 ? "_banner" : "_wall_banner"));
+		} else if (block == 144) {
+			int type = tile.getIntOr("SkullType", 0) & 7;
+			String skull = variant(type, "skeleton", "wither_skeleton", "zombie", "player", "creeper", "dragon");
+			boolean wall = meta >= 2 && meta <= 5;
+			state.putString("id", "minecraft:" + skull + (wall ? "_wall" : "") + (type < 2 ? "_skull" : "_head"));
+			CompoundTag properties = new CompoundTag();
+			if (wall) properties.putString("facing", FACING[meta]);
+			else properties.putString("rotation", "" + (tile.getIntOr("Rot", 0) & 15));
+			state.put("properties", properties);
+		} else if (block == 84 && (tile.contains("RecordItem") || tile.getIntOr("Record", 0) > 0)) {
+			CompoundTag properties = new CompoundTag();
+			properties.putString("has_record", "true");
+			state.put("properties", properties);
+		}
+	}
+
+	private static void copyFields(CompoundTag from, CompoundTag to, String... keys) {
+		for (String key : keys) {
+			Tag value = from.get(key);
+			if (value != null) to.put(key, value);
+		}
+	}
+
+	private static void beaconEffect(CompoundTag entity, String key, int effect) {
+		String name = switch (effect) {
+			case 1 -> "speed";
+			case 3 -> "haste";
+			case 5 -> "strength";
+			case 8 -> "jump_boost";
+			case 10 -> "regeneration";
+			case 11 -> "resistance";
+			default -> null;
+		};
+		if (name != null) entity.putString(key, "minecraft:" + name);
+	}
+
+	private static void spawner(CompoundTag tile, CompoundTag out) {
+		copyFields(tile, out, "Delay", "MinSpawnDelay", "MaxSpawnDelay", "SpawnCount", "MaxNearbyEntities",
+			"RequiredPlayerRange", "SpawnRange");
+		CompoundTag data = spawnData(tile.getCompoundOrEmpty("SpawnData"), tile.getStringOr("EntityId", "Pig"));
+		if (data != null) out.put("SpawnData", data);
+		ListTag potentials = new ListTag();
+		for (Tag tag : tile.getListOrEmpty("SpawnPotentials")) {
+			if (!(tag instanceof CompoundTag potential)) continue;
+			CompoundTag properties = potential.getCompoundOrEmpty(potential.contains("Entity") ? "Entity" : "Properties");
+			CompoundTag spawn = spawnData(properties, potential.getStringOr("Type", ""));
+			if (spawn == null) continue;
+			CompoundTag weighted = new CompoundTag();
+			weighted.putInt("weight", Math.max(1, potential.getIntOr("Weight", 1)));
+			weighted.put("data", spawn);
+			potentials.add(weighted);
+		}
+		if (!potentials.isEmpty()) out.put("SpawnPotentials", potentials);
+	}
+
+	private static CompoundTag spawnData(CompoundTag source, String fallback) {
+		CompoundTag mob = entity(source, source.getStringOr("id", fallback));
+		if (mob == null) return null;
+		CompoundTag data = new CompoundTag();
+		data.put("entity", mob);
+		return data;
+	}
+
+	private static final String[] PATTERN_CODES = {"b", "bl", "br", "tl", "tr", "bs", "ts", "ls", "rs", "cs", "ms",
+		"drs", "dls", "ss", "cr", "sc", "bt", "tt", "bts", "tts", "ld", "rd", "lud", "rud", "mc", "mr", "vh",
+		"hh", "vhr", "hhb", "bo", "cbo", "gra", "gru", "bri", "glb", "cre", "sku", "flo", "moj"};
+	private static final String[] PATTERNS = {"base", "square_bottom_left", "square_bottom_right", "square_top_left",
+		"square_top_right", "stripe_bottom", "stripe_top", "stripe_left", "stripe_right", "stripe_center", "stripe_middle",
+		"stripe_downright", "stripe_downleft", "small_stripes", "cross", "straight_cross", "triangle_bottom", "triangle_top",
+		"triangles_bottom", "triangles_top", "diagonal_left", "diagonal_up_right", "diagonal_up_left", "diagonal_right",
+		"circle", "rhombus", "half_vertical", "half_horizontal", "half_vertical_right", "half_horizontal_bottom", "border",
+		"curly_border", "gradient", "gradient_up", "bricks", "globe", "creeper", "skull", "flower", "mojang"};
+
+	private static ListTag bannerPatterns(ListTag patterns) {
+		ListTag result = new ListTag();
+		for (Tag tag : patterns) {
+			if (!(tag instanceof CompoundTag pattern)) continue;
+			String code = pattern.getStringOr("Pattern", "");
+			for (int i = 0; i < PATTERN_CODES.length; i++) {
+				if (!PATTERN_CODES[i].equals(code)) continue;
+				CompoundTag layer = new CompoundTag();
+				layer.putString("pattern", "minecraft:" + PATTERNS[i]);
+				layer.putString("color", COLOR[15 - (pattern.getIntOr("Color", 0) & 15)]);
+				result.add(layer);
+				break;
+			}
+		}
+		return result;
+	}
+
+	private static void skullProfile(CompoundTag tile, CompoundTag entity) {
+		CompoundTag owner = tile.getCompoundOrEmpty(tile.contains("Owner") ? "Owner" : "SkullOwner");
+		String name = owner.getStringOr("Name", tile.getStringOr("SkullOwner", tile.getStringOr("ExtraType", "")));
+		CompoundTag profile = new CompoundTag();
+		if (!name.isEmpty() && name.length() <= 16) profile.putString("name", name);
+		putUuid(profile, "id", owner.getStringOr("Id", ""));
+		ListTag textures = new ListTag();
+		for (Tag tag : owner.getCompoundOrEmpty("Properties").getListOrEmpty("textures")) {
+			if (!(tag instanceof CompoundTag texture) || !texture.contains("Value")) continue;
+			CompoundTag property = new CompoundTag();
+			property.putString("name", "textures");
+			property.putString("value", texture.getStringOr("Value", ""));
+			if (texture.contains("Signature")) property.putString("signature", texture.getStringOr("Signature", ""));
+			textures.add(property);
+		}
+		if (!textures.isEmpty()) profile.put("properties", textures);
+		if (!profile.isEmpty()) entity.put("profile", profile);
+	}
+
+	private static ListTag entities(ListTag old) {
+		ListTag result = new ListTag();
+		for (Tag tag : old) {
+			if (!(tag instanceof CompoundTag source)) continue;
+			CompoundTag converted = entity(source, source.getStringOr("id", ""));
+			if (converted == null) continue;
+			// Before Passengers, each rider stored its vehicle instead.
+			while (source.get("Riding") instanceof CompoundTag mount) {
+				CompoundTag vehicle = entity(mount, mount.getStringOr("id", ""));
+				if (vehicle == null) break;
+				ListTag riders = vehicle.getListOrEmpty("Passengers");
+				riders.add(converted);
+				vehicle.put("Passengers", riders);
+				converted = vehicle;
+				source = mount;
+			}
+			result.add(converted);
+		}
+		return result;
+	}
+
+	private static String entityName(String raw, CompoundTag source) {
+		String name = vanillaName(raw).toLowerCase(Locale.ROOT);
+		return switch (name) {
+			case "pigzombie", "zombie_pigman" -> "zombified_piglin";
+			case "mushroomcow" -> "mooshroom";
+			case "villagergolem", "villager_golem" -> "iron_golem";
+			case "snowman" -> "snow_golem";
+			case "lavaslime" -> "magma_cube";
+			case "cavespider" -> "cave_spider";
+			case "polarbear" -> "polar_bear";
+			case "witherboss" -> "wither";
+			case "enderdragon" -> "ender_dragon";
+			case "evocation_illager" -> "evoker";
+			case "vindication_illager" -> "vindicator";
+			case "ozelot", "ocelot" -> source.getIntOr("CatType", 0) > 0 ? "cat" : "ocelot";
+			case "entityhorse" -> variant(source.getIntOr("Type", 0) & 7, "horse", "donkey", "mule", "zombie_horse", "skeleton_horse");
+			case "skeleton" -> variant(source.getIntOr("SkeletonType", 0) & 3, "skeleton", "wither_skeleton", "stray");
+			case "zombie" -> source.getBooleanOr("IsVillager", false) ? "zombie_villager" : "zombie";
+			case "armorstand" -> "armor_stand";
+			case "itemframe" -> "item_frame";
+			case "xporb" -> "experience_orb";
+			case "boat" -> {
+				String wood = source.getStringOr("Type", "oak");
+				String boat = "oak_boat";
+				for (String type : WOOD) if (type.equals(wood)) boat = wood + "_boat";
+				yield boat;
+			}
+			case "minecart" -> variant(source.getIntOr("Type", 0) & 7, "minecart", "chest_minecart", "furnace_minecart",
+				"tnt_minecart", "spawner_minecart", "hopper_minecart", "command_block_minecart");
+			case "minecartrideable" -> "minecart";
+			case "minecartchest" -> "chest_minecart";
+			case "minecartfurnace" -> "furnace_minecart";
+			case "minecarttnt" -> "tnt_minecart";
+			case "minecartspawner" -> "spawner_minecart";
+			case "minecarthopper" -> "hopper_minecart";
+			case "minecartcommandblock" -> "command_block_minecart";
+			default -> name;
+		};
+	}
+
+	private static CompoundTag entity(CompoundTag source, String rawId) {
+		String name = entityName(rawId, source);
+		Identifier key = Identifier.tryParse("minecraft:" + name);
+		if (key == null || name.equals("player") || BuiltInRegistries.ENTITY_TYPE.getOptional(key).isEmpty()) return null;
+		CompoundTag out = new CompoundTag();
+		out.putString("id", key.toString());
+		copyFields(source, out, "Pos", "Motion", "Rotation", "Fire", "Air", "OnGround", "Invulnerable", "PortalCooldown",
+			"CustomNameVisible", "Silent", "NoGravity", "Glowing", "Tags", "Health", "HurtTime", "DeathTime",
+			"AbsorptionAmount", "CanPickUpLoot", "PersistenceRequired", "NoAI", "LeftHanded", "Age", "ForcedAge",
+			"InLove", "IsBaby", "Size", "Color", "Sheared", "CollarColor", "Sitting", "Tame", "Temper", "Bred",
+			"Variant", "ChestedHorse", "RabbitType", "EggLayTime", "powered", "Fuse", "ExplosionRadius", "ignited",
+			"Invisible", "Small", "ShowArms", "DisabledSlots", "NoBasePlate", "Marker", "Pose", "PickupDelay",
+			"ItemRotation", "ItemDropChance", "Fixed", "Command", "SuccessCount", "Fuel", "PushX", "PushZ", "Enabled");
+		if (source.contains("FallDistance")) out.putFloat("fall_distance", source.getFloatOr("FallDistance", 0));
+		if (source.contains("HealF")) out.putFloat("Health", source.getFloatOr("HealF", 20));
+		if (source.contains("CustomName")) out.put("CustomName", legacyText(source.getStringOr("CustomName", "")));
+		if (source.contains("UUIDMost") && source.contains("UUIDLeast")) {
+			out.putIntArray("UUID", uuidParts(source.getLongOr("UUIDMost", 0), source.getLongOr("UUIDLeast", 0)));
+		} else {
+			putUuid(out, "UUID", source.getStringOr("UUID", ""));
+		}
+		String owner = source.getStringOr("OwnerUUID", source.getStringOr("Owner", ""));
+		if (!owner.isEmpty() && !putUuid(out, "Owner", owner)) {
+			// EntityReference.readWithOldOwnerConversion also accepts pre-UUID player names.
+			out.putString("Owner", owner);
+		}
+		if (source.contains("Passengers")) out.put("Passengers", entities(source.getListOrEmpty("Passengers")));
+		if (source.contains("Items")) out.put("Items", items(source.getListOrEmpty("Items")));
+		if (source.contains("Inventory")) out.put("Inventory", items(source.getListOrEmpty("Inventory")));
+		if (source.contains("Item")) putItem(out, "Item", source.getCompoundOrEmpty("Item"));
+		CompoundTag equipment = new CompoundTag();
+		equip(equipment, source.getListOrEmpty("Equipment"), "mainhand", "feet", "legs", "chest", "head");
+		equip(equipment, source.getListOrEmpty("HandItems"), "mainhand", "offhand");
+		equip(equipment, source.getListOrEmpty("ArmorItems"), "feet", "legs", "chest", "head");
+		if (source.contains("ArmorItem")) putItem(equipment, "body", source.getCompoundOrEmpty("ArmorItem"));
+		if (source.contains("SaddleItem")) putItem(equipment, "saddle", source.getCompoundOrEmpty("SaddleItem"));
+		if (source.getBooleanOr("Saddle", false) && !equipment.contains("saddle")) {
+			CompoundTag saddle = new CompoundTag();
+			saddle.putString("id", "minecraft:saddle");
+			equipment.put("saddle", saddle);
+		}
+		if (!equipment.isEmpty()) out.put("equipment", equipment);
+		switch (name) {
+			case "villager", "zombie_villager" -> villager(source, out);
+			case "cat" -> out.putString("variant", "minecraft:" + variant(source.getIntOr("CatType", 0) & 3,
+				"tabby", "black", "red", "siamese"));
+			case "item_frame", "painting" -> hanging(source, out, name.equals("painting"));
+			case "spawner_minecart" -> spawner(source, out);
+		}
+		return out;
+	}
+
+	private static int[] uuidParts(long hi, long lo) {
+		return new int[]{(int)(hi >>> 32), (int)hi, (int)(lo >>> 32), (int)lo};
+	}
+
+	private static boolean putUuid(CompoundTag out, String key, String text) {
+		if (text.isEmpty()) return false;
+		try {
+			UUID uuid = UUID.fromString(text);
+			out.putIntArray(key, uuidParts(uuid.getMostSignificantBits(), uuid.getLeastSignificantBits()));
+			return true;
+		} catch (IllegalArgumentException invalidId) {
+			return false;
+		}
+	}
+
+	private static void putItem(CompoundTag out, String key, CompoundTag stack) {
+		CompoundTag converted = item(stack);
+		if (converted != null) out.put(key, converted);
+	}
+
+	private static void equip(CompoundTag out, ListTag items, String... slots) {
+		for (int i = 0; i < slots.length && i < items.size(); i++) {
+			if (items.get(i) instanceof CompoundTag stack) putItem(out, slots[i], stack);
+		}
+	}
+
+	private static void hanging(CompoundTag source, CompoundTag out, boolean painting) {
+		int facing = source.getIntOr("Facing", source.getIntOr("Direction", source.getIntOr("Dir", 0))) & 3;
+		Direction direction = Direction.from2DDataValue(facing);
+		int x = source.getIntOr("TileX", 0), z = source.getIntOr("TileZ", 0);
+		if (!source.contains("Facing") && source.contains("Direction")) {
+			// Older hanging entities stored the supporting block's coordinates.
+			x += direction.getStepX();
+			z += direction.getStepZ();
+		}
+		out.putIntArray("block_pos", new int[]{x, source.getIntOr("TileY", 0), z});
+		if (painting) {
+			String motive = vanillaName(source.getStringOr("Motive", "Kebab")).toLowerCase(Locale.ROOT);
+			out.putString("variant", "minecraft:" + switch (motive) {
+				case "skullandroses" -> "skull_and_roses";
+				case "burningskull" -> "burning_skull";
+				case "donkeykong" -> "donkey_kong";
+				default -> motive;
+			});
+			out.putByte("facing", (byte)facing);
+		} else {
+			out.putByte("Facing", (byte)direction.get3DDataValue());
+		}
+	}
+
+	private static void villager(CompoundTag source, CompoundTag out) {
+		int career = source.getIntOr("Career", 0);
+		String profession = switch (source.getIntOr("Profession", -1)) {
+			case 0 -> switch (career) {
+				case 2 -> "fisherman";
+				case 3 -> "shepherd";
+				case 4 -> "fletcher";
+				default -> "farmer";
+			};
+			case 1 -> career == 2 ? "cartographer" : "librarian";
+			case 2 -> "cleric";
+			case 3 -> career == 2 ? "weaponsmith" : career == 3 ? "toolsmith" : "armorer";
+			case 4 -> career == 2 ? "leatherworker" : "butcher";
+			case 5 -> "nitwit";
+			default -> "none";
+		};
+		CompoundTag data = new CompoundTag();
+		data.putString("type", "minecraft:plains");
+		data.putString("profession", "minecraft:" + profession);
+		data.putInt("level", Math.max(1, Math.min(5, source.getIntOr("CareerLevel", 1))));
+		out.put("VillagerData", data);
+		out.putBoolean("VillagerDataFinalized", true);
+		copyFields(source, out, "Xp", "FoodLevel");
+		ListTag recipes = new ListTag();
+		for (Tag tag : source.getCompoundOrEmpty("Offers").getListOrEmpty("Recipes")) {
+			if (!(tag instanceof CompoundTag trade)) continue;
+			CompoundTag recipe = new CompoundTag();
+			putItem(recipe, "buy", trade.getCompoundOrEmpty("buy"));
+			putItem(recipe, "sell", trade.getCompoundOrEmpty("sell"));
+			putItem(recipe, "buyB", trade.getCompoundOrEmpty("buyB"));
+			if (!recipe.contains("buy") || !recipe.contains("sell")) continue;
+			copyFields(trade, recipe, "uses", "maxUses", "rewardExp");
+			recipes.add(recipe);
+		}
+		if (!recipes.isEmpty()) {
+			CompoundTag offers = new CompoundTag();
+			offers.put("Recipes", recipes);
+			out.put("Offers", offers);
+		}
 	}
 
 	private static final String[] ITEM = {
@@ -902,6 +1415,7 @@ final class WebEpkPack {
 				"lime_dye", "yellow_dye", "light_blue_dye", "magenta_dye", "orange_dye", "bone_meal");
 			case "wooden_door" -> "oak_door";
 			case "boat" -> "oak_boat";
+			case "silver_shulker_box" -> "light_gray_shulker_box";
 			case "sign" -> "oak_sign";
 			case "bed" -> damage == 0 ? "red_bed" : COLOR[damage & 15] + "_bed";
 			case "reeds" -> "sugar_cane";
@@ -924,7 +1438,42 @@ final class WebEpkPack {
 			case "quartz_ore" -> "nether_quartz_ore";
 			case "grass_path" -> "dirt_path";
 			case "melon_block" -> "melon";
-			default -> name;
+			default -> name.startsWith("record_") ? "music_disc_" + name.substring(7) : name;
+		};
+	}
+
+	private static String vanillaName(String name) {
+		return name.startsWith("minecraft:") ? name.substring(10) : name;
+	}
+
+	private static int legacyBlockId(String name) {
+		return switch (name) {
+			case "stone" -> 1;
+			case "grass" -> 2;
+			case "dirt" -> 3;
+			case "planks" -> 5;
+			case "sapling" -> 6;
+			case "sand" -> 12;
+			case "log" -> 17;
+			case "leaves" -> 18;
+			case "sandstone" -> 24;
+			case "wool" -> 35;
+			case "red_flower" -> 38;
+			case "stone_slab" -> 44;
+			case "stained_glass" -> 95;
+			case "stonebrick" -> 98;
+			case "wooden_slab" -> 126;
+			case "quartz_block" -> 155;
+			case "stained_hardened_clay" -> 159;
+			case "stained_glass_pane" -> 160;
+			case "leaves2" -> 161;
+			case "log2" -> 162;
+			case "prismarine" -> 168;
+			case "carpet" -> 171;
+			case "double_plant" -> 175;
+			case "concrete" -> 251;
+			case "concrete_powder" -> 252;
+			default -> -1;
 		};
 	}
 
@@ -936,55 +1485,8 @@ final class WebEpkPack {
 		ListTag result = new ListTag();
 		for (Tag tag : old) {
 			if (!(tag instanceof CompoundTag stack)) continue;
-			int numeric = stack.getIntOr("id", -1);
-			int damage = Math.max(0, stack.getIntOr("Damage", 0));
-			String name = stack.getStringOr("id", "");
-			if (name.startsWith("minecraft:")) name = name.substring(10);
-			numeric = switch (name) {
-				case "stone" -> 1;
-				case "grass" -> 2;
-				case "dirt" -> 3;
-				case "planks" -> 5;
-				case "sapling" -> 6;
-				case "sand" -> 12;
-				case "log" -> 17;
-				case "leaves" -> 18;
-				case "sandstone" -> 24;
-				case "wool" -> 35;
-				case "red_flower" -> 38;
-				case "stone_slab" -> 44;
-				case "stained_glass" -> 95;
-				case "stonebrick" -> 98;
-				case "wooden_slab" -> 126;
-				case "quartz_block" -> 155;
-				case "stained_hardened_clay" -> 159;
-				case "stained_glass_pane" -> 160;
-				case "leaves2" -> 161;
-				case "log2" -> 162;
-				case "prismarine" -> 168;
-				case "carpet" -> 171;
-				case "double_plant" -> 175;
-				case "concrete" -> 251;
-				case "concrete_powder" -> 252;
-				default -> numeric;
-			};
-			if (numeric >= 0 && numeric <= 255) name = blockName(numeric, damage & 15);
-			else if (numeric >= 256 && numeric - 256 < ITEM.length) {
-				name = itemName(ITEM[numeric - 256], damage);
-			} else name = itemName(name, damage);
-			int count = stack.getIntOr("Count", 0);
-			if (name.isEmpty() || name.contains(":") || name.equals("air") || count < 1 || count > 99) continue;
-			CompoundTag item = new CompoundTag();
-			item.putString("id", "minecraft:" + name);
-			item.putInt("count", count);
-			if (damage > 0 && (name.endsWith("_pickaxe") || name.endsWith("_sword") || name.endsWith("_axe")
-					|| name.endsWith("_hoe") || name.endsWith("_shovel") || name.endsWith("_helmet")
-					|| name.endsWith("_chestplate") || name.endsWith("_leggings") || name.endsWith("_boots")
-					|| name.equals("bow") || name.equals("shears") || name.equals("fishing_rod") || name.equals("flint_and_steel"))) {
-				CompoundTag components = new CompoundTag();
-				components.putInt("minecraft:damage", damage);
-				item.put("components", components);
-			}
+			CompoundTag item = item(stack);
+			if (item == null) continue;
 			byte slot = stack.getByteOr("Slot", (byte)0);
 			if (equipment != null && ((slot >= 100 && slot <= 103) || slot == -106)) {
 				equipment.put(slot == -106 ? "offhand" : variant(slot - 100, "feet", "legs", "chest", "head"), item);
@@ -994,5 +1496,107 @@ final class WebEpkPack {
 			}
 		}
 		return result;
+	}
+
+	// Slot belongs to the enclosing inventory. ItemStack.CODEC itself only takes id, count and components.
+	private static CompoundTag item(CompoundTag stack) {
+		int count = stack.getIntOr("Count", 0);
+		if (count < 1 || count > 99) return null;
+		int damage = Math.max(0, stack.getIntOr("Damage", 0));
+		String name = vanillaName(stack.getStringOr("id", ""));
+		int numeric = stack.getIntOr("id", legacyBlockId(name));
+		if (numeric >= 0 && numeric <= 255) name = blockName(numeric, damage & 15);
+		else if (numeric >= 256 && numeric - 256 < ITEM.length) name = itemName(ITEM[numeric - 256], damage);
+		else if (numeric >= 2256 && numeric <= 2267) name = "music_disc_" + variant(numeric - 2256,
+			"13", "cat", "blocks", "chirp", "far", "mall", "mellohi", "stal", "strad", "ward", "11", "wait");
+		else name = itemName(name, damage);
+		Identifier key = Identifier.tryParse("minecraft:" + name);
+		if (key == null || name.equals("air") || BuiltInRegistries.ITEM.getOptional(key).isEmpty()) return null;
+
+		CompoundTag item = new CompoundTag();
+		item.putString("id", key.toString());
+		item.putInt("count", count);
+		if (damage == 0 && !stack.contains("tag")) return item;
+		CompoundTag components = new CompoundTag();
+		CompoundTag tag = stack.getCompoundOrEmpty("tag");
+		// The top-level Damage also selected block and item variants before flattening.
+		if (tag.contains("Damage")) damage = tag.getIntOr("Damage", 0);
+		else if (!(name.endsWith("_pickaxe") || name.endsWith("_sword") || name.endsWith("_axe")
+				|| name.endsWith("_hoe") || name.endsWith("_shovel") || name.endsWith("_helmet")
+				|| name.endsWith("_chestplate") || name.endsWith("_leggings") || name.endsWith("_boots")
+				|| name.equals("bow") || name.equals("shears") || name.equals("fishing_rod") || name.equals("flint_and_steel")
+				|| name.equals("elytra") || name.equals("shield") || name.equals("carrot_on_a_stick"))) damage = 0;
+		if (damage > 0) components.putInt("minecraft:damage", damage);
+		String customName = tag.getCompoundOrEmpty("display").getStringOr("Name", "");
+		if (!customName.isEmpty()) components.put("minecraft:custom_name", legacyText(customName));
+		if (tag.getBooleanOr("Unbreakable", false)) components.put("minecraft:unbreakable", new CompoundTag());
+		enchantments(components, "minecraft:enchantments", tag.getListOrEmpty("ench"));
+		enchantments(components, "minecraft:enchantments", tag.getListOrEmpty("Enchantments"));
+		enchantments(components, "minecraft:stored_enchantments", tag.getListOrEmpty("StoredEnchantments"));
+
+		// Unlike block entity Items, a container component holds {slot, item} pairs.
+		ListTag contents = new ListTag();
+		for (Tag nested : tag.getCompoundOrEmpty("BlockEntityTag").getListOrEmpty("Items")) {
+			if (!(nested instanceof CompoundTag child)) continue;
+			int slot = child.getIntOr("Slot", 0);
+			if (slot < 0 || slot > 255) continue;
+			CompoundTag converted = item(child);
+			if (converted == null) continue;
+			CompoundTag pair = new CompoundTag();
+			pair.putInt("slot", slot);
+			pair.put("item", converted);
+			contents.add(pair);
+		}
+		if (!contents.isEmpty()) components.put("minecraft:container", contents);
+		if (!components.isEmpty()) item.put("components", components);
+		return item;
+	}
+
+	private static final Map<Integer, String> ENCHANTMENTS = new HashMap<>();
+
+	static {
+		addEnchantments(0, "protection", "fire_protection", "feather_falling", "blast_protection", "projectile_protection",
+			"respiration", "aqua_affinity", "thorns", "depth_strider", "frost_walker", "binding_curse");
+		addEnchantments(16, "sharpness", "smite", "bane_of_arthropods", "knockback", "fire_aspect", "looting", "sweeping_edge");
+		addEnchantments(32, "efficiency", "silk_touch", "unbreaking", "fortune");
+		addEnchantments(48, "power", "punch", "flame", "infinity");
+		addEnchantments(62, "luck_of_the_sea", "lure");
+		addEnchantments(70, "mending", "vanishing_curse");
+	}
+
+	private static void addEnchantments(int firstId, String... names) {
+		for (String name : names) ENCHANTMENTS.put(firstId++, name);
+	}
+
+	private static void enchantments(CompoundTag components, String key, ListTag old) {
+		if (old.isEmpty()) return;
+		CompoundTag levels = components.getCompoundOrEmpty(key);
+		for (Tag entry : old) {
+			if (!(entry instanceof CompoundTag enchantment)) continue;
+			String name = ENCHANTMENTS.get(enchantment.getIntOr("id", -1));
+			if (name == null) {
+				name = vanillaName(enchantment.getStringOr("id", ""));
+				if (name.equals("sweeping")) name = "sweeping_edge";
+				// An unknown registry key would invalidate the component and lose the item.
+				if (!ENCHANTMENTS.containsValue(name)) continue;
+			}
+			int level = enchantment.getIntOr("lvl", 0);
+			if (level > 0) levels.putInt("minecraft:" + name, Math.min(255, level));
+		}
+		if (!levels.isEmpty()) components.put(key, levels);
+	}
+
+	private static Tag legacyText(String value) {
+		String json = value.trim();
+		if (json.startsWith("{") || json.startsWith("[") || json.startsWith("\"")) {
+			try {
+				return ComponentSerialization.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString(json))
+					.flatMap(component -> ComponentSerialization.CODEC.encodeStart(NbtOps.INSTANCE, component))
+					.result().orElse(StringTag.valueOf(value));
+			} catch (RuntimeException invalidJson) {
+				// Pre-JSON signs may contain literal braces and quotation marks.
+			}
+		}
+		return StringTag.valueOf(value);
 	}
 }

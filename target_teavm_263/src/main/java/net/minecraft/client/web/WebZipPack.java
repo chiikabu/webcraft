@@ -4,6 +4,7 @@ package net.minecraft.client.web;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -47,28 +48,9 @@ public final class WebZipPack {
 		if (archive == null || archive.length < 4) {
 			return null;
 		}
-		Set<String> fast = entryNamesFromCentralDirectory(archive, false);
-		if (fast != null) {
-			return fast.isEmpty() ? null : fast;
-		}
-		Set<String> names = new LinkedHashSet<>();
-		int count = 0;
-		try (java.util.zip.ZipInputStream in = new java.util.zip.ZipInputStream(new ByteArrayInputStream(archive))) {
-			java.util.zip.ZipEntry entry;
-			while ((entry = in.getNextEntry()) != null) {
-				if (entry.isDirectory()) {
-					continue;
-				}
-				if (++count > MAX_ENTRIES) {
-					return null;
-				}
-				names.add(entry.getName());
-			}
-		} catch (Throwable e) {
-			System.out.println("[26.3-web] not a readable zip: " + e);
-			return null;
-		}
-		return names.isEmpty() ? null : names;
+		// A streaming fallback would drain every member of a rejected archive.
+		Set<String> names = entryNamesFromCentralDirectory(archive, false);
+		return names == null || names.isEmpty() ? null : names;
 	}
 
 	@Nullable
@@ -101,7 +83,7 @@ public final class WebZipPack {
 		Set<String> names = new LinkedHashSet<>(Math.max(16, totalEntries));
 		int pos = (int) cdOff;
 		int cdEnd = (int) (cdOff + cdSize);
-		int fileCount = 0;
+		Budget budget = new Budget();
 		for (int i = 0; i < totalEntries; i++) {
 			if (pos + 46 > cdEnd || u32(data, pos) != 0x02014B50L) {
 				return null;
@@ -114,18 +96,14 @@ public final class WebZipPack {
 				return null;
 			}
 			String name = new String(data, pos + 46, nameLen, java.nio.charset.StandardCharsets.UTF_8);
-			if (world) {
-				try {
-					name = worldPath(name);
-				} catch (IOException unsafe) {
-					return null;
-				}
+			try {
+				budget.reserve(u32(data, pos + 24));
+				name = world ? worldPath(name) : name.replace('\\', '/');
+			} catch (IOException unsafe) {
+				return null;
 			}
-			if (nameLen > 0 && data[pos + 46 + nameLen - 1] != '/') {
-				if (++fileCount > MAX_ENTRIES) {
-					return null;
-				}
-				names.add(name);
+			if (!name.endsWith("/") && !names.add(name)) {
+				return null;
 			}
 			pos = next;
 		}
@@ -146,28 +124,57 @@ public final class WebZipPack {
 		return unzip(archive, false);
 	}
 
+	private static final class AbortableInputStream extends InputStream {
+		private ByteArrayInputStream bytes;
+
+		AbortableInputStream(byte[] archive) {
+			bytes = new ByteArrayInputStream(archive);
+		}
+
+		@Override public int read() {
+			return bytes == null ? -1 : bytes.read();
+		}
+
+		@Override public int read(byte[] buffer, int offset, int length) {
+			return bytes == null ? -1 : bytes.read(buffer, offset, length);
+		}
+
+		@Override public void close() {
+			bytes = null;
+		}
+
+		boolean aborted() {
+			return bytes == null;
+		}
+	}
+
 	@Nullable
 	static Map<String, byte[]> unzip(final byte[] archive, boolean world) {
-		Set<String> expected = world ? entryNamesFromCentralDirectory(archive, true) : null;
-		if (world && expected == null) {
+		Set<String> expected = archive == null ? null : entryNamesFromCentralDirectory(archive, world);
+		if (expected == null) {
 			return null;
 		}
 		Map<String, byte[]> entries = new LinkedHashMap<>();
 		int count = 0;
 		long totalBytes = 0L;
-		try (java.util.zip.ZipInputStream in = new java.util.zip.ZipInputStream(new ByteArrayInputStream(archive))) {
+		AbortableInputStream source = new AbortableInputStream(archive);
+		// Resources close in reverse order. Cut off input first and bypass TeaVM's
+		// close-time skip(Long.MAX_VALUE), which can spin on a partial deflate stream at EOF.
+		try (java.util.zip.ZipInputStream in = new java.util.zip.ZipInputStream(source) {
+			@Override public void closeEntry() throws IOException {
+				if (!source.aborted()) super.closeEntry();
+			}
+		}; source) {
 			java.util.zip.ZipEntry entry;
 			byte[] buffer = new byte[8192];
 			while ((entry = in.getNextEntry()) != null) {
-				if (entry.isDirectory() && !world) {
-					continue;
-				}
 				if (++count > MAX_ENTRIES) {
 					return null;
 				}
-				String name = world ? worldPath(entry.getName()) : entry.getName();
+				String name = world ? worldPath(entry.getName()) : entry.getName().replace('\\', '/');
+				if (entries.containsKey(name) || (!name.endsWith("/") && !expected.contains(name))) return null;
 				long declared = entry.getSize();
-				if (world && (declared > MAX_ENTRY_BYTES || declared > MAX_TOTAL_BYTES - totalBytes)) {
+				if (declared > MAX_ENTRY_BYTES || declared > MAX_TOTAL_BYTES - totalBytes) {
 					return null;
 				}
 				int initCap = declared > 0L ? (int) Math.min(declared, 4L * 1024L * 1024L) : 1024;
@@ -182,7 +189,8 @@ public final class WebZipPack {
 					}
 					out.write(buffer, 0, n);
 				}
-				if (!entry.isDirectory()) {
+				if (n == 0) return null; // Never let getNextEntry drain an unfinished member.
+				if (!name.endsWith("/")) {
 					entries.put(name, out.toByteArray());
 				}
 			}
@@ -190,6 +198,6 @@ public final class WebZipPack {
 			System.out.println("[26.3-web] not a readable zip: " + e);
 			return null;
 		}
-		return entries.isEmpty() || (world && !entries.keySet().equals(expected)) ? null : entries;
+		return entries.isEmpty() || !entries.keySet().equals(expected) ? null : entries;
 	}
 }

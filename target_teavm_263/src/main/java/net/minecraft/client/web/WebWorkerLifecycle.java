@@ -33,6 +33,7 @@ public final class WebWorkerLifecycle {
 
 	private static boolean stopping;
 	private static String stopFailure;
+	private static boolean ramOnlyWorld;
 
 	private static LevelLoadTracker loadTracker;
 
@@ -441,19 +442,26 @@ public final class WebWorkerLifecycle {
 			return;
 		}
 		try {
-			post(WebLifecycleMsg.encodeSimple(WebLifecycleMsg.STOP));
+			// An ordinary quit can retain the world in the worker's filesystem. Reload destroys it.
+			post(net.minecraft.client.web.mods.WebMods.isReloading()
+				? new byte[]{WebLifecycleMsg.STOP, 1} : WebLifecycleMsg.encodeSimple(WebLifecycleMsg.STOP));
 		} catch (Throwable e) {
 			onFatal("Could not request a world save. " + e);
 		}
 	}
 
 	public static boolean active() {
-		return pending != null || open || stopping || stopFailure != null;
+		// Reload may start during an ordinary STOP, or after returning to the menu.
+		return pending != null || open || stopping || stopFailure != null
+			|| (ramOnlyWorld && net.minecraft.client.web.mods.WebMods.isReloading());
 	}
 
 	/** Reload runs on a timer, independent of the GPU frame loop. */
 	public static String pollShutdown() {
 		WebWorkerNet.drainMessages();
+		if (ramOnlyWorld && !stopping && stopFailure == null) {
+			return "The world is only in memory. Browser storage is unavailable.";
+		}
 		return stopFailure;
 	}
 
@@ -859,10 +867,11 @@ public final class WebWorkerLifecycle {
 
 	private static Screen afterStop;
 
-	private static void onStopped() {
+	private static void onStopped(boolean ramOnly) {
 		if (!stopping) {
 			return;
 		}
+		ramOnlyWorld = ramOnly;
 		stopFailure = null;
 		stopping = false;
 		pending = null;
@@ -873,7 +882,7 @@ public final class WebWorkerLifecycle {
 		resetLanUiDefaults();
 		WorldModProfile.clearActiveWorldProfile();
 		pauseSent = -1;
-		System.out.println("[26.3-web] ?worker: worker saved and stopped; worker kept alive for the world list");
+		System.out.println("[26.3-web] worker stopped; world kept " + (ramOnly ? "in memory" : "in browser storage"));
 		Screen next = afterStop;
 		afterStop = null;
 		Minecraft minecraft = Minecraft.getInstance();
@@ -1009,7 +1018,7 @@ public final class WebWorkerLifecycle {
 				onReady();
 				break;
 			case WebLifecycleMsg.STOPPED:
-				onStopped();
+				onStopped(message.length > 1 && message[1] != 0);
 				break;
 			case WebLifecycleMsg.FATAL:
 				onFatal(WebLifecycleMsg.decodeFatal(message));

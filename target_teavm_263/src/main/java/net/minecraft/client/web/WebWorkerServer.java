@@ -949,7 +949,7 @@ public final class WebWorkerServer extends MinecraftServer {
 		}
 	}
 
-	private static void saveAndStop() {
+	private static void saveAndStop(boolean requirePersistence) {
 		if (stopError != null) {
 			reply(WebLifecycleMsg.encodeFatal(stopError));
 			return;
@@ -966,7 +966,7 @@ public final class WebWorkerServer extends MinecraftServer {
 			}
 		}
 		try {
-			WebSaves.flushFinal(true, saved -> {
+			WebSaves.flushFinal(requirePersistence, saved -> {
 				if (!saved) {
 					reply(WebLifecycleMsg.encodeFatal("World save failed. Check browser storage and free space, then retry."));
 					return;
@@ -977,7 +977,10 @@ public final class WebWorkerServer extends MinecraftServer {
 				} catch (Throwable e) {
 					org.slf4j.LoggerFactory.getLogger("26.3-server").error("could not refresh saved world list", e);
 				}
-				reply(WebLifecycleMsg.encodeSimple(WebLifecycleMsg.STOPPED));
+				// The worker stays alive at the menu. Flag a RAM-only stop so a late reload
+				// cannot mistake it for a durable save.
+				reply(WebSaves.persistenceEnabled() ? WebLifecycleMsg.encodeSimple(WebLifecycleMsg.STOPPED)
+					: new byte[]{WebLifecycleMsg.STOPPED, 1});
 			});
 		} catch (Throwable e) {
 			org.slf4j.LoggerFactory.getLogger("26.3-server").error("final save failed", e);
@@ -1015,7 +1018,7 @@ public final class WebWorkerServer extends MinecraftServer {
 				break;
 			}
 			case WebLifecycleMsg.STOP:
-				saveAndStop();
+				saveAndStop(message.length > 1 && message[1] != 0);
 				break;
 			case WebLifecycleMsg.HOST_OPEN:
 			case WebLifecycleMsg.P2P_HOST_OPEN: {
