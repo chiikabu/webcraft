@@ -13,6 +13,7 @@ import net.minecraft.client.gui.layouts.HeaderAndFooterLayout;
 import net.minecraft.client.gui.layouts.LayoutSettings;
 import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.web.mods.ModsScreen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -40,6 +41,7 @@ public class WebModErrorsScreen extends Screen {
 	private StringWidget statusLine;
 	private Button copyButton;
 	private Button discordButton;
+	private @Nullable Button modsButton;
 	private Button doneButton;
 	private int shownRevision = -1;
 	private String customStatus = "";
@@ -75,6 +77,13 @@ public class WebModErrorsScreen extends Screen {
 				.width(buttonWidth)
 				.tooltip(Tooltip.create(Component.literal("Open the Webcraft Discord invite")))
 				.build());
+		if (!(this.lastScreen instanceof ModsScreen)) {
+			this.modsButton = buttons.addChild(
+				Button.builder(Component.literal("Open Mods"), button -> {
+					WebModErrors.clear();
+					this.minecraft.gui.setScreen(ModsScreen.create(this.lastScreen));
+				}).width(buttonWidth).build());
+		}
 		this.doneButton = buttons.addChild(
 			Button.builder(CommonComponents.GUI_DONE, button -> this.onClose())
 				.width(buttonWidth)
@@ -93,7 +102,8 @@ public class WebModErrorsScreen extends Screen {
 	}
 
 	private int buttonWidth() {
-		return Math.max(60, Math.min(BUTTON_WIDTH, (this.width - 16 - 2 * BUTTON_GAP) / 3));
+		int count = this.lastScreen instanceof ModsScreen ? 3 : 4;
+		return Math.max(1, Math.min(BUTTON_WIDTH, (this.width - 16 - (count - 1) * BUTTON_GAP) / count));
 	}
 
 	@Override
@@ -115,14 +125,24 @@ public class WebModErrorsScreen extends Screen {
 		int buttonWidth = this.buttonWidth();
 		if (this.copyButton != null) {
 			this.copyButton.setWidth(buttonWidth);
+			this.copyButton.setMessage(this.buttonLabel(buttonWidth, "Copy Report", "Copy"));
 		}
 		if (this.discordButton != null) {
 			this.discordButton.setWidth(buttonWidth);
+			this.discordButton.setMessage(this.buttonLabel(buttonWidth, "Join Discord", "Discord"));
+		}
+		if (this.modsButton != null) {
+			this.modsButton.setWidth(buttonWidth);
+			this.modsButton.setMessage(this.buttonLabel(buttonWidth, "Open Mods", "Mods"));
 		}
 		if (this.doneButton != null) {
 			this.doneButton.setWidth(buttonWidth);
 		}
 		this.layout.arrangeElements();
+	}
+
+	private Component buttonLabel(final int width, final String label, final String compact) {
+		return Component.literal(this.font.width(label) + 8 <= width ? label : compact);
 	}
 
 	@Override

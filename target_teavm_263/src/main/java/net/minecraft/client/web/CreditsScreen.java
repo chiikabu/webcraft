@@ -2,6 +2,7 @@
 
 package net.minecraft.client.web;
 
+import java.util.Locale;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -11,6 +12,7 @@ import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
+import org.jspecify.annotations.Nullable;
 
 public class CreditsScreen extends Screen {
 	private static final String DISPLAY_NAME = "webcraft";
@@ -51,9 +53,21 @@ public class CreditsScreen extends Screen {
 		);
 	}
 
+	static String formatVersionLabel(final @Nullable String rawVersion) {
+		String trimmed = rawVersion == null ? "" : rawVersion.trim();
+		if (trimmed.isEmpty() || trimmed.toLowerCase(Locale.ROOT).startsWith("webcraft")) {
+			return trimmed;
+		}
+		return "webcraft-" + trimmed;
+	}
+
 	public static void line(final GuiGraphicsExtractor graphics, final Font font, final int height, final int color) {
 		graphics.text(font, PREFIX, 2, height - 20, color);
 		lineFrames++;
+		String version = formatVersionLabel(WebUpdater.currentVersion());
+		if (!version.isEmpty()) {
+			graphics.text(font, version, 2, height - 30, color);
+		}
 	}
 
 	public static void install() {

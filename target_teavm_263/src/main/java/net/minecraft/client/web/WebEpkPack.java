@@ -40,6 +40,7 @@ final class WebEpkPack {
 	private static final String V1 = "EAGPKG!!";
 	private static final String V2 = "EAGPKG$$";
 	private static final String FOOTER = ":::YEE:>";
+	static final String PROFILE_TYPE = "webcraft/profile";
 
 	private WebEpkPack() {
 	}
@@ -56,8 +57,88 @@ final class WebEpkPack {
 		return at(bytes, 0, V2) || at(bytes, 0, V1);
 	}
 
-	static Map<String, byte[]> unpack(byte[] archive) throws IOException {
-		if (at(archive, 0, V1)) return unpackOld(archive);
+	static byte[] pack(final String archiveName, final Map<String, byte[]> files) throws IOException {
+		if (files.size() >= WebZipPack.MAX_ENTRIES) throw new IOException("Too many EPK entries");
+		ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+		DataOutputStream header = new DataOutputStream(bytes);
+		header.writeBytes(V2);
+		writeName(header, "ver2.0");
+		String filename = archiveName.replaceAll("[\\p{Cntrl}\\\\/:*?\"<>|]", "_").trim();
+		if (filename.isEmpty() || filename.equals(".") || filename.equals("..")
+				|| filename.getBytes(StandardCharsets.UTF_8).length > 255) {
+			filename = "webcraft-profile.epk";
+		}
+		writeName(header, filename);
+		byte[] comment = "webcraft-profile".getBytes(StandardCharsets.UTF_8);
+		header.writeShort(comment.length);
+		header.write(comment);
+		header.writeLong(System.currentTimeMillis());
+		header.writeInt(files.size() + 1);
+		header.writeByte('Z');
+		try (DataOutputStream out = new DataOutputStream(new DeflaterOutputStream(bytes))) {
+			out.writeBytes("HEAD");
+			writeName(out, "file-type");
+			byte[] type = PROFILE_TYPE.getBytes(StandardCharsets.UTF_8);
+			out.writeInt(type.length);
+			out.write(type);
+			out.writeByte('>');
+			for (Map.Entry<String, byte[]> entry : files.entrySet()) {
+				String path = WebZipPack.worldPath(entry.getKey());
+				if (path.endsWith("/") || !path.equals(entry.getKey())) throw new IOException("Invalid EPK file path");
+				byte[] data = entry.getValue();
+				if (data.length > Integer.MAX_VALUE - 5) throw new IOException("EPK file too large");
+				CRC32 crc = new CRC32();
+				crc.update(data, 0, data.length);
+				out.writeBytes("FILE");
+				writeName(out, path);
+				out.writeInt(data.length + 5);
+				out.writeInt((int) crc.getValue());
+				out.write(data);
+				out.writeBytes(":>");
+			}
+			out.writeBytes("END$");
+		}
+		header.writeBytes(FOOTER);
+		return bytes.toByteArray();
+	}
+
+	private static void writeName(DataOutputStream out, String name) throws IOException {
+		byte[] encoded = name.getBytes(StandardCharsets.UTF_8);
+		if (encoded.length > 255) throw new IOException("EPK path exceeds 255 bytes");
+		out.writeByte(encoded.length);
+		out.write(encoded);
+	}
+
+	// Charge every record, including HEAD, before allocating or skipping its payload.
+	private static final class EpkBudget {
+		private final WebZipPack.Budget worldBudget;
+		private long remaining;
+		private final int maxEntryBytes;
+		private int count;
+
+		EpkBudget(long maxTotalBytes, int maxEntryBytes) {
+			this.worldBudget = maxTotalBytes == WebZipPack.MAX_TOTAL_BYTES && maxEntryBytes == WebZipPack.MAX_ENTRY_BYTES
+				? new WebZipPack.Budget() : null;
+			this.remaining = maxTotalBytes;
+			this.maxEntryBytes = maxEntryBytes;
+		}
+
+		int reserve(int size) throws IOException {
+			if (worldBudget != null) return worldBudget.reserve(size);
+			if (++count > WebZipPack.MAX_ENTRIES || size < 0 || size > maxEntryBytes || size > remaining) {
+				throw new IOException("EPK archive exceeds size or entry limits");
+			}
+			remaining -= size;
+			return size;
+		}
+	}
+
+	static Map<String, byte[]> unpack(final byte[] archive) throws IOException {
+		return unpack(archive, WebZipPack.MAX_TOTAL_BYTES, WebZipPack.MAX_ENTRY_BYTES);
+	}
+
+	static Map<String, byte[]> unpack(final byte[] archive, final long maxTotalBytes, final int maxEntryBytes) throws IOException {
+		if (at(archive, 0, V1)) return unpackOld(archive, new EpkBudget(maxTotalBytes, maxEntryBytes));
 		if (!at(archive, 0, V2)) throw new IOException("Invalid EPK signature");
 		boolean footer = at(archive, archive.length - 8, FOOTER);
 		int end = archive.length - (footer ? 8 : 0);
@@ -74,20 +155,20 @@ final class WebEpkPack {
 		// can point anywhere in a compact archive's payload.
 		if (footer) {
 			try {
-				return unpackRecords(archive, wide, end, false, true);
+				return unpackRecords(archive, wide, end, false, true, new EpkBudget(maxTotalBytes, maxEntryBytes));
 			} catch (IOException wideError) {
 				try {
-					return unpackRecords(archive, narrow, end, true, true);
+					return unpackRecords(archive, narrow, end, true, true, new EpkBudget(maxTotalBytes, maxEntryBytes));
 				} catch (IOException invalidCompact) {
 					throw wideError;
 				}
 			}
 		}
-		return unpackRecords(archive, narrow, end, true, false);
+		return unpackRecords(archive, narrow, end, true, false, new EpkBudget(maxTotalBytes, maxEntryBytes));
 	}
 
 	private static Map<String, byte[]> unpackRecords(byte[] archive, int countAt, int end,
-			boolean compact, boolean footer) throws IOException {
+			boolean compact, boolean footer, EpkBudget budget) throws IOException {
 		if (countAt > end - 5) throw new IOException("Truncated EPK header");
 		DataInputStream header = new DataInputStream(new ByteArrayInputStream(archive, countAt, end - countAt));
 		int count = header.readInt(); // includes HEAD objects
@@ -99,7 +180,6 @@ final class WebEpkPack {
 			default -> throw new IOException("Unsupported EPK compression");
 		};
 		Map<String, byte[]> files = new LinkedHashMap<>();
-		WebZipPack.Budget budget = new WebZipPack.Budget();
 		try (DataInputStream in = new DataInputStream(new BufferedInputStream(stream))) {
 			int records = 0;
 			while (true) {
@@ -146,13 +226,12 @@ final class WebEpkPack {
 		return files;
 	}
 
-	private static Map<String, byte[]> unpackOld(byte[] archive) throws IOException {
+	private static Map<String, byte[]> unpackOld(byte[] archive, EpkBudget budget) throws IOException {
 		DataInputStream header = new DataInputStream(new ByteArrayInputStream(archive, 8, archive.length - 8));
 		boolean gzip = archive.length >= 10 && (archive[8] & 255) == 31 && (archive[9] & 255) == 139;
 		// Original EAGPKG!! has a modified UTF comment, zlib, UTF tags and a SHA-1 per file.
 		if (!gzip) header.readUTF();
 		Map<String, byte[]> files = new LinkedHashMap<>();
-		WebZipPack.Budget budget = new WebZipPack.Budget();
 		InputStream stream = gzip ? new GZIPInputStream(header) : new InflaterInputStream(header);
 		try (DataInputStream in = new DataInputStream(new BufferedInputStream(stream))) {
 			while (true) {

@@ -72,7 +72,7 @@ public final class WebSaves {
 		}
 	}
 
-	private static final String[] ROOTS = {SAVES, PACKS, DOWNLOADS, CONFIG};
+	private static final String[] ROOTS = {CONFIG, SAVES, PACKS, DOWNLOADS};
 
 	private static String[] roots = ROOTS;
 
@@ -236,7 +236,7 @@ public final class WebSaves {
 			TVfs.disown(DOWNLOADS);
 			split = true;
 		} else if (savesOwnedByWorker) {
-			roots = new String[]{PACKS, DOWNLOADS, CONFIG};
+			roots = new String[]{CONFIG, PACKS, DOWNLOADS};
 			TVfs.disown(SAVES);
 			split = true;
 		}
@@ -556,6 +556,38 @@ public final class WebSaves {
 			sink.remove(pieceKey(path, i));
 		}
 	}
+
+	/** Explicit removal must also reach files a timed-out restore never saw. */
+	public static void deleteIndexedDbPath(final String path) {
+		snapshot.remove(path);
+		pieceHashes.remove(path);
+		mirroredSizes.remove(path);
+		dirtyPieces.remove(path);
+		fullDirtyPaths.remove(path);
+		restoredPieces.remove(path);
+		deleteStoredPath(DB, storagePath(path));
+	}
+
+	@JSBody(params = {"name", "path"}, script = ""
+		+ "if (!path || typeof IDBKeyRange === 'undefined') { return; }"
+		+ "var erase = function(db) {"
+		+ "  var prefix = '\\u0001' + path;"
+		+ "  var range = IDBKeyRange.bound(prefix + '\\u0001', prefix + '\\u0002', false, true);"
+		+ "  var tx = db.transaction('files', 'readwrite');"
+		+ "  tx.onabort = function() { console.error('[webmods] Could not delete ' + path, tx.error); };"
+		+ "  var files = tx.objectStore('files');"
+		+ "  files.delete(path); files.delete(range);"
+		+ "};"
+		+ "try { if (globalThis.__minecraftDb) { erase(globalThis.__minecraftDb); return; } } catch (e) {}"
+		+ "try {"
+		+ "  var rq = globalThis.indexedDB.open(name);"
+		+ "  rq.onupgradeneeded = function() { rq.transaction.abort(); };"
+		+ "  rq.onerror = function() { console.error('[webmods] Could not open storage for deletion', rq.error); };"
+		+ "  rq.onsuccess = function() {"
+		+ "    try { erase(rq.result); } catch (e) { console.error(e); } finally { rq.result.close(); }"
+		+ "  };"
+		+ "} catch (e) { console.error(e); }")
+	private static native void deleteStoredPath(String name, String path);
 
 	static String pieceKey(final String path, final int index) {
 		return new StringBuilder().append('\u0001').append(storagePath(path)).append('\u0001')
@@ -1233,13 +1265,16 @@ public final class WebSaves {
 		+ "var isFileOrigin = false;"
 		+ "try { isFileOrigin = !!(globalThis.location && globalThis.location.protocol === 'file:'); } catch (e) {}"
 		+ "var openTimeoutMs = isFileOrigin ? 1200 : 5000;"
-		+ "var hardCapMs = isFileOrigin ? 4000 : 20000;"
+		+ "var hardCapMs = isFileOrigin ? 12000 : 20000;"
 		+ "var startedAt = Date.now();"
+		// Keep a stalled offline scan short while allowing a large, active restore.
+		+ "var lastProgress = startedAt;"
 		+ "var deadline = function() {"
 		+ "  if (settled) { return; }"
 		+ "  var elapsed = Date.now() - startedAt;"
-		+ "  if (rq && rq.readyState === 'done' && elapsed < hardCapMs) {"
-		+ "    timerId = setTimeout(deadline, 1000); return;"
+		+ "  var idle = Date.now() - Math.max(startedAt, lastProgress);"
+		+ "  if (rq && rq.readyState === 'done' && elapsed < hardCapMs && (!isFileOrigin || idle < 4000)) {"
+		+ "    timerId = setTimeout(deadline, Math.min(1000, hardCapMs - elapsed)); return;"
 		+ "  }"
 		+ "  console.error('[26.3-web] IndexedDB timed out after ' + elapsed + 'ms'"
 		+ "    + (isFileOrigin ? ' (file:// origin)' : '') + '; continuing without persistence');"
@@ -1265,6 +1300,7 @@ public final class WebSaves {
 		+ "      try { db.close(); } catch (e) {}"
 		+ "    };"
 		+ "    globalThis.__minecraftDb = db;"
+		+ "    lastProgress = Date.now();"
 		+ "    try {"
 		+ "      var os = db.transaction('files', 'readonly').objectStore('files');"
 		+ "      var ranges = [];"
@@ -1291,6 +1327,7 @@ public final class WebSaves {
 		+ "        cur.onerror = function() { if (ranges.length && scanIndex < ranges.length) { scanNext(); } else { finish(true); } };"
 		+ "        cur.onsuccess = function() {"
 		+ "          if (settled) { return; }"
+		+ "          lastProgress = Date.now();"
 		+ "          var c = cur.result;"
 		+ "          if (!c) { if (ranges.length && scanIndex < ranges.length) { scanNext(); } else { finish(true); } return; }"
 		+ "          try { onEntry(c.key, new Int8Array(c.value)); } catch (e) { console.error(e); }"

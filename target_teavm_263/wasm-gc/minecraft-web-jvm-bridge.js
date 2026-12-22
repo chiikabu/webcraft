@@ -37602,15 +37602,115 @@ var waterStillMat=makeBakedFluidMat("minecraft:block/water_still",true);
 var waterFlowMat=makeBakedFluidMat("minecraft:block/water_flow",true);
 var lavaStillMat=makeBakedFluidMat("minecraft:block/lava_still",false);
 var lavaFlowMat=makeBakedFluidMat("minecraft:block/lava_flow",false);
-_R(_MR+"block/FluidModel",{
+function chunkLayerByTransparency(t){
+if(t&&rt.invokeVirtual(t,"hasTranslucent","()Z",[])){return chunkLayers.TRANSLUCENT;}
+if(t&&rt.invokeVirtual(t,"hasTransparent","()Z",[])){return chunkLayers.CUTOUT;}
+return chunkLayerSolid;}
+function terrainPipeline(layer,multi){
+ctx._ensureGpuBridge();
+var p=_ND[_MR+"RenderPipelines"].statics[layer._enumName+"_TERRAIN"+(multi?"_MULTIDRAW":"")];
+p._vf=_ND[_B3+"vertex/DefaultVertexFormat"].statics.BLOCK;
+return p;}
+var chunkLayers=ctx.regEnum(_MR+"chunk/ChunkSectionLayer",["SOLID","CUTOUT","TRANSLUCENT"],{
+init(o,n){o._label=n.toLowerCase();o._translucent=n==="TRANSLUCENT";o._bufferSize=o._translucent?786432:4194304;},
+fields:{
+translucent:{get(){return this._translucent;}},
+label:{get(){return this._label;}},
+bufferSize:{get(){return this._bufferSize;}},
+pipeline:{get(){return terrainPipeline(this,false);}},
+multiDrawPipeline:{get(){return terrainPipeline(this,true);}}},
 methods:{
+name(){return this._enumName;},ordinal(){return this._ordinal;},toString(){return this._enumName;},
+translucent:_B(function(){return this._translucent;}),
+label(){return this._label;},bufferSize(){return this._bufferSize;},
+pipeline(multi){return terrainPipeline(this,multi);},
+vertexFormat(){ctx._ensureGpuBridge();return _ND[_B3+"vertex/DefaultVertexFormat"].statics.BLOCK;}},
+staticMethods:{
+byTransparency:chunkLayerByTransparency,
+valueOf(name){
+if(name==null){throw rt.makeException(_JL+"NullPointerException","Name is null");}
+var key=toJsStr(name);
+if(!_HOP.call(chunkLayers,key)){throw rt.makeException(_JL+"IllegalArgumentException","No such chunk layer: "+key);}
+return chunkLayers[key];}}});
+var chunkLayerSolid=chunkLayers.SOLID;
+// Record bytecode uses getfield, even on a model constructed by the bridge.
+function modelLayer(){return this._layer||this.layer||chunkLayerSolid;}
+function initFluidModel(layer,still,flow,overlay,tint){
+this._layer=this.layer=layer||chunkLayerSolid;
+this._stillMat=this.stillMaterial=still||waterStillMat;
+this._flowMat=this.flowingMaterial=flow||waterFlowMat;
+this._overlayMat=this.overlayMaterial=overlay||null;
+this._tint=this.tintSource=tint||null;}
+var fluidModelClass=_MR+"block/FluidModel";
+_R(fluidModelClass,{superName:_JL+"Record",methods:{
+"<init>":initFluidModel,
+"layer()Lnet/minecraft/client/renderer/chunk/ChunkSectionLayer;":modelLayer,
 stillMaterial(){return this._stillMat||waterStillMat;},
 flowingMaterial(){return this._flowMat||waterFlowMat;},
 overlayMaterial(){return this._overlayMat||null;},
 tintSource(){return this._tint||null;}}});
-var waterFluidModel=_O(_MR+"block/FluidModel",{_stillMat:waterStillMat,_flowMat:waterFlowMat,_tint:waterTintSource});
-var lavaFluidModel=_O(_MR+"block/FluidModel",{_stillMat:lavaStillMat,_flowMat:lavaFlowMat,_tint:null});
-var plainFluidModel=_O(_MR+"block/FluidModel",{_stillMat:waterStillMat,_flowMat:waterFlowMat,_tint:null});
+function fluidModel(layer,still,flow,tint){
+var model=_O(fluidModelClass,{});
+initFluidModel.call(model,layer,still,flow,null,tint);
+return model;}
+var waterFluidModel=fluidModel(chunkLayers.TRANSLUCENT,waterStillMat,waterFlowMat,waterTintSource);
+var lavaFluidModel=fluidModel(chunkLayerSolid,lavaStillMat,lavaFlowMat,null);
+var plainFluidModel=fluidModel(chunkLayerSolid,waterStillMat,waterFlowMat,null);
+var quadClass=_MCR+"model/geometry/BakedQuad",quadInfoClass=quadClass+"$MaterialInfo";
+function initQuadInfo(sprite,layer,item,glint,special,tint,shade,light){
+this.sprite=sprite||getDefaultParticleMaterial().sprite();
+this._layer=this.layer=layer||chunkLayerSolid;
+this.itemRenderType=item||null;
+this.itemGlintRenderType=glint||null;
+this.itemGlintSpecialRenderType=special||null;
+this.tintIndex=tint==null?-1:tint|0;
+this.shadeDirectionOverride=shade||null;
+this.lightEmission=light|0;}
+function quadInfoOf(mat,transparency,tint,shade,light){
+ctx._ensureGpuBridge();
+var sprite=mat&&rt.invokeVirtual(mat,"sprite","()Lnet/minecraft/client/renderer/texture/TextureAtlasSprite;",[])||getDefaultParticleMaterial().sprite();
+var layer=chunkLayerByTransparency(transparency);
+var atlas=rt.invokeVirtual(sprite,"atlasLocation","()Lnet/minecraft/resources/Identifier;",[]);
+var type=(layer===chunkLayers.TRANSLUCENT?"translucent":"cutout")+(atlas&&atlas._path==="textures/atlas/blocks.png"?"BlockItem":"Item");
+var info=_O(quadInfoClass,{});
+initQuadInfo.call(info,sprite,layer,ctx.makeRenderTypeObj(type+"Sheet",atlas),ctx.makeRenderTypeObj(type+"GlintSheet",atlas),
+ctx.makeRenderTypeObj(type+"GlintSpecialSheet",atlas),tint,shade,light);
+return info;}
+_R(quadInfoClass,{superName:_JL+"Record",staticMethods:{of:quadInfoOf},methods:{
+"<init>":initQuadInfo,
+sprite(){return this.sprite;},
+"layer()Lnet/minecraft/client/renderer/chunk/ChunkSectionLayer;":modelLayer,
+itemRenderType(){return this.itemRenderType;},
+itemGlintRenderType(){return this.itemGlintRenderType;},
+itemGlintSpecialRenderType(){return this.itemGlintSpecialRenderType;},
+tintIndex(){return this.tintIndex;},
+isTinted:_B(function(){return this.tintIndex!==-1;}),
+flags(){
+var contents=this.sprite&&rt.invokeVirtual(this.sprite,"contents","()Lnet/minecraft/client/renderer/texture/SpriteContents;",[]);
+return (rt.invokeVirtual(modelLayer.call(this),"translucent","()Z",[])?1:0)|
+(contents&&rt.invokeVirtual(contents,"isAnimated","()Z",[])?2:0);},
+shadeDirectionOverride(){return this.shadeDirectionOverride;},
+lightEmission(){return this.lightEmission;}}});
+var defaultQuadInfo;
+function quadMaterialInfo(){
+return this.materialInfo||(defaultQuadInfo||(defaultQuadInfo=quadInfoOf(null,null,-1,null,0)));}
+function quadVertex(i){
+if(i<0||i>3){throw rt.makeException(_JL+"IndexOutOfBoundsException",String(i));}
+return i;}
+_R(quadClass,{superName:_JL+"Record",statics:{VERTEX_COUNT:4,FLAG_TRANSLUCENT:1,FLAG_ANIMATED:2},methods:{
+"<init>"(p0,p1,p2,p3,uv0,uv1,uv2,uv3,dir,info){
+this.position0=p0;this.position1=p1;this.position2=p2;this.position3=p3;
+this.packedUV0=uv0;this.packedUV1=uv1;this.packedUV2=uv2;this.packedUV3=uv3;
+this.direction=dir||dirStatics.UP;
+this.materialInfo=info||quadMaterialInfo.call(this);},
+"materialInfo()Lnet/minecraft/client/resources/model/geometry/BakedQuad$MaterialInfo;":quadMaterialInfo,
+"direction()Lnet/minecraft/core/Direction;"(){return this.direction||dirStatics.UP;},
+position(i){return this["position"+quadVertex(i)];},
+position0(){return this.position0;},position1(){return this.position1;},
+position2(){return this.position2;},position3(){return this.position3;},
+packedUV(i){return this["packedUV"+quadVertex(i)];},
+packedUV0(){return this.packedUV0;},packedUV1(){return this.packedUV1;},
+packedUV2(){return this.packedUV2;},packedUV3(){return this.packedUV3;}}});
 _R(_MR+"block/FluidStateModelSet",{
 methods:{
 get(fs){
@@ -54586,7 +54686,23 @@ var nfo=_O(_B3+"platform/NativeImage$Format",{_enumName:niFmtSpecs[nfi][0],_ordi
 niFmtStatics[niFmtSpecs[nfi][0]]=nfo;
 _SF(_B3+"platform/NativeImage$Format",niFmtSpecs[nfi][0],nfo);
 niFmtList.push(nfo);}
-var transpStatics=ctx.regEnum(_B3+"platform/Transparency",["OPAQUE","TRANSLUCENT","HAS_TRANSPARENT"]);
+// 26.3 represents cutout and partial alpha as independent record components.
+var transparencyClass=_B3+"platform/Transparency";
+var transpStatics={};
+function transparencyOf(clear,partial){
+return partial?(clear?transpStatics.TRANSPARENT_AND_TRANSLUCENT:transpStatics.TRANSLUCENT):
+(clear?transpStatics.TRANSPARENT:transpStatics.NONE);}
+_R(transparencyClass,{superName:_JL+"Record",statics:transpStatics,staticMethods:{of:transparencyOf},methods:{
+"<init>"(clear,partial){this._clear=!!clear;this._partial=!!partial;},
+hasTransparent:_B(function(){return this._clear;}),
+hasTranslucent:_B(function(){return this._partial;}),
+isOpaque:_B(function(){return !this._clear&&!this._partial;}),
+or(t){return transparencyOf(this._clear||t._clear,this._partial||t._partial);}}});
+["NONE","TRANSPARENT","TRANSLUCENT","TRANSPARENT_AND_TRANSLUCENT"].forEach(function(n,i){
+transpStatics[n]=_O(transparencyClass,{_clear:!!(i&1),_partial:!!(i&2)});
+_SF(transparencyClass,n,transpStatics[n]);});
+_SF(transparencyClass,"OPAQUE",transpStatics.NONE);
+_SF(transparencyClass,"HAS_TRANSPARENT",transpStatics.TRANSPARENT);
 function initNativeImage(img,fmt,w,h,clearZero){
 var fw=Math.max(1,toInt(w)),fh=Math.max(1,toInt(h));
 img._format=fmt||niFmtStatics.RGBA;
@@ -57962,6 +58078,7 @@ _depthWrite:(opts&&opts.depthWrite!==undefined)?opts.depthWrite:(low.indexOf("tr
 _blend:(opts&&opts.blend!==undefined)?opts.blend:(low.indexOf("solid")<0),
 _cull:(opts&&opts.cull!==undefined)?opts.cull:(low.indexOf("debug")<0&&low.indexOf("line")<0&&low.indexOf("nocull")<0)});
 return o;}
+ctx.makeRenderTypeObj=makeRenderTypeObj;
 var renderTypeStaticFns={
 create(name,setup){return makeRenderTypeObj(name,setup);},
 gui(){return makeRenderTypeObj("gui",null,{depthTest:false,depthWrite:false,blend:true,cull:false});},

@@ -13,9 +13,11 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.ObjectSelectionList;
 import net.minecraft.client.gui.components.PlayerFaceExtractor;
+import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.web.mods.WebMods;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.PlayerSkin;
@@ -56,6 +58,8 @@ public class ProfileScreen extends Screen {
 	private boolean slim = WebProfile.slim();
 	private boolean custom = WebProfile.hasCustomSkin();
 	private boolean microsoftTab = WebProfile.microsoftMode();
+	private String profileStatus = "Only import trusted profiles. Mods can run on import.";
+	private int profileStatusColor = GREY;
 	private @Nullable String hoveredSkinName;
 	private @Nullable PlayerSkin hoveredSkinPreview;
 
@@ -86,10 +90,16 @@ public class ProfileScreen extends Screen {
 			this.addOfflineBody();
 		}
 
-		this.addRenderableWidget(
-			Button.builder(CommonComponents.GUI_DONE, button -> this.onClose())
-				.bounds(this.width / 2 - 100, this.height - 26, 200, 20).build()
-		);
+		int footerWidth = Math.min(286, this.width - 16);
+		int x = (this.width - footerWidth) / 2;
+		int y = this.height - 26;
+		int w = (footerWidth - 8) / 3;
+		this.addRenderableWidget(Button.builder(Component.literal("Export .epk"), button -> this.exportProfile())
+			.bounds(x, y, w, 20).build());
+		this.addRenderableWidget(Button.builder(Component.literal("Import .epk"), button -> WebProfilePack.chooseProfileFile(this::onImport))
+			.bounds(x + w + 4, y, w, 20).build());
+		this.addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, button -> this.onClose())
+			.bounds(x + 2 * w + 8, y, footerWidth - 2 * w - 8, 20).build());
 
 		WebRelayAuth.setListener(this::rebuild);
 		WebAccountVault.setListener(this::rebuild);
@@ -97,6 +107,35 @@ public class ProfileScreen extends Screen {
 			this.custom = true;
 			this.rebuild();
 		});
+	}
+
+	private void exportProfile() {
+		this.saveOfflineEdits();
+		WebProfilePack.ExportResult result = WebProfilePack.exportCurrentProfile();
+		this.profileStatus = result.message();
+		this.profileStatusColor = result.ok() ? GREEN : RED;
+		this.rebuild();
+	}
+
+	private void onImport(WebProfilePack.ImportResult result) {
+		this.profileStatus = result.message();
+		this.profileStatusColor = result.ok() ? GREEN : RED;
+		if (!result.ok()) return;
+		this.skinIndex = WebProfile.skinIndex();
+		this.slim = WebProfile.slim();
+		this.custom = WebProfile.hasCustomSkin();
+		if (this.nameEdit != null) this.nameEdit.setValue(WebProfile.username());
+		this.rebuild();
+		if (result.needsReload() && this.minecraft.gui.screen() == this) {
+			this.minecraft.gui.setScreen(new ConfirmScreen(
+				confirmed -> {
+					if (confirmed) WebMods.reloadNow();
+					else this.minecraft.gui.setScreen(this);
+				},
+				Component.literal("Reload to apply imported mods?"),
+				Component.literal("Some imported mods will start the next time Webcraft loads."),
+				Component.literal("Reload Now"), Component.literal("Later")));
+		}
 	}
 
 	private void selectTab(final boolean microsoft) {
@@ -129,7 +168,7 @@ public class ProfileScreen extends Screen {
 
 		int listTop = BODY_Y + 36;
 		int actionRowY = this.height - 50;
-		int listH = Math.max(48, actionRowY - 6 - listTop);
+		int listH = Math.max(1, actionRowY - 18 - listTop);
 		this.skinGrid = new SkinGridList(this.minecraft, this.width, listH, listTop);
 		this.addRenderableWidget(this.skinGrid);
 
@@ -334,14 +373,18 @@ public class ProfileScreen extends Screen {
 		}
 	}
 
-	@Override
-	public void onClose() {
-		if (this.nameEdit != null) {
+	private void saveOfflineEdits() {
+		if (!this.microsoftTab && this.nameEdit != null) {
 			WebProfile.save(this.nameEdit.getValue(), this.skinIndex, this.slim);
 			if (!this.custom && WebProfile.hasCustomSkin()) {
 				WebProfile.clearCustomSkin();
 			}
 		}
+	}
+
+	@Override
+	public void onClose() {
+		this.saveOfflineEdits();
 		WebProfile.setMicrosoftMode(this.microsoftTab);
 		this.minecraft.gui.setScreen(this.lastScreen);
 	}
@@ -389,9 +432,15 @@ public class ProfileScreen extends Screen {
 		this.hoveredSkinPreview = null;
 		super.extractRenderState(graphics, mouseX, mouseY, a);
 		graphics.centeredText(this.font, this.title, this.width / 2, 10, WHITE);
+		String status = this.profileStatus;
+		if (this.font.width(status) > this.width - 16 && status.endsWith("Singleplayer > Import World.")) {
+			status = "World save. Use Singleplayer > Import World.";
+		}
+		graphics.centeredText(this.font, this.font.plainSubstrByWidth(status, this.width - 16),
+			this.width / 2, this.height - 63, this.profileStatusColor);
 		if (this.microsoftTab) {
 			graphics.text(this.font, Component.literal("Account"), this.width / 2 - 100 + 1, BODY_Y, GREY);
-			if (this.isMicrosoftLinked() && WebAccountVault.isProtected()) {
+			if (this.height >= 169 && this.isMicrosoftLinked() && WebAccountVault.isProtected()) {
 				String badge = "Session Protected";
 				int bw = this.font.width(badge) + 14;
 				int bx = this.width / 2 - bw / 2;

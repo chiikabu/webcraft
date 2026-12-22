@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import test from "node:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 import vm from "node:vm";
 
 const translatorUrl = new URL("../../target_teavm_263/wasm-gc/minecraft-web-jvm-translator.js", import.meta.url);
@@ -40,6 +41,112 @@ function makeTranslatorRuntime(withBridge = false) {
     const rt = ctx.EaglerJvmTranslator.createRuntime();
     return { ctx, rt };
 }
+
+const layerClass = "net/minecraft/client/renderer/chunk/ChunkSectionLayer";
+const fluidClass = "net/minecraft/client/renderer/block/FluidModel";
+const stateClass = "net/minecraft/world/level/material/FluidState";
+const quadClass = "net/minecraft/client/resources/model/geometry/BakedQuad";
+const infoClass = quadClass + "$MaterialInfo";
+const transparencyClass = "com/mojang/blaze3d/platform/Transparency";
+const directionClass = "net/minecraft/core/Direction";
+const bakedClass = "net/minecraft/client/resources/model/sprite/Material$Baked";
+const layerDesc = "()L" + layerClass + ";";
+const enginePack = process.env.WEBCRAFT_ENGINE_CLASSES || new URL("../../site/engine/engine-classes.wcp.gz", import.meta.url);
+const clientJar = ["build/client-26.3-patched.jar", "game263/build/libs/game263-reconstructed-flipped.jar"]
+    .map(path => new URL("../../" + path, import.meta.url)).find(path => existsSync(path));
+
+function fluidFixture(pack) {
+    const { ctx } = makeTranslatorRuntime(true);
+    if (pack) ctx.__minecraftMcClassPack = pack;
+    const rt = ctx.EaglerJvmTranslator.getSharedRuntime();
+    const minecraft = rt.invokeStatic("net/minecraft/client/Minecraft", "getInstance", "()Lnet/minecraft/client/Minecraft;", []);
+    const manager = rt.invokeVirtual(minecraft, "getModelManager", "()Lnet/minecraft/client/resources/model/ModelManager;", []);
+    const models = rt.invokeVirtual(manager, "getFluidStateModelSet", "()Lnet/minecraft/client/renderer/block/FluidStateModelSet;", []);
+    const state = name => ({ __cls: stateClass, _fluid: { _id: "minecraft:" + name } });
+    const model = name => rt.invokeVirtual(models, "get", "(L" + stateClass + ";)L" + fluidClass + ";", [state(name)]);
+    const layer = name => rt.getStatic(layerClass, name, "L" + layerClass + ";");
+    return { ctx, rt, state, model, layer };
+}
+
+test("chunk layers and bridge fluid records agree on water, lava and empty fluid", () => {
+    const { rt, model, layer } = fluidFixture();
+    const values = rt.invokeStatic(layerClass, "values", "()[L" + layerClass + ";", []);
+    assert.equal(values.length, 3);
+    for (const [i, name] of ["SOLID", "CUTOUT", "TRANSLUCENT"].entries()) {
+        const l = layer(name);
+        assert.equal(values[i], l);
+        assert.equal(rt.invokeStatic(layerClass, "valueOf", "(Ljava/lang/String;)L" + layerClass + ";", [name]), l);
+        for (const method of ["name", "toString"]) assert.equal(rt.invokeVirtual(l, method, "()Ljava/lang/String;", []), name);
+        assert.equal(rt.invokeVirtual(l, "ordinal", "()I", []), i);
+        assert.equal(rt.invokeVirtual(l, "label", "()Ljava/lang/String;", []), name.toLowerCase());
+        assert.equal(rt.invokeVirtual(l, "bufferSize", "()I", []), i === 2 ? 786432 : 4194304);
+        assert.equal(rt.invokeVirtual(l, "translucent", "()Z", []), i === 2 ? 1 : 0);
+        assert.ok(rt.invokeVirtual(l, "vertexFormat", "()Lcom/mojang/renderpearl/api/vertex/VertexFormat;", []));
+        for (const flag of [0, 1]) {
+            const pipe = rt.invokeVirtual(l, "pipeline", "(Z)Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;", [flag]);
+            assert.equal(pipe._name, name + "_TERRAIN" + (flag ? "_MULTIDRAW" : ""));
+        }
+    }
+    for (const name of ["water", "flowing_water", "lava", "empty"]) {
+        const m = model(name), l = rt.invokeVirtual(m, "layer", layerDesc, []);
+        assert.equal(l, layer(name.includes("water") ? "TRANSLUCENT" : "SOLID"));
+        assert.equal(m._layer, l);
+        assert.equal(rt.getField(m, fluidClass, "layer", "L" + layerClass + ";"), l);
+        assert.equal(rt.invokeVirtual(l, "translucent", "()Z", []), name.includes("water") ? 1 : 0);
+    }
+    const desc = "(L" + layerClass + ";" + ("L" + bakedClass + ";").repeat(3) + "Lnet/minecraft/client/color/block/BlockTintSource;)V";
+    const empty = rt.newInstance(fluidClass, desc, [null, null, null, null, null]);
+    assert.equal(empty.layer, layer("SOLID"));
+    assert.equal(rt.invokeVirtual(empty, "layer", layerDesc, []), layer("SOLID"));
+});
+
+test("real 26.3 FluidModel record bytecode reads layer on bridge-created models", t => {
+    // The client and class pack are local build inputs, never checked into Git.
+    const pack = existsSync(enginePack) ? gunzipSync(readFileSync(enginePack)) :
+        clientJar ? readFileSync(clientJar) : null;
+    if (!pack) return t.skip("Requires the staged engine class pack or reconstructed client JAR");
+    const { rt, model, layer } = fluidFixture(pack);
+    const getter = rt._shadowInstanceMethod(rt.loadClass(fluidClass), "layer", layerDesc);
+    const translucent = rt._shadowInstanceMethod(rt.loadClass(layerClass), "translucent", "()Z");
+    assert.ok(getter?.fn.__shadowInstance, "must execute the actual MC getter");
+    assert.ok(translucent?.fn.__shadowInstance);
+    for (const name of ["water", "lava", "empty"]) {
+        const l = getter.fn.call(model(name));
+        assert.equal(l, layer(name === "water" ? "TRANSLUCENT" : "SOLID"));
+        assert.equal(translucent.fn.call(l), name === "water" ? 1 : 0);
+        assert.equal(rt.invokeVirtual(l, "translucent", "()Z", []), name === "water" ? 1 : 0);
+    }
+    assert.equal(rt._shadowFallbacks | 0, 0);
+});
+
+test("baked quad material keeps the layer, flags, vertices and default direction", () => {
+    const { rt, layer } = fluidFixture();
+    const desc = "(L" + bakedClass + ";L" + transparencyClass + ";IL" + directionClass + ";I)L" + infoClass + ";";
+    for (const [name, expected] of [["NONE", "SOLID"], ["TRANSPARENT", "CUTOUT"], ["TRANSLUCENT", "TRANSLUCENT"],
+        ["TRANSPARENT_AND_TRANSLUCENT", "TRANSLUCENT"]]) {
+        const tr = rt.getStatic(transparencyClass, name, "L" + transparencyClass + ";");
+        const info = rt.invokeStatic(infoClass, "of", desc, [null, tr, 2, null, 7]);
+        const l = rt.invokeVirtual(info, "layer", layerDesc, []);
+        assert.equal(l, layer(expected));
+        assert.equal(rt.invokeVirtual(l, "translucent", "()Z", []), expected === "TRANSLUCENT" ? 1 : 0);
+        assert.equal(rt.invokeVirtual(info, "flags", "()I", []), expected === "TRANSLUCENT" ? 1 : 0);
+        assert.equal(rt.invokeVirtual(info, "isTinted", "()Z", []), 1);
+        assert.equal(rt.invokeVirtual(info, "lightEmission", "()I", []), 7);
+    }
+    const positions = Array.from({ length: 4 }, () => ({ __cls: "org/joml/Vector3f" }));
+    const quad = rt.newInstance(quadClass, "(" + "Lorg/joml/Vector3fc;".repeat(4) + "JJJJL" + directionClass + ";L" + infoClass + ";)V",
+        [...positions, 0n, 1n, 2n, 3n, null, null]);
+    const info = rt.invokeVirtual(quad, "materialInfo", "()L" + infoClass + ";", []);
+    assert.equal(rt.invokeVirtual(info, "layer", layerDesc, []), layer("SOLID"));
+    assert.equal(rt.invokeVirtual(info, "isTinted", "()Z", []), 0);
+    assert.equal(rt.invokeVirtual(quad, "direction", "()L" + directionClass + ";", []), rt.getStatic(directionClass, "UP", "L" + directionClass + ";"));
+    for (let i = 0; i < 4; i++) {
+        assert.equal(rt.invokeVirtual(quad, "position", "(I)Lorg/joml/Vector3fc;", [i]), positions[i]);
+        assert.equal(rt.invokeVirtual(quad, "position" + i, "()Lorg/joml/Vector3fc;", []), positions[i]);
+        assert.equal(rt.invokeVirtual(quad, "packedUV", "(I)J", [i]), BigInt(i));
+        assert.equal(rt.invokeVirtual(quad, "packedUV" + i, "()J", []), BigInt(i));
+    }
+});
 
 test("Collections empty sorted/navigable views are non-null, empty, and unmodifiable", () => {
     const { ctx } = makeTranslatorRuntime(true);
@@ -1034,8 +1141,208 @@ function recoveryFixture() {
         await translator.engineBegin({ parts: {}, off });
         return translator.engineSite();
     }
-    return { ss, ls, reports, files, fail, boot };
+    return { ctx, ss, ls, reports, files, fail, boot };
 }
+
+function viaFixture() {
+    const fixture = recoveryFixture(), { ctx } = fixture;
+    const via = { id: "viafabricplus", file: "ViaFabricPlus-5.1.5.jar", json: { name: "ViaFabricPlus" }, version: "5.1.5" };
+    const sibling = { id: "xaerominimap", file: "xaerominimap-fabric-26.3-26.6.3.jar" };
+    const bypass = "net/lenni0451/reflect/JavaBypass";
+    const reflect = { id: "net_lenni0451_reflect", file: "Reflect-1.6.4.jar", parent: via,
+        dir: { entries: new Map([[bypass + ".class", {}]]) } };
+    const mods = [sibling, via, reflect];
+    const rt = ctx.EaglerJvmTranslator.createRuntime();
+    rt._modLoader = { mods, byId: new Map(mods.map(m => [m.id, m])) };
+    const site = ctx.__minecraftEngineSite = {
+        side: "client", mode: "engine", asked: { [via.file]: true, [sibling.file]: true },
+        engine: { runtime: rt, records: [] }
+    };
+    return { ...fixture, site, rt, via, sibling, reflect, bypass };
+}
+
+test("Mixin plugin callbacks attribute escaping errors and isolate ViaFabricPlus on the next boot", async () => {
+    const { ctx, rt, via, sibling, site, ss, reports, files, boot } = viaFixture();
+    const api = ctx.EaglerJvmTranslator;
+    const plugin = "example/ViaFabricPlusMixinPlugin";
+    const itf = "org/spongepowered/asm/mixin/extensibility/IMixinConfigPlugin";
+    const hooks = ["<init>", "onLoad", "shouldApplyMixin", "getMixins", "acceptTargets", "preApply", "postApply"];
+    rt.registerNativeClass(itf, { isInterface: true });
+    const seen = [];
+    rt.registerNativeClass("example/Reflect", { staticMethods: {
+        fail() {
+            seen.push(rt.currentModId);
+            throw rt.makeException("java/lang/ExceptionInInitializerError", "net.lenni0451.reflect.JavaBypass: Unable to get trusted lookup instance");
+        }
+    } });
+    const bytes = buildInterfaceClassBytes(plugin, [itf], hooks.map(name => ({
+        name, flags: 1, desc: "()V",
+        buildCode: ({ addMethodRef, u2 }) => [0xb8, ...u2(addMethodRef("example/Reflect", "fail", "()V")), 0xb1]
+    })));
+    const parsed = api.parseClass(bytes);
+    parsed.accessFlags = 1;
+    rt.currentModId = via.id;
+    rt.defineClass(parsed);
+    rt.currentModId = sibling.id;
+    const obj = rt.newInstance(plugin);
+    let error;
+    for (const hook of hooks) {
+        assert.throws(() => hook === "<init>" ? rt.invokeSpecial(obj, plugin, hook, "()V", []) :
+            rt.invokeInterface(obj, itf, hook, "()V", []), e => {
+            error = e;
+            return e._culpritModId === via.id && e.__cls === "java/lang/ExceptionInInitializerError";
+        });
+        assert.equal(rt.currentModId, sibling.id);
+        assert.equal(ctx.__minecraftLastModCulprit.modId, via.id);
+    }
+    assert.deepEqual(seen, hooks.map(() => via.id));
+    const plan = api.engineRecoverFromFailure(error, "Starting mod engine");
+    assert.equal(plan.filename, via.file);
+    assert.equal(plan.isolated, true);
+    assert.equal(plan.action, "reload");
+    assert.deepEqual(JSON.parse(ss.getItem(recoveryKey)).set, { [via.file]: false, [sibling.file]: true });
+    assert.match(site.failedMods[via.file].detail, /Unable to get trusted lookup/);
+    assert.equal(site.failedMods[sibling.file], undefined);
+    assert.deepEqual(reports.map(r => r.mod), ["ViaFabricPlus"]);
+    files.set("/config/mods/" + via.file, Uint8Array.of(1));
+    files.set("/config/mods/" + sibling.file, Uint8Array.of(2));
+    const next = await boot();
+    assert.deepEqual(Object.keys(next.asked), [sibling.file]);
+    assert.equal(next.failedMods[via.file].mod, "ViaFabricPlus");
+});
+
+test("nested JAR attribution resolves messages, Java frames, class owners and normalized IDs", () => {
+    for (const kind of ["message", "stack", "java", "classes", "files", "jarDir", "normalized", "dashed"]) {
+        const { ctx, rt, reflect, via, bypass } = viaFixture();
+        const error = { __cls: "java/lang/ExceptionInInitializerError", detailMessage: "Unable to get trusted lookup instance" };
+        if (kind === "stack") error.stack = "at net.lenni0451.reflect.JavaBypass.init(JavaBypass.java:17)";
+        else if (kind === "java") error._stackTrace = [{ _className: "net.lenni0451.reflect.JavaBypass" }];
+        else error.detailMessage = "net.lenni0451.reflect.JavaBypass: " + error.detailMessage;
+        if (!["normalized", "dashed"].includes(kind)) {
+            rt._modLoader.byId.delete(reflect.id);
+            reflect.id = "unrelated_id";
+            rt._modLoader.byId.set(reflect.id, reflect);
+        }
+        if (["classes", "files", "normalized", "dashed"].includes(kind)) delete reflect.dir;
+        if (kind === "classes") rt.classes = new Map([[bypass, { _modId: reflect.id }]]);
+        if (kind === "files") rt._modLoader.files = new Map([[bypass + ".class", reflect]]);
+        if (kind === "jarDir") {
+            reflect.jarDir = reflect.dir.entries;
+            delete reflect.dir;
+        }
+        if (kind === "dashed") error._culpritModId = "net-lenni0451-reflect";
+        const plan = ctx.EaglerJvmTranslator.engineRecoverFromFailure(error, "Starting mod engine");
+        assert.equal(plan.filename, via.file, kind);
+        assert.equal(plan.isolated, true);
+    }
+});
+
+function webBody(ctx, sourceName, method) {
+    const source = readFileSync(new URL("../../target_teavm_263/src/main/java/net/minecraft/client/web/" + sourceName + ".java", import.meta.url), "utf8");
+    const end = source.search(new RegExp("private static native \\w+ " + method + "\\("));
+    const start = source.lastIndexOf("@JSBody", end), script = source.indexOf("script =", start);
+    assert.ok(start >= 0 && script > start && script < end, method);
+    const params = [...source.slice(start, script).matchAll(/"(\w+)"/g)].map(m => m[1]);
+    const code = source.slice(script, end).match(/"(?:[^"\\]|\\.)*"/g).map(s => JSON.parse(s)).join("");
+    return vm.runInContext("(function(" + params + "){" + code + "})", ctx);
+}
+
+test("an active offline restore can finish a large mod after four seconds", () => {
+    const timers = new Map(), restored = [], done = [];
+    let now = 0, next = 0;
+    const cursor = {};
+    const request = { readyState: "done", result: {
+        transaction: () => ({ objectStore: () => ({ openCursor: () => cursor }) })
+    } };
+    const ctx = vm.createContext({ indexedDB: { open: () => request }, location: { protocol: "file:" },
+        Date: { now: () => now }, clearTimeout: key => timers.delete(key),
+        setTimeout: (fn, ms) => { timers.set(++next, { fn, ms }); return next; } });
+    webBody(ctx, "WebSaves", "openAndRestore")("minecraft_web263", 1, false, "", k => restored.push(k), ok => done.push(ok));
+    request.onsuccess();
+    for (let i = 0; i < 41; i++) {
+        if (i % 5 === 0) {
+            const [key, timer] = timers.entries().next().value;
+            timers.delete(key);
+            now += timer.ms;
+            timer.fn();
+        }
+        cursor.result = { key: "\x01/config/mods/test.jar\x01" + i, value: [1], continue() {} };
+        cursor.onsuccess();
+    }
+    assert.ok(now > 4000);
+    cursor.result = null;
+    cursor.onsuccess();
+    assert.equal(restored.length, 41);
+    assert.deepEqual(done, [true]);
+    assert.equal(timers.size, 0);
+});
+
+test("mod storage probe and deletion handle piece-only files independently of the restore snapshot", async () => {
+    const { ctx, ss, ls } = recoveryFixture();
+    const path = "/config/mods/ViaFabricPlus.jar", piece = "\x01" + path + "\x01";
+    const kept = ["/config/mods/state.txt", "/config/mods/modpacks.json", "/config/mods/datapacks/test.zip",
+        "/config/mods/a.mrpack", "/config/mods/a.js", "/config/mods/b.mjs", "/config/mods/c.zip",
+        "\x01" + path + ".jar\x010", "\x01/saves/a.jar\x010"];
+    const keys = new Set([...kept, ...Array.from({ length: 41 }, (_, i) => piece + i)]);
+    ctx.IDBKeyRange.bound = (lo, hi, openLo, openHi) => {
+        assert.equal(openLo, false);
+        assert.equal(openHi, true);
+        return key => lo <= key && key < hi;
+    };
+    ctx.indexedDB.open = name => {
+        assert.equal(name, "minecraft_web263");
+        const db = { close() {}, transaction(store, mode) {
+            assert.equal(store, "files");
+            let pending = 0;
+            const tx = { objectStore: () => ({
+                openKeyCursor(range) {
+                    assert.equal(mode, "readonly");
+                    pending++;
+                    const req = {}, entries = [...keys].filter(range);
+                    const next = () => queueMicrotask(() => {
+                        req.result = entries.length ? { key: entries.shift(), continue: next } : null;
+                        req.onsuccess();
+                        if (!req.result && --pending === 0) tx.oncomplete();
+                    });
+                    next();
+                    return req;
+                },
+                delete(range) {
+                    assert.equal(mode, "readwrite");
+                    if (typeof range === "string") keys.delete(range);
+                    else for (const k of keys) if (range(k)) keys.delete(k);
+                }
+            }) };
+            return tx;
+        } };
+        const req = { result: db };
+        queueMicrotask(() => req.onsuccess());
+        return req;
+    };
+    const probe = webBody(ctx, "mods/WebMods", "jsProbeStoredModFiles");
+    const found = JSON.parse(await new Promise(resolve => probe(resolve)));
+    assert.deepEqual(found.sort(), ["ViaFabricPlus.jar", "ViaFabricPlus.jar.jar", "a.js", "b.mjs", "c.zip"]);
+    keys.add(path);
+    webBody(ctx, "WebSaves", "deleteStoredPath")("minecraft_web263", path);
+    await Promise.resolve();
+    assert.deepEqual([...keys], kept);
+
+    const file = "ViaFabricPlus.jar", sibling = "other.jar";
+    const site = ctx.__minecraftEngineSite = { mode: "engine", asked: { [file]: true, [sibling]: true },
+        files: { [file]: true }, failedMods: { [file]: { detail: "startup failed" } }, set: { [file]: false } };
+    ss.setItem(recoveryKey, JSON.stringify({ originFiles: [file] }));
+    ls.setItem(recoveryKey + ".fb", JSON.stringify({ failedMods: site.failedMods }));
+    const names = webBody(ctx, "mods/WebMods", "jsEngineModFiles");
+    const failure = webBody(ctx, "mods/WebMods", "jsEngineFailure");
+    assert.deepEqual(JSON.parse(names()), [file, sibling]);
+    assert.equal(failure(file), "startup failed");
+    webBody(ctx, "mods/WebMods", "jsForgetEngineFile")(file);
+    assert.deepEqual(JSON.parse(names()), [sibling]);
+    assert.equal(failure(file), "");
+    assert.equal(site.set[file], undefined);
+    assert.equal(ss.getItem(recoveryKey), null);
+    assert.equal(ls.getItem(recoveryKey + ".fb"), null);
+});
 
 test("in-place vanilla recovery clears both session storage and the local fallback independently", () => {
     const { ss, ls, fail } = recoveryFixture();

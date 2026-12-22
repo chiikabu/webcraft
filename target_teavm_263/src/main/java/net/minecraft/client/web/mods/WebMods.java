@@ -600,6 +600,7 @@ public final class WebMods {
 		Map<String, byte[]> preloaded = new HashMap<>();
 		try {
 			scanStorage(preloaded);
+			probeStoredModFiles();
 			activateEnabledMods(false, preloaded);
 		} finally {
 			preloaded.clear();
@@ -2646,7 +2647,7 @@ public final class WebMods {
 
 	/** Returns true when a mod file/metadata matches a distant-terrain LOD mod backed by native {@link WebLodEngine}. */
 	public static boolean isNativeLodInfo(final String filename, final ModJarInspector.ModInfo info) {
-		if (info == null) {
+		if (info == null || info.kind == ModJarInspector.ModKind.INVALID) {
 			return false;
 		}
 		String id = info.id != null ? info.id.toLowerCase(Locale.ROOT) : "";
@@ -4169,13 +4170,11 @@ public final class WebMods {
 		List<InstalledMod> toRemove = new ArrayList<>();
 		Set<String> seenFiles = new LinkedHashSet<>();
 		for (String f : filenames) {
-			if (f == null || f.isEmpty() || !seenFiles.add(f)) {
+			if (!storedModFilename(f) || !seenFiles.add(f)) {
 				continue;
 			}
 			InstalledMod m = mods.get(f);
-			if (m != null) {
-				toRemove.add(m);
-			}
+			toRemove.add(m != null ? m : unreadableMod(f, STORED_MOD_ERROR));
 		}
 		if (toRemove.isEmpty()) {
 			return 0;
@@ -4193,22 +4192,20 @@ public final class WebMods {
 				String fn = mod.file;
 				String modId = mod.info != null && mod.info.id != null ? mod.info.id : "";
 				mods.remove(fn);
-				pendingJvmLoads.remove(fn);
-				batchDeferredJvmMods.remove(fn);
-				disabledFiles.remove(fn);
+				deleteModFile(fn);
 				removedFiles.add(fn);
 				if (!modId.isEmpty()) {
 					removedModIds.add(modId);
 				}
 
-				if (mod.info != null && mod.info.isJavaScript()) {
+				if ((mod.info != null && mod.info.isJavaScript()) || runningJsFiles.contains(fn)) {
 					jsUnloadModQuiet(fn);
 					mod.jsRunning = false;
 					runningJsFiles.remove(fn);
 					anyRuntimeChanged = true;
 				}
 				boolean nativeLod = isNativeLodMod(mod);
-				if (mod.canRunViaTranslator() || nativeLod) {
+				if (mod.canRunViaTranslator() || nativeLod || runningJvmFiles.contains(fn)) {
 					if (nativeLod) {
 						anyNativeLodRemoved = true;
 					} else {
@@ -4241,7 +4238,6 @@ public final class WebMods {
 					new File(DATAPACKS_DIR + "/" + mod.extractedDataPack).delete();
 					mod.extractedDataPack = null;
 				}
-				new File(DIR + "/" + fn).delete();
 			}
 
 			if (!jvmKeysToUnload.isEmpty()) {
@@ -4832,30 +4828,53 @@ public final class WebMods {
 	}
 
 	/** Delete a stored mod and clean up live JS listeners, extracted packs, and staged Fabric builds. */
-	public static void remove(final String filename) {
-		InstalledMod mod = mods.remove(filename);
+	private static void deleteModFile(final String filename) {
 		pendingJvmLoads.remove(filename);
 		batchDeferredJvmMods.remove(filename);
-		boolean wasFabric = mod != null && mod.isFabricBakeable();
-		String modId = mod != null ? mod.info.id : "";
+		disabledFiles.remove(filename);
+		probedModFiles.remove(filename);
+		removalRevision++;
+		String path = DIR + "/" + filename;
+		new File(path).delete();
+		WebSaves.deleteIndexedDbPath(path);
+		if (jsForgetEngineFile(filename)) {
+			removedRunningEngineMod = true;
+		}
+		engineAskedCache = null;
+		engineNeedsReloadAtMs = 0L;
+	}
+
+	public static void remove(final String filename) {
+		if (!storedModFilename(filename)) {
+			return;
+		}
+		if (!scanned) {
+			loadPersistedState();
+			scanStorage();
+		}
+		InstalledMod mod = mods.get(filename);
+		if (mod == null || mod.info.kind == ModJarInspector.ModKind.INVALID) {
+			removeBatch(Collections.singletonList(filename));
+			return;
+		}
+		mods.remove(filename);
+		deleteModFile(filename);
+		boolean wasFabric = mod.isFabricBakeable();
+		String modId = mod.info.id;
 		boolean syncBuilder = wasFabric && (isBuilderConnected() || isModInBootedProfile(filename, modId));
-		if (mod != null) {
-			boolean wasNativeLod = isNativeLodMod(mod);
-			unloadModRuntime(mod, true);
-			if (wasNativeLod) {
-				lodExplicitlySetByUser = false;
-			}
+		boolean wasNativeLod = isNativeLodMod(mod);
+		unloadModRuntime(mod, true);
+		if (wasNativeLod) {
+			lodExplicitlySetByUser = false;
 		}
 		syncLodAutoEnable();
 		syncHasJavaModsFlag();
 		List<String> forgetIds = new ArrayList<>();
 		List<String> forgetFiles = new ArrayList<>();
 		if (modId != null && !modId.isEmpty()) forgetIds.add(modId);
-		if (filename != null && !filename.isEmpty()) forgetFiles.add(filename);
+		forgetFiles.add(filename);
 		pruneEmptyModpacks(forgetIds, forgetFiles);
 		ModrinthClient.forgetInstalledBatch(forgetIds, forgetFiles);
-		disabledFiles.remove(filename);
-		new File(DIR + "/" + filename).delete();
 		if (batchDepth > 0) {
 			batchPersistDirty = true;
 			batchSavesDirty = true;
@@ -5050,6 +5069,8 @@ public final class WebMods {
 	private static long engineOpenDeadlineMs;
 	private static long engineNeedsReloadAtMs;
 	private static boolean engineNeedsReloadCached;
+	// Once removed from the engine's file lists, a live mod still needs a reload to stop.
+	private static boolean removedRunningEngineMod;
 
 	/** True on a site whose engine runs Java mods together with the game: they start with the page and stop with it. */
 	public static boolean engineAvailable() {
@@ -5092,6 +5113,7 @@ public final class WebMods {
 		if (!jsEngineAvailable()) {
 			return false;
 		}
+		if (removedRunningEngineMod) return true;
 		if (!scanned) {
 			loadPersistedState();
 			scanStorage();
@@ -5133,6 +5155,7 @@ public final class WebMods {
 		if (!jsEngineAvailable()) {
 			return false;
 		}
+		if (removedRunningEngineMod) return true;
 		if (!scanned) {
 			loadPersistedState();
 			scanStorage();
@@ -5955,6 +5978,71 @@ public final class WebMods {
 		}
 	}
 
+	private static final String STORED_MOD_ERROR = "Failed to initialize (stored in browser storage)";
+	private static final Set<String> probedModFiles = new LinkedHashSet<>();
+	private static int removalRevision;
+
+	private static boolean storedModFilename(final String name) {
+		return name != null && name.indexOf('/') < 0 && name.indexOf('\\') < 0
+			&& name.indexOf('\u0000') < 0 && name.indexOf('\u0001') < 0
+			&& !ModJarInspector.looksLikeModpackFilename(name)
+			&& (ModJarInspector.looksLikeModFilename(name) || name.toLowerCase(Locale.ROOT).endsWith(".zip"));
+	}
+
+	private static void markFailed(final InstalledMod mod, final String reason) {
+		mod.jvmRuntimeStatus = "error";
+		mod.runtimeError = mod.jvmRuntimeReason = mod.jvmSummary = reason;
+	}
+
+	private static InstalledMod unreadableMod(final String name, final String reason) {
+		ModJarInspector.ModInfo info = new ModJarInspector.ModInfo(name, ModJarInspector.ModKind.INVALID,
+			"", name, "", "", "", "invalid", "", 0, 0, 0, 0, false, false, Collections.emptyList(), reason);
+		InstalledMod mod = new InstalledMod(name, info, 0, false);
+		markFailed(mod, reason);
+		return mod;
+	}
+
+	private static boolean reconcileStoredMod(final String name) {
+		if (!storedModFilename(name)) return false;
+		InstalledMod mod = mods.get(name);
+		String failure = jsEngineFailure(name);
+		if (mod == null) {
+			mods.put(name, unreadableMod(name, failure.isEmpty() ? STORED_MOD_ERROR : failure));
+			return true;
+		}
+		if (!failure.isEmpty() && !failure.equals(mod.runtimeError)) {
+			markFailed(mod, failure);
+			return true;
+		}
+		return false;
+	}
+
+	/** Only enumerate keys. A large mod can have dozens of pieces and no unsplit key. */
+	public static void probeStoredModFiles() {
+		int revision = removalRevision;
+		jsProbeStoredModFiles(json -> {
+			Runnable apply = () -> {
+				// A read transaction started before a deletion can still see the old pieces.
+				if (revision != removalRevision) {
+					probeStoredModFiles();
+					return;
+				}
+				boolean changed = false;
+				probedModFiles.clear();
+				for (String name : parseJsonStringList(json)) {
+					if (storedModFilename(name)) {
+						probedModFiles.add(name);
+						changed |= reconcileStoredMod(name);
+					}
+				}
+				if (changed) notifyChanged();
+			};
+			Minecraft mc = Minecraft.getInstance();
+			if (mc != null) mc.execute(apply);
+			else apply.run();
+		});
+	}
+
 	private static void scanStorage() {
 		scanStorage(null);
 	}
@@ -5970,25 +6058,22 @@ public final class WebMods {
 		WebSaves.mkdirs(DIR);
 		File dir = new File(DIR);
 		String[] names = dir.list();
-		if (names == null) {
-			return;
-		}
 		try {
-			for (String name : names) {
-				if (name.equals("state.txt") || name.equals("modpacks.json") || name.equals("datapacks")) {
+			for (String name : names != null ? names : new String[0]) {
+				if (!storedModFilename(name)) continue;
+				byte[] bytes;
+				ModJarInspector.ModInfo info;
+				try {
+					bytes = WebSaves.readFile(DIR + "/" + name);
+					if (bytes == null || bytes.length == 0) {
+						mods.put(name, unreadableMod(name, "Mod file is empty or could not be read"));
+						continue;
+					}
+					info = ModJarInspector.inspect(name, bytes);
+				} catch (Throwable t) {
+					mods.put(name, unreadableMod(name, "Could not read mod file: " + t));
 					continue;
 				}
-				if (ModJarInspector.looksLikeModpackFilename(name)) {
-					continue;
-				}
-				if (!ModJarInspector.looksLikeModFilename(name) && !name.toLowerCase(Locale.ROOT).endsWith(".zip")) {
-					continue;
-				}
-				byte[] bytes = WebSaves.readFile(DIR + "/" + name);
-				if (bytes == null) {
-					continue;
-				}
-				ModJarInspector.ModInfo info = ModJarInspector.inspect(name, bytes);
 				boolean nativeLod = isNativeLodInfo(name, info);
 				boolean enabled = (info.canRunInBrowser() || isJvmTranslatableKind(info.kind) || nativeLod)
 					&& !disabledFiles.contains(name);
@@ -6000,6 +6085,9 @@ public final class WebMods {
 					}
 				}
 				InstalledMod mod = new InstalledMod(name, info, bytes.length, enabled);
+				if (info.kind == ModJarInspector.ModKind.INVALID) {
+					markFailed(mod, info.compatibilitySummary.isEmpty() ? "Invalid mod file" : info.compatibilitySummary);
+				}
 				String rpName = resourcePackFileName(name);
 				String legacyRpName = legacyResourcePackFileName(name);
 				File rpFile = new File(RESOURCEPACKS_DIR + "/" + rpName);
@@ -6041,6 +6129,8 @@ public final class WebMods {
 					enabledBytesOut.put(name, bytes);
 				}
 			}
+			for (String name : parseJsonStringList(jsEngineModFiles())) reconcileStoredMod(name);
+			for (String name : probedModFiles) reconcileStoredMod(name);
 			syncHasJavaModsFlag();
 			adoptEngineSession();
 		} finally {
@@ -6271,9 +6361,15 @@ public final class WebMods {
 		mod.runtimeError = "";
 	}
 
-	private static void pullJvmDiagnostics(final InstalledMod mod) {
+	/** Returns true when boot recovery already recorded a failure for this file. */
+	private static boolean pullJvmDiagnostics(final InstalledMod mod) {
 		if (mod == null) {
-			return;
+			return false;
+		}
+		String failure = jsEngineFailure(mod.file);
+		if (!failure.isEmpty()) {
+			markFailed(mod, failure);
+			return true;
 		}
 		String modId = mod.info != null && mod.info.id != null ? mod.info.id : "";
 		jsSyncJvmReportCache(mod.file, modId);
@@ -6299,6 +6395,7 @@ public final class WebMods {
 		} else if (mod.jvmTranslated && mod.jvmSummary.isEmpty()) {
 			mod.jvmSummary = formatJvmFallbackSummary(mod);
 		}
+		return false;
 	}
 
 	private static void applyJavaModLoadStatus(final InstalledMod mod, final byte[] bytes, final boolean fromToggle) {
@@ -6442,7 +6539,11 @@ public final class WebMods {
 	}
 
 	private static void applySingleJvmLoadResult(final InstalledMod mod, final boolean ok) {
-		pullJvmDiagnostics(mod);
+		if (pullJvmDiagnostics(mod)) {
+			mod.jvmTranslated = false;
+			runningJvmFiles.remove(mod.file);
+			return;
+		}
 		String summary = jsJvmReportSummary(mod.file);
 		String err = jsJvmReportError(mod.file);
 		if ("restart".equals(mod.jvmRuntimeStatus)) {
@@ -8768,6 +8869,71 @@ public final class WebMods {
 		+ "var s = typeof window !== 'undefined' && window.__minecraftEngineParts ? window.__minecraftEngineSite : null;"
 		+ "return s && s.detail ? String(s.detail) : '';")
 	private static native String jsEngineDetail();
+
+	@JSBody(script = ""
+		+ "var s = typeof window !== 'undefined' && window.__minecraftEngineSite;"
+		+ "if (!s) { return '[]'; }"
+		+ "var names = Object.create(null);"
+		+ "[s.asked, s.files, s.failedMods].forEach(function(map) {"
+		+ "  Object.keys(map || {}).forEach(function(file) { names[file] = true; });"
+		+ "});"
+		+ "return JSON.stringify(Object.keys(names));")
+	private static native String jsEngineModFiles();
+
+	@JSBody(params = {"file"}, script = ""
+		+ "var s = typeof window !== 'undefined' && window.__minecraftEngineSite;"
+		+ "var f = s && s.failedMods && s.failedMods[file];"
+		+ "if (!f) { return ''; }"
+		+ "return String((typeof f === 'string' ? f : f.detail || f.message) || 'Failed to initialize');")
+	private static native String jsEngineFailure(String file);
+
+	@JSBody(params = {"done"}, script = ""
+		+ "try {"
+		+ "  var rq = globalThis.indexedDB.open('minecraft_web263');"
+		+ "  rq.onupgradeneeded = function() { rq.transaction.abort(); };"
+		+ "  rq.onsuccess = function() {"
+		+ "    var db = rq.result;"
+		+ "    try {"
+		+ "      var tx = db.transaction('files', 'readonly'), os = tx.objectStore('files');"
+		+ "      var names = Object.create(null);"
+		+ "      var scan = function(marker) {"
+		+ "        var prefix = marker + '/config/mods/';"
+		+ "        var range = IDBKeyRange.bound(prefix, marker + '/config/mods0', false, true);"
+		+ "        var cur = os.openKeyCursor(range);"
+		+ "        cur.onsuccess = function() {"
+		+ "          var c = cur.result; if (!c) { return; }"
+		+ "          var name = String(c.key).slice(prefix.length);"
+		+ "          if (marker) { name = name.split(marker)[0]; }"
+		+ "          if (name.indexOf('/') < 0 && /\\.(jar|m?js|zip)$/i.test(name)) { names[name] = true; }"
+		+ "          c.continue();"
+		+ "        };"
+		+ "      };"
+		+ "      scan(''); scan('\\u0001');"
+		+ "      tx.oncomplete = function() { done(JSON.stringify(Object.keys(names))); };"
+		+ "    } catch (e) { console.warn('[webmods] Could not list stored mods', e); }"
+		+ "    finally { db.close(); }"
+		+ "  };"
+		+ "} catch (e) {}")
+	private static native void jsProbeStoredModFiles(OneStringAction done);
+
+	@JSBody(params = {"file"}, script = ""
+		+ "var s = typeof window !== 'undefined' && window.__minecraftEngineSite;"
+		+ "var running = !!(s && s.mode === 'engine' && s.runs && s.runs[file]);"
+		+ "if (s) {"
+		+ "  [s.asked, s.files, s.failedMods, s.set, s.runs].forEach(function(map) { if (map) { delete map[file]; } });"
+		+ "}"
+		+ "if (globalThis.__eaglerJvmReports) { delete globalThis.__eaglerJvmReports[file]; }"
+		+ "var clear = function(store, key) {"
+		+ "  var raw = store.getItem(key);"
+		+ "  if (!raw) { return; }"
+		+ "  if (raw.indexOf(JSON.stringify(file)) >= 0) { store.removeItem(key); return; }"
+		+ "  var held = JSON.parse(raw).held;"
+		+ "  if (typeof held === 'string' && held.indexOf(file) >= 0) { store.removeItem(key); }"
+		+ "};"
+		+ "try { clear(globalThis.sessionStorage, 'minecraft.webmods.session'); } catch (e) {}"
+		+ "try { clear(globalThis.localStorage, 'minecraft.webmods.session.fb'); } catch (e) {}"
+		+ "return running;")
+	private static native boolean jsForgetEngineFile(String file);
 
 	/** The mod files this page start was to run, one a line; none while the mods are held back. */
 	@JSBody(script = ""

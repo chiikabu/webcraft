@@ -174,6 +174,22 @@ public final class WebProfile {
 		return customPng != null;
 	}
 
+	static @Nullable String customSkinPng() {
+		return customPng;
+	}
+
+	static void restoreCustomSkin(@Nullable final String dataUrl) {
+		if (dataUrl == null || dataUrl.isEmpty()) {
+			clearCustomSkin();
+			return;
+		}
+		customPng = dataUrl;
+		set(KEY_PNG, dataUrl);
+		customSkinPng = null;
+		customSkin = null;
+		applySkin();
+	}
+
 	public static int defaultSkinCount() {
 		return DefaultPlayerSkin.CHARACTERS.length;
 	}
@@ -402,7 +418,7 @@ public final class WebProfile {
 		}
 	}
 
-	private static byte[] decodeDataUrl(final String dataUrl) {
+	static byte[] decodeDataUrl(final String dataUrl) {
 		int comma = dataUrl.indexOf(',');
 		return Base64.getDecoder().decode(comma < 0 ? dataUrl : dataUrl.substring(comma + 1));
 	}

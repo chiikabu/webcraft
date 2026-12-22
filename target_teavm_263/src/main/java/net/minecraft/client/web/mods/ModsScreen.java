@@ -837,6 +837,7 @@ public class ModsScreen extends Screen {
 		super.added();
 		this.resolvingDependencies = WebMods.resolvingDependencies();
 		WebMods.setOnChanged(this.liveListener);
+		WebMods.probeStoredModFiles();
 		WebMods.probeBuilderIfNeeded();
 		WebMods.refreshJvmDiagnostics();
 		this.updateTabLabels();
@@ -1688,17 +1689,16 @@ public class ModsScreen extends Screen {
 	}
 
 	private static @Nullable String realModError(final WebMods.InstalledMod mod) {
-		if (mod == null || isLodBacked(mod)) {
+		if (mod == null) {
 			return null;
 		}
-		if (!mod.runtimeError.isEmpty() && !mod.jvmTranslated) {
+		if (!mod.runtimeError.isEmpty()) {
 			return mod.runtimeError;
 		}
-		String buildErr = WebMods.modBuildError(mod.file);
-		if (!buildErr.isEmpty() && !mod.jvmTranslated) {
-			return buildErr;
+		if (mod.info.kind == ModJarInspector.ModKind.INVALID) {
+			return mod.info.compatibilitySummary.isEmpty() ? "Invalid or unreadable mod file" : mod.info.compatibilitySummary;
 		}
-		if (mod.jvmTranslated && "error".equals(mod.jvmRuntimeStatus)) {
+		if ("error".equals(mod.jvmRuntimeStatus)) {
 			if (!mod.jvmRuntimeReason.isEmpty()) {
 				return mod.jvmRuntimeReason;
 			}
@@ -1707,7 +1707,9 @@ public class ModsScreen extends Screen {
 			}
 			return "Failed to initialize";
 		}
-		return null;
+		if (isLodBacked(mod) || mod.jvmTranslated) return null;
+		String buildErr = WebMods.modBuildError(mod.file);
+		return buildErr.isEmpty() ? null : buildErr;
 	}
 
 	// Lazily extract at most 1 mod icon per tick so opening ModsScreen never hitches
@@ -2250,6 +2252,10 @@ public class ModsScreen extends Screen {
 			if (mod.info.author.toLowerCase(Locale.ROOT).contains(q)) {
 				return true;
 			}
+			String err = realModError(mod);
+			if (err != null && ("error".contains(q) || "failed".contains(q) || err.toLowerCase(Locale.ROOT).contains(q))) {
+				return true;
+			}
 			return mod.info.description.toLowerCase(Locale.ROOT).contains(q);
 		}
 
@@ -2358,12 +2364,12 @@ public class ModsScreen extends Screen {
 				if (pendingDel) {
 					stateLabel = "Pending Removal";
 					stateColor = COLOR_ERROR;
+				} else if (errMsg != null) {
+					stateLabel = "Error";
+					stateColor = COLOR_ERROR;
 				} else if (!this.mod.isToggleable()) {
 					stateLabel = "Unsupported";
 					stateColor = COLOR_MUTED;
-				} else if (errMsg != null && effEnabled) {
-					stateLabel = "Error";
-					stateColor = COLOR_ERROR;
 				} else if (engineNote == WebMods.ENGINE_ROW_ASIDE) {
 					stateLabel = "Not used";
 					stateColor = COLOR_MUTED;
@@ -2410,12 +2416,12 @@ public class ModsScreen extends Screen {
 				}
 
 				// Line 2: Clean 1-line summary (or pending removal notice / concise error)
-				String engineText = errMsg != null && effEnabled ? null : WebMods.engineRowText(this.mod, engineNote);
+				String engineText = errMsg != null ? null : WebMods.engineRowText(this.mod, engineNote);
 				String summary = pendingDel
 					? "Pending removal - click Done to apply, or Undo Remove"
 					: (engineText != null ? engineText : buildRowSummary(this.mod, errMsg));
 				if (!summary.isEmpty()) {
-					int subColor = pendingDel ? 0xFFFFAAAA : ((errMsg != null && effEnabled) ? COLOR_ERROR
+					int subColor = pendingDel ? 0xFFFFAAAA : (errMsg != null ? COLOR_ERROR
 						: (engineText != null && engineNote != WebMods.ENGINE_ROW_ASIDE ? COLOR_AMBER : COLOR_MUTED));
 					graphics.text(ModsScreen.this.font, ModsScreen.this.fitText(summary, textW), textX, y + 17, subColor);
 				}
@@ -2560,7 +2566,7 @@ public class ModsScreen extends Screen {
 		}
 
 		private String buildRowSummary(final WebMods.InstalledMod mod, final @Nullable String errMsg) {
-			if (errMsg != null && ModsScreen.this.isEffectiveEnabled(mod)) {
+			if (errMsg != null) {
 				return errMsg;
 			}
 			ModJarInspector.ModInfo info = mod.info;

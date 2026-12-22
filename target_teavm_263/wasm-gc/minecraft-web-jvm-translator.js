@@ -50630,6 +50630,10 @@ function materializePendingClass(internalName){
 const buf=pendingClassBuffers.get(internalName);
 if(!buf)return undefined;
 pendingClassBuffers.delete(internalName);
+if(rt._modLoader&&buf.modId&&buf.modId!==MIXIN_LIB){
+return withEngineMod(rt,buf.modId,()=>definePendingClass(internalName,buf));}
+return definePendingClass(internalName,buf);}
+function definePendingClass(internalName,buf){
 let rawBytes=materializeLazyBuffer(buf);
 if(!rawBytes||rawBytes.length<10||rawBytes[0]!==0xCA||rawBytes[1]!==0xFE||rawBytes[2]!==0xBA||rawBytes[3]!==0xBE){
 return undefined;}
@@ -52428,6 +52432,9 @@ if(cls.initState===2){
 // run before a translated subclass can register any static state.
 if(cls._eng!==undefined)this._engine.initialize(cls);
 return;}
+const owner=cls._ownerModId;
+if(this._modLoader&&owner&&owner!==MIXIN_LIB&&owner!==this.currentModId){
+return withEngineMod(this,owner,()=>this._ensureInitialized(cls));}
 if(cls.initState===3){
 const ncdf=this.makeException(_JL+"NoClassDefFoundError","Could not initialize class "+String(cls.name||"").replace(/\//g,"."));
 ncdf.cause=cls.initError||null;
@@ -52609,6 +52616,23 @@ return null;},
 isMixinFieldInitializer(method){
 return isMixinFieldInitializer(method);},
 compileMethod(cls,method){
+// Sponge calls these methods from its own bytecode, including after addConfig
+// returns. Wrap the compiled entry so cached and reflective calls agree.
+if(this._modLoader&&method&&MIXIN_PLUGIN_METHODS.has(method.name)){
+const owners=this._mixinPluginOwners;
+const pluginId=owners&&owners.get(cls.name)||
+(cls.interfaces&&cls.interfaces.includes(MIXIN_PLUGIN_INTERFACE)&&cls._ownerModId);
+// A plugin can inherit a hook from a base class common to several mods.
+if(pluginId||owners&&method.name!=="<init>"&&!(method.accessFlags&ACC_STATIC)){
+const body=this._compileMethodBody(cls,method);
+const call=function(r,args){
+const id=owners&&args[0]&&owners.get(args[0].__cls)||pluginId;
+return id?withEngineMod(r,id,()=>body(r,args)):body(r,args);};
+call.__isCompiled=true;
+if(body.__jvmRetCode!==undefined)call.__jvmRetCode=body.__jvmRetCode;
+return call;}}
+return this._compileMethodBody(cls,method);},
+_compileMethodBody(cls,method){
 if(this._engine!==null){
 const es=cls._eng!==undefined?this._engine.compile(cls,method):this._engine.given(cls,method);
 if(es!==null)return es;}
@@ -79263,6 +79287,21 @@ stats(){return{classes:defs.filter(function(c){return c!==undefined;}).length,ma
 // The genuine Mixin library, run on the class files of the game and of the mods. Methods it changes in a class of the
 // game move from the engine to JavaScript; all others stay with the engine.
 const MIXIN_NS="net/minecraft/client/web/mixin/",MIXIN_LIB="mixinrt";
+const MIXIN_PLUGIN_INTERFACE="org/spongepowered/asm/mixin/extensibility/IMixinConfigPlugin";
+const MIXIN_PLUGIN_METHODS=new Set(["<init>","onLoad","getRefMapperConfig","shouldApplyMixin","getMixins","acceptTargets","preApply","postApply"]);
+function withEngineMod(rt,id,run){
+const prev=rt.currentModId;
+rt.currentModId=id;
+try{return run();}
+catch(x){
+if(x&&typeof x==="object"&&!x.__bgYield&&!x.__jvmStepLimit&&!x._culpritModId){
+const culprit=extractErrorCulpritModId(x)||id;
+try{x._culpritModId=culprit;}catch(_frozen){}
+const detail=formatErrorShort(x);
+if(!isSecondaryInitError(detail)||!globalScope.__minecraftLastModCulprit){
+globalScope.__minecraftLastModCulprit={modId:culprit,userModId:culprit,detail,ts:Date.now()};}}
+throw x;
+}finally{rt.currentModId=prev;}}
 const MIXIN_FOREIGN=["org/spongepowered/","com/llamalad7/mixinextras/","org/objectweb/asm/"];
 let MIXIN_PACK;
 /** The library's classes: bytes the page set, or the file beside the page. */
@@ -80856,7 +80895,13 @@ const c=o.configs[i];
 if(seen.has(c.name)){o.say("Mixin config "+c.name+" of "+c.mod.id+" is already taken by "+modOf.get(c.name));continue;}
 seen.add(c.name);
 modOf.set(c.name,c.mod.id);
-try{java("addConfig","(Ljava/lang/String;Ljava/lang/String;I)V",[c.name,c.mod.id,c.level]);}catch(x){
+try{
+const cfg=readMixinConfig(c);
+if(cfg&&typeof cfg.plugin==="string"&&cfg.plugin.trim()){
+if(!rt._mixinPluginOwners)rt._mixinPluginOwners=new Map();
+rt._mixinPluginOwners.set(cfg.plugin.trim().replace(/\./g,"/"),c.mod.id);}
+}catch(_e){/* Sponge also accepts configs outside the JSON subset. */}
+try{withEngineMod(rt,c.mod.id,()=>java("addConfig","(Ljava/lang/String;Ljava/lang/String;I)V",[c.name,c.mod.id,c.level]));}catch(x){
 configErrors++;
 c.mod.errors.push("Mixin config "+c.name+": "+reasonOf(x));
 o.say("Mixin config "+c.name+" of "+c.mod.id+" cannot be read",x);}}
@@ -82045,25 +82090,23 @@ return m===undefined?undefined:listFiles(m,path,deep);}};
 // ---- Entrypoints.
 /** Runs one kind of entrypoint of every mod, in order: (stage, interface, method). */
 function invoke(key,type,method){
-const list=entries(key).slice(),prev=rt.currentModId;
+const list=entries(key).slice();
 let n=0;
 for(let i=0;i<list.length;i++){
 const e=list[i],m=byId.get(e.modId);
-rt.currentModId=e.modId;
-try{
+try{withEngineMod(rt,e.modId,()=>{
 const o=instance(e,type);
 rt.invokeInterface(o,type,method,"()V",_EA);
 n++;
-if(m)m.ran.push(key+":"+e.spec);
+if(m)m.ran.push(key+":"+e.spec);});
 }catch(x){
-failed(e.modId,"Entrypoint "+key+":"+e.spec,x);
-}finally{rt.currentModId=prev;}}
+failed(e.modId,"Entrypoint "+key+":"+e.spec,x);}}
 return n;}
 /** The object of an entrypoint; asking again for the same one gives the same object. */
 function instance(e,type){
 const made=e._made||(e._made=new Map());
 let o=made.get(type);
-if(o===undefined)made.set(type,o=create(e,type));
+if(o===undefined)made.set(type,o=withEngineMod(rt,e.modId,()=>create(e,type)));
 return o;}
 const FLA="net/fabricmc/loader/api/";
 const badEntry=function(text){return rt.makeException(FLA+"LanguageAdapterException",text);};
@@ -82159,7 +82202,7 @@ const loaderMethods={...queries,
 const k=String(key),t=type?type._internalName:null;
 let bad=null;
 for(const e of entries(k)){
-try{rt.invokeInterface(f,_CON,"accept","(Ljava/lang/Object;)V",[entryOf(k,e,t)]);}catch(x){
+try{withEngineMod(rt,e.modId,()=>rt.invokeInterface(f,_CON,"accept","(Ljava/lang/Object;)V",[entryOf(k,e,t)]));}catch(x){
 const j=rt.wrapException(x);
 if(bad!==null)rt.invokeVirtual(bad,"addSuppressed","(Ljava/lang/Throwable;)V",[j]);
 else{bad=rt.makeException(_JL+"RuntimeException","Could not execute entrypoint stage '"+k+"' due to errors, provided by '"+e.modId+"' at '"+e.spec+"'!");bad.cause=j;}}}
@@ -82195,12 +82238,12 @@ return rt.getStatic(cn,name,f.descriptor);}
 if(defs.length===0)throw badEntry("Could not find "+e.spec+"!");
 if(defs.length>1)throw badEntry("Found multiple method entries of name "+e.spec+"!");
 const md=defs[0],isStatic=(md.accessFlags&ACC_STATIC)!==0,self=isStatic?null:rt.newInstance(cn,_EA);
-return handle(type,md,cn,self);}
+return handle(type,md,cn,self,e.modId);}
 // The loader's own entrypoint interfaces have no class file here; their one method each:
 const ENTRY_METHODS={"net/fabricmc/api/ModInitializer":"onInitialize","net/fabricmc/api/ClientModInitializer":"onInitializeClient",
 "net/fabricmc/api/DedicatedServerModInitializer":"onInitializeServer","net/fabricmc/loader/api/entrypoint/PreLaunchEntrypoint":"onPreLaunch"};
 /** An object of a one-method interface that calls the method an entrypoint names. */
-function handle(type,md,cn,self){
+function handle(type,md,cn,self,modId){
 const i=rt._resolveClassNoInit(type);
 let sam=null;
 for(const u of [i].concat((i.interfaces||[]).map(function(n){return rt._resolveClassNoInit(n);})))
@@ -82212,8 +82255,7 @@ if(samName===null)throw badEntry("Cannot tell which method of "+type.replace(/\/
 const take=parseMethodDescriptor(md.descriptor).params.length;
 const call=function(...a){
 a.length=take;
-const v=self===null?rt.invokeStatic(cn,md.name,md.descriptor,a):rt.invokeVirtual(self,md.name,md.descriptor,a);
-return v;};
+return withEngineMod(rt,modId,()=>self===null?rt.invokeStatic(cn,md.name,md.descriptor,a):rt.invokeVirtual(self,md.name,md.descriptor,a));};
 const map=Object.create(null);
 map[samName]=true;
 map[samName+samDesc]=true;
@@ -82225,11 +82267,8 @@ const l=m.json.languageAdapters;
 if(!l||typeof l!=="object")continue;
 for(const name of _OK(l)){
 if(name==="default"||adapters.has(name)){problem(m,"Loading language adapter","Duplicate language adapter key: "+name);continue;}
-const prev=rt.currentModId;
-rt.currentModId=m.id;
-try{adapters.set(name,rt.newInstance(String(l[name]).replace(/\./g,"/"),_EA));}
-catch(x){failed(m.id,"Language adapter "+name,x);}
-finally{rt.currentModId=prev;}}}}
+try{adapters.set(name,withEngineMod(rt,m.id,()=>rt.newInstance(String(l[name]).replace(/\./g,"/"),_EA)));}
+catch(x){failed(m.id,"Language adapter "+name,x);}}}}
 /** Remembers that something of a mod went wrong. */
 function problem(m,where,detail){
 m.errors.push(detail);
@@ -82354,7 +82393,7 @@ function load(jars,options){
 const of=pick(jars,options);
 const defer=rt._deferInvalidate;
 rt._deferInvalidate=true;
-try{for(let i=0;i<mods.length;i++)register(mods[i]);}finally{
+try{for(const m of mods)withEngineMod(rt,m.id,()=>register(m));}finally{
 rt._deferInvalidate=defer;
 rt._invalidateCaches();}
 installApi();
@@ -82582,7 +82621,7 @@ for(let i=0;i<forgeMods.length;i++){
 const m=forgeMods[i],inf=m._forgeInfo||info(m),rec=records.get(m.id)||null;
 batchInfos.push(inf);
 try{
-const res=bridge.initForgeMod(rt,inf,rec,{phase:"construct"});
+const res=withEngineMod(rt,m.id,()=>bridge.initForgeMod(rt,inf,rec,{phase:"construct"}));
 if(res&&_IA(res.entrypointsRun)){for(let ri=0;ri<res.entrypointsRun.length;ri++){m.ran.push(res.entrypointsRun[ri]);n++;}}
 if(res&&_IA(res.errors)){for(let ei=0;ei<res.errors.length;ei++){problem(m,"Forge mod init",res.errors[ei]);}}
 }catch(x){failed(m.id,"Forge mod init",x);}}
@@ -82593,7 +82632,7 @@ if(own)failed(own,"Forge lifecycle init",x);
 else{say("Forge lifecycle batch failed",x);if(opts.onError)opts.onError("Mod loader","Forge lifecycle init",x);}}}}
 return n;}
 if(rt)rt._modFiles=files;
-return{load,plan,lacksFabric,again,failed,start,invoke,instance,mods,byId,aside,configs,problems,tweakClass,files,records,findDirOwner,findDirOwners,get mixins(){return mixins;},get side(){return side;}};}
+return{load,plan,lacksFabric,again,failed,start,invoke,instance,mods,byId,aside,configs,problems,tweakClass,files,classOwner,records,findDirOwner,findDirOwners,get mixins(){return mixins;},get side(){return side;}};}
 /*engine-boot-v1*/
 // Running the game's engine together with mods. The page and its workers do the same:
 //   const m=T.engineMods({side,table,jars})                        the scripts and both class packs are there by then
@@ -85131,18 +85170,43 @@ function identifyModFailureCulprit(site,error,detail,preferLastCulprit){
 const out={filename:null,id:null,name:null,version:""};
 if(!site)return out;
 const askedFiles=_OK(site.asked||{});
-const L=site.engine&&site.engine.runtime&&site.engine.runtime._modLoader;
+const rt=site.engine&&site.engine.runtime,L=rt&&rt._modLoader;
+const mods=L&&_IA(L.mods)?L.mods:[];
 function activeRoot(m){
 for(let p=m;p;p=p.parent){
 if(p.impossible||p.setAside||p.aside)return null;
 if(!p.parent)return p;}
 return null;}
-const resolveModObj=function(modId){
-if(!modId||!L||!L.byId)return null;
-const top=activeRoot(L.byId.get(modId));
-if(!top||top.file==="fabric-api.jar")return null;
+function rootInfo(m){
+const top=activeRoot(m);
+if(!top||!top.file||top.file==="fabric-api.jar")return null;
 if(askedFiles.length>0&&!site.asked[top.file])return null;
-return{filename:top.file,id:top.id||modId,name:(top.json&&top.json.name)||top.id||top.file,version:top.version||""};};
+return{filename:top.file,id:top.id||m.id,name:(top.json&&top.json.name)||top.id||top.file,version:top.version||""};}
+const normalize=id=>String(id).toLowerCase().replace(/[._-]/g,"_");
+function resolveModObj(id){
+if(!id||!L)return null;
+const m=L.byId&&L.byId.get(id);
+return rootInfo(m||mods.find(mod=>normalize(mod.id)===normalize(id)));}
+// Do not materialize pending classes while diagnosing a failed class load.
+function containsFile(dir,file){
+if(!dir)return false;
+const entries=typeof dir.has==="function"?dir:dir.entries;
+return !!(entries&&typeof entries.has==="function"&&entries.has(file));}
+function classOwner(name){
+const cls=rt.classes&&(typeof rt.classes.get==="function"?rt.classes.get(name):rt.classes[name])||
+rt.definedClasses&&Map.prototype.get.call(rt.definedClasses,name);
+const fromClass=cls&&resolveModObj(cls._modId||cls._ownerModId);
+if(fromClass)return fromClass;
+const file=name+".class";
+const owner=L.classOwner&&L.classOwner.get(name)||L.files&&typeof L.files.get==="function"&&L.files.get(file);
+if(owner){
+const found=owner.file?rootInfo(owner):resolveModObj(owner.modId||owner.id||owner);
+if(found)return found;}
+for(const m of mods){
+if(containsFile(m.dir,file)||containsFile(m.jarDir,file)){
+const found=rootInfo(m);
+if(found)return found;}}
+return null;}
 const lastC=globalScope.__minecraftLastModCulprit;
 const lastCFresh=!!(lastC&&(!lastC.ts||(Date.now()-lastC.ts)<30000));
 if(preferLastCulprit&&lastCFresh&&!isSecondaryInitError(lastC.detail)){
@@ -85156,6 +85220,37 @@ const provMod=extractProvidedByModId(error)||extractProvidedByModId(detail);
 if(provMod){
 const r=resolveModObj(provMod);
 if(r)return r;}
+const messages=[];
+for(let cur=error,depth=0;cur&&depth<6;cur=cur.cause||cur.target,depth++){
+messages.push(cur.detailMessage||cur.message||String(cur));
+if(cur.detailMessage&&cur.message)messages.push(cur.message);
+for(const stack of [cur._stackTrace,cur.stack,cur._jvmFrames]){
+if(typeof stack==="string")messages.push(stack);
+else if(_IA(stack))for(const f of stack.slice(0,48)){
+if(f)messages.push(f._className||f.className||f.declaringClass||f._internalName||String(f));}}}
+messages.push(detail||"");
+const trace=messages.join("\n");
+if(L){
+const names=trace.match(/[a-zA-Z_$][\w$]*(?:[./][\w$]+)+/g)||[];
+for(const token of new Set(names)){
+const name=token.replace(/\.class$/,"").replace(/\./g,"/");
+if(/^(java|javax|jdk|sun|net\/minecraft|org\/spongepowered)\//.test(name))continue;
+// A Java frame normally adds one method name after the class.
+const r=classOwner(name)||classOwner(name.slice(0,name.lastIndexOf("/")));
+if(r)return r;}}
+if(trace&&mods.length){
+const low=trace.toLowerCase(),normalized=normalize(low);
+function mentionsId(id){
+if(id.length<4)return false;
+for(let at=normalized.indexOf(id);at>=0;at=normalized.indexOf(id,at+1)){
+if(!/[a-z0-9_-]/.test(low.charAt(at-1))&&!/[a-z0-9_-]/.test(low.charAt(at+id.length)))return true;}
+return false;}
+for(const m of mods){
+if(!m||!m.id||m.id.startsWith("fabric-")||m.id==="fabric-api")continue;
+const id=normalize(m.id);
+if(mentionsId(id)||id.includes("_")&&mentionsId(id.replace(/_/g,""))){
+const r=rootInfo(m);
+if(r)return r;}}}
 if(lastCFresh){
 const r=resolveModObj(lastC.userModId||lastC.modId);
 if(r)return r;}
@@ -85166,21 +85261,6 @@ const rec=recs[i];
 if(!rec||!rec.filename||rec.filename==="fabric-api.jar"||!site.asked[rec.filename]||rec.impossible||rec.setAside)continue;
 if((rec.errors&&rec.errors.length>0)||rec.runtimeStatus==="error"){
 return{filename:rec.filename,id:rec.id||rec.filename,name:rec.name||rec.id||rec.filename,version:rec.version||""};}}}
-if(detail&&L&&_IA(L.mods)){
-const low=String(detail).toLowerCase();
-function mentionsId(id){
-if(id.length<4)return false;
-for(let at=low.indexOf(id);at>=0;at=low.indexOf(id,at+1)){
-if(!/[a-z0-9_-]/.test(low.charAt(at-1))&&!/[a-z0-9_-]/.test(low.charAt(at+id.length)))return true;}
-return false;}
-for(let i=0;i<L.mods.length;i++){
-const m=L.mods[i];
-if(!m||!m.id||m.id.startsWith("fabric-")||m.id==="fabric-api")continue;
-const top=activeRoot(m);
-if(!top||!site.asked[top.file])continue;
-const idLow=String(m.id).toLowerCase();
-if(mentionsId(idLow)||(/[-_]/.test(idLow)&&mentionsId(idLow.replace(/[-_]/g,"")))){
-return{filename:top.file,id:top.id||m.id,name:(top.json&&top.json.name)||top.id||top.file,version:top.version||""};}}}
 if(askedFiles.length===1){
 const onlyFile=askedFiles[0];
 if(L&&_IA(L.mods)&&L.mods.some(function(m){return m&&m.file===onlyFile&&!activeRoot(m);}))return out;
@@ -85399,6 +85479,7 @@ const det=formatErrorShort(x);
 const c=identifyModFailureCulprit(site,x,det,isSecondaryInitError(det));
 if(c&&c.id)modObj=(l&&l.byId&&l.byId.get(c.id))||{id:c.id,name:c.name,version:c.version};
 else{const hm=extractHeldModName(det)||extractProvidedByModId(x)||extractProvidedByModId(det);if(hm)modObj=(l&&l.byId&&l.byId.get(hm))||{id:hm,name:hm};}}
+while(modObj&&modObj.parent)modObj=modObj.parent;
 reportModIssue(side,modObj||{id},where,x);
 if(typeof console!=="undefined"&&console.error)console.error("[mods] "+(modObj&&(modObj.name||modObj.id)||id)+" "+where+": "+formatErrorShort(x));}});
 site.engine=m;

@@ -19,7 +19,16 @@ public final class WebUpdater {
 	private WebUpdater() {
 	}
 
-	@JSBody(script = "var v = window.__webcraftVersion || (window.WebcraftUpdater && window.WebcraftUpdater.currentVersion); return v ? String(v) : '';")
+	@JSBody(script = ""
+		+ "try {"
+		+ "  var v = String(window.__webcraftVersion || '').trim();"
+		+ "  if (!v && window.WebcraftUpdater) { v = String(window.WebcraftUpdater.currentVersion || '').trim(); }"
+		+ "  if (v) { return v; }"
+		+ "  var meta = document.querySelector('meta[name=\"webcraft-version\"]');"
+		+ "  v = meta ? String(meta.content || '').trim() : '';"
+		+ "  if (v) { window.__webcraftVersion = v; }"
+		+ "  return v;"
+		+ "} catch (e) { return ''; }")
 	public static native String currentVersion();
 
 	@JSBody(script = "return !!window.__webcraftUpdateAvailable;")
