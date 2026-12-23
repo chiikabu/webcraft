@@ -1,0 +1,22 @@
+<<<<<<<
+                        case COMPARE:
+                            result = Float.compare(a, b);
+                            break;
+=======
+                        case COMPARE:
+                        case COMPARE_LESS:
+                        case COMPARE_GREATER:
+                            variables[receiver.getIndex()] = op.compareFloating(a, b);
+                            return;
+>>>>>>>
+<<<<<<<
+                        case COMPARE:
+                            result = Double.compare(a, b);
+                            break;
+=======
+                        case COMPARE:
+                        case COMPARE_LESS:
+                        case COMPARE_GREATER:
+                            variables[receiver.getIndex()] = op.compareFloating(a, b);
+                            return;
+>>>>>>>

@@ -1,0 +1,61 @@
+<<<<<<<
+        return expr instanceof BinaryExpr && ((BinaryExpr) expr).getOperation() == BinaryOperation.COMPARE;
+=======
+        return expr instanceof BinaryExpr binary && switch (binary.getOperation()) {
+            case COMPARE, COMPARE_LESS, COMPARE_GREATER -> true;
+            default -> false;
+        };
+>>>>>>>
+<<<<<<<
+            Expr p = a;
+            Expr q = b;
+            boolean invert = false;
+            if (isZero(p)) {
+                Expr tmp = p;
+                p = q;
+                q = tmp;
+                invert = true;
+            }
+            if (isComparison(p) && isZero(q)) {
+=======
+            boolean zeroFirst = isZero(a);
+            Expr p = zeroFirst ? b : a;
+            if (isComparison(p) && (zeroFirst || isZero(b))) {
+>>>>>>>
+<<<<<<<
+                        Expr result = BinaryExpr.binary(expr.getOperation(), comparison.getType(),
+                                comparison.getFirstOperand(), comparison.getSecondOperand());
+                        result.setLocation(comparison.getLocation());
+                        result.setVariableIndex(comparison.getVariableIndex());
+                        if (invert) {
+                            result = ExprOptimizer.invert(result);
+                        }
+=======
+                        // Move zero to the right without changing equality or operand evaluation order.
+                        var op = expr.getOperation();
+                        if (zeroFirst) {
+                            op = switch (op) {
+                                case LESS -> BinaryOperation.GREATER;
+                                case LESS_OR_EQUALS -> BinaryOperation.GREATER_OR_EQUALS;
+                                case GREATER -> BinaryOperation.LESS;
+                                case GREATER_OR_EQUALS -> BinaryOperation.LESS_OR_EQUALS;
+                                default -> op;
+                            };
+                        }
+
+                        // When the branch accepts the JVM's NaN result, negate the opposite ordered test.
+                        var bias = comparison.getOperation();
+                        var ordered = switch (op) {
+                            case LESS -> bias == BinaryOperation.COMPARE_LESS ? BinaryOperation.GREATER_OR_EQUALS : op;
+                            case LESS_OR_EQUALS -> bias == BinaryOperation.COMPARE_LESS ? BinaryOperation.GREATER : op;
+                            case GREATER -> bias == BinaryOperation.COMPARE_GREATER ? BinaryOperation.LESS_OR_EQUALS : op;
+                            case GREATER_OR_EQUALS -> bias == BinaryOperation.COMPARE_GREATER ? BinaryOperation.LESS : op;
+                            default -> op;
+                        };
+                        Expr result = Expr.binary(ordered, comparison.getType(),
+                                comparison.getFirstOperand(), comparison.getSecondOperand(), comparison.getLocation());
+                        if (ordered != op) {
+                            result = Expr.invert(result);
+                        }
+                        result.setVariableIndex(comparison.getVariableIndex());
+>>>>>>>

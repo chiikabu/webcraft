@@ -1,0 +1,15 @@
+<<<<<<<
+    SHIFT_RIGHT_UNSIGNED
+=======
+    SHIFT_RIGHT_UNSIGNED,
+    // JVM xcmpl and xcmpg produce an int even when an operand is unordered.
+    COMPARE_LESS,
+    COMPARE_GREATER;
+
+    public int compareFloating(double a, double b) {
+        if (a == b) {
+            return 0;
+        }
+        return this == COMPARE_LESS ? (a > b ? 1 : -1) : (a < b ? -1 : 1);
+    }
+>>>>>>>

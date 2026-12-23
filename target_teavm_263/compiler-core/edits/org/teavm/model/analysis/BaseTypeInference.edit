@@ -1,0 +1,7 @@
+<<<<<<<
+            if (insn.getOperation() == BinaryOperation.COMPARE) {
+=======
+            if (insn.getOperation() == BinaryOperation.COMPARE
+                    || insn.getOperation() == BinaryOperation.COMPARE_LESS
+                    || insn.getOperation() == BinaryOperation.COMPARE_GREATER) {
+>>>>>>>

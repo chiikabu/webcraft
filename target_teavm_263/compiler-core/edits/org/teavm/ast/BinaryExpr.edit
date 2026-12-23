@@ -1,0 +1,24 @@
+<<<<<<<
+    public BinaryOperation getOperation() {
+=======
+    // All three backends have a +1-on-NaN helper. For an unfused xcmpl use
+    // -cmpg(-a, -b) so each operand is evaluated once, in the original order.
+    public Expr lowerCompareLess() {
+        Expr comparison = binary(BinaryOperation.COMPARE_GREATER, type,
+                negateOperand(firstOperand), negateOperand(secondOperand), getLocation());
+        Expr result = unary(UnaryOperation.NEGATE, OperationType.INT, comparison);
+        result.setLocation(getLocation());
+        return result;
+    }
+
+    private Expr negateOperand(Expr operand) {
+        // A minus before a negative literal (including -0.0) can become a JS/C decrement.
+        if (operand instanceof ConstantExpr literal) {
+            var value = (Number) literal.getValue();
+            return type == OperationType.FLOAT ? constant(-value.floatValue()) : constant(-value.doubleValue());
+        }
+        return unary(UnaryOperation.NEGATE, type, operand);
+    }
+
+    public BinaryOperation getOperation() {
+>>>>>>>

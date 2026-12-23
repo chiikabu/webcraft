@@ -1,0 +1,43 @@
+<<<<<<<
+import org.objectweb.asm.AnnotationVisitor;
+import org.objectweb.asm.Attribute;
+import org.objectweb.asm.Handle;
+import org.objectweb.asm.Label;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
+import org.objectweb.asm.tree.AbstractInsnNode;
+import org.objectweb.asm.tree.InsnList;
+import org.objectweb.asm.tree.LabelNode;
+import org.objectweb.asm.tree.LineNumberNode;
+import org.objectweb.asm.tree.LocalVariableNode;
+import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.TryCatchBlockNode;
+=======
+import org.teavm.asm.AnnotationVisitor;
+import org.teavm.asm.Attribute;
+import org.teavm.asm.Handle;
+import org.teavm.asm.Label;
+import org.teavm.asm.MethodVisitor;
+import org.teavm.asm.Opcodes;
+import org.teavm.asm.Type;
+import org.teavm.asm.tree.AbstractInsnNode;
+import org.teavm.asm.tree.InsnList;
+import org.teavm.asm.tree.LabelNode;
+import org.teavm.asm.tree.LineNumberNode;
+import org.teavm.asm.tree.LocalVariableNode;
+import org.teavm.asm.tree.MethodNode;
+import org.teavm.asm.tree.TryCatchBlockNode;
+>>>>>>>
+<<<<<<<
+                    emitBinary(BinaryOperation.COMPARE, NumericOperandType.FLOAT, a, b, r);
+=======
+                    emitBinary(opcode == Opcodes.FCMPL ? BinaryOperation.COMPARE_LESS : BinaryOperation.COMPARE_GREATER,
+                            NumericOperandType.FLOAT, a, b, r);
+>>>>>>>
+<<<<<<<
+                    emitBinary(BinaryOperation.COMPARE, NumericOperandType.DOUBLE, a, b, r);
+=======
+                    emitBinary(opcode == Opcodes.DCMPL ? BinaryOperation.COMPARE_LESS : BinaryOperation.COMPARE_GREATER,
+                            NumericOperandType.DOUBLE, a, b, r);
+>>>>>>>

@@ -1,0 +1,14 @@
+<<<<<<<
+    public static int compare(float a, float b) {
+        return gt(a, b) ? 1 : lt(a, b) ? -1 : 0;
+=======
+    public static int compare(float a, float b) {
+        return lt(a, b) ? -1 : a == b ? 0 : 1;
+>>>>>>>
+<<<<<<<
+    public static int compare(double a, double b) {
+        return gt(a, b) ? 1 : lt(a, b) ? -1 : 0;
+=======
+    public static int compare(double a, double b) {
+        return lt(a, b) ? -1 : a == b ? 0 : 1;
+>>>>>>>

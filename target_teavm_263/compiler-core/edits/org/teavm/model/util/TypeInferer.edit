@@ -1,0 +1,7 @@
+<<<<<<<
+                case COMPARE:
+=======
+                case COMPARE:
+                case COMPARE_LESS:
+                case COMPARE_GREATER:
+>>>>>>>

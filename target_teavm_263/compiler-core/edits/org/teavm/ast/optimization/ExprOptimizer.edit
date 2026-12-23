@@ -1,0 +1,17 @@
+<<<<<<<
+import org.teavm.ast.Expr;
+=======
+import org.teavm.ast.Expr;
+import org.teavm.ast.OperationType;
+>>>>>>>
+<<<<<<<
+            switch (binary.getOperation()) {
+=======
+            // Ordered floating comparisons are both false on NaN, so keep a logical NOT.
+            if ((binary.getType() == OperationType.FLOAT || binary.getType() == OperationType.DOUBLE)
+                    && binary.getOperation() != BinaryOperation.EQUALS
+                    && binary.getOperation() != BinaryOperation.NOT_EQUALS) {
+                return Expr.invert(expr);
+            }
+            switch (binary.getOperation()) {
+>>>>>>>

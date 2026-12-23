@@ -1,0 +1,11 @@
+<<<<<<<
+                    case "compareTo":
+=======
+                    case "compareLess":
+                        parseBinary(receiver, variable, BinaryOperation.COMPARE_LESS);
+                        break;
+                    case "compareGreater":
+                        parseBinary(receiver, variable, BinaryOperation.COMPARE_GREATER);
+                        break;
+                    case "compareTo":
+>>>>>>>

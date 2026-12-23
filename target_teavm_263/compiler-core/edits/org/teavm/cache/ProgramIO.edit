@@ -1,0 +1,19 @@
+<<<<<<<
+                output.writeUnsigned(11 + op.ordinal());
+=======
+                // 23 onwards already encode other instructions. Keep the original binary tags stable.
+                output.writeUnsigned(op == BinaryOperation.COMPARE_LESS ? 90
+                        : op == BinaryOperation.COMPARE_GREATER ? 91 : 11 + op.ordinal());
+>>>>>>>
+<<<<<<<
+            case 22: {
+                Variable receiver = program.variableAt(input.readUnsigned());
+                BinaryOperation operation = binaryOperations[insnType - 11];
+=======
+            case 22:
+            case 90:
+            case 91: {
+                Variable receiver = program.variableAt(input.readUnsigned());
+                BinaryOperation operation = insnType == 90 ? BinaryOperation.COMPARE_LESS
+                        : insnType == 91 ? BinaryOperation.COMPARE_GREATER : binaryOperations[insnType - 11];
+>>>>>>>

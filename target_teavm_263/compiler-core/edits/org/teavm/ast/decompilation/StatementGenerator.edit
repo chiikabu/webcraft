@@ -1,0 +1,11 @@
+<<<<<<<
+            case COMPARE:
+=======
+            case COMPARE_LESS:
+                binary(insn.getOperandType(), first, second, result, BinaryOperation.COMPARE_LESS);
+                break;
+            case COMPARE_GREATER:
+                binary(insn.getOperandType(), first, second, result, BinaryOperation.COMPARE_GREATER);
+                break;
+            case COMPARE:
+>>>>>>>

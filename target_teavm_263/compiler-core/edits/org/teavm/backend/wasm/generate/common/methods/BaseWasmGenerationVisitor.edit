@@ -1,0 +1,21 @@
+<<<<<<<
+            case COMPARE: {
+=======
+            case COMPARE_LESS:
+                accept(expr.lowerCompareLess());
+                break;
+            case COMPARE_GREATER:
+            case COMPARE: {
+>>>>>>>
+<<<<<<<
+            case LT:
+                return WasmFloatBinaryOperation.GE;
+            case LE:
+                return WasmFloatBinaryOperation.GT;
+            case GT:
+                return WasmFloatBinaryOperation.LE;
+            case GE:
+                return WasmFloatBinaryOperation.LT;
+=======
+            // Ordered predicates need i32.eqz so their negations include NaN.
+>>>>>>>

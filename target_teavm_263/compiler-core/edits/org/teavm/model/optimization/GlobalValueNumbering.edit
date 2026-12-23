@@ -1,0 +1,23 @@
+<<<<<<<
+                case COMPARE:
+                    value = "$";
+=======
+                case COMPARE_LESS:
+                    value = "$l";
+                    break;
+                case COMPARE_GREATER:
+                    value = "$g";
+                    break;
+                case COMPARE:
+                    value = "$";
+>>>>>>>
+<<<<<<<
+            switch (type) {
+=======
+            if (operation == BinaryOperation.COMPARE_LESS || operation == BinaryOperation.COMPARE_GREATER) {
+                evaluatedConstant = operation.compareFloating(first.doubleValue(), second.doubleValue());
+                return;
+            }
+
+            switch (type) {
+>>>>>>>

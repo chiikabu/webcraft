@@ -1,0 +1,11 @@
+<<<<<<<
+            case COMPARE:
+=======
+            case COMPARE_LESS:
+                append("compareLess");
+                break;
+            case COMPARE_GREATER:
+                append("compareGreater");
+                break;
+            case COMPARE:
+>>>>>>>

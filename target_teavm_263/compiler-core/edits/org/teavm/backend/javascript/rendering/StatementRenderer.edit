@@ -1,0 +1,11 @@
+<<<<<<<
+                case COMPARE:
+                    visitBinaryFunction(expr, "$rt_compare");
+=======
+                case COMPARE_LESS:
+                    expr.lowerCompareLess().acceptVisitor(this);
+                    break;
+                case COMPARE_GREATER:
+                case COMPARE:
+                    visitBinaryFunction(expr, "$rt_compare");
+>>>>>>>

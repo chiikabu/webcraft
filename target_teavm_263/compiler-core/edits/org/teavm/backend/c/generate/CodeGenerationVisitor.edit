@@ -1,0 +1,9 @@
+<<<<<<<
+                case COMPARE:
+=======
+                case COMPARE_LESS:
+                    expr.lowerCompareLess().acceptVisitor(this);
+                    return;
+                case COMPARE_GREATER:
+                case COMPARE:
+>>>>>>>
