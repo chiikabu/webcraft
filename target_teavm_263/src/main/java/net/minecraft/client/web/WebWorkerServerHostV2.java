@@ -112,16 +112,15 @@ final class WebWorkerServerHostV2 {
 		ServerPlayerGameMode.webServerBlockBreakHook = (mask & (1 << 1)) != 0 ? (lvl, player, pos, state) -> {
 			String dim = lvl.dimension().identifier().toString();
 			String blk = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
-			return jsDispatchServerBlockEvent("serverBlockBreak", dim, pos.getX(), pos.getY(), pos.getZ(),
-				blk, player.getGameProfile().name(), 0, -1, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
+			return dispatchServerBlockEvent("serverBlockBreak", dim, pos, blk, player,
+				0, -1, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
 		} : null;
 
 		ServerPlayerGameMode.webServerBlockUseHook = (mask & (1 << 2)) != 0 ? (lvl, player, hand, hit, state) -> {
 			BlockPos pos = hit.getBlockPos();
 			String dim = lvl.dimension().identifier().toString();
 			String blk = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
-			return jsDispatchServerBlockEvent("serverBlockUse", dim, pos.getX(), pos.getY(), pos.getZ(),
-				blk, player.getGameProfile().name(),
+			return dispatchServerBlockEvent("serverBlockUse", dim, pos, blk, player,
 				hand != null ? hand.ordinal() : 0,
 				hit.getDirection() != null ? hit.getDirection().ordinal() : -1,
 				hit.getLocation().x, hit.getLocation().y, hit.getLocation().z);
@@ -133,9 +132,7 @@ final class WebWorkerServerHostV2 {
 			}
 			String dim = lvl.dimension().identifier().toString();
 			String blk = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
-			String pName = player instanceof ServerPlayer sp ? sp.getGameProfile().name() : "";
-			return jsDispatchServerBlockEvent("serverBlockPlace", dim, pos.getX(), pos.getY(), pos.getZ(),
-				blk, pName,
+			return dispatchServerBlockEvent("serverBlockPlace", dim, pos, blk, player instanceof ServerPlayer sp ? sp : null,
 				hand != null ? hand.ordinal() : 0,
 				face != null ? face.ordinal() : -1,
 				hitPos != null ? hitPos.x : pos.getX() + 0.5,
@@ -790,14 +787,23 @@ final class WebWorkerServerHostV2 {
 	private static native boolean jsDispatchServerTickFast(
 		int tickCount, int gtLo, int gtHi, int dtLo, int dtHi, int playerCount, int flagsBits, int msptX100);
 
+	private static boolean dispatchServerBlockEvent(String hookName, String dim, BlockPos pos, String blockId,
+		ServerPlayer player, int handOrd, int dirOrd, double hitX, double hitY, double hitZ) {
+		return jsDispatchServerBlockEvent(hookName, dim, pos.getX(), pos.getY(), pos.getZ(), blockId,
+			player != null ? player.getGameProfile().name() : "", handOrd, dirOrd, hitX, hitY, hitZ,
+			player != null ? player.getStringUUID() : "", player != null ? WebWorkerServer.heldItemIdOf(player) : "minecraft:air",
+			player != null ? WebWorkerServer.permissionLevelOf(player.permissions()) : 0);
+	}
+
 	@JSBody(
-		params = {"hookName", "dim", "x", "y", "z", "blockId", "playerName", "handOrd", "dirOrd", "hitX", "hitY", "hitZ"},
+		params = {"hookName", "dim", "x", "y", "z", "blockId", "playerName", "handOrd", "dirOrd", "hitX", "hitY", "hitZ",
+			"playerUuid", "heldItem", "permissionLevel"},
 		script = ""
 		+ "var b = self.EaglerJvmBridge;"
 		+ "if (!b) { return false; }"
 		+ "try {"
 		+ "  if (typeof b.dispatchBlockAction === 'function') {"
-		+ "    return !!b.dispatchBlockAction(hookName, x | 0, y | 0, z | 0, handOrd | 0, dirOrd | 0, hitX, hitY, hitZ, dim, blockId, playerName);"
+		+ "    return !!b.dispatchBlockAction(hookName, x | 0, y | 0, z | 0, handOrd | 0, dirOrd | 0, hitX, hitY, hitZ, dim, blockId, playerName, playerUuid, heldItem, permissionLevel);"
 		+ "  }"
 		+ "  if (typeof b.dispatchSimpleEvent === 'function') {"
 		+ "    return !!b.dispatchSimpleEvent(hookName, { dim: dim, x: x | 0, y: y | 0, z: z | 0, blockId: blockId, player: playerName, hand: handOrd | 0, dir: dirOrd | 0, hitX: hitX, hitY: hitY, hitZ: hitZ });"
@@ -806,7 +812,7 @@ final class WebWorkerServerHostV2 {
 		+ "return false;")
 	private static native boolean jsDispatchServerBlockEvent(
 		String hookName, String dim, int x, int y, int z, String blockId, String playerName,
-		int handOrd, int dirOrd, double hitX, double hitY, double hitZ);
+		int handOrd, int dirOrd, double hitX, double hitY, double hitZ, String playerUuid, String heldItem, int permissionLevel);
 
 	@JSBody(
 		params = {"entityId", "entityType", "sourceId", "amount", "isDeath"},

@@ -43,7 +43,7 @@ starter station_activity station_evidence station_heat station_hotbar station_se
 stations statue stonecutting storage storage_evidence superflat surface_frame
 template_evidence terminal throwable_trace translation_scan translator_data
 translator_text travel uses vein virtual_paths workbench worker_boot worker_entry
-worker_threads workshop world_evidence
+worker_threads workshop world_evidence worldedit
 """.split()
 
 

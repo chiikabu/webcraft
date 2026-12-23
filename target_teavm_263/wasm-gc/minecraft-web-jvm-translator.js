@@ -20994,7 +20994,17 @@ regNew("java/net/JarURLConnection",{superName:"java/net/URLConnection",methods:{
 "getEntryName()Ljava/lang/String;"(){return this._entry;},
 "getJarFile()Ljava/util/jar/JarFile;"(){return connectionFile(this);},
 "getJarEntry()Ljava/util/jar/JarEntry;"(){return jarEntry(this);},
-"getManifest()Ljava/util/jar/Manifest;"(){return _iv(connectionFile(this),"getManifest","()Ljava/util/jar/Manifest;",_EA);},
+"getManifest()Ljava/util/jar/Manifest;"(){
+// The standalone loader keeps slices, not open JarFiles. Use the
+// resource's own archive, never the first manifest on the class path.
+if(!this._owner&&this._entry&&this._url._raw.startsWith("jar:memory:///")){
+const data=rt._resolveResourceRaw(this._entry,true);
+if(!data)throw _mEx(_JI+"FileNotFoundException",this._entry);
+if(!data.manifestBytes)return null;
+const cls="java/util/jar/Manifest",man=rt.newInstance(cls);
+rt.invokeSpecial(man,cls,"<init>","(Ljava/io/InputStream;)V",[rt._resourceStream(data.manifestBytes)]);
+return man;}
+return _iv(connectionFile(this),"getManifest","()Ljava/util/jar/Manifest;",_EA);},
 "getMainAttributes()Ljava/util/jar/Attributes;"(){
 const man=_iv(this,"getManifest","()Ljava/util/jar/Manifest;",_EA);
 return man?_iv(man,"getMainAttributes","()Ljava/util/jar/Attributes;",_EA):null;},
@@ -42672,7 +42682,9 @@ mf.pattern=seg[0];};
 const mfNew=function(p,loc){const o=rt.newInstance(MFC);const mf={pattern:"",formats:[],offsets:[],args:[],max:-1,loc:loc};o._mf=mf;mfApply(mf,p);return o;};
 const mfIsNum=function(o){return typeof o==="number"||typeof o==="bigint"||(o!=null&&typeof o==="object"&&_iio(o,_JL+"Number"));};
 const mfFmtWith=function(f,o){return _js(_iv(f,"format","(Ljava/lang/Object;)Ljava/lang/String;",[o]));};
-const mfSubformat=function(mf,args,fp,base){
+// Record UTF-16 ranges only for attributed output. Component renderers pass
+// null placeholders, then replace each ARGUMENT run with the original value.
+const mfSubformat=function(mf,args,fp,base,runs){
 let out="",lastOffset=0;
 for(let i=0;i<=mf.max;++i){
 out+=mf.pattern.slice(lastOffset,mf.offsets[i]);
@@ -42691,6 +42703,10 @@ else{arg=_jts(obj);if(arg==null)arg="null";}
 if(sub!==null)arg=mfFmtWith(sub,obj);
 const at=base+out.length;
 out+=arg;
+if(runs&&out.length>at){
+const prev=runs[runs.length-1];
+if(prev&&prev.end===at&&prev.arg===an)prev.end=out.length;
+else runs.push({start:at,end:out.length,arg:an});}
 if(i===0&&fp!=null){let fa=null;try{fa=_iv(fp,"getFieldAttribute","()Ljava/text/Format$Field;",_EA);}catch(_e){}
 if(fa===mfArgField||(fa!=null&&fa.__cls===MFF&&fa._name===mfArgField._name)){_iv(fp,"setBeginIndex","(I)V",[at]);_iv(fp,"setEndIndex","(I)V",[base+out.length]);}}}
 out+=mf.pattern.slice(lastOffset);
@@ -42790,6 +42806,57 @@ const mfFormatInto=function(self,args,sb,fp){
 if(sb==null)throw _mEx(_NPE,null);
 const s=mfSubformat(mfSt(self),args,fp,nfSbLen(sb));
 nfSbApp(sb,s);return sb;};
+const mfIterator="java/text/MessageFormat$ArgumentIterator";
+_reg("java/text/CharacterIterator",{isInterface:true,interfaces:[_JL+"Cloneable"],staticFields:{DONE:65535}});
+_reg("java/text/AttributedCharacterIterator",{isInterface:true,interfaces:["java/text/CharacterIterator"]});
+// The cursor points to the first argument ending after index, or past
+// the last argument. Gaps between arguments are un-attributed literal text.
+function mfSeek(it,index){
+if(index<0||index>it._text.length)throw nfIAE("Invalid index");
+const runs=it._runs;
+while(it._run>0&&runs[it._run-1].end>index)--it._run;
+while(it._run<runs.length&&runs[it._run].end<=index)++it._run;
+it._index=index;
+return index===it._text.length?65535:it._text.charCodeAt(index);}
+function mfAttribute(it){
+const r=it._runs[it._run];
+return r&&r.start<=it._index?rt._boxInt(r.arg):null;}
+function mfRunStart(field){
+if(this._index===this._text.length)return this._index;
+if(field!==undefined&&field!==mfArgField)return 0;
+const r=this._runs[this._run];
+return r&&r.start<=this._index?r.start:(this._run?this._runs[this._run-1].end:0);}
+function mfRunLimit(field){
+const r=this._runs[this._run];
+if(!r||(field!==undefined&&field!==mfArgField))return this._text.length;
+return r.start<=this._index?r.end:r.start;}
+function mfRunField(set){
+return _iv(set,"contains","(Ljava/lang/Object;)Z",[mfArgField])?mfArgField:null;}
+_reg(mfIterator,{interfaces:["java/text/AttributedCharacterIterator"],methods:{
+"getBeginIndex()I"(){return 0;},
+"getEndIndex()I"(){return this._text.length;},
+"getIndex()I"(){return this._index;},
+"setIndex(I)C"(i){return mfSeek(this,i);},
+"first()C"(){return mfSeek(this,0);},
+"last()C"(){return mfSeek(this,Math.max(0,this._text.length-1));},
+"current()C"(){return mfSeek(this,this._index);},
+"next()C"(){return this._index===this._text.length?65535:mfSeek(this,this._index+1);},
+"previous()C"(){return this._index===0?65535:mfSeek(this,this._index-1);},
+"getRunStart()I":mfRunStart,
+"getRunLimit()I":mfRunLimit,
+"getRunStart(Ljava/text/AttributedCharacterIterator$Attribute;)I":mfRunStart,
+"getRunLimit(Ljava/text/AttributedCharacterIterator$Attribute;)I":mfRunLimit,
+"getRunStart(Ljava/util/Set;)I"(set){return mfRunStart.call(this,mfRunField(set));},
+"getRunLimit(Ljava/util/Set;)I"(set){return mfRunLimit.call(this,mfRunField(set));},
+"getAttribute(Ljava/text/AttributedCharacterIterator$Attribute;)Ljava/lang/Object;"(key){return key===mfArgField?mfAttribute(this):null;},
+"getAttributes()Ljava/util/Map;"(){
+const value=mfAttribute(this);
+return value===null?_is(_JU+"Collections","emptyMap","()Ljava/util/Map;",_EA):
+_is(_JU+"Collections","singletonMap","(Ljava/lang/Object;Ljava/lang/Object;)Ljava/util/Map;",[mfArgField,value]);},
+"getAllAttributeKeys()Ljava/util/Set;"(){
+return this._runs.length?_is(_JU+"Collections","singleton","(Ljava/lang/Object;)Ljava/util/Set;",[mfArgField]):
+_is(_JU+"Collections","emptySet","()Ljava/util/Set;",_EA);},
+"clone()Ljava/lang/Object;"(){return{__cls:mfIterator,_text:this._text,_runs:this._runs,_run:this._run,_index:this._index};}}});
 const mfStatFormat=function(p,args){if(p==null)throw _mEx(_NPE,"Cannot invoke \"String.length()\" because \"pattern\" is null");return mfSubformat(mfSt(mfNew(_js(p),nfDefLoc())),args,null,0);};
 _reg(MFC,{superName:"java/text/Format",methods:{
 "<init>(Ljava/lang/String;)V"(p){if(p==null)throw _mEx(_NPE,"Cannot invoke \"String.length()\" because \"pattern\" is null");this._mf={pattern:"",formats:[],offsets:[],args:[],max:-1,loc:nfDefLoc()};mfApply(this._mf,_js(p));},
@@ -42807,6 +42874,10 @@ _reg(MFC,{superName:"java/text/Format",methods:{
 "format([Ljava/lang/Object;Ljava/lang/StringBuffer;Ljava/text/FieldPosition;)Ljava/lang/StringBuffer;"(a,sb,fp){return mfFormatInto(this,a,sb,fp);},
 "format(Ljava/lang/Object;Ljava/lang/StringBuffer;Ljava/text/FieldPosition;)Ljava/lang/StringBuffer;"(a,sb,fp){return mfFormatInto(this,mfArr(a),sb,fp);},
 "format(Ljava/lang/Object;)Ljava/lang/String;"(a){return mfSubformat(mfSt(this),mfArr(a),null,0);},
+"formatToCharacterIterator(Ljava/lang/Object;)Ljava/text/AttributedCharacterIterator;"(a){
+if(a==null)throw _mEx(_NPE,null);
+const runs=[],text=mfSubformat(mfSt(this),mfArr(a),null,0,runs);
+return{__cls:mfIterator,_text:text,_runs:runs,_run:0,_index:0};},
 "parse(Ljava/lang/String;Ljava/text/ParsePosition;)[Ljava/lang/Object;"(s,pp){return mfParse(mfSt(this),s==null?null:_js(s),pp);},
 "parse(Ljava/lang/String;)[Ljava/lang/Object;"(s){
 const pp=nfNewPP(0);
@@ -43648,10 +43719,11 @@ _reg(_JI+"FileDescriptor",{
 staticFields:{in:{__cls:_JI+"FileDescriptor",_fd:0},out:{__cls:_JI+"FileDescriptor",_fd:1},err:{__cls:_JI+"FileDescriptor",_fd:2}},
 methods:withBare({"<init>()V"(){this._fd=-1;},"valid()Z"(){return(this._fd!==undefined&&(this._fd|0)>=0)?1:0;},"sync()V":_NOOP})});
 const _r7I2oEntCls=_FU+"ints/Int2ObjectMap$Entry";
+const intEntryKey=e=>(e._key&&e._key._numValue!==undefined?e._key._numValue:e._key)|0;
 _reg(_r7I2oEntCls,{isInterface:true,interfaces:[_JU+"Map$Entry"],methods:withBare({
-"getIntKey()I"(){return this._key|0;},
-"getKey()Ljava/lang/Integer;"(){return _CH.boxInt(this._key|0);},
-"getKey()Ljava/lang/Object;"(){return _CH.boxInt(this._key|0);},
+"getIntKey()I"(){return intEntryKey(this);},
+"getKey()Ljava/lang/Integer;"(){return _CH.boxInt(intEntryKey(this));},
+"getKey()Ljava/lang/Object;"(){return _CH.boxInt(intEntryKey(this));},
 "getValue()Ljava/lang/Object;"(){return this._val===undefined?null:this._val;},
 "setValue(Ljava/lang/Object;)Ljava/lang/Object;"(v){const old=this._val;this._val=v;return old===undefined?null:old;}})});
 const _r7I2oSt={
@@ -43660,7 +43732,7 @@ return{__cls:_r7I2oEntCls,__interfaces:[_r7I2oEntCls,_JU+"Map$Entry"],_key:k|0,_
 "ofEntries([Lit/unimi/dsi/fastutil/ints/Int2ObjectMap$Entry;)Lit/unimi/dsi/fastutil/ints/Int2ObjectMap;"(ents){
 const m=_ni(_FU+"ints/Int2ObjectOpenHashMap",_EA);
 if(ents){for(let i=0;i<ents.length;i++){const e=ents[i];if(!e)throw _mEx(_NPE,"null entry");
-const k=(e._key!==undefined)?(e._key|0):(_ii(e,_r7I2oEntCls,"getIntKey","()I",_EA)|0);
+const k=(e._key!==undefined)?intEntryKey(e):(_ii(e,_r7I2oEntCls,"getIntKey","()I",_EA)|0);
 const v=(e._val!==undefined)?e._val:_ii(e,_JU+"Map$Entry","getValue",_DO,_EA);
 _iv(m,"put","(ILjava/lang/Object;)Ljava/lang/Object;",[k,v]);}}
 return m;}};
@@ -51426,8 +51498,8 @@ if(!raw)return null;
 return materializeLazyBuffer(raw);},
 _openResourceStream(path,includeLazy){
 const raw=this._resolveResourceRaw(path,!!includeLazy);
-if(!raw)return null;
-const data=materializeLazyBuffer(raw);
+return this._resourceStream(materializeLazyBuffer(raw));},
+_resourceStream(data){
 if(!data)return null;
 const signed=new Int8Array(data.length);
 for(let i=0;i<data.length;i++)signed[i]=(data[i]<<24)>>24;
@@ -55552,7 +55624,7 @@ function parseManifestAttrs(dir){
 const mfMeta=dir&&dir.entries&&dir.entries.get("META-INF/MANIFEST.MF");
 if(!mfMeta)return null;
 try{
-const raw=extractZipEntry(dir,mfMeta);
+const raw=dir.manifestBytes||(dir.manifestBytes=extractZipEntry(dir,mfMeta,true));
 if(!raw||!raw.length)return Object.create(null);
 // Byte-level RFC JAR manifest continuation unfolding (\r\n[ \t], \n[ \t], \r[ \t]) before UTF-8 decode
 const unf=new Uint8Array(raw.length);let uLen=0;
@@ -56112,6 +56184,7 @@ method:meta.method,
 uncompSize:meta.uncompSize,
 modId,
 pkgAttrs:jarPackageAttrs(dir),
+manifestBytes:dir.manifestBytes,
 sourceJar:jarBase||outerJarBase};
 if(isClass&&!ENGINE_FABRIC_API_RE.test(modId)){
 s.remap263=true;

@@ -7752,7 +7752,11 @@ previousByte(){return(toInt(iterArr(this)[--this._idx])<<24)>>24;},
 previousShort(){return(toInt(iterArr(this)[--this._idx])<<16)>>16;},
 previousChar(){return toInt(iterArr(this)[--this._idx])&0xffff;},
 previousBoolean:_B(function(){return toBool(iterArr(this)[--this._idx]);}),
-remove(){var a=this._arr||this._items;if(a&&this._idx>0){a.splice(--this._idx,1);}},
+remove(){
+var a=this._arr||this._items;
+if(a&&this._idx>0){
+if(this._entryMap){this._entryMap.remove(a[this._idx-1]._key);}
+a.splice(--this._idx,1);}},
 forEachRemaining(consumer){
 while(iterMethods.hasNext.call(this)){invokeJavaCallback(rt,consumer,["accept"],null,[iterMethods.next.call(this)]);}}};
 _R(_JU+"Iterator",{isInterface:true,methods:iterMethods});
@@ -11478,11 +11482,12 @@ if(cls===_JL+"Character"){return String.fromCharCode(toCharCode(val));}
 if(cls===_GJ+"JsonObject"||cls===_GJ+"JsonArray"||
 cls===_GJ+"JsonPrimitive"||cls===_GJ+"JsonNull"){
 return jsonElementToJs(val);}
-if(cls&&gsonInst){
+// A serializer may recurse into distinct children of the same class.
+if(cls&&gsonInst&&!(gsonInst._serializing&&gsonInst._serializing.has(val))){
 var serAdp=resolveGsonAdapter(gsonInst,cls);
 if(serAdp&&hasGsonMethod(serAdp,"serialize","(Ljava/lang/Object;Ljava/lang/reflect/Type;Lcom/google/gson/JsonSerializationContext;)Lcom/google/gson/JsonElement;")){
-if(!gsonInst._inAdapterKeys){gsonInst._inAdapterKeys=Object.create(null);}
-gsonInst._inAdapterKeys[cls]=true;
+if(!gsonInst._serializing){gsonInst._serializing=new Set();}
+gsonInst._serializing.add(val);
 var serOk=false,serRes=null;
 try{
 var sTypeObj=(rt&&typeof rt.getClassObject==="function")?rt.getClassObject(cls):_O(_JL+"Class",{_internalName:cls,_name:cls.replace(/\//g,".")});
@@ -11490,7 +11495,7 @@ var sCtx=_O(_GJ+"JsonSerializationContext",{_gson:gsonInst});
 var sEl=invokeJavaCallback(rt,serAdp,"serialize","(Ljava/lang/Object;Ljava/lang/reflect/Type;Lcom/google/gson/JsonSerializationContext;)Lcom/google/gson/JsonElement;",[val,sTypeObj,sCtx]);
 serRes=jsonElementToJs(sEl);serOk=true;}
 catch(eSer){logHookErrorOnce(ctx,"gson:serialize",cls,eSer);}
-finally{delete gsonInst._inAdapterKeys[cls];}
+finally{gsonInst._serializing.delete(val);}
 if(serOk){return serRes;}}}
 if(typeof val._enumName==="string"){return val._enumName;}
 if(seen.indexOf(val)>=0){return null;}
@@ -15411,6 +15416,22 @@ getShortValue(){return(toInt(this._val)<<16)>>16;},
 getCharValue(){return toInt(this._val)&0xffff;}};
 var pairIfaceMethods={};
 pairIfaceMethods[esName]=pairMapMethods[esName];
+// Primitive consumers have a different descriptor from java.util.BiConsumer.
+// Abstract maps supplied by mods can store entries entirely in their own fields.
+if(kd!=="L"&&Vn==="Object"){
+var forEachKey="forEach(L"+_FU+pkg+"/"+Kn+"ObjectBiConsumer;)V";
+pairMapMethods[forEachKey]=pairIfaceMethods[forEachKey]=function(c){
+if(!c){throw rt.makeException(_JL+"NullPointerException",null);}
+var accept=compileFastCallbackInvoker(rt,c,["accept"],"("+kd+"Ljava/lang/Object;)V",2);
+if(isForeignBytecodeColl(this)){
+var entries=rt.invokeVirtual(this,esName,"()L"+_FU+"objects/ObjectSet;",EMPTY_ARGS);
+var it=fuIterOf(entries);
+while(fuHasNx(it)){
+var e=rt.invokeVirtual(it,"next","()Ljava/lang/Object;",EMPTY_ARGS);
+accept(rt.invokeVirtual(e,"get"+Kn+"Key","()"+kd,EMPTY_ARGS),rt.invokeVirtual(e,"getValue","()Ljava/lang/Object;",EMPTY_ARGS));}
+return;}
+var es=mapEntries(this);
+for(var i=0;i<es.length;i++){accept(fuCoerce(kd,entryKey(es[i])),entryVal(es[i]));}};}
 var fnIfaces=[_FU+"Function"];
 var fuJufMap={
 "I:O":"IntFunction","I:I":"IntUnaryOperator","I:J":"IntToLongFunction","I:D":"IntToDoubleFunction","I:Z":"IntPredicate",
@@ -15449,6 +15470,8 @@ _R(fnCls,{isInterface:true,interfaces:fnIfaces,methods:fnMethods});
 _R(mapCls,{isInterface:true,superName:BASE_MAP,interfaces:[_JU+"Map",fnCls],methods:pairIfaceMethods});
 _R(smapCls,{isInterface:true,superName:BASE_MAP,interfaces:[_JU+"SortedMap",mapCls],methods:pairIfaceMethods});
 _R(mapCls+"$Entry",{isInterface:true,superName:_JU+"AbstractMap$SimpleEntry",interfaces:[_JU+"Map$Entry"],methods:pairEntryMethods});
+_R(_FU+pkg+"/Abstract"+Kn+"2"+Vn+"Map$BasicEntry",{superName:pairEntryCls,interfaces:[pairEntryCls],methods:{
+"<init>"(k,v){this._key=fuCoerce(kd,k);this._val=fuCoerce(vd,v);}}});
 _R(mapCls+"$FastEntrySet",{isInterface:true,interfaces:[_JU+"Set",_FU+"objects/ObjectSet"],methods:emptySpec});
 _R(smapCls+"$FastSortedEntrySet",{isInterface:true,interfaces:[mapCls+"$FastEntrySet",_JU+"SortedSet",_FU+"objects/ObjectSortedSet"],methods:emptySpec});
 _R(_FU+pkg+"/Abstract"+Kn+"2"+Vn+"Function",{superName:BASE_MAP,interfaces:[fnCls],methods:fuMapCtors});
@@ -15463,7 +15486,7 @@ emptyMap(){return emptyM;},
 singleton(k,v){return _O(openCls,{_entries:[[fuCoerce(kd,k),fuCoerce(vd,v)]],_identity:refK});},
 unmodifiable(m){return m||emptyM;},synchronize(m){return m||emptyM;},
 fastIterable(m){return m?fuMakeEntrySet(m):_O(_JU+"LinkedHashSet",{_arr:[]});},
-fastIterator(m){var es=m?fuMakeEntrySet(m):null;return es?lsM.iterator.call(es):_O(_JU+"Iterator",{_arr:[],_idx:0});},
+fastIterator(m){var es=m?fuMakeEntrySet(m):null;return _O(_JU+"Iterator",{_arr:es?es._arr:[],_idx:0,_entryMap:m});},
 fastForEach(m,c){if(!m||!c){return;}var es=fuMakeEntrySet(m),arr=(es&&es._arr)||[];for(var i=0;i<arr.length;i++){invokeJavaCallback(rt,c,"accept",_DOV,[arr[i]]);}}}});
 _SF(base+"Maps","EMPTY_MAP",emptyM);
 var pairBase=_FU+pkg+"/"+Kn+Vn;
@@ -20034,35 +20057,27 @@ var ownerId=(rt&&rt.currentModId)||"__fabric_msg__";
 var inv=compileFastCallbackInvoker(rt,l,["allowSendCommandMessage","test"],"(Ljava/lang/String;)Z",1);
 registerHookOn(ctx,ownerId,"commandSend",function(ev){
 if(!ev||ev.cancelled){return;}
-var msg=String(ev.message||"");
-if(msg.charAt(0)==="/"){msg=msg.slice(1);}
-var ok=inv(msg);
+var ok=inv(String(ev.message||""));
 if(ok===false||ok===0){ev.cancelled=true;}});},null,_FC+"message/v1/ClientSendMessageEvents$AllowCommand");
 var sndModifyCmd=createFabricEvent(function(l){
 var ownerId=(rt&&rt.currentModId)||"__fabric_msg__";
 var inv=compileFastCallbackInvoker(rt,l,["modifySendCommandMessage","apply"],"(Ljava/lang/String;)Ljava/lang/String;",1);
 registerHookOn(ctx,ownerId,"commandSend",function(ev){
 if(!ev||ev.cancelled){return;}
-var hadSlash=String(ev.message||"").charAt(0)==="/";
-var msg=hadSlash?String(ev.message).slice(1):String(ev.message||"");
-var out=inv(msg);
-if(out!==null&&out!==undefined){var s=toJsStr(out);ev.message=(hadSlash&&s.charAt(0)!=="/")?("/"+s):s;}});},null,_FC+"message/v1/ClientSendMessageEvents$ModifyCommand");
+var out=inv(String(ev.message||""));
+if(out!==null&&out!==undefined){ev.message=ev.command=toJsStr(out);}});},null,_FC+"message/v1/ClientSendMessageEvents$ModifyCommand");
 var sndCmd=createFabricEvent(function(l){
 var ownerId=(rt&&rt.currentModId)||"__fabric_msg__";
 var inv=compileFastCallbackInvoker(rt,l,["onSendCommandMessage","accept"],"(Ljava/lang/String;)V",1);
 registerHookOn(ctx,ownerId,"commandSend",function(ev){
 if(!ev||ev.cancelled){return;}
-var msg=String(ev.message||"");
-if(msg.charAt(0)==="/"){msg=msg.slice(1);}
-inv(msg);});},null,_FC+"message/v1/ClientSendMessageEvents$Command");
+inv(String(ev.message||""));});},null,_FC+"message/v1/ClientSendMessageEvents$Command");
 var sndCmdCanceled=createFabricEvent(function(l){
 var ownerId=(rt&&rt.currentModId)||"__fabric_msg__";
 var inv=compileFastCallbackInvoker(rt,l,["onSendCommandMessageCanceled","accept"],"(Ljava/lang/String;)V",1);
 registerHookOn(ctx,ownerId,"commandSend",function(ev){
 if(!ev||!ev.cancelled){return;}
-var msg=String(ev.message||"");
-if(msg.charAt(0)==="/"){msg=msg.slice(1);}
-inv(msg);});},null,_FC+"message/v1/ClientSendMessageEvents$CommandCanceled");
+inv(String(ev.message||""));});},null,_FC+"message/v1/ClientSendMessageEvents$CommandCanceled");
 ctx.regIfaces([
 _FC+"message/v1/ClientSendMessageEvents$AllowChat",
 _FC+"message/v1/ClientSendMessageEvents$ModifyChat",
@@ -20674,7 +20689,7 @@ if(ctx._unregCmdHook){return;}
 var u1=registerHookOn(ctx,"__fabric_commands__","commandSend",function(ev){
 if(!ev||ev.cancelled){return;}
 var raw=String(ev.message||"");
-if(ctx.tryExecuteClientCommand(raw.charAt(0)==="/"?raw:("/"+raw))){
+if(ctx.tryExecuteClientCommand("/"+raw)){
 ev.cancelled=true;}});
 var u2=registerHookOn(ctx,"__fabric_commands__","chatSend",function(ev){
 if(!ev||ev.cancelled){return;}
@@ -20735,7 +20750,6 @@ return this.getRoot().getChild(node._literal)||node;}
 return null;},
 parse(input,source){
 var raw=toJsStr(input).trim();
-if(raw.charAt(0)==="/"){raw=raw.slice(1).trim();}
 var sr=_O(_CM+"brigadier/StringReader",{_str:raw,_cursor:raw.length});
 var matched=matchBrigadierTree(this._roots||[],raw,0,{},[],0);
 var rng=_O(_CM+"brigadier/context/StringRange",{_start:0,_end:raw.length});
@@ -20762,7 +20776,6 @@ return cur||null;},
 getCompletionSuggestions(pr){return _ND[_CM+"brigadier/suggestion/Suggestions"].staticMethods.empty();},
 execute(input,source){
 var raw=(input&&typeof input==="object"&&typeof input._input==="string")?input._input:toJsStr(input).trim();
-if(raw.charAt(0)==="/"){raw=raw.slice(1).trim();}
 var roots=this._roots||[];
 var bestPartial={node:null,depth:-1,end:0};
 var matched=matchBrigadierTree(roots,raw,0,{},[],0,bestPartial);
@@ -20783,8 +20796,7 @@ var pNodes=matched.nodes||[];
 for(var pi=0;pi<pNodes.length;pi++){
 var nd=pNodes[pi]&&pNodes[pi]._node;
 if(nd&&nd._requires&&source){
-var allowed=true;
-try{allowed=toBool(invokeJavaCallback(rt,nd._requires,"test",_DOZ,[source]));}catch(_ePerm){allowed=true;}
+var allowed=toBool(invokeJavaCallback(rt,nd._requires,"test",_DOZ,[source]));
 if(!allowed){
 throw makeBrigSyntaxException(brigUnknownArgType,makeBrigMessage("You do not have permission to use this command"),raw,0);}}}
 var rng=_O(_CM+"brigadier/context/StringRange",{_start:0,_end:raw.length});
@@ -29720,16 +29732,20 @@ var px=pos?toNum(pos.x):0,py=pos?toNum(pos.y):0,pz=pos?toNum(pos.z):0;
 return _O(_MCR+"sounds/SimpleSoundInstance",{
 _id:extractSoundEventId(evOrId),_source:soundSourceStatics.RECORDS,
 _pitch:1.0,_volume:4.0,_x:px,_y:py,_z:pz,_relative:!pos});}}});
-var compCodec=makeBridgeCodec(
-function(_ops,input){
+function decodeComponent(input,depth){
+if(depth>64){return makeComponentLiteral(ctx,"");}
 var p=dfuReadPrim(input);
-if(p.kind==="str"){return drOk(makeComponentLiteral(ctx,p.val));}
+if(p.kind==="str"){return makeComponentLiteral(ctx,p.val);}
 if(input&&input.__cls===_GJ+"JsonObject"&&input._props){
 var tx=input._props.text||input._props.translate;
 var s=tx?(dfuReadPrim(tx).val||""):"";
 var c=input._props.translate?compStatics.translatable(String(s)):makeComponentLiteral(ctx,String(s));
-return drOk(c);}
-return drOk(makeComponentLiteral(ctx,""));},
+var extra=input._props.extra&&input._props.extra._arr;
+if(extra){for(var i=0;i<extra.length;i++){c.append(decodeComponent(extra[i],depth+1));}}
+return c;}
+return makeComponentLiteral(ctx,"");}
+var compCodec=makeBridgeCodec(
+function(_ops,input){return drOk(decodeComponent(input,0));},
 function(val){
 if(val&&val._translateKey){
 var jo=_O(_GJ+"JsonObject",{_props:Object.create(null)});
@@ -34051,6 +34067,7 @@ canPlaceItem:RET_TRUE,canTakeItem:RET_TRUE,stillValid:RET_TRUE,
 setItem(slot,stk){var idx=toInt(slot),s=getLiveInventoryData().slots;if(idx>=0&&idx<s.length){s[idx]=stk||ctx.emptyItemStack;}},setChanged:NOOP_FN,clearContent:NOOP_FN,
 add:_B(function(a,b){
 var stk=arguments.length>=2?b:a;
+if(arguments.length===1&&this._player&&this._player.__cls===_MS+"level/ServerPlayer"){return this._player.addItem(stk);}
 if(!stk||!stk._id||(stk._count|0)<=0){return false;}
 var slots=getLiveInventoryData().slots;
 for(var i=0;i<36;i++){
@@ -34074,6 +34091,15 @@ isHotbarSlot:_B(function(s){var idx=toInt(s);return idx>=0&&idx<9;})},
 staticMethods:{isHotbarSlot:_B(function(s){var idx=toInt(s);return idx>=0&&idx<9;})}});
 function playerState(){var st=ctx.getGameState(false);return(st&&st.player)||null;}
 var entityMethods={
+// Fabric's PermissionContextOwner default throws until the Entity mixin
+// supplies this context. Leave ON_REQUEST and its nullable fallback to Fabric.
+"getPermissionContext()Lnet/fabricmc/fabric/api/permission/v1/PermissionContext;"(){
+if(!this._permissionContext){
+var cls="net/fabricmc/fabric/impl/permission/EntityPermissionContext";
+var pc=rt.newInstance(cls);
+rt.invokeSpecial(pc,cls,"<init>","(Lnet/minecraft/world/entity/Entity;)V",[this]);
+this._permissionContext=pc;}
+return this._permissionContext;},
 get:RET_NULL,
 "get(Lnet/minecraft/core/component/DataComponentType;)Ljava/lang/Object;":RET_NULL,
 getCapability(){if(!ctx._fgLazyOptEmpty&&typeof ctx._createForgeEventBus==="function"){ctx._createForgeEventBus("__cap__");}return ctx._fgLazyOptEmpty||_O("net/minecraftforge/common/util/LazyOptional",{_val:null,_resolved:true,_invalid:true});},
@@ -49573,6 +49599,19 @@ _dimId:p.dim?String(p.dim):"minecraft:overworld",
 _gamemode:gm,
 _permLevel:typeof p.permissionLevel==="number"?(p.permissionLevel|0):(p.isOp===false?0:4)});}
 ctx._makeServerPlayerFromMeta=makeServerPlayerFromMeta;
+// Join information also supports workers that only pass a name to block hooks.
+// New workers send live scalars, avoiding a player-list lookup on every hit.
+ctx._serverBlockPlayer=function(ev,uuid,heldItem,permissionLevel){
+var players=ctx._blockPlayers||(ctx._blockPlayers=Object.create(null));
+var sp=players[ev.playerName];
+if(!sp||(uuid!=null&&sp._uuid!==uuid)){
+sp=players[ev.playerName]=makeServerPlayerFromMeta({name:ev.playerName,uuid:uuid,permissionLevel:permissionLevel|0});}
+if(heldItem!=null){sp._meta.heldItem=heldItem;}
+if(permissionLevel!=null){
+sp._meta.permissionLevel=sp._permLevel=permissionLevel|0;
+sp._meta.isOp=sp._permLevel>=2;}
+if(ev.dim){sp._meta.dim=sp._dimId=ev.dim;}
+return sp;};
 function makePermSetForLevel(lvl){
 return _O(_MS+"permissions/LevelBasedPermissionSet",{_permLevel:toInt(lvl)});}
 function parseBlockStateStr(rawStr){
@@ -49702,7 +49741,9 @@ var dim=this._dimId||"minecraft:overworld";
 if(typeof h.getBlockStateStr==="function"){
 try{return parseBlockStateStr(h.getBlockStateStr(dim,bx|0,by|0,bz|0));}catch(eGbs){logHookErrorOnce(ctx,"ServerLevel.getBlockState","",eGbs);}}
 if(typeof h.getBlockId==="function"){
-try{return parseBlockStateStr(h.getBlockId(dim,bx|0,by|0,bz|0));}catch(eGb){logHookErrorOnce(ctx,"ServerLevel.getBlockId","",eGb);}}}
+try{return parseBlockStateStr(h.getBlockId(dim,bx|0,by|0,bz|0));}catch(eGb){logHookErrorOnce(ctx,"ServerLevel.getBlockId","",eGb);}}
+// Falling through to Level would query the same host-backed chunk again.
+if(typeof h.getBlockStateStr==="function"||typeof h.getBlockId==="function"){return parseBlockStateStr("minecraft:air");}}
 return _ND[_ML+"Level"].methods.getBlockState.call(this,pos);},
 setBlock(pos,state,flags){
 var h=ctx._serverHost;
@@ -50082,7 +50123,7 @@ getYRot(){return this._meta&&typeof this._meta.yaw==="number"?Math.fround(this._
 getXRot(){return this._meta&&typeof this._meta.pitch==="number"?Math.fround(this._meta.pitch):_ND[_ME+"Entity"].methods.getXRot.call(this);},
 getScoreboardName(){return this._name||"Player";},
 getPlainTextName(){return this._name||"Player";},
-createCommandSourceStack(){return _O(_M+"commands/CommandSourceStack",{_senderMeta:this._meta||{isOp:true},_player:this,_entity:this,_pos:this.position(),_rot:_O(_MP+"Vec2",{x:this.getXRot(),y:this.getYRot()}),_dimId:this._dimId||"minecraft:overworld",_permLevel:this._meta&&this._meta.isOp===false?0:4,_silent:false});},
+createCommandSourceStack(){return _O(_M+"commands/CommandSourceStack",{_senderMeta:this._meta||{isOp:true},_player:this,_entity:this,_pos:this.position(),_rot:_O(_MP+"Vec2",{x:this.getXRot(),y:this.getYRot()}),_dimId:this._dimId||"minecraft:overworld",_permLevel:this._permLevel!==undefined?this._permLevel:(this._meta&&this._meta.isOp===false?0:4),_silent:false});},
 commandSource(){return this._cmdSource||(this._cmdSource=_O(_M+"commands/CommandSource",{_player:this}));},
 getStats(){return this._stats||(this._stats=_O(_M+"stats/ServerStatsCounter",{}));},
 getName(){return makeComponentLiteral(ctx,this._name||"Player");},
@@ -50095,6 +50136,8 @@ isCreative(){return this._meta&&this._meta.isCreative!==undefined?!!this._meta.i
 isSpectator(){return this._meta&&this._meta.isSpectator!==undefined?!!this._meta.isSpectator:this._gamemode==="spectator";},
 isShiftKeyDown(){return!!(this._meta&&this._meta.isSneaking);},
 isCrouching(){return!!(this._meta&&this._meta.isSneaking);},
+getInventory(){return this._inventory||(this._inventory=_O(_ME+"player/Inventory",{_player:this}));},
+getItemInHand(hand){return hand&&hand._enumName==="OFF_HAND"?this.getOffhandItem():this.getMainHandItem();},
 getMainHandItem(){
 if(this._tempHeldItem){return this._tempHeldItem;}
 if(this._meta&&this._meta.heldItem){return makeItemStackFromSlot({id:String(this._meta.heldItem),count:1});}
@@ -59841,12 +59884,18 @@ var idx=chunkAccessMethods.getHighestFilledSectionIndex.call(this);
 return idx<0?getWorldMetaLive().minY:(((this._minSectionY!==undefined?this._minSectionY:getWorldMetaLive().minSectionY)+idx)<<4);},
 getBlockState(pos){
 if(this._isEmpty||!pos){return airBlockState;}
+if(this._serverBacked){return this._level.getBlockState(pos);}
 var wx=pos.x|0,wy=pos.y|0,wz=pos.z|0;
 var minSy=this._minSectionY!==undefined?this._minSectionY:(getWorldMetaLive().minSectionY|0);
 var secIdx=((wy>>4)-minSy)|0;
 var arr=this._sectionsArr||ensureChunkSections(this);
 if(secIdx<0||secIdx>=arr.length){return airBlockState;}
 return arr[secIdx].getBlockState(wx&15,wy&15,wz&15);},
+setBlockState(pos,state,flags){
+if(!this._serverBacked||!pos||!state){return null;}
+var prev=this._level.getBlockState(pos);
+// The host has no separate sendBlockUpdated call for direct chunk writes.
+return this._level.setBlock(pos,state,flags|2)?prev:null;},
 getFluidState(a,b,c){
 if(this._isEmpty){return emptyFluidState;}
 var pos=arguments.length>=3?{x:toInt(a),y:toInt(b),z:toInt(c)}:a;
@@ -59869,7 +59918,7 @@ getNoiseBiome(qx,qy,qz){
 var iy=toInt(qy);
 return getBiomeHolderAtQuart(this._cx|0,iy>>2,this._cz|0,toInt(qx)&3,iy&3,toInt(qz)&3);},
 getBlockEntities(){return makeJavaMap(ctx);},
-getBlockEntity(pos){return queryBlockEntityAt(this._level||getLevelInstance(ctx),pos);},
+getBlockEntity(pos){return this._serverBacked?this._level.getBlockEntity(pos):queryBlockEntityAt(this._level||getLevelInstance(ctx),pos);},
 getStatus(){return csStatics.FULL;},
 getPersistedStatus(){return csStatics.FULL;},
 getInhabitedTime(){return makeLong(ctx,0);},
@@ -59967,6 +60016,15 @@ methods:{isEmpty:RET_TRUE,getBlockState(){return airBlockState;},getFluidState()
 function getLoadedChunk(level,cx,cz,allowEmpty){
 var x=toInt(cx),z=toInt(cz);
 var ck=chunkCoordKey(x,z);
+// Server chunks read through the host, independently of the client render cache.
+var host=ctx._serverHost;
+if(host&&level&&level.__cls===_MS+"level/ServerLevel"&&(typeof host.getBlockStateStr==="function"||typeof host.getBlockId==="function")){
+var chunks=level._hostChunks||(level._hostChunks=new Map());
+var live=chunks.get(ck);
+if(!live){
+live=_O(_ML+"chunk/LevelChunk",{_cx:x,_cz:z,_level:level,_serverBacked:true});
+lruMapSet(chunks,ck,live,512);}
+return live;}
 if(!isChunkLoadedCached(x,z)){
 if(allowEmpty){
 var ec=worldCache.emptyChunkMap.get(ck);
@@ -67510,7 +67568,7 @@ var hasSlash=raw.charAt(0)==="/";
 var isCommand=hkName==="commandSend"||!!(ev&&ev.isCommand)||hasSlash;
 if(isCommand!==forCommand){return undefined;}
 if(!forCommand){return hookFn(ev);}
-var cmdBody=hasSlash?raw.slice(1):raw;
+var cmdBody=hkName==="chatSend"&&hasSlash?raw.slice(1):raw;
 var root=cmdBody.trim().split(/\s+/)[0];
 var roots=(ctx.commandDispatcher&&ctx.commandDispatcher._roots)||[];
 var clientCommand=false;
@@ -69471,6 +69529,7 @@ var ev=InputState._simpleEv;
 ev.cancelled=false;
 fireHooks(ctx0,"serverStop",ev);}
 ctx0._serverRunning=false;
+ctx0._blockPlayers=null;
 return true;},
 dispatchServerTickFast(tickNum,gameTimeLo,gameTimeHi,dayTimeLo,dayTimeHi,playerCount,flagsBits,tpsMsptX100){
 var ctx0=activeBridgeCtx;
@@ -69518,12 +69577,18 @@ if(activeBridgeCtx&&typeof activeBridgeCtx._flushPendingCmdRegs==="function"){ac
 return activeBridgeCtx?activeBridgeCtx.tryExecuteServerCommandEx(rawCmd,senderMeta,true):{ok:false,handled:false,result:0,error:null};},
 dispatchServerPlayerJoin(info){
 var ctx0=activeBridgeCtx;
-if(!ctx0||!hasRegisteredHooks(ctx0,"serverPlayerJoin")){return false;}
+if(!ctx0){return false;}
 var pInfo=info&&typeof info==="object"?info:{};
-var sp=ctx0.makeObj(_MS+"level/ServerPlayer",{
+var sp=null;
+if(ctx0._serverBlockPlayer&&(pInfo.name||pInfo.username)){
+var players=ctx0._blockPlayers||(ctx0._blockPlayers=Object.create(null));
+sp=ctx0._makeServerPlayerFromMeta(Object.assign({},pInfo));
+players[sp._name]=sp;}
+if(!hasRegisteredHooks(ctx0,"serverPlayerJoin")){return false;}
+if(!sp){sp=ctx0.makeObj(_MS+"level/ServerPlayer",{
 _name:String(pInfo.name||pInfo.username||"Player"),
 _uuid:String(pInfo.uuid||""),
-_gamemode:pInfo.gamemode||"survival"});
+_gamemode:pInfo.gamemode||"survival"});}
 var handler=ctx0.makeObj(_MS+"network/ServerGamePacketListenerImpl",{
 _player:sp,
 _server:resolveTargetLiveObject(ctx0,_MS+"MinecraftServer"),
@@ -69534,6 +69599,7 @@ fireHooks(ctx0,"serverPlayerJoin",{player:sp,handler:handler,sender:sender,info:
 return true;},
 dispatchServerPlayerLeave(info){
 var ctx0=activeBridgeCtx;
+if(ctx0&&ctx0._blockPlayers&&info){delete ctx0._blockPlayers[info.name||info.username];}
 if(!ctx0||!hasRegisteredHooks(ctx0,"serverPlayerLeave")){return false;}
 var pInfo=info&&typeof info==="object"?info:{};
 var sp=ctx0.makeObj(_MS+"level/ServerPlayer",{
@@ -69672,17 +69738,17 @@ fireHooks(activeBridgeCtx,"chatSend",ev);
 if(ev.cancelled){return null;}
 return ev.message!=null?String(ev.message):orig;},
 dispatchCommandSendEx(cmd){
+// ClientPacketListener already receives a Brigadier body. A leading slash
+// here belongs to the literal, including after a Fabric command rewrite.
 var orig=String(cmd==null?"":cmd);
-var stripped=orig.charAt(0)==="/"?orig.slice(1):orig;
-if(!activeBridgeCtx){return stripped;}
+if(!activeBridgeCtx){return orig;}
 if(typeof activeBridgeCtx._flushPendingCmdRegs==="function"){activeBridgeCtx._flushPendingCmdRegs("client");}
-var out=stripped;
+var out=orig;
 if(hasRegisteredHooks(activeBridgeCtx,"commandSend")){
-var ev={message:stripped,command:stripped,isCommand:true,cancelled:false};
+var ev={message:orig,command:orig,isCommand:true,cancelled:false};
 fireHooks(activeBridgeCtx,"commandSend",ev);
 if(ev.cancelled){return null;}
-out=ev.message!=null?String(ev.message):stripped;
-if(out.charAt(0)==="/"){out=out.slice(1);}}
+out=ev.message!=null?String(ev.message):orig;}
 if(activeBridgeCtx.tryExecuteClientCommand&&activeBridgeCtx.tryExecuteClientCommand("/"+out)){
 return null;}
 return out;},
@@ -70220,7 +70286,7 @@ fireHooks(activeBridgeCtx,"tagsUpdated",tEv);}catch(eTu){logHookErrorOnce(active
 if(hookName==="frameStart"||hookName==="worldJoin"){
 stepBgThreadsForEvent(activeBridgeCtx,hookName);}
 return res;},
-dispatchBlockAction(hookName,x,y,z,handOrd,dirOrd,hitX,hitY,hitZ,dim,blockId,playerName){
+dispatchBlockAction(hookName,x,y,z,handOrd,dirOrd,hitX,hitY,hitZ,dim,blockId,playerName,playerUuid,heldItem,permissionLevel){
 var ctx0=activeBridgeCtx;
 if(!ctx0){return false;}
 var alias="";
@@ -70250,8 +70316,12 @@ ev.dim=arguments.length>=10&&dim!=null?String(dim):"";
 ev.blockId=arguments.length>=11&&blockId!=null?String(blockId):"";
 ev.playerName=arguments.length>=12&&playerName!=null?String(playerName):"";
 if(isSrv){
-var sp=getServerPlayerInstance(ctx0);
-if(sp&&ev.playerName&&!sp._name){sp._name=ev.playerName;}
+var sp;
+if(ctx0._serverBlockPlayer){
+sp=ctx0._serverBlockPlayer(ev,playerUuid,heldItem,permissionLevel);
+ev.level=sp.level();}
+else{sp=getServerPlayerInstance(ctx0);
+if(sp&&ev.playerName&&!sp._name){sp._name=ev.playerName;}}
 ev.player=sp;ev.serverPlayer=sp;}
 ev.cancelled=false;
 if(hasPri){fireHooks(ctx0,hookName,ev);}

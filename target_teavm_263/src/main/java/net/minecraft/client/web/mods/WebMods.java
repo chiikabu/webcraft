@@ -7232,7 +7232,7 @@ public final class WebMods {
 					if (rewritten == null) {
 						return;
 					}
-					cmd = rewritten.startsWith("/") ? rewritten.substring(1).trim() : rewritten.trim();
+					cmd = rewritten.trim();
 					if (cmd.isEmpty()) {
 						return;
 					}

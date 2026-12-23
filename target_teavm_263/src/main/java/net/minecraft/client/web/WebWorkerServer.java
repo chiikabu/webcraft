@@ -3626,7 +3626,7 @@ public final class WebWorkerServer extends MinecraftServer {
 		+ "} catch (e) { try { console.warn('[26.3-server] getModMaterialRulesJson failed:', e); } catch (e2) {} }"
 		+ "return '';")
 	private static native String getModMaterialRulesJsonJs(String dimType, String knownBiomesCsv);
-	private static int permissionLevelOf(final PermissionSet perms) {
+	static int permissionLevelOf(final PermissionSet perms) {
 		if (perms == null) {
 			return 0;
 		}
@@ -3650,9 +3650,7 @@ public final class WebWorkerServer extends MinecraftServer {
 			return "";
 		}
 		String s = raw.trim();
-		while (s.startsWith("/")) {
-			s = s.substring(1).trim();
-		}
+		// Brigadier literals may themselves begin with a slash.
 		if (s.isEmpty() || s.length() > 64) {
 			return "";
 		}
@@ -3667,9 +3665,6 @@ public final class WebWorkerServer extends MinecraftServer {
 
 	private static String rewriteLeadingAlias(final String rawInput, final String aliasToken, final String canonicalRoot) {
 		String s = rawInput == null ? "" : rawInput.trim();
-		while (s.startsWith("/")) {
-			s = s.substring(1).trim();
-		}
 		if (aliasToken == null || canonicalRoot == null || aliasToken.equals(canonicalRoot)) {
 			return s;
 		}
@@ -3996,9 +3991,6 @@ public final class WebWorkerServer extends MinecraftServer {
 			return 0;
 		}
 		String full = rawInput == null ? "" : rawInput.trim();
-		while (full.startsWith("/")) {
-			full = full.substring(1).trim();
-		}
 		if (full.isEmpty()) {
 			return 0;
 		}
@@ -4015,7 +4007,8 @@ public final class WebWorkerServer extends MinecraftServer {
 		activeModCommandSource = source;
 		activeModCommandDepth++;
 		try {
-			String packed = dispatchServerModCommandExJs(full, senderJson);
+			// getInput() is a command body. The public bridge takes chat input.
+			String packed = dispatchServerModCommandExJs("/" + full, senderJson);
 			if (packed == null || packed.isEmpty()) {
 				return 0;
 			}
@@ -4100,7 +4093,7 @@ public final class WebWorkerServer extends MinecraftServer {
 		return sb.toString();
 	}
 
-	private static String heldItemIdOf(final net.minecraft.server.level.ServerPlayer p) {
+	static String heldItemIdOf(final net.minecraft.server.level.ServerPlayer p) {
 		net.minecraft.world.item.ItemStack held = p.getMainHandItem();
 		if (held == null || held.isEmpty()) {
 			return "minecraft:air";
