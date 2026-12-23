@@ -913,6 +913,20 @@ if(seg===".."){
 if(out.length>0){out.pop();}}else{
 out.push(seg);}}
 return "/"+out.join("/");}
+function bytesToBase64(bytes){
+var len=bytes.length;
+if(typeof btoa==="function"){
+var chunks=[];
+for(var i=0;i<len;i+=8192){
+var end=Math.min(len,i+8192);
+var sub=new Array(end-i);
+for(var j=i;j<end;j++){sub[j-i]=bytes[j]&0xff;}
+chunks.push(String.fromCharCode.apply(null,sub));}
+return btoa(chunks.join(""));}
+if(typeof Buffer!=="undefined"){return Buffer.from(bytes).toString("base64");}
+var bin="";
+for(var k=0;k<len;k++){bin+=String.fromCharCode(bytes[k]&0xff);}
+return bin;}
 function createVirtualFs(){
 var memFiles=Object.create(null);
 var memDirs=Object.create(null);
@@ -1078,20 +1092,6 @@ for(var i=0;i<parts.length;i++){
 cur+="/"+parts[i];
 if(!dirs[cur]){dirs[cur]=true;changed=true;}}
 if(changed){saveDirs(dirs);}}
-function bytesToBase64(bytes){
-var len=bytes.length;
-if(typeof btoa==="function"){
-var chunks=[];
-for(var i=0;i<len;i+=8192){
-var end=Math.min(len,i+8192);
-var sub=new Array(end-i);
-for(var j=i;j<end;j++){sub[j-i]=bytes[j]&0xff;}
-chunks.push(String.fromCharCode.apply(null,sub));}
-return btoa(chunks.join(""));}
-if(typeof Buffer!=="undefined"){return Buffer.from(bytes).toString("base64");}
-var bin="";
-for(var k=0;k<len;k++){bin+=String.fromCharCode(bytes[k]&0xff);}
-return bin;}
 function base64ToBytes(b64){
 var bin;
 if(typeof atob==="function"){
@@ -1360,6 +1360,10 @@ GLFW_MOUSE_BUTTON_1:0,GLFW_MOUSE_BUTTON_2:1,GLFW_MOUSE_BUTTON_3:2,
 GLFW_MOUSE_BUTTON_4:3,GLFW_MOUSE_BUTTON_5:4,GLFW_MOUSE_BUTTON_6:5,
 GLFW_MOUSE_BUTTON_7:6,GLFW_MOUSE_BUTTON_8:7,
 GLFW_MOUSE_BUTTON_LEFT:0,GLFW_MOUSE_BUTTON_RIGHT:1,GLFW_MOUSE_BUTTON_MIDDLE:2,
+GLFW_ARROW_CURSOR:221185,GLFW_IBEAM_CURSOR:221186,GLFW_CROSSHAIR_CURSOR:221187,
+GLFW_POINTING_HAND_CURSOR:221188,GLFW_HAND_CURSOR:221188,GLFW_RESIZE_EW_CURSOR:221189,
+GLFW_HRESIZE_CURSOR:221189,GLFW_RESIZE_NS_CURSOR:221190,GLFW_VRESIZE_CURSOR:221190,
+GLFW_RESIZE_NWSE_CURSOR:221191,GLFW_RESIZE_NESW_CURSOR:221192,GLFW_RESIZE_ALL_CURSOR:221193,GLFW_NOT_ALLOWED_CURSOR:221194,
 GLFW_KEY_UNKNOWN:-1,
 GLFW_KEY_SPACE:32,GLFW_KEY_APOSTROPHE:39,GLFW_KEY_COMMA:44,
 GLFW_KEY_MINUS:45,GLFW_KEY_PERIOD:46,GLFW_KEY_SLASH:47,
@@ -2642,6 +2646,7 @@ try{emGam.setGamma(ctx.baseGamma);}catch(_eGr){}}}
 ctx._mixinInitChainCache=Object.create(null);
 if(typeof ctx._clearIdEqCache==="function"){ctx._clearIdEqCache();}
 if(typeof ctx._pruneMemArena==="function"){ctx._pruneMemArena(isUnloadedModId,!!(activeMods&&activeMods.size===0));}
+if(root.__mcWebCursor&&root.__mcWebCursor.prune){root.__mcWebCursor.prune(isUnloadedModId,activeMods&&activeMods.size===0);}
 cleanupOverlayScreenObj(ctx);
 if(Bridge){
 Bridge._modHudSuppressCrosshair=false;
@@ -7378,6 +7383,9 @@ var e0=arenaById.get(toDel[i]);
 arenaById.delete(toDel[i]);
 if(e0&&abToArenaId){abToArenaId.delete(e0.ab);}}};
 ctx._getMemArenaSize=function(){return arenaById.size;};
+ctx.releaseMappedBuffer=function(ab){
+var id=abToArenaId&&abToArenaId.get(ab);
+if(id){ctx.freeMemArena(id*ARENA_STRIDE);}};
 ctx.resolveMemArena=resolveArenaPtr;
 function dvGetLong(dv,off,le){
 var lo,hi;
@@ -7597,6 +7605,7 @@ var next=makeTypedBufObj(_JN+"ByteBuffer",new ArrayBuffer(n),0,n,1,HOST_LE,true,
 if(buf&&buf._u8){next._u8.set(buf._u8.subarray(0,Math.min(buf._u8.length,n)));}
 return next;},
 memFree(x){
+if(x&&x._direct&&x._ab&&x._byteOffset===0){ctx.releaseMappedBuffer(x._ab);return;}
 if(typeof x==="number"||typeof x==="bigint"||(x&&typeof x.lo==="number")){ctx.freeMemArena(x);}},
 nmemAlloc(sz){return ctx.allocMemArena(Math.max(0,toInt(sz)));},
 nmemCalloc(num,sz){return ctx.allocMemArena(Math.max(0,toInt(num)*toInt(sz)));},
@@ -27197,6 +27206,331 @@ function findGameCanvas(){
 if(typeof document==="undefined"||typeof document.getElementById!=="function"){return null;}
 return document.getElementById("game_canvas")||document.getElementById("game_frame")||
 (typeof document.querySelector==="function"?document.querySelector("canvas"):null);}
+// SDLBrowser can select or hide a cursor before the mod runtime loads. Adopt that
+// state, keeping one registry and one animation clock for the whole window.
+var SYSTEM_CURSORS=["default","text","wait","crosshair","progress","nwse-resize","nesw-resize","ew-resize",
+"ns-resize","move","not-allowed","pointer","nw-resize","n-resize","ne-resize","e-resize","se-resize","s-resize","sw-resize","w-resize"];
+var GLFW_CURSOR_HANDLES=[1,2,4,12,8,9,6,7,10,11];
+function browserCursor(){
+var c=root.__mcWebCursor;
+if(c&&c.update){return c;}
+if(!c){c=root.__mcWebCursor={handle:1,visible:true};}
+if(!Number.isInteger(c.handle)||c.handle<1||c.handle>SYSTEM_CURSORS.length){c.handle=1;}
+var custom=new Map(),next=1000,canvas=null,overlay=null,lastCss=null;
+var active=null,frame=0,timer=null;
+function paint(){
+if(!canvas||canvas.isConnected===false){canvas=findGameCanvas();lastCss=null;}
+var css=!c.visible?"none":active?active.frames[frame]:(SYSTEM_CURSORS[c.handle-1]||"default");
+var ov=activeBridgeCtx&&activeBridgeCtx.overlayCanvas;
+if(canvas&&canvas.style&&css!==lastCss){canvas.style.cursor=css;}
+if(ov&&ov.style&&(ov!==overlay||css!==lastCss)){ov.style.cursor=css;}
+overlay=ov;
+lastCss=css;
+if(timer===null&&canvas&&c.visible&&active&&active.frames.length>1){
+timer=setTimeout(advance,active.durations[frame]);}}
+function advance(){
+timer=null;
+frame=(frame+1)%active.frames.length;
+paint();}
+// Zero handle and omitted/-1 visibility mean refresh, e.g. on pointer-lock changes.
+c.update=function(handle,visibility,target){
+if(!Number.isInteger(handle)||handle<0||handle>0x7fffffff){return false;}
+var changed=handle&&handle!==c.handle;
+if(changed){
+var entry=custom.get(handle);
+if(!entry&&handle>SYSTEM_CURSORS.length){return false;}
+active=entry||null;
+c.handle=handle;
+frame=0;}
+if(target&&target!==canvas){canvas=target;lastCss=null;}
+// Only undo selections owned by the screen being removed. A later explicit
+// selection by SDLBrowser supersedes it, while a passive refresh keeps it.
+var screen=target===undefined&&activeBridgeCtx?(activeBridgeCtx._activeModScreen||activeBridgeCtx._overlayScreenObj):null;
+if(handle){c.owner=handle===1?null:screen;}
+if(visibility>=0){c.visible=!!visibility;c.hiddenBy=c.visible?null:screen;}
+if(timer!==null&&(changed||!c.visible)){clearTimeout(timer);timer=null;}
+paint();
+return true;};
+c.add=function(frames,durations,modId){
+var id=next++;
+custom.set(id,{frames:frames,durations:durations,modId:modId});
+return id;};
+c.destroy=function(id){
+if(id===c.handle){c.update(1);}
+custom.delete(id);};
+c.prune=function(unloaded,all){
+custom.forEach(function(entry,id){if(all||unloaded(entry.modId)){c.destroy(id);}});};
+return c;}
+function releaseScreenCursor(screen){
+var c=root.__mcWebCursor;
+if(c&&(c.owner===screen||c.hiddenBy===screen)){c.update(c.owner===screen?1:0,c.hiddenBy===screen?1:-1);}}
+function applyRequestedCursor(ctx,screen,gg){
+var requested=gg._requestedCursor;
+if(requested){
+getWindowInstance(ctx).selectCursor(requested);
+screen._requestedHandle=browserCursor().handle;
+gg._requestedCursor=null;}else if(screen._requestedHandle){
+var c=browserCursor();
+if(c.owner===screen&&c.handle===screen._requestedHandle){c.update(1);}
+screen._requestedHandle=0;}}
+function systemCursor(ctx,shape){
+var id=toInt(shape);
+return makeLong(ctx,id>=0&&id<SYSTEM_CURSORS.length?id+1:0);}
+function installBrowserCursors(ctx,glfwMethods){
+var rt=ctx.rt,_R=ctx.regClass,_O=ctx.makeObj,_ND=ctx.nativeDefs;
+_R("org/lwjgl/glfw/GLFW",{
+statics:GLFW_KEYS,
+staticMethods:{
+...glfwMethods,
+glfwCreateStandardCursor(shape){return makeLong(ctx,GLFW_CURSOR_HANDLES[toInt(shape)-221185]||0);},
+glfwCreateCursor(image,x,y){
+if(!image){return makeLong(ctx,0);}
+var w=typeof image.width==="function"?image.width():image.width;
+var h=typeof image.height==="function"?image.height():image.height;
+var pixels=typeof image.pixels==="function"?image.pixels():image.pixels;
+return createColorCursor(createSurface(w,h,0x16762004,pixels),x,y);},
+glfwSetCursor(_win,cursor){browserCursor().update(toNum(cursor)||1);},
+glfwDestroyCursor:destroyCursor}});
+function glfwImage(){return _O("org/lwjgl/glfw/GLFWImage",{});}
+// The engine owns the LWJGL base classes. JS-only structs must provide
+// their own methods, using stable object identities when there is no pointer.
+function structAddress(){return makeLong(ctx,this._addr||getIdentityHash(this));}
+_R("org/lwjgl/glfw/GLFWImage",{superName:"org/lwjgl/system/Struct",
+staticMethods:{malloc:glfwImage,calloc:glfwImage,create:glfwImage},
+methods:{
+address:structAddress,
+width(w){if(!arguments.length){return this._w|0;}this._w=toInt(w);return this;},
+height(h){if(!arguments.length){return this._h|0;}this._h=toInt(h);return this;},
+pixels(p){if(!arguments.length){return this._pixels;}this._pixels=p;return this;},
+set(w,h,p){this._w=toInt(w);this._h=toInt(h);this._pixels=p;return this;},
+free(){this._pixels=null;}}});
+// SDL packed 8888 names describe a 32-bit word. Byte offsets below are
+// R,G,B,A in little-endian LWJGL memory. RGB24 is already a byte array.
+var cursorChannels={
+0x16762004:[0,1,2,3], // ABGR8888 / RGBA32
+0x16462004:[3,2,1,0], // RGBA8888
+0x16362004:[2,1,0,3], // ARGB8888
+0x16562004:[1,2,3,0], // legacy bridge BGRA8888
+0x16862004:[1,2,3,0], // SDL BGRA8888
+0x17101803:[0,1,2]};
+function surfaceBytes(pixels,size){
+if(pixels==null){return null;}
+if(pixels._mem&&pixels._kind===0){
+if(pixels._limit-pixels._pos<size){return null;}
+return rt._buffers.bytesOf(pixels,pixels._pos,size);}
+if(ArrayBuffer.isView(pixels)){
+return pixels.byteLength>=size?new Uint8Array(pixels.buffer,pixels.byteOffset,size):null;}
+if(pixels instanceof ArrayBuffer){return pixels.byteLength>=size?new Uint8Array(pixels,0,size):null;}
+var ptr=ctx.resolveMemArena(pixels);
+return ptr&&ptr.off+size<=ptr.entry.u8.length?ptr.entry.u8.subarray(ptr.off,ptr.off+size):null;}
+function createSurface(w,h,format,pixels,pitch){
+w=toInt(w);h=toInt(h);format=toInt(format);
+var order=cursorChannels[format];
+if(!order||w<1||h<1||w>1024||h>1024){return null;}
+var row=w*order.length;
+pitch=pitch===undefined?row:toInt(pitch);
+if(pitch<row||pitch*h>4194304){return null;}
+// A subimage may end at the last pixel, without the final row's padding.
+var src=arguments.length>3?surfaceBytes(pixels,pitch*h):null;
+if(arguments.length>3&&!src&&pitch!==row){src=surfaceBytes(pixels,pitch*(h-1)+row);}
+if(arguments.length>3&&!src){return null;}
+var bytes=new Uint8Array(pitch*h);
+if(src){bytes.set(src);}
+return _O("org/lwjgl/sdl/SDL_Surface",{_w:w,_h:h,_format:format,_pitch:pitch,_pixels:bytes});}
+function cursorCss(s,x,y){
+// The linked engine owns real SDL_Surface structs. Snapshot their NIO view
+// synchronously, before the mod frees the surface and its backing memory.
+if(s&&s.__e!==undefined){
+s=createSurface(rt.invokeVirtual(s,"w","()I",[]),rt.invokeVirtual(s,"h","()I",[]),
+rt.invokeVirtual(s,"format","()I",[]),rt.invokeVirtual(s,"pixels","()Ljava/nio/ByteBuffer;",[]),
+rt.invokeVirtual(s,"pitch","()I",[]));}
+if(!s||!s._pixels){return null;}
+var w=s._w,h=s._h,p=s._pixels,order=cursorChannels[s._format];
+if(!order||!w||!h||p.length<s._pitch*h){return null;}
+var scale=Math.min(1,128/Math.max(w,h));
+var cw=Math.max(1,Math.round(w*scale)),ch=Math.max(1,Math.round(h*scale));
+var hx=Math.max(0,Math.min(cw-1,Math.round(toInt(x)*cw/w)));
+var hy=Math.max(0,Math.min(ch-1,Math.round(toInt(y)*ch/h)));
+try{
+var canvas=typeof document!=="undefined"&&document.createElement?document.createElement("canvas"):null;
+var g=canvas&&canvas.getContext?canvas.getContext("2d"):null;
+var data=null;
+if(g){
+canvas.width=w;canvas.height=h;
+data=g.createImageData(w,h);}
+var rgba=data?data.data:new Uint8Array(w*h*4);
+if(s._format===0x16762004&&s._pitch===w*4){rgba.set(p);}else{
+for(var row=0,d=0;row<h;row++){
+for(var i=row*s._pitch,end=i+w*order.length;i<end;i+=order.length){
+rgba[d++]=p[i+order[0]];
+rgba[d++]=p[i+order[1]];
+rgba[d++]=p[i+order[2]];
+rgba[d++]=order.length===3?255:p[i+order[3]];}}}
+var url;
+if(g){
+g.putImageData(data,0,0);
+if(scale<1){
+var small=document.createElement("canvas");
+small.width=cw;small.height=ch;
+var dest=small.getContext("2d");
+dest.imageSmoothingQuality="high";
+dest.drawImage(canvas,0,0,cw,ch);
+canvas=small;}
+url=canvas.toDataURL("image/png");}else{
+// Headless runtimes can use the NativeImage PNG writer without a DOM.
+if(scale<1){return null;}
+url="data:image/png;base64,"+bytesToBase64(pngEncoder(ctx)(w,h,rgba));}
+if(!url||url.indexOf("data:image/png;base64,")!==0){return null;}
+return 'url("'+url+'") '+hx+' '+hy+', auto';
+}catch(_eCursor){return null;}}
+function createColorCursor(surface,x,y){
+var css=cursorCss(surface,x,y);
+return makeLong(ctx,css?browserCursor().add([css],null,rt.currentModId):0);}
+function createAnimatedCursor(buffer,count,x,y){
+if(!buffer){return makeLong(ctx,0);}
+var items=buffer._items||unwrapArray(buffer),start=buffer._pos|0;
+var remaining=(buffer._limit===undefined?items.length:buffer._limit)-start;
+// LWJGL's Buffer overload derives the count from remaining().
+if(arguments.length===3){y=x;x=count;count=remaining;}
+count=toInt(count);
+if(count<1||count>remaining||start<0||start+count>items.length){return makeLong(ctx,0);}
+var frames=[],durations=[];
+for(var i=0;i<count;i++){
+var f=items[start+i];
+if(!f){return makeLong(ctx,0);}
+var css=cursorCss(typeof f.surface==="function"?f.surface():f._surface,x,y);
+if(!css){return makeLong(ctx,0);}
+frames.push(css);
+durations.push(Math.max(16,toInt(typeof f.duration==="function"?f.duration():f._duration)));}
+return makeLong(ctx,browserCursor().add(frames,durations,rt.currentModId));}
+function destroyCursor(handle){browserCursor().destroy(toNum(handle));}
+_R("org/lwjgl/sdl/SDLMouse",{
+statics:{
+SDL_SYSTEM_CURSOR_DEFAULT:0,SDL_SYSTEM_CURSOR_TEXT:1,SDL_SYSTEM_CURSOR_WAIT:2,SDL_SYSTEM_CURSOR_CROSSHAIR:3,
+SDL_SYSTEM_CURSOR_PROGRESS:4,SDL_SYSTEM_CURSOR_NWSE_RESIZE:5,SDL_SYSTEM_CURSOR_NESW_RESIZE:6,SDL_SYSTEM_CURSOR_EW_RESIZE:7,
+SDL_SYSTEM_CURSOR_NS_RESIZE:8,SDL_SYSTEM_CURSOR_MOVE:9,SDL_SYSTEM_CURSOR_NOT_ALLOWED:10,SDL_SYSTEM_CURSOR_POINTER:11,
+SDL_SYSTEM_CURSOR_NW_RESIZE:12,SDL_SYSTEM_CURSOR_N_RESIZE:13,SDL_SYSTEM_CURSOR_NE_RESIZE:14,SDL_SYSTEM_CURSOR_E_RESIZE:15,
+SDL_SYSTEM_CURSOR_SE_RESIZE:16,SDL_SYSTEM_CURSOR_S_RESIZE:17,SDL_SYSTEM_CURSOR_SW_RESIZE:18,SDL_SYSTEM_CURSOR_W_RESIZE:19,
+SDL_SYSTEM_CURSOR_COUNT:20,
+SDL_BUTTON_LEFT:1,SDL_BUTTON_MIDDLE:2,SDL_BUTTON_RIGHT:3,SDL_BUTTON_X1:4,SDL_BUTTON_X2:5,
+SDL_BUTTON_LMASK:1,SDL_BUTTON_MMASK:2,SDL_BUTTON_RMASK:4,SDL_BUTTON_X1MASK:8,SDL_BUTTON_X2MASK:16},
+staticMethods:{
+SDL_GetMouseState(xBuf,yBuf){
+InputState.attachDomListeners();
+if(xBuf||yBuf){
+var m=computeWindowMetrics(ctx);
+var mx=(ctx._modScreenMouseX!==undefined?ctx._modScreenMouseX*m.scaleX:m.fbW*0.5);
+var my=(ctx._modScreenMouseY!==undefined?ctx._modScreenMouseY*m.scaleY:m.fbH*0.5);
+if(xBuf&&typeof xBuf.put==="function"){xBuf.put(xBuf._pos|0,Math.fround(mx));}
+if(yBuf&&typeof yBuf.put==="function"){yBuf.put(yBuf._pos|0,Math.fround(my));}}
+var b=InputState.mouseDownBits;
+return b[0]|(b[2]<<1)|(b[1]<<2)|(b[3]<<3)|(b[4]<<4);},
+SDL_GetGlobalMouseState(xBuf,yBuf){return _ND["org/lwjgl/sdl/SDLMouse"].staticMethods.SDL_GetMouseState(xBuf,yBuf);},
+SDL_GetRelativeMouseState:RET_ZERO,
+SDL_ShowCursor(){browserCursor().update(0,1);return 1;},
+SDL_HideCursor(){browserCursor().update(0,0);return 1;},
+SDL_CursorVisible(){return browserCursor().visible?1:0;},
+SDL_SetWindowRelativeMouseMode:RET_TRUE,SDL_GetWindowRelativeMouseMode:RET_FALSE,
+SDL_WarpMouseInWindow(_win,x,y){
+// Browsers only permit a logical warp, never moving the OS pointer.
+if(!Number.isFinite(x)||!Number.isFinite(y)){return;}
+var m=computeWindowMetrics(ctx);
+ctx._modScreenMouseX=x/m.scaleX;ctx._modScreenMouseY=y/m.scaleY;},
+SDL_SetCursor(c){return browserCursor().update(toNum(c))?1:0;},
+SDL_GetCursor(){return makeLong(ctx,browserCursor().handle);},
+SDL_GetDefaultCursor(){return makeLong(ctx,1);},
+SDL_CreateSystemCursor(shape){return systemCursor(ctx,shape);},
+SDL_CreateColorCursor:createColorCursor,
+SDL_CreateAnimatedCursor:createAnimatedCursor,
+SDL_DestroyCursor:destroyCursor}});
+_R("org/lwjgl/sdl/SDLPixels",{
+statics:{
+SDL_PIXELFORMAT_UNKNOWN:0,
+SDL_PIXELFORMAT_RGBA32:0x16762004,
+SDL_PIXELFORMAT_ABGR8888:0x16762004,
+SDL_PIXELFORMAT_RGBA8888:0x16462004,
+SDL_PIXELFORMAT_ARGB8888:0x16362004,
+SDL_PIXELFORMAT_BGRA8888:0x16862004,
+SDL_PIXELFORMAT_RGB24:0x17101803}});
+_R("org/lwjgl/sdl/SDLError",{
+staticMethods:{
+SDL_GetError(){return "";},
+"SDL_GetError()Ljava/lang/String;"(){return "";},
+SDL_ClearError:RET_TRUE,
+SDL_SetError:RET_FALSE}});
+_R("org/lwjgl/system/Struct",{
+interfaces:[_JL+"AutoCloseable"],
+methods:{address:structAddress,free:NOOP_FN,close:NOOP_FN}});
+function bufferGet(i){
+if(!arguments.length){
+if(this._pos>=this._limit){throw rt.makeException(_JN+"BufferUnderflowException");}
+return this._items[this._pos++];}
+var idx=toInt(i);
+if(idx<0||idx>=this._limit){throw rt.makeException(_JL+"IndexOutOfBoundsException","struct index "+idx);}
+return this._items[idx];}
+var structBufferMethods={
+address(){return structAddress.call(this._items[this._pos]||this);},
+capacity(){return this._items.length;},
+remaining(){return this._limit-this._pos;},
+hasRemaining(){return this._pos<this._limit?1:0;},
+position(p){
+if(!arguments.length){return this._pos;}
+p=toInt(p);
+if(p<0||p>this._limit){throw rt.makeException(_JL+"IllegalArgumentException","position out of range");}
+this._pos=p;return this;},
+limit(l){
+if(!arguments.length){return this._limit;}
+l=toInt(l);
+if(l<0||l>this._items.length){throw rt.makeException(_JL+"IllegalArgumentException","limit out of range");}
+this._limit=l;this._pos=Math.min(this._pos,l);return this;},
+rewind(){this._pos=0;return this;},
+clear(){this._pos=0;this._limit=this._items.length;return this;},
+flip(){this._limit=this._pos;this._pos=0;return this;},
+get:bufferGet,"get(I)Lorg/lwjgl/system/Struct;":bufferGet,
+free:NOOP_FN,close:NOOP_FN};
+_R("org/lwjgl/system/StructBuffer",{
+interfaces:[_JL+"AutoCloseable",_JL+"Iterable"],
+methods:structBufferMethods});
+function cursorFrame(){return _O("org/lwjgl/sdl/SDL_CursorFrameInfo",{_surface:null,_duration:0});}
+function allocateCursorFrames(n){
+// The one-argument MemoryStack overload allocates a single struct.
+if(typeof n!=="number"){return cursorFrame();}
+var count=toInt(n);
+if(count<0){throw rt.makeException(_JL+"IllegalArgumentException","Negative struct buffer capacity");}
+var items=new Array(count);
+for(var i=0;i<count;i++){items[i]=cursorFrame();}
+return _O("org/lwjgl/sdl/SDL_CursorFrameInfo$Buffer",{_items:items,_pos:0,_limit:count});}
+_R("org/lwjgl/sdl/SDL_CursorFrameInfo",{
+superName:"org/lwjgl/system/Struct",
+methods:{
+address:structAddress,
+surface(s){if(arguments.length>=1){this._surface=s;return this;}return this._surface||null;},
+"surface(Lorg/lwjgl/sdl/SDL_Surface;)Lorg/lwjgl/sdl/SDL_CursorFrameInfo;"(s){this._surface=s;return this;},
+duration(d){if(arguments.length>=1){this._duration=toInt(d);return this;}return this._duration|0;},
+"duration(I)Lorg/lwjgl/sdl/SDL_CursorFrameInfo;"(d){this._duration=toInt(d);return this;},
+free:NOOP_FN,close:NOOP_FN},
+staticMethods:{malloc:allocateCursorFrames,calloc:allocateCursorFrames,create:allocateCursorFrames,
+"malloc(I)Lorg/lwjgl/sdl/SDL_CursorFrameInfo$Buffer;":allocateCursorFrames}});
+_R("org/lwjgl/sdl/SDL_CursorFrameInfo$Buffer",{
+superName:"org/lwjgl/system/StructBuffer",
+methods:structBufferMethods});
+function destroySurface(s){
+if(s&&s._pixels){ctx.releaseMappedBuffer(s._pixels.buffer);s._pixels=null;}}
+_R("org/lwjgl/sdl/SDL_Surface",{superName:"org/lwjgl/system/Struct",methods:{
+"<init>":NOOP_FN,close(){destroySurface(this);},free(){destroySurface(this);},
+w(){return this._w;},h(){return this._h;},pitch(){return this._pitch;},format(){return this._format;},
+pixels(buf){
+if(!this._pixels){return null;}
+if(arguments.length===0){return ctx.makeByteBufferFromU8(this._pixels,true,true);}
+var bytes=surfaceBytes(buf,this._pixels.length);
+if(!bytes){return null;}
+this._pixels.set(bytes);
+return this;}}});
+_R("org/lwjgl/sdl/SDLSurface",{staticMethods:{
+SDL_CreateSurfaceFrom:createSurface,
+SDL_DestroySurface:destroySurface,
+SDL_CreateSurface:createSurface}});
+}
 function attachResizeTracking(ctx,gc){
 if(!ctx._resizeListenersAttached&&typeof window!=="undefined"&&typeof window.addEventListener==="function"){
 ctx._resizeListenersAttached=true;
@@ -27305,6 +27639,7 @@ ov.style.imageRendering="pixelated";
 ov.style.display="none";
 document.body.appendChild(ov);}
 ctx.overlayCanvas=ov;
+if(root.__mcWebCursor&&root.__mcWebCursor.update){root.__mcWebCursor.update(0);}
 ctx.overlayCtx=ov.getContext("2d");
 ctx._overlayVisible=ov.style.display!=="none";
 ctx._ovLayoutVersion=-1;}
@@ -27478,6 +27813,7 @@ var em0=ctx.eagler();
 if(em0&&typeof em0.closeModHostScreen==="function"){try{em0.closeModHostScreen();}catch(_eCh0){}}}
 return;}
 ctx._activeModScreen=null;
+releaseScreenCursor(prev);
 ctx._modScreenDraggingBtn=-1;
 ctx._modWheelRemX=0;
 ctx._modWheelRemY=0;
@@ -27525,7 +27861,8 @@ if(scr._screenName&&em&&typeof em.openVanillaScreen==="function"){try{em.openVan
 return;}
 var prev=ctx._activeModScreen;
 if(prev&&prev!==scr){
-try{invokeModScreenMethodSafe(ctx,prev,["removed","method_25432"],["()V"],[[]]);}catch(_eRm){}}
+try{invokeModScreenMethodSafe(ctx,prev,["removed","method_25432"],["()V"],[[]]);}catch(_eRm){}
+releaseScreenCursor(prev);}
 ctx._activeModScreen=scr;
 ctx._modScreenDraggingBtn=-1;
 ctx._modWheelRemX=0;
@@ -27622,6 +27959,7 @@ var gh=(gg._guiHeight|0)>0?(gg._guiHeight|0):computeWindowMetrics(ctx).guiHeight
 if(gw!==(ctx._modScreenLastW|0)||gh!==(ctx._modScreenLastH|0)||(scr._scrWidth|0)!==gw||(scr._scrHeight|0)!==gh||(scr.width|0)!==gw||(scr.height|0)!==gh){
 resizeModScreenImpl(ctx,gw,gh);}
 ctx._hoveredTooltip=null;
+gg._requestedCursor=null;
 var imx=mx|0,imy=my|0,td=Math.fround(tickDelta||0);
 var hasExtSub=false;
 var rt=ctx&&ctx.rt;
@@ -27644,6 +27982,7 @@ if(!res.called){
 var sDef=ctx.nativeDefs[_MGS+"Screen"];
 if(sDef&&sDef.methods&&typeof sDef.methods.render==="function"){
 sDef.methods.render.call(scr,gg,imx,imy,td);}}}
+if(ctx._activeModScreen===scr){applyRequestedCursor(ctx,scr,gg);}
 if(ctx._hoveredTooltip){
 var ttText=componentToText(ctx._hoveredTooltip._msg||ctx._hoveredTooltip);
 if(ttText){
@@ -32653,9 +32992,7 @@ return getOrCreateIcKey("KEYSYM",toInt(a));},
 "getKey(Lnet/minecraft/client/input/KeyEvent;)Lcom/mojang/blaze3d/platform/InputConstants$Key;"(ke){
 return getOrCreateIcKey("KEYBOARD",ke?toInt(ke.key):-1);},
 "getKey(II)Lcom/mojang/blaze3d/platform/InputConstants$Key;"(k){return getOrCreateIcKey("KEYSYM",toInt(k));}}});
-_R("org/lwjgl/glfw/GLFW",{
-statics:GLFW_KEYS,
-staticMethods:{
+installBrowserCursors(ctx,{
 glfwGetKey(_win,key){
 InputState.attachDomListeners();
 var k=toInt(key);
@@ -32672,11 +33009,7 @@ return(b>=0&&b<16&&InputState.mouseDownBits[b]!==0)?1:0;},
 "glfwGetMouseButton(JI)I"(_w,btn){
 var b=toInt(btn);
 return(b>=0&&b<16&&InputState.mouseDownBits[b]!==0)?1:0;},
-glfwGetTime(){return(typeof performance!=="undefined"?performance.now():Date.now())/1000.0;},
-glfwCreateStandardCursor(shape){return makeLong(ctx,toInt(shape)||1);},
-glfwCreateCursor(){return makeLong(ctx,1);},
-glfwSetCursor:NOOP_FN,
-glfwDestroyCursor:NOOP_FN}});
+glfwGetTime(){return(typeof performance!=="undefined"?performance.now():Date.now())/1000.0;}});
 _R("org/lwjgl/Version",{
 statics:{
 VERSION_MAJOR:3,
@@ -32949,7 +33282,10 @@ getGuiScale(){return computeWindowMetrics(ctx).guiScale;},
 findBestMonitor(){return defaultMonitorObj;},
 getRefreshRate(){return 60;},
 isFullscreen:RET_FALSE,
-selectCursor(ct){if(ct&&this._currentCursor!==ct){this._currentCursor=ct;if(typeof ct.select==="function"){ct.select(this);}}},
+selectCursor(ct){
+if(!ct){return;}
+this._currentCursor=ct;
+if(typeof ct.select==="function"){ct.select(this);}else{selectCursorType.call(ct);}},
 setGuiScale(s){this._overrideGuiScale=Math.max(1,toInt(s||1));},
 calculateScale(req,forceUnicode){
 var m=computeWindowMetrics(ctx),r=toInt(req||0),i=1;
@@ -34992,92 +35328,6 @@ mathMultiplyHighU64(x,y){return BigInt.asIntN(64,(lwU64(x)*lwU64(y))>>64n);},
 mathMultiplyHighS64(x,y){return BigInt.asIntN(64,(lwS64(x)*lwS64(y))>>64n);},
 mathDivideUnsigned(a,b){var d=lwU64(b);if(d===0n){throw rt.makeException(_JL+"ArithmeticException","/ by zero");}return BigInt.asIntN(64,lwU64(a)/d);},
 mathRemainderUnsigned(a,b){var d=lwU64(b);if(d===0n){throw rt.makeException(_JL+"ArithmeticException","/ by zero");}return BigInt.asIntN(64,lwU64(a)%d);}}});
-_R("org/lwjgl/sdl/SDLMouse",{
-statics:{
-SDL_BUTTON_LEFT:1,SDL_BUTTON_MIDDLE:2,SDL_BUTTON_RIGHT:3,SDL_BUTTON_X1:4,SDL_BUTTON_X2:5,
-SDL_BUTTON_LMASK:1,SDL_BUTTON_MMASK:2,SDL_BUTTON_RMASK:4,SDL_BUTTON_X1MASK:8,SDL_BUTTON_X2MASK:16},
-staticMethods:{
-SDL_GetMouseState(xBuf,yBuf){
-var m=computeWindowMetrics(ctx);
-var mx=(ctx._modScreenMouseX!==undefined?ctx._modScreenMouseX*m.scaleX:m.fbW*0.5);
-var my=(ctx._modScreenMouseY!==undefined?ctx._modScreenMouseY*m.scaleY:m.fbH*0.5);
-if(xBuf&&typeof xBuf.put==="function"){try{xBuf.put(0,Math.fround(mx));}catch(_eSx){}}
-if(yBuf&&typeof yBuf.put==="function"){try{yBuf.put(0,Math.fround(my));}catch(_eSy){}}
-return 0;},
-SDL_GetGlobalMouseState(xBuf,yBuf){return _ND["org/lwjgl/sdl/SDLMouse"].staticMethods.SDL_GetMouseState(xBuf,yBuf);},
-SDL_GetRelativeMouseState:RET_ZERO,
-SDL_ShowCursor:RET_TRUE,SDL_HideCursor:RET_TRUE,SDL_CursorVisible:RET_TRUE,
-SDL_SetWindowRelativeMouseMode:RET_TRUE,SDL_GetWindowRelativeMouseMode:RET_FALSE,
-SDL_WarpMouseInWindow:NOOP_FN,
-SDL_SetCursor(c){ctx._sdlCursor=c;return 1;},
-SDL_GetCursor(){return ctx._sdlCursor!=null?ctx._sdlCursor:makeLong(ctx,1);},
-SDL_GetDefaultCursor(){return makeLong(ctx,1);},
-SDL_CreateSystemCursor(){ctx._nextSdlCursorId=(ctx._nextSdlCursorId||100)+1;return makeLong(ctx,ctx._nextSdlCursorId);},
-SDL_CreateColorCursor(){ctx._nextSdlCursorId=(ctx._nextSdlCursorId||100)+1;return makeLong(ctx,ctx._nextSdlCursorId);},
-SDL_CreateAnimatedCursor(){ctx._nextSdlCursorId=(ctx._nextSdlCursorId||100)+1;return makeLong(ctx,ctx._nextSdlCursorId);},
-SDL_DestroyCursor:NOOP_FN}});
-_R("org/lwjgl/sdl/SDLPixels",{
-statics:{
-SDL_PIXELFORMAT_UNKNOWN:0,
-SDL_PIXELFORMAT_RGBA32:0x16762004,
-SDL_PIXELFORMAT_ABGR8888:0x16762004,
-SDL_PIXELFORMAT_RGBA8888:0x16462004,
-SDL_PIXELFORMAT_ARGB8888:0x16362004,
-SDL_PIXELFORMAT_BGRA8888:0x16562004,
-SDL_PIXELFORMAT_RGB24:0x17101803}});
-_R("org/lwjgl/sdl/SDLError",{
-staticMethods:{
-SDL_GetError(){return "";},
-"SDL_GetError()Ljava/lang/String;"(){return "";},
-SDL_ClearError:RET_TRUE,
-SDL_SetError:RET_FALSE}});
-_R("org/lwjgl/system/Struct",{
-interfaces:[_JL+"AutoCloseable"],
-methods:{
-address(){return makeLong(ctx,this._addr||1);},
-free:NOOP_FN,close:NOOP_FN}});
-_R("org/lwjgl/system/StructBuffer",{
-interfaces:[_JL+"AutoCloseable",_JL+"Iterable"],
-methods:{
-address(){return makeLong(ctx,this._addr||1);},
-capacity(){return this._items?this._items.length:0;},
-remaining(){return Math.max(0,(this._limit||0)-(this._pos||0));},
-position(p){if(arguments.length>=1){this._pos=toInt(p);return this;}return this._pos|0;},
-limit(l){if(arguments.length>=1){this._limit=toInt(l);return this;}return this._limit|0;},
-get(i){var idx=arguments.length>=1?toInt(i):(this._pos++);return(this._items&&this._items[idx])||null;},
-free:NOOP_FN,close:NOOP_FN}});
-_R("org/lwjgl/sdl/SDL_CursorFrameInfo",{
-superName:"org/lwjgl/system/Struct",
-methods:{
-surface(s){if(arguments.length>=1){this._surface=s;return this;}return this._surface||null;},
-"surface(Lorg/lwjgl/sdl/SDL_Surface;)Lorg/lwjgl/sdl/SDL_CursorFrameInfo;"(s){this._surface=s;return this;},
-duration(d){if(arguments.length>=1){this._duration=toInt(d);return this;}return this._duration|0;},
-"duration(I)Lorg/lwjgl/sdl/SDL_CursorFrameInfo;"(d){this._duration=toInt(d);return this;},
-free:NOOP_FN,close:NOOP_FN},
-staticMethods:{
-malloc(n){
-if(arguments.length>=1){
-var cnt=Math.max(0,toInt(n)),arr=[];
-for(var i=0;i<cnt;i++){arr.push(_O("org/lwjgl/sdl/SDL_CursorFrameInfo",{_surface:null,_duration:0}));}
-return _O("org/lwjgl/sdl/SDL_CursorFrameInfo$Buffer",{_items:arr,_pos:0,_limit:cnt});}
-return _O("org/lwjgl/sdl/SDL_CursorFrameInfo",{_surface:null,_duration:0});},
-"malloc(I)Lorg/lwjgl/sdl/SDL_CursorFrameInfo$Buffer;"(n){
-var cnt=Math.max(0,toInt(n)),arr=[];
-for(var i=0;i<cnt;i++){arr.push(_O("org/lwjgl/sdl/SDL_CursorFrameInfo",{_surface:null,_duration:0}));}
-return _O("org/lwjgl/sdl/SDL_CursorFrameInfo$Buffer",{_items:arr,_pos:0,_limit:cnt});},
-calloc(n){return _ND["org/lwjgl/sdl/SDL_CursorFrameInfo"].staticMethods.malloc.apply(null,arguments);},
-create(n){return _ND["org/lwjgl/sdl/SDL_CursorFrameInfo"].staticMethods.malloc.apply(null,arguments);}}});
-_R("org/lwjgl/sdl/SDL_CursorFrameInfo$Buffer",{
-superName:"org/lwjgl/system/StructBuffer",
-methods:{
-get(i){var idx=arguments.length>=1?toInt(i):(this._pos++);return(this._items&&this._items[idx])||_O("org/lwjgl/sdl/SDL_CursorFrameInfo",{_surface:null,_duration:0});},
-"get(I)Lorg/lwjgl/system/Struct;"(i){return(this._items&&this._items[toInt(i)])||_O("org/lwjgl/sdl/SDL_CursorFrameInfo",{_surface:null,_duration:0});},
-free:NOOP_FN,close:NOOP_FN}});
-_R("org/lwjgl/sdl/SDL_Surface",{superName:"org/lwjgl/system/Struct",methods:{"<init>":NOOP_FN,close:NOOP_FN,free:NOOP_FN}});
-_R("org/lwjgl/sdl/SDLSurface",{staticMethods:{
-SDL_CreateSurfaceFrom(w,h){return _O("org/lwjgl/sdl/SDL_Surface",{_w:toInt(w||16),_h:toInt(h||16)});},
-SDL_DestroySurface:NOOP_FN,
-SDL_CreateSurface(w,h){return _O("org/lwjgl/sdl/SDL_Surface",{_w:toInt(w||16),_h:toInt(h||16)});}}});
 _R(_MC+"OptionInstance$TooltipSupplier",{
 isInterface:true,
 methods:{apply:RET_NULL}});
@@ -36664,7 +36914,7 @@ return true;},
 peekScissorStack(){
 if(this._scissorStack&&typeof this._scissorStack.peek==="function"){return this._scissorStack.peek();}
 return null;},
-requestCursor:NOOP_FN,
+requestCursor(ct){this._requestedCursor=ct;},
 nextStratum:NOOP_FN,
 blurBeforeThisStratum:NOOP_FN,
 flush:NOOP_FN,
@@ -39628,6 +39878,19 @@ interfaces:[_MN+"protocol/common/custom/CustomPacketPayload"],
 statics:{TYPE:_O(_MN+"protocol/common/custom/CustomPacketPayload$Type",{_id:parseIdentifier("minecraft:brand")}),STREAM_CODEC:_O(_MN+"codec/StreamCodec",{})},
 methods:{"<init>"(b){this._brand=b!=null?toJsStr(b):"vanilla";},brand(){return this._brand||"vanilla";},type(){return _ND[_MN+"protocol/common/custom/BrandPayload"].statics.TYPE;}}});
 ctx.regEnum(_MN+"protocol/game/ClientboundPlayerInfoUpdatePacket$Action",["ADD_PLAYER","INITIALIZE_CHAT","UPDATE_GAME_MODE","UPDATE_LISTED","UPDATE_LATENCY","UPDATE_DISPLAY_NAME","UPDATE_HAT","UPDATE_LIST_ORDER"]);
+var cursorShapes={DEFAULT:0,ARROW:0,IBEAM:1,WAIT:2,BUSY:2,CROSSHAIR:3,PROGRESS:4,
+RESIZE_NWSE:5,RESIZE_NESW:6,RESIZE_EW:7,RESIZE_NS:8,RESIZE_ALL:9,NOT_ALLOWED:10,POINTING_HAND:11};
+function standardCursorType(shape,name,fallback){
+var handle=systemCursor(ctx,shape)||(fallback&&fallback._handle)||makeLong(ctx,1);
+return _O(_B3+"platform/cursor/CursorType",{_name:name!=null?toJsStr(name):"default",_shape:toInt(shape),_fallback:fallback||null,_handle:handle});}
+function namedCursorType(name){
+return standardCursorType(cursorShapes[name]||0,name.toLowerCase(),null);}
+function selectCursorType(){
+var handle=this._handle;
+if(!handle){
+var shape=this._shape!==undefined?this._shape:cursorShapes[String(this._name||"default").toUpperCase()];
+handle=systemCursor(ctx,shape)||makeLong(ctx,1);}
+_ND["org/lwjgl/sdl/SDLMouse"].staticMethods.SDL_SetCursor(handle);}
 var curTypeSeed={};
 _R(_B3+"platform/cursor/CursorType",{
 statics:curTypeSeed,
@@ -39636,15 +39899,13 @@ name:{get(){return this._name||"default";},set(v){this._name=toJsStr(v||"default
 handle:{get(){return this._handle!==undefined?this._handle:0n;},set(v){this._handle=v;}}},
 methods:{
 "<init>"(name,handle){this._name=name!=null?toJsStr(name):"default";this._handle=handle!==undefined?handle:0n;},
-select:NOOP_FN,
+select:selectCursorType,
 toString(){return this._name||"default";}},
-staticMethods:{
-createStandardCursor(shape,name,fallback){
-return _O(_B3+"platform/cursor/CursorType",{_name:name!=null?toJsStr(name):"default",_shape:toInt(shape),_fallback:fallback||null,_handle:0n});}}});
-["DEFAULT","ARROW","IBEAM","CROSSHAIR","POINTING_HAND","RESIZE_EW","RESIZE_NS","RESIZE_ALL","NOT_ALLOWED"].forEach(function(cn){
-var co=_O(_B3+"platform/cursor/CursorType",{_name:cn.toLowerCase()});curTypeSeed[cn]=co;_SF(_B3+"platform/cursor/CursorType",cn,co);});
-ctx.setDynamicStaticFields(_B3+"platform/cursor/CursorType",function(prop){
-var co=_O(_B3+"platform/cursor/CursorType",{_name:String(prop||"default").toLowerCase()});curTypeSeed[prop]=co;return co;},curTypeSeed);
+staticMethods:{createStandardCursor:standardCursorType}});
+Object.keys(cursorShapes).forEach(function(name){curTypeSeed[name]=namedCursorType(name);});
+ctx.setDynamicStaticFields(_B3+"platform/cursor/CursorType",namedCursorType,curTypeSeed);
+_R(_B3+"platform/cursor/CursorTypes",{statics:curTypeSeed});
+ctx.setDynamicStaticFields(_B3+"platform/cursor/CursorTypes",namedCursorType,curTypeSeed);
 ctx.regEnum(_MGC+"StringWidget$TextOverflow",["CLAMPED","SCROLLING"]);
 _R(_M+"commands/arguments/coordinates/ColumnPosArgument",{
 staticMethods:{columnPos(){return _O(_M+"commands/arguments/coordinates/ColumnPosArgument",{});},
@@ -44599,9 +44860,6 @@ of(snd,tag){return _O(_MB+"sounds/AmbientLeavesBlockSoundPlayer",{_sound:snd||nu
 methods:{tryPlayAmbientSound:NOOP_FN}});
 _R(_M+"util/ColorRGBA",{statics:{CODEC:passthroughCodec},methods:{"<init>"(rgba){this._rgba=toInt(rgba);},rgba(){return this._rgba|0;}}});
 _SF(_M+"util/ColorRGBA","CODEC",passthroughCodec);
-var ctSeed={};
-_R(_B3+"platform/cursor/CursorTypes",{statics:ctSeed});
-ctx.setDynamicStaticFields(_B3+"platform/cursor/CursorTypes",function(prop){var co=_O(_B3+"platform/cursor/CursorType",{_name:String(prop||"default").toLowerCase()});ctSeed[prop]=co;return co;},ctSeed);
 if(_ND[_ML+"levelgen/feature/stateproviders/BlockStateProvider"]){_ND[_ML+"levelgen/feature/stateproviders/BlockStateProvider"].statics={CODEC:passthroughCodec,DIRECT_CODEC:passthroughCodec};_SF(_ML+"levelgen/feature/stateproviders/BlockStateProvider","CODEC",passthroughCodec);_SF(_ML+"levelgen/feature/stateproviders/BlockStateProvider","DIRECT_CODEC",passthroughCodec);}
 else{_R(_ML+"levelgen/feature/stateproviders/BlockStateProvider",{statics:{CODEC:passthroughCodec,DIRECT_CODEC:passthroughCodec}});_SF(_ML+"levelgen/feature/stateproviders/BlockStateProvider","CODEC",passthroughCodec);_SF(_ML+"levelgen/feature/stateproviders/BlockStateProvider","DIRECT_CODEC",passthroughCodec);}
 var structSimpleCodec=function(fn){return makeBridgeMapCodec(function(){return drOk(null);},NOOP_FN);};
@@ -54446,6 +54704,69 @@ fpAcc(LE,"DATA_ARROW_COUNT_ID",12,"INT",function(e){return fpBox("I",fpV(e,"getA
 fpAcc(LE,"DATA_STINGER_COUNT_ID",13,"INT",function(e){return fpBox("I",fpV(e,"getStingerCount","()I",0));});
 fpAcc(LE,"SLEEPING_POS_ID",14,"OPTIONAL_BLOCK_POS",function(e){return fpV(e,"getSleepingPos","()Ljava/util/Optional;",optEmptyOf(ctx));});
 if(typeof rt._invalidateCaches==="function"&&!rt._deferInvalidate){rt._invalidateCaches();}};}
+function pngEncoder(ctx){
+if(ctx._encodePngSync){return ctx._encodePngSync;}
+function pngCrc32(u8,off,len){
+var tbl=ctx._crc32Tbl;
+if(!tbl){
+tbl=new Uint32Array(256);
+for(var n=0;n<256;n++){
+var c=n;
+for(var k=0;k<8;k++){c=(c&1)?(0xedb88320^(c>>>1)):(c>>>1);}
+tbl[n]=c>>>0;}
+ctx._crc32Tbl=tbl;}
+var crc=0xffffffff,end=off+len;
+for(var i=off;i<end;i++){crc=tbl[(crc^u8[i])&0xff]^(crc>>>8);}
+return(crc^0xffffffff)>>>0;}
+function makePngChunk(typeStr,data){
+var dl=data?data.length:0;
+var out=new Uint8Array(12+dl);
+out[0]=(dl>>>24)&0xff;out[1]=(dl>>>16)&0xff;out[2]=(dl>>>8)&0xff;out[3]=dl&0xff;
+out[4]=typeStr.charCodeAt(0)&0xff;out[5]=typeStr.charCodeAt(1)&0xff;out[6]=typeStr.charCodeAt(2)&0xff;out[7]=typeStr.charCodeAt(3)&0xff;
+if(dl>0){out.set(data,8);}
+var crc=pngCrc32(out,4,4+dl);
+out[8+dl]=(crc>>>24)&0xff;out[9+dl]=(crc>>>16)&0xff;out[10+dl]=(crc>>>8)&0xff;out[11+dl]=crc&0xff;
+return out;}
+function encodePngSync(w,h,rgba){
+var wi=Math.max(1,w|0),hi=Math.max(1,h|0);
+var src=(rgba instanceof Uint8Array||rgba instanceof Uint8ClampedArray)?rgba:new Uint8Array(wi*hi*4);
+var rowLen=wi*4,stride=1+rowLen;
+var raw=new Uint8Array(hi*stride);
+for(var y=0;y<hi;y++){
+var ro=y*stride,so=y*rowLen;
+raw[ro]=0;
+if(so+rowLen<=src.length){raw.set(src.subarray(so,so+rowLen),ro+1);}}
+var maxBlk=65535,blocks=Math.max(1,Math.ceil(raw.length/maxBlk));
+var zlibOut=new Uint8Array(2+blocks*5+raw.length+4);
+zlibOut[0]=0x78;zlibOut[1]=0x01;
+var wp=2,rp=0;
+for(var b=0;b<blocks;b++){
+var rem=raw.length-rp,len=rem>maxBlk?maxBlk:rem;
+zlibOut[wp++]=(b===blocks-1)?1:0;
+zlibOut[wp++]=len&0xff;zlibOut[wp++]=(len>>>8)&0xff;
+var nlen=(~len)&0xffff;
+zlibOut[wp++]=nlen&0xff;zlibOut[wp++]=(nlen>>>8)&0xff;
+if(len>0){zlibOut.set(raw.subarray(rp,rp+len),wp);wp+=len;rp+=len;}}
+var s1=1,s2=0;
+for(var ai=0;ai<raw.length;ai++){s1=(s1+raw[ai])%65521;s2=(s2+s1)%65521;}
+var adl=((s2<<16)|s1)>>>0;
+zlibOut[wp++]=(adl>>>24)&0xff;zlibOut[wp++]=(adl>>>16)&0xff;zlibOut[wp++]=(adl>>>8)&0xff;zlibOut[wp++]=adl&0xff;
+var ihdrData=new Uint8Array(13);
+ihdrData[0]=(wi>>>24)&0xff;ihdrData[1]=(wi>>>16)&0xff;ihdrData[2]=(wi>>>8)&0xff;ihdrData[3]=wi&0xff;
+ihdrData[4]=(hi>>>24)&0xff;ihdrData[5]=(hi>>>16)&0xff;ihdrData[6]=(hi>>>8)&0xff;ihdrData[7]=hi&0xff;
+ihdrData[8]=8;ihdrData[9]=6;ihdrData[10]=0;ihdrData[11]=0;ihdrData[12]=0;
+var sig=new Uint8Array([0x89,0x50,0x4E,0x47,0x0D,0x0A,0x1A,0x0A]);
+var ihdr=makePngChunk("IHDR",ihdrData);
+var idat=makePngChunk("IDAT",zlibOut);
+var iend=makePngChunk("IEND",null);
+var png=new Uint8Array(sig.length+ihdr.length+idat.length+iend.length);
+var po=0;
+png.set(sig,po);po+=sig.length;
+png.set(ihdr,po);po+=ihdr.length;
+png.set(idat,po);po+=idat.length;
+png.set(iend,po);
+return png;}
+return ctx._encodePngSync=encodePngSync;}
 function installMinecraftGpuAndTextureBridge(ctx){var _R=ctx.regClass,_O=ctx.makeObj,_SF=ctx.setStaticField,_ND=ctx.nativeDefs,parseIdentifier=ctx.parseIdentifier;
 var rt=ctx.rt;
 var nextGpuTexId=1;
@@ -54722,66 +55043,7 @@ img._rgba.set(rgbaOpt);
 img._version=(img._version+1)|0;}
 return img;}
 ctx._makeNativeImage=makeNativeImageObj;
-function pngCrc32(u8,off,len){
-var tbl=ctx._crc32Tbl;
-if(!tbl){
-tbl=new Uint32Array(256);
-for(var n=0;n<256;n++){
-var c=n;
-for(var k=0;k<8;k++){c=(c&1)?(0xedb88320^(c>>>1)):(c>>>1);}
-tbl[n]=c>>>0;}
-ctx._crc32Tbl=tbl;}
-var crc=0xffffffff,end=off+len;
-for(var i=off;i<end;i++){crc=tbl[(crc^u8[i])&0xff]^(crc>>>8);}
-return(crc^0xffffffff)>>>0;}
-function makePngChunk(typeStr,data){
-var dl=data?data.length:0;
-var out=new Uint8Array(12+dl);
-out[0]=(dl>>>24)&0xff;out[1]=(dl>>>16)&0xff;out[2]=(dl>>>8)&0xff;out[3]=dl&0xff;
-out[4]=typeStr.charCodeAt(0)&0xff;out[5]=typeStr.charCodeAt(1)&0xff;out[6]=typeStr.charCodeAt(2)&0xff;out[7]=typeStr.charCodeAt(3)&0xff;
-if(dl>0){out.set(data,8);}
-var crc=pngCrc32(out,4,4+dl);
-out[8+dl]=(crc>>>24)&0xff;out[9+dl]=(crc>>>16)&0xff;out[10+dl]=(crc>>>8)&0xff;out[11+dl]=crc&0xff;
-return out;}
-function encodePngSync(w,h,rgba){
-var wi=Math.max(1,w|0),hi=Math.max(1,h|0);
-var src=(rgba instanceof Uint8Array||rgba instanceof Uint8ClampedArray)?rgba:new Uint8Array(wi*hi*4);
-var rowLen=wi*4,stride=1+rowLen;
-var raw=new Uint8Array(hi*stride);
-for(var y=0;y<hi;y++){
-var ro=y*stride,so=y*rowLen;
-raw[ro]=0;
-if(so+rowLen<=src.length){raw.set(src.subarray(so,so+rowLen),ro+1);}}
-var maxBlk=65535,blocks=Math.max(1,Math.ceil(raw.length/maxBlk));
-var zlibOut=new Uint8Array(2+blocks*5+raw.length+4);
-zlibOut[0]=0x78;zlibOut[1]=0x01;
-var wp=2,rp=0;
-for(var b=0;b<blocks;b++){
-var rem=raw.length-rp,len=rem>maxBlk?maxBlk:rem;
-zlibOut[wp++]=(b===blocks-1)?1:0;
-zlibOut[wp++]=len&0xff;zlibOut[wp++]=(len>>>8)&0xff;
-var nlen=(~len)&0xffff;
-zlibOut[wp++]=nlen&0xff;zlibOut[wp++]=(nlen>>>8)&0xff;
-if(len>0){zlibOut.set(raw.subarray(rp,rp+len),wp);wp+=len;rp+=len;}}
-var s1=1,s2=0;
-for(var ai=0;ai<raw.length;ai++){s1=(s1+raw[ai])%65521;s2=(s2+s1)%65521;}
-var adl=((s2<<16)|s1)>>>0;
-zlibOut[wp++]=(adl>>>24)&0xff;zlibOut[wp++]=(adl>>>16)&0xff;zlibOut[wp++]=(adl>>>8)&0xff;zlibOut[wp++]=adl&0xff;
-var ihdrData=new Uint8Array(13);
-ihdrData[0]=(wi>>>24)&0xff;ihdrData[1]=(wi>>>16)&0xff;ihdrData[2]=(wi>>>8)&0xff;ihdrData[3]=wi&0xff;
-ihdrData[4]=(hi>>>24)&0xff;ihdrData[5]=(hi>>>16)&0xff;ihdrData[6]=(hi>>>8)&0xff;ihdrData[7]=hi&0xff;
-ihdrData[8]=8;ihdrData[9]=6;ihdrData[10]=0;ihdrData[11]=0;ihdrData[12]=0;
-var sig=new Uint8Array([0x89,0x50,0x4E,0x47,0x0D,0x0A,0x1A,0x0A]);
-var ihdr=makePngChunk("IHDR",ihdrData);
-var idat=makePngChunk("IDAT",zlibOut);
-var iend=makePngChunk("IEND",null);
-var png=new Uint8Array(sig.length+ihdr.length+idat.length+iend.length);
-var po=0;
-png.set(sig,po);po+=sig.length;
-png.set(ihdr,po);po+=ihdr.length;
-png.set(idat,po);po+=idat.length;
-png.set(iend,po);
-return png;}
+var encodePngSync=pngEncoder(ctx);
 function niWriteToChannel(ch){
 if(!ch||this._closed){return 0;}
 var png=encodePngSync(this._width|0,this._height|0,this._rgba);
@@ -67530,6 +67792,7 @@ if(Array.isArray(prev._screenUnregs)){
 for(var i=0;i<prev._screenUnregs.length;i++){
 try{if(typeof prev._screenUnregs[i]==="function"){prev._screenUnregs[i]();}}catch(_eSu){}}
 prev._screenUnregs.length=0;}
+releaseScreenCursor(prev);
 ctx0._overlayScreenObj=null;
 ctx0._overlayScreenClass="";}
 function resolveOverlayScreenClsName(screenClass){
@@ -67764,6 +68027,7 @@ var aRec=addedSi[asi];
 if(!aRec||typeof aRec.fn!=="function"){continue;}
 try{aRec.fn(initEv);}catch(eSi2){logHookErrorOnce(ctx0,"screenInit",aRec.modId||scrClsStr,eSi2);}}}}
 var gg=beginNativeCmdFrame(ctx0,gw,gh,m.guiScale||2);
+gg._requestedCursor=null;
 var dt=getDeltaTrackerInstance(ctx0,td);
 ctx0.dispatchDepth++;
 try{
@@ -67811,6 +68075,7 @@ ctx0.rt.invokeVirtual(compObj,"renderImage","(Lnet/minecraft/client/gui/Font;III
 baseY+=24;}catch(_eRi2){}}}}}}}}catch(eSov){
 logHookErrorOnce(ctx0,"screenOverlayRender",scrClsStr,eSov);}finally{
 ctx0.dispatchDepth--;}
+if(ctx0._overlayScreenObj===scr){applyRequestedCursor(ctx0,scr,gg);}
 return finishNativeCmdFrame(ctx0,gg,gw,gh,false);}
 function dispatchModOverlayMouseImpl(ctx0,type,gx,gy,btn,dx,dy,modifiers,screenClass){
 var scr=ctx0&&ctx0._overlayScreenObj;
@@ -68935,6 +69200,7 @@ installJavaUtil(ctx);
 installGsonAndLoggers(ctx);
 installFabricAndBrigadier(ctx);
 if(rt._engine){
+installBrowserCursors(ctx,{});
 installEngineAccount(ctx);
 installModEcosystemShims(ctx,true);
 return ctx;}

@@ -1,0 +1,498 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import test from "node:test";
+import vm from "node:vm";
+import {inflateSync} from "node:zlib";
+
+const read = name => readFileSync(new URL("../../target_teavm_263/" + name, import.meta.url), "utf8");
+const scripts = ["translator", "bridge"].map(name =>
+    new vm.Script(read("wasm-gc/minecraft-web-jvm-" + name + ".js"), {filename: name + ".js"}));
+const java = read("vendor/lwjgl/org/lwjgl/sdl/SDLBrowser.java");
+const sdl = "org/lwjgl/sdl/", glfw = "org/lwjgl/glfw/", memory = "org/lwjgl/system/MemoryUtil";
+const type = "com/mojang/blaze3d/platform/cursor/CursorType", ct = "L" + type + ";";
+const surface = "L" + sdl + "SDL_Surface;", info = sdl + "SDL_CursorFrameInfo", frames = "L" + info + "$Buffer;";
+const bb = "Ljava/nio/ByteBuffer;", fb = "Ljava/nio/FloatBuffer;", rgba = 0x16762004;
+
+// Exercise the actual TeaVM hooks, including the handoff from vanilla-only startup.
+function jsBody(env, name) {
+    const end = java.search(new RegExp("native (?:boolean|int) " + name + "\\("));
+    assert.ok(end > 0, name);
+    const src = java.slice(java.lastIndexOf("@JSBody(", end), end);
+    const args = src.match(/params = \{([^}]+)}/)?.[1].replaceAll('"', "") ?? "";
+    const code = src.slice(src.indexOf("script = ")).match(/"[^"]*"/g).map(JSON.parse).join("");
+    return vm.runInContext("(function(" + args + "){" + code + "})", env);
+}
+
+function runtime(engine) {
+    const events = new EventTarget(), timers = new Set(), canvas = {style: {}, width: 800, height: 600};
+    const env = vm.createContext({console, TextEncoder, TextDecoder, performance, URL, setTimeout, clearTimeout,
+        atob, btoa, Uint8Array, Int8Array, Int16Array, Uint16Array, Int32Array, Float32Array, Float64Array,
+        BigInt64Array, DataView, ArrayBuffer, addEventListener: events.addEventListener.bind(events)});
+    env.self = env.window = env;
+    for (const script of scripts) script.runInContext(env);
+    const rt = env.EaglerJvmTranslator.createRuntime({engine}), bridge = env.EaglerJvmBridge;
+    const ctx = bridge.install(rt);
+    env.document = {getElementById: id => id === "game_frame" ? canvas : null};
+    env.setTimeout = (fn, ms) => { const t = {fn, ms}; timers.add(t); return t; };
+    env.clearTimeout = t => timers.delete(t);
+    const call = (cls, name, desc, ...args) => rt.invokeStatic(cls, name, desc, args);
+    const invoke = (obj, name, desc, ...args) => rt.invokeVirtual(obj, name, desc, args);
+    const mouse = (name, ...args) => call(sdl + "SDLMouse", "SDL_" + name, ...args);
+    const from = (w, h, fmt, data, pitch) => call(sdl + "SDLSurface", "SDL_CreateSurfaceFrom",
+        "(III" + bb + "I)" + surface, w, h, fmt, data, pitch);
+    const color = (s, x = 0, y = 0) => mouse("CreateColorCursor", "(" + surface + "II)J", s, x, y);
+    const free = s => call(sdl + "SDLSurface", "SDL_DestroySurface", "(" + surface + ")V", s);
+    const set = h => mouse("SetCursor", "(J)Z", h);
+    const css = () => canvas.style.cursor;
+    return {rt, bridge, ctx, env, canvas, events, timers, call, invoke, mouse, from, color, free, set, css};
+}
+
+test("SDLBrowser and mods share visibility and selection across lock changes and canvas replacement", () => {
+    const {mouse, env, canvas, set, css, color, from} = runtime();
+    const update = jsBody(env, "updateCursor"), visible = jsBody(env, "cursorVisible"), handle = jsBody(env, "cursorHandle");
+    const hasBridge = jsBody(env, "hasCursorBridge");
+    assert.equal(update(canvas, 4, 0), true);
+    assert.equal(env.__mcWebCursor.update, undefined, "vanilla startup has no mod registry");
+    assert.equal(hasBridge(), false);
+    assert.equal(mouse("GetCursor", "()J"), 4n);
+    assert.equal(hasBridge(), true);
+    assert.equal(mouse("CursorVisible", "()Z"), 0);
+    assert.equal(mouse("ShowCursor", "()Z"), 1);
+    assert.equal(css(), "crosshair");
+    const id = color(from(1, 1, rgba, new Uint8Array([7, 8, 9, 255]), 4));
+    assert.equal(set(id), 1);
+    const custom = css();
+    assert.match(custom, /^url\("data:image\/png;base64,/);
+    assert.equal(handle(), Number(id));
+    env.document.pointerLockElement = canvas;
+    assert.equal(mouse("HideCursor", "()Z"), 1);
+    assert.equal(css(), "none");
+    assert.equal(visible(), false);
+    assert.equal(update(canvas, 0, -1), true);
+    assert.equal(css(), "none");
+    assert.equal(env.document.pointerLockElement, canvas);
+    update(canvas, 0, 1);
+    assert.equal(css(), custom);
+    assert.equal(mouse("CursorVisible", "()Z"), 1);
+    mouse("HideCursor", "()Z");
+    update(canvas, 12, -1);
+    assert.equal(css(), "none");
+    mouse("ShowCursor", "()Z");
+    assert.equal(css(), "pointer");
+    const fresh = {style: {}};
+    update(fresh, Number(id), -1);
+    assert.equal(fresh.style.cursor, custom);
+    mouse("DestroyCursor", "(J)V", id);
+    assert.equal(fresh.style.cursor, "default");
+    assert.equal(set(id), 0);
+});
+
+test("invalid handles never change the pre-bridge selection, visibility or active canvas", () => {
+    const {env, canvas, mouse, set, from, color, css} = runtime();
+    const update = jsBody(env, "updateCursor"), handle = jsBody(env, "cursorHandle");
+    const invalid = [-1n, 21n, 999n, 0x1_0000_0000n, 0x1_0000_000cn, 0x7fff_ffff_ffff_ffffn];
+    assert.equal(update(canvas, 20, 1), true);
+    for (const h of [...invalid, 1000n]) {
+        assert.equal(update(canvas, Number(h), 0), false);
+        assert.equal(handle(), 20);
+        assert.equal(jsBody(env, "cursorVisible")(), true);
+    }
+    const custom = color(from(1, 1, rgba, new Uint8Array(4).fill(255), 4));
+    assert.equal(update(canvas, Number(custom), -1), true);
+    const image = css();
+    for (const h of [...invalid, custom + 0x1_0000_0000n]) {
+        assert.equal(set(h), 0);
+        assert.equal(update(canvas, Number(h), -1), false);
+        assert.equal(mouse("GetCursor", "()J"), custom);
+        assert.equal(css(), image);
+    }
+    mouse("DestroyCursor", "(J)V", custom);
+    assert.equal(update(canvas, Number(custom), -1), false);
+    assert.equal(handle(), 1);
+    assert.equal(css(), "default");
+});
+
+test("the Java SDL setter checks the full long before narrowing and returns the hook result", () => {
+    const javaMouse = read("vendor/lwjgl/org/lwjgl/sdl/SDLMouse.java");
+    assert.match(javaMouse, /boolean SDL_SetCursor\(long cursor\)\s*\{\s*return SDLBrowser\.setCursor\(cursor\);/);
+    const setter = java.match(/static boolean setCursor\(long cursor\) \{([\s\S]*?)\n\t\}/)?.[1];
+    assert.ok(setter);
+    assert.match(setter, /cursor < 0L? \|\| cursor > Integer\.MAX_VALUE[\s\S]*return false;[\s\S]*return applyCursor\(canvas, \(int\) cursor, -1\);/);
+    assert.match(java, /boolean applyCursor\([^{]+\{\s*if \(!updateCursor\(target, handle, visibility\)\) \{\s*return false;/);
+});
+
+test("unrecognized system cursor state falls back to default CSS on refresh", () => {
+    const {env, mouse, set, css} = runtime();
+    env.__mcWebCursor = {handle: 404, visible: false};
+    assert.equal(mouse("ShowCursor", "()Z"), 1);
+    assert.equal(mouse("GetCursor", "()J"), 1n);
+    assert.equal(css(), "default");
+    assert.equal(set(12n), 1);
+    assert.equal(css(), "pointer");
+    env.__mcWebCursor.handle = 404;
+    assert.equal(set(0n), 1);
+    assert.equal(css(), "default");
+});
+
+test("SDLPixels exposes SDL3's BGRA8888 constant", () => {
+    const {rt} = runtime();
+    assert.equal(rt.getStatic(sdl + "SDLPixels", "SDL_PIXELFORMAT_BGRA8888", "I"), 0x16862004);
+});
+
+test("frame allocation distinguishes MemoryStack from a numeric capacity", () => {
+    const {call, invoke} = runtime();
+    const stackClass = "org/lwjgl/system/MemoryStack", stackType = "L" + stackClass + ";";
+    const stack = call(stackClass, "stackPush", "()" + stackType);
+    for (const method of ["malloc", "calloc"]) {
+        const frame = call(info, method, "(" + stackType + ")L" + info + ";", stack);
+        assert.equal(frame.__cls, info);
+        assert.equal(invoke(frame, "duration", "()I"), 0);
+        const buf = call(info, method, "(I" + stackType + ")" + frames, 2, stack);
+        assert.equal(buf.__cls, info + "$Buffer");
+        assert.equal(invoke(buf, "remaining", "()I"), 2);
+    }
+    invoke(stack, "close", "()V");
+});
+
+test("packed words, pitch and ByteBuffer offsets survive destruction of source and surface", () => {
+    const {call, invoke, from, color, free, set, css, mouse} = runtime();
+    for (const [format, bytes] of [
+        [rgba, [10, 20, 30, 40]], [0x16462004, [40, 30, 20, 10]], [0x16362004, [30, 20, 10, 40]],
+        [0x16562004, [40, 10, 20, 30]], [0x16862004, [40, 10, 20, 30]], [0x17101803, [10, 20, 30]]
+    ]) {
+        const buf = call(memory, "memAlloc", "(I)" + bb, 17);
+        buf._u8.fill(88);
+        buf._u8.set(bytes, 3);
+        buf._u8.set(bytes.map(n => n + 1), 11);
+        invoke(buf, "position", "(I)" + bb, 2);
+        const slice = invoke(buf, "slice", "()" + bb);
+        invoke(slice, "position", "(I)" + bb, 1);
+        const s = from(1, 2, format, slice, 8);
+        assert.equal(invoke(slice, "position", "()I"), 1);
+        assert.deepEqual(["w", "h", "pitch", "format"].map(k => invoke(s, k, "()I")), [1, 2, 8, format]);
+        buf._u8.fill(0);
+        const id = color(s, -5, 30);
+        assert.ok(id >= 1000n);
+        free(s);
+        call(memory, "memFree", "(" + bb + ")V", buf);
+        assert.equal(invoke(s, "pixels", "()" + bb), null);
+        assert.equal(color(s), 0n);
+        assert.equal(set(id), 1);
+        const encoded = css().match(/^url\("data:image\/png;base64,([^"]+)"\) 0 1, auto$/);
+        assert.ok(encoded);
+        // The headless NativeImage writer emits one IDAT and unfiltered rows.
+        const png = Buffer.from(encoded[1], "base64");
+        assert.equal(png.toString("ascii", 37, 41), "IDAT");
+        const pixels = inflateSync(png.subarray(41, 41 + png.readUInt32BE(33)));
+        assert.deepEqual([...pixels], [0, 10, 20, 30, bytes.length === 3 ? 255 : 40,
+            0, 11, 21, 31, bytes.length === 3 ? 255 : 41]);
+        mouse("DestroyCursor", "(J)V", id);
+    }
+});
+
+test("writable surface pixels, heap buffers, typed arrays, mapped addresses and bounds", () => {
+    const {ctx, call, invoke, from, color, free} = runtime();
+    const create = (w, h) => call(sdl + "SDLSurface", "SDL_CreateSurface", "(III)" + surface, w, h, rgba);
+    const s = create(1, 1);
+    const view = invoke(s, "pixels", "()" + bb);
+    const before = ctx._getMemArenaSize();
+    call(memory, "memAddress", "(" + bb + ")J", view);
+    assert.equal(ctx._getMemArenaSize(), before + 1);
+    invoke(view, "put", "(IB)" + bb, 0, 75);
+    assert.equal(s._pixels[0], 75);
+    const raw = new Int8Array([99, -1, 10, 20, 30]);
+    const heap = call("java/nio/ByteBuffer", "wrap", "([BII)" + bb, raw, 1, 4);
+    assert.equal(invoke(s, "pixels", "(" + bb + ")" + surface, heap), s);
+    const addr = call(memory, "memAddress", "(" + bb + ")J", heap);
+    for (const source of [s, from(1, 1, rgba, heap, 4), from(1, 1, rgba, raw.subarray(1), 4),
+        from(1, 1, rgba, raw.buffer.slice(1), 4),
+        call(sdl + "SDLSurface", "SDL_CreateSurfaceFrom", "(IIIJ)" + surface, 1, 1, rgba, addr),
+        call(sdl + "SDLSurface", "SDL_CreateSurfaceFrom", "(IIIJI)" + surface, 1, 1, rgba, addr, 4)]) {
+        assert.deepEqual([...source._pixels], [255, 10, 20, 30]);
+        free(source);
+    }
+    call(memory, "nmemFree", "(J)V", addr);
+    assert.equal(ctx._getMemArenaSize(), before);
+    const direct = call(memory, "memAlloc", "(I)" + bb, 8);
+    const base = call(memory, "memAddress", "(" + bb + ")J", direct);
+    assert.equal(ctx._getMemArenaSize(), before + 1);
+    const row = call(memory, "memByteBuffer", "(JI)" + bb, base + 4n, 4);
+    assert.ok(from(1, 1, rgba, row, 4));
+    call(memory, "memFree", "(" + bb + ")V", direct);
+    assert.equal(ctx._getMemArenaSize(), before);
+    assert.equal(call(sdl + "SDLSurface", "SDL_CreateSurfaceFrom", "(IIIJ)" + surface, 1, 1, rgba, addr), null);
+    assert.equal(create(0, 1), null);
+    assert.equal(create(1025, 1), null);
+    assert.equal(from(1, 1, 0, raw, 4), null);
+    assert.equal(from(1, 1, rgba, raw, 3), null);
+    assert.equal(from(1, 2, rgba, raw, 4), null);
+    assert.equal(from(1, 1, rgba, raw, 0x7fffffff), null);
+    assert.equal(color(null), 0n);
+});
+
+test("browser PNG path scales only oversized cursors and clamps the scaled hotspot", () => {
+    const {env, color, from, css, set} = runtime();
+    const draws = [], encodes = [];
+    env.document.createElement = tag => {
+        assert.equal(tag, "canvas");
+        return {
+            getContext(kind) {
+                assert.equal(kind, "2d");
+                return {
+                    createImageData: (w, h) => ({data: new Uint8ClampedArray(w * h * 4)}),
+                    putImageData(image) { assert.equal(image.data[0], 123); },
+                    drawImage(src, x, y, w, h) { draws.push([src.width, src.height, x, y, w, h]); }
+                };
+            },
+            toDataURL(type) {
+                encodes.push([type, this.width, this.height]);
+                return "data:image/png;base64,YQ==";
+            }
+        };
+    };
+    const create = (w, h) => color(from(w, h, rgba, new Uint8Array(w * h * 4).fill(123), w * 4), 60, 400);
+    const large = create(256, 80);
+    set(large);
+    assert.equal(css(), 'url("data:image/png;base64,YQ==") 30 39, auto');
+    set(create(128, 24));
+    assert.equal(css(), 'url("data:image/png;base64,YQ==") 60 23, auto');
+    set(large);
+    assert.deepEqual(draws, [[256, 80, 0, 0, 128, 40]]);
+    assert.deepEqual(encodes, [["image/png", 128, 40], ["image/png", 128, 24]]);
+    env.document.createElement = () => { throw new Error("canvas unavailable"); };
+    assert.equal(create(1, 1), 0n);
+});
+
+test("Cursors Extended Buffer overload, explicit frame count and one cancellable timer", () => {
+    const {mouse, from, invoke, call, css, free, timers, set} = runtime();
+    const buf = call(info, "malloc", "(I)" + frames, 3);
+    const surfaces = [];
+    for (const i of [1, 2]) {
+        const f = invoke(buf, "get", "(I)Lorg/lwjgl/system/Struct;", i);
+        const s = from(2, 1, rgba, new Uint8Array(8).fill(i * 55), 8);
+        surfaces.push(s);
+        invoke(f, "surface", "(" + surface + ")L" + info + ";", s);
+        invoke(f, "duration", "(I)L" + info + ";", i === 1 ? 1 : 51);
+    }
+    invoke(buf, "position", "(I)Lorg/lwjgl/system/StructBuffer;", 1);
+    const id = mouse("CreateAnimatedCursor", "(" + frames + "II)J", buf, 1, 0);
+    const single = mouse("CreateAnimatedCursor", "(" + frames + "III)J", buf, 1, 0, 0);
+    assert.equal(mouse("CreateAnimatedCursor", "(" + frames + "III)J", buf, 3, 0, 0), 0n);
+    assert.equal(invoke(buf, "position", "()I"), 1);
+    surfaces.forEach(free);
+    invoke(buf, "free", "()V");
+    const tick = ms => {
+        assert.equal(timers.size, 1);
+        const [t] = timers;
+        assert.equal(t.ms, ms);
+        timers.delete(t);
+        t.fn();
+        return t.fn;
+    };
+    set(id);
+    const first = css();
+    assert.match(first, / 1 0, auto$/);
+    const advance = tick(16);
+    assert.notEqual(css(), first);
+    const [pending] = timers;
+    set(id);
+    assert.ok(timers.has(pending));
+    assert.equal(tick(51), advance);
+    assert.equal(css(), first);
+    mouse("HideCursor", "()Z");
+    assert.equal(timers.size, 0);
+    mouse("ShowCursor", "()Z");
+    tick(16);
+    set(single);
+    assert.match(css(), / 0 0, auto$/);
+    assert.equal(timers.size, 0);
+    set(id);
+    assert.equal(timers.size, 1);
+    mouse("DestroyCursor", "(J)V", id);
+    assert.equal(css(), "default");
+    assert.equal(timers.size, 0);
+    assert.equal(set(id), 0);
+});
+
+test("system IDs, named CursorTypes, mutable handles, fallback selection and screen exit", () => {
+    const {rt, ctx, bridge, mouse, invoke, call, color, from, css, set} = runtime();
+    const names = JSON.parse("[" + java.match(/CSS_CURSORS = \{([^}]+)}/)[1].trim().replace(/,$/, "") + "]");
+    for (const [i, name] of names.entries()) {
+        const h = mouse("CreateSystemCursor", "(I)J", i);
+        assert.equal(h, BigInt(i + 1));
+        set(h);
+        assert.equal(css(), name);
+    }
+    assert.equal(mouse("CreateSystemCursor", "(I)J", names.length), 0n);
+    const named = name => rt.getStatic(type + "s", name, ct);
+    const standard = shape => call(type, "createStandardCursor", "(ILjava/lang/String;" + ct + ")" + ct,
+        shape, "custom", named("POINTING_HAND"));
+    for (const [name, index] of Object.entries({DEFAULT: 0, ARROW: 0, IBEAM: 1, CROSSHAIR: 3, POINTING_HAND: 11,
+        RESIZE_NWSE: 5, RESIZE_NESW: 6, RESIZE_EW: 7, RESIZE_NS: 8, RESIZE_ALL: 9, NOT_ALLOWED: 10,
+        BUSY: 2, WAIT: 2, PROGRESS: 4})) {
+        assert.equal(rt.getField(named(name), type, "handle", "J"), BigInt(index + 1));
+        invoke(named(name), "select", "()V");
+        assert.equal(css(), names[index]);
+    }
+    const cursor = standard(3);
+    invoke(cursor, "select", "()V");
+    assert.equal(css(), "crosshair");
+    invoke(standard(-1), "select", "(Lcom/mojang/blaze3d/platform/Window;)V", null);
+    assert.equal(css(), "pointer");
+    const custom = color(from(1, 1, rgba, new Uint8Array(4).fill(99), 4));
+    rt.putField(cursor, type, "handle", "J", custom);
+    invoke(cursor, "select", "()V");
+    assert.match(css(), /^url\(/);
+    set(mouse("GetDefaultCursor", "()J"));
+    assert.equal(css(), "default");
+    ctx._activeModScreen = ctx.makeObj("net/minecraft/client/gui/screens/Screen");
+    invoke(cursor, "select", "()V");
+    assert.match(css(), /^url\(/);
+    bridge.closeModScreenFromHost();
+    assert.equal(css(), "default");
+});
+
+test("hover requests expire and screen cleanup preserves later vanilla selections", () => {
+    const {rt, bridge, invoke, css, env, canvas} = runtime();
+    const hand = rt.getStatic(type + "s", "POINTING_HAND", ct);
+    let hover = true;
+    rt.registerHook("cursor", "screenRender", e => {
+        if (hover) invoke(e.guiGraphics, "requestCursor", "(" + ct + ")V", hand);
+    });
+    const render = () => bridge.renderModScreenOverlayNative("TitleScreen", 400, 300, 1, 1, 0);
+    render();
+    assert.equal(css(), "pointer");
+    hover = false;
+    render();
+    assert.equal(css(), "default");
+    hover = true;
+    render();
+    jsBody(env, "updateCursor")(canvas, 4, -1);
+    bridge.clearOverlayScreen();
+    assert.equal(css(), "crosshair");
+});
+
+test("GLFW standard and image cursors share the SDL registry", () => {
+    const {call, invoke, mouse, css} = runtime();
+    const api = (fn, ...args) => call(glfw + "GLFW", "glfw" + fn, ...args);
+    const select = h => api("SetCursor", "(JJ)V", 1n, h);
+    const shapes = ["default", "text", "crosshair", "pointer", "ew-resize", "ns-resize",
+        "nwse-resize", "nesw-resize", "move", "not-allowed"];
+    for (const [i, name] of shapes.entries()) {
+        const h = api("CreateStandardCursor", "(I)J", 221185 + i);
+        select(h);
+        assert.equal(css(), name);
+        assert.equal(mouse("GetCursor", "()J"), h);
+        api("DestroyCursor", "(J)V", h);
+        assert.equal(css(), "default");
+    }
+    const imageType = "L" + glfw + "GLFWImage;";
+    const image = call(glfw + "GLFWImage", "malloc", "()" + imageType);
+    invoke(image, "set", "(II" + bb + ")" + imageType, 2, 1, new Uint8Array(8).fill(100));
+    const id = api("CreateCursor", "(" + imageType + "II)J", image, 1, 0);
+    invoke(image, "free", "()V");
+    select(id);
+    assert.match(css(), /^url\(.*\) 1 0, auto$/);
+    select(0n);
+    assert.equal(css(), "default");
+    select(id);
+    api("DestroyCursor", "(J)V", id);
+    assert.equal(css(), "default");
+});
+
+test("SDL mouse state translates GLFW button order and reports a logical warp", () => {
+    const {call, mouse, invoke, events} = runtime();
+    const state = (x = null, y = null) => mouse("GetMouseState", "(" + fb + fb + ")I", x, y);
+    const fire = (name, button) => events.dispatchEvent(Object.assign(new Event(name), {button}));
+    assert.equal(state(), 0);
+    for (const button of [0, 1, 2, 3, 4]) {
+        fire("mousedown", button);
+        assert.equal(state(), (2 << button) - 1);
+    }
+    for (const button of [0, 1, 2, 3, 4]) fire("mouseup", button);
+    const x = call("org/lwjgl/BufferUtils", "createFloatBuffer", "(I)" + fb, 2);
+    const y = call("org/lwjgl/BufferUtils", "createFloatBuffer", "(I)" + fb, 1);
+    invoke(x, "position", "(I)" + fb, 1);
+    mouse("WarpMouseInWindow", "(JFF)V", 1n, 123.5, 54.25);
+    assert.equal(state(x, y), 0);
+    assert.equal(invoke(x, "get", "(I)F", 1), 123.5);
+    assert.equal(invoke(y, "get", "(I)F", 0), 54.25);
+});
+
+const struct = "org/lwjgl/system/Struct", structBuffer = struct + "Buffer", sb = "L" + structBuffer + ";";
+
+function engineRuntime() {
+    // No reachable cursor methods in SDLMouse. The real LWJGL bases are in WASM
+    // and cannot service a JavaScript-only frame, buffer or GLFWImage.
+    const table = {allocs: [], strings: [], classes: []};
+    const symbol = value => table.strings.push(value) - 1;
+    function row(cls, methods) {
+        const entries = Object.entries(methods).flatMap(([name, desc]) => [symbol(name), symbol(desc), 1, 1]);
+        table.classes.push([symbol(cls), -1, 1, 0, [], entries, []]);
+    }
+    row(sdl + "SDLMouse", {});
+    row(sdl + "SDL_Surface", {w: "()I", h: "()I", format: "()I", pixels: "()" + bb, pitch: "()I"});
+    row(struct, {address: "()J"});
+    row(structBuffer, {address: "()J", capacity: "()I", remaining: "()I", hasRemaining: "()Z",
+        position: "(I)" + sb, limit: "(I)" + sb, rewind: "()" + sb, clear: "()" + sb, flip: "()" + sb});
+    const fixture = runtime({table, keepStandIns: true, classBytes: () => null, ported: {}});
+    const {rt} = fixture;
+    rt._engine.attach({x_thread: () => ({}), c_0: i => ({i}), x_initializeClass() {}});
+    for (const cls of [sdl + "SDLMouse", sdl + "SDL_Surface", struct, structBuffer]) {
+        assert.equal(rt.nativeClasses.has(cls), false, cls);
+    }
+    return fixture;
+}
+
+test("JS cursor structs and buffer operations do not dispatch into engine-owned LWJGL bases", () => {
+    const {call, invoke} = engineRuntime();
+    const buf = call(info, "malloc", "(I)" + frames, 3);
+    const image = call(glfw + "GLFWImage", "malloc", "()L" + glfw + "GLFWImage;");
+    const frame = invoke(buf, "get", "(I)L" + struct + ";", 1);
+    for (const obj of [buf, frame, image]) assert.ok(invoke(obj, "address", "()J") > 0n);
+    const state = () => ["capacity", "position", "limit", "remaining"].map(k => invoke(buf, k, "()I"));
+    assert.deepEqual(state(), [3, 0, 3, 3]);
+    assert.equal(invoke(buf, "position", "(I)" + sb, 1), buf);
+    assert.equal(invoke(buf, "address", "()J"), invoke(frame, "address", "()J"));
+    assert.equal(invoke(buf, "limit", "(I)" + sb, 2), buf);
+    assert.deepEqual(state(), [3, 1, 2, 1]);
+    assert.equal(invoke(buf, "hasRemaining", "()Z"), 1);
+    assert.equal(invoke(buf, "get", "()L" + struct + ";"), frame);
+    assert.equal(invoke(buf, "hasRemaining", "()Z"), 0);
+    assert.equal(invoke(buf, "flip", "()" + sb), buf);
+    assert.deepEqual(state(), [3, 0, 2, 2]);
+    invoke(buf, "position", "(I)" + sb, 2);
+    invoke(buf, "limit", "(I)" + sb, 1);
+    assert.deepEqual(state(), [3, 1, 1, 0]);
+    assert.equal(invoke(buf, "rewind", "()" + sb), buf);
+    assert.deepEqual(state(), [3, 0, 1, 1]);
+    assert.equal(invoke(buf, "clear", "()" + sb), buf);
+    assert.deepEqual(state(), [3, 0, 3, 3]);
+});
+
+test("engine-owned SDL classes expose tree-shaken cursor methods while keeping the native surface", () => {
+    const {ctx, rt, env, canvas, call, invoke, color, mouse, css} = engineRuntime();
+    const s = {__cls: sdl + "SDL_Surface", __e: {}};
+    const pixels = ctx.makeByteBufferFromU8(new Uint8Array(4), true, true);
+    for (const [name, value] of Object.entries({w: 1, h: 1, format: rgba, pitch: 4, pixels})) {
+        rt._engine.answer(s.__cls, name + "()" + (name === "pixels" ? bb : "I"), () => value);
+    }
+    const src = ctx.makeByteBufferFromU8(new Uint8Array([9, 8, 7, 255]), true, true);
+    assert.equal(invoke(s, "pixels", "(" + bb + ")" + surface, src), s);
+    assert.deepEqual([...pixels._u8], [9, 8, 7, 255]);
+    const h = color(s);
+    const buf = call(info, "malloc", "(I)" + frames, 2);
+    invoke(buf, "position", "(I)" + sb, 1);
+    const frame = invoke(buf, "get", "(I)Lorg/lwjgl/system/Struct;", 1);
+    invoke(frame, "surface", "(" + surface + ")L" + info + ";", s);
+    const animation = mouse("CreateAnimatedCursor", "(" + frames + "II)J", buf, 0, 0);
+    assert.ok(h >= 1000n && animation > h);
+    const update = jsBody(env, "updateCursor");
+    for (const id of [h, animation]) {
+        assert.equal(update(canvas, Number(id), -1), true);
+        assert.match(css(), /^url\(/);
+        mouse("DestroyCursor", "(J)V", id);
+        assert.equal(css(), "default");
+        assert.equal(update(canvas, Number(id), -1), false);
+    }
+});

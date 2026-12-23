@@ -75818,6 +75818,28 @@ else if((ms[i+3]&5)===1&&(access&(ACC_STATIC|ACC_PRIVATE))===0&&(CL[ci][2]&0x200
 // inEventLoop()): the engine's objects answer it themselves; a mod's class keeps the default it was made with.
 c.methodDefs[k]={name:ST[ms[i]],descriptor:ST[ms[i+1]],accessFlags:access,code:null};
 (c._engAsked||(c._engAsked=new Set())).add(k);}}
+// The engine owns SDL's mouse and surface classes. Keep their real input,
+// memory and window methods, and route image cursors to the browser encoder.
+if(c.name==="org/lwjgl/sdl/SDLMouse"&&rt.__bridgeCtx){
+const api=rt.__bridgeCtx.nativeDefs[c.name].staticMethods;
+// A method used only by mods may have no entry in the linked engine table.
+const cursorMethod=function(name,descriptor,body){
+const key=name+descriptor;
+if(!c.methodDefs[key])c.methodDefs[key]={name,descriptor,accessFlags:ACC_PUBLIC|ACC_STATIC,code:null};
+answer(c.name,key,body);};
+cursorMethod("SDL_CreateColorCursor","(Lorg/lwjgl/sdl/SDL_Surface;II)J",function(r,s,x,y){return api.SDL_CreateColorCursor(s,x,y);});
+cursorMethod("SDL_DestroyCursor","(J)V",function(r,h){api.SDL_DestroyCursor(h);});
+const buf="(Lorg/lwjgl/sdl/SDL_CursorFrameInfo$Buffer;";
+cursorMethod("SDL_CreateAnimatedCursor",buf+"II)J",function(r,b,x,y){return api.SDL_CreateAnimatedCursor(b,x,y);});
+cursorMethod("SDL_CreateAnimatedCursor",buf+"III)J",function(r,b,n,x,y){return api.SDL_CreateAnimatedCursor(b,n,x,y);});}
+if(c.name==="org/lwjgl/sdl/SDL_Surface"){
+const descriptor="(Ljava/nio/ByteBuffer;)Lorg/lwjgl/sdl/SDL_Surface;",key="pixels"+descriptor;
+if(!c.methodDefs[key])c.methodDefs[key]={name:"pixels",descriptor,accessFlags:ACC_PUBLIC,code:null};
+answer(c.name,key,function(r,self,src){
+const dst=r.invokeVirtual(self,"pixels","()Ljava/nio/ByteBuffer;",_EA);
+if(!dst||!src||src._limit-src._pos<dst._cap)return null;
+r._buffers.copy(dst,0,src,src._pos,dst._cap);
+return self;});}
 if(c.name==="net/minecraft/world/level/block/state/BlockBehaviour$Properties"){
 const oldDesc="(Lnet/minecraft/world/level/block/state/BlockBehaviour$StatePredicate;)Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;";
 const oldKey="isViewBlocking"+oldDesc;

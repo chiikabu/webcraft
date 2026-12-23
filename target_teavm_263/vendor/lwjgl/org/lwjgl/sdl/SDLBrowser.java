@@ -352,6 +352,7 @@ public final class SDLBrowser {
 		}
 		HTMLCanvasElement fresh = cloneAndReplace(old);
 		canvas = fresh;
+		applyCursor(fresh, 0, -1);
 		if (installed) {
 			installCanvasListeners(fresh);
 		}
@@ -779,8 +780,6 @@ public final class SDLBrowser {
 	private static boolean pointerLocked;
 	private static double wheelRemainderX;
 	private static double wheelRemainderY;
-	private static long currentCursor = 1L;
-	private static boolean cursorVisible = true;
 
 	private static float clamp(float value, int extent) {
 		return value < 0 ? 0 : (value > extent ? extent : value);
@@ -831,7 +830,7 @@ public final class SDLBrowser {
 		} else if (pointerLocked) {
 			exitPointerLock();
 		}
-		applyCursor();
+		applyCursor(canvas, 0, -1);
 	}
 
 	private static void syncMouseModifiers(MouseEvent event) {
@@ -1060,33 +1059,47 @@ public final class SDLBrowser {
 		return id + 1L;
 	}
 
-	static void setCursor(long cursor) {
-		if (cursor != 0L) {
-			currentCursor = cursor;
+	static boolean setCursor(long cursor) {
+		// Keep SDL's zero-handle refresh, but never truncate a foreign pointer
+		// into a valid browser handle (or zero).
+		if (cursor < 0L || cursor > Integer.MAX_VALUE) {
+			return false;
 		}
-		applyCursor();
+		return applyCursor(canvas, (int) cursor, -1);
 	}
 
 	static long cursor() {
-		return currentCursor;
+		return cursorHandle();
 	}
 
 	static void showCursor(boolean visible) {
-		cursorVisible = visible;
-		applyCursor();
+		applyCursor(canvas, 0, visible ? 1 : 0);
 	}
 
-	static boolean cursorVisible() {
-		return cursorVisible;
-	}
-
-	private static void applyCursor() {
-		int index = (int) (currentCursor - 1);
-		String css = !cursorVisible ? "none"
-			: (index >= 0 && index < CSS_CURSORS.length ? CSS_CURSORS[index] : "default");
-		if (canvas != null) {
-			setCanvasCursor(canvas, css);
+	// Legacy GLFW callers select a CSS system cursor.
+	public static void setCanvasCursor(HTMLCanvasElement target, String cursor) {
+		for (int i = 0; i < CSS_CURSORS.length; i++) {
+			if (CSS_CURSORS[i].equals(cursor)) {
+				applyCursor(target, i + 1, -1);
+				return;
+			}
 		}
+		applyCursor(target, 1, -1);
+	}
+
+	// Handle 0 and visibility -1 preserve the corresponding shared value.
+	// Before the mod bridge loads, SDL can paint system cursors on its own.
+	private static boolean applyCursor(HTMLCanvasElement target, int handle, int visibility) {
+		if (!updateCursor(target, handle, visibility)) {
+			return false;
+		}
+		if (target != null && !hasCursorBridge()) {
+			int index = cursorHandle() - 1;
+			String css = !cursorVisible() ? "none"
+				: (index >= 0 && index < CSS_CURSORS.length ? CSS_CURSORS[index] : "default");
+			paintSystemCursor(target, css);
+		}
+		return true;
 	}
 
 	private static boolean fullscreenWanted;
@@ -1312,8 +1325,26 @@ public final class SDLBrowser {
 		+ " return /mac/i.test(p) && !(navigator.maxTouchPoints > 1);")
 	public static native boolean isMacHost();
 
-	@JSBody(params = {"canvas", "cursor"}, script = "if (canvas) { canvas.style.cursor = cursor; }")
-	public static native void setCanvasCursor(HTMLCanvasElement canvas, String cursor);
+	@JSBody(params = {"canvas", "handle", "visibility"}, script = "var c = window.__mcWebCursor;"
+		+ "if (c && c.update) return c.update(handle, visibility, canvas);"
+		+ "if (handle < 0 || handle > 20) return false;"
+		+ "if (!c) c = window.__mcWebCursor = { handle: 1, visible: true };"
+		+ "if (handle) c.handle = handle;"
+		+ "if (visibility >= 0) c.visible = !!visibility;"
+		+ "return true;")
+	private static native boolean updateCursor(HTMLCanvasElement canvas, int handle, int visibility);
+
+	@JSBody(script = "var c = window.__mcWebCursor; return !!(c && c.update);")
+	private static native boolean hasCursorBridge();
+
+	@JSBody(script = "var c = window.__mcWebCursor; return c ? c.handle : 1;")
+	private static native int cursorHandle();
+
+	@JSBody(script = "var c = window.__mcWebCursor; return !c || c.visible;")
+	static native boolean cursorVisible();
+
+	@JSBody(params = {"canvas", "cursor"}, script = "canvas.style.cursor = cursor;")
+	private static native void paintSystemCursor(HTMLCanvasElement canvas, String cursor);
 
 	@JSBody(params = {"event"}, script = "return (event.clipboardData && event.clipboardData.getData('text/plain')) || '';")
 	public static native String readPasteText(Event event);

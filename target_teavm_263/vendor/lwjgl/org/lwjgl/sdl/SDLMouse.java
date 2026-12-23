@@ -120,8 +120,7 @@ public final class SDLMouse {
 	}
 
 	public static boolean SDL_SetCursor(long cursor) {
-		SDLBrowser.setCursor(cursor);
-		return true;
+		return SDLBrowser.setCursor(cursor);
 	}
 
 	public static long SDL_GetCursor() {
