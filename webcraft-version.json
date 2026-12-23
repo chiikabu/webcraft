@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.64",
+  "version": "26.3.3-beta.65",
   "minecraftVersion": "26.3",
   "releaseDate": "2026-12-23",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
@@ -10,6 +10,14 @@
   "otaManifestUrl": "https://chiikabu.moe/dl/ota/manifest.json",
   "githubUrl": "https://github.com/chiikabu/webcraft",
   "releases": [
+    {
+      "version": "26.3.3-beta.65",
+      "date": "2026-12-23",
+      "changes": [
+        "Fixed double-slash mod commands like //wand and //set being stripped to a single slash.",
+        "Fixed MessageFormat feedback, Fabric permissions, and server chunk edits for WorldEdit and similar mods."
+      ]
+    },
     {
       "version": "26.3.3-beta.64",
       "date": "2026-12-23",
