@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.62",
+  "version": "26.3.3-beta.63",
   "minecraftVersion": "26.3",
-  "releaseDate": "2026-12-21",
+  "releaseDate": "2026-12-23",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
   "downloadUrl": "https://chiikabu.moe/minecraft/download",
   "offlineHtmlUrl": "https://chiikabu.moe/minecraft/download",
@@ -10,6 +10,19 @@
   "otaManifestUrl": "https://chiikabu.moe/dl/ota/manifest.json",
   "githubUrl": "https://github.com/chiikabu/webcraft",
   "releases": [
+    {
+      "version": "26.3.3-beta.63",
+      "date": "2026-12-23",
+      "changes": [
+        "Added automatic Modrinth dependency downloads when importing mods with missing requirements.",
+        "Fixed Sound Physics Remastered boat freezes and per-sound lag spikes using native raycasts.",
+        "Fixed ImmersiveVFX material reload timeouts, mod core shaders, and WebGPU shader isolation.",
+        "Fixed mid-registration mod errors and failing mod removal blocking startup or cleanup.",
+        "Fixed IndexedDB save failures on large resource packs and disappearing shader packs.",
+        "Fixed Microsoft accounts resetting on reloads, offline profile switches, and offline HTML builds.",
+        "Fixed Xaero's Minimap crashes, 1.20.1 registry compat, and profile .epk export and import."
+      ]
+    },
     {
       "version": "26.3.3-beta.62",
       "date": "2026-12-21",
