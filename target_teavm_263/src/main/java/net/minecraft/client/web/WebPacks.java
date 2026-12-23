@@ -52,12 +52,14 @@ public final class WebPacks {
 	private static final Map<String, Long> modified = new HashMap<>();
 	private static long revision;
 	private static boolean writing;
+	private static java.util.function.Supplier<String> saveFailure = () -> "Check browser storage and free space.";
 	private static final java.util.ArrayDeque<Runnable> queued = new java.util.ArrayDeque<>();
 
 	private WebPacks() {
 	}
 
 	public static void install() {
+		saveFailure = WebSaves::saveFailureReason;
 		Options.web263PacksChanged = WebPacks::selectionChanged;
 		installFileInput(WebPacks::accept, WebMods::beginBatch, WebMods::endBatch);
 		PackSelectionScreen.openPackFolderOverride = WebPacks::choosePack;
@@ -208,6 +210,7 @@ public final class WebPacks {
 		persist(ok -> {
 			try {
 				if (!ok) {
+					String reason = saveFailure.get();
 					if (previous != null) {
 						String error = restore(repo, before, target, previous, null, null);
 						PackSelectionScreen screen = openPackScreen();
@@ -215,9 +218,9 @@ public final class WebPacks {
 							if (before.contains(id)) pendingInstalledPackIds.add(id);
 							screen.reload();
 						}
-						toast("Could not save pack removal", error == null ? filename : error);
+						toast("Could not save pack removal", error == null ? reason : error);
 					} else {
-						toast("Could not save pack removal", filename);
+						toast("Could not save pack removal", reason);
 					}
 					return;
 				}
@@ -361,8 +364,9 @@ public final class WebPacks {
 		persist(ok -> {
 			try {
 				if (!ok) {
+					String reason = saveFailure.get();
 					String rollback = restore(repo, before, target, previous, old, replaced);
-					done.accept("IndexedDB could not save " + name + (rollback == null ? "" : ". " + rollback), NONE);
+					done.accept("IndexedDB could not save " + name + ". " + reason + (rollback == null ? "" : " " + rollback), NONE);
 					return;
 				}
 				if (old != null) {
@@ -447,10 +451,11 @@ public final class WebPacks {
 		}
 		installZip(name, bytes, null, screen, (error, features) -> {
 			if (SHADER_PACK.equals(error)) {
-				if (net.minecraft.client.web.shaderpack.ShaderPacks.accept(filename, bytes) == null) {
+				net.minecraft.client.web.shaderpack.ShaderPacks.accept(filename, bytes, (problem, stored) -> {
+					if (problem != null) return;
 					ModrinthClient.bumpInstallRevision();
-					toast("Added shader pack " + filename, "Turn it on in Options > Video Settings > Shader Packs.");
-				}
+					toast("Added shader pack " + stored, "Turn it on in Options > Video Settings > Shader Packs.");
+				});
 			} else if (error != null) {
 				toast("Could not add " + filename, error);
 			} else {

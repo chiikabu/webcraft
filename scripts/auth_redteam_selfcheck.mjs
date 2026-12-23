@@ -7,6 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
+import { createDecipheriv } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -1726,6 +1727,7 @@ async function isRuntimeSealed() {
 	return false;
 }
 
+const tabStorage = new Map();
 async function openVaultTab(overrides = {}) {
 	const win = new MockEventTarget();
 	let hidden = false;
@@ -1734,7 +1736,15 @@ async function openVaultTab(overrides = {}) {
 	}
 	const doc = new TabDocument();
 	const tab = vm.createContext({
+		localStorage: {
+			getItem: key => tabStorage.get(key) ?? null,
+			setItem: (key, value) => tabStorage.set(key, value),
+			removeItem: key => tabStorage.delete(key),
+			key: index => Array.from(tabStorage.keys())[index],
+			get length() { return tabStorage.size; }
+		},
 		EventTarget: MockEventTarget, Document: TabDocument, document: doc,
+		dispatchEvent(event) { win._fire(event.type, event); return !event.defaultPrevented; },
 		addEventListener: win.addEventListener.bind(win), setTimeout, clearTimeout,
 		crypto, Promise, TextEncoder, TextDecoder, URL, Response, Uint8Array, ArrayBuffer,
 		indexedDB: makeMockIdb(), IDBDatabase: MockIDBDatabase, IDBTransaction: MockIDBTransaction,
@@ -1745,7 +1755,7 @@ async function openVaultTab(overrides = {}) {
 	const api = tab.__webcraftAuthVault;
 	await api.whenReady();
 	return {
-		api, internal: api.claimInternal(), doc,
+		api, internal: api.claimInternal(), doc, tab,
 		fire(type, isTrusted = true) { win._fire(type, { type, isTrusted }); },
 		visibility(value, isTrusted = true) {
 			hidden = value;
@@ -1757,6 +1767,227 @@ async function openVaultTab(overrides = {}) {
 const testAccount = () => ({
 	username: "RedTeamSteve", uuid: TEST_UUID, mcAccessToken: SECRET_JWT, msRefreshToken: SECRET_REFRESH
 });
+
+// A request success is not a commit. Hold the transaction open even after
+// the store receives the encrypted record and make navigation observable.
+function delayedHandoff() {
+	let commit = null, reads = 0;
+	class DelayedStore extends MockIDBObjectStore {
+		get(key) {
+			if (key === "session_v1") reads++;
+			return super.get(key);
+		}
+		put(value, key) {
+			if (key !== "session_v1" || value.v !== 1) return super.put(value, key);
+			const req = new MockIDBRequest();
+			commit = () => {
+				this._st.set(key, value);
+				this.transaction._fire("complete", {});
+			};
+			queueMicrotask(() => req._fire("success", { target: req }));
+			return req;
+		}
+	}
+	return { IDBObjectStore: DelayedStore, commit: () => commit(), reads: () => reads };
+}
+
+{
+	const delayed = delayedHandoff();
+	const a = await openVaultTab(delayed);
+	await a.internal.ingestDirectSession(testAccount());
+	const reads = delayed.reads();
+	let completed = false;
+	const pending = a.internal.prepareForReload().then(value => { completed = true; return value; });
+	a.fire("focus");
+	a.visibility(false);
+	await settle();
+	check(!completed && delayed.reads() === reads && await isRuntimeSealed(),
+		"owner_reload_uses_one_direct_put_and_waits_for_tx_complete");
+	delayed.commit();
+	check(await pending === undefined && completed && (await readWithStoredKey(session())).mcAccessToken === SECRET_JWT,
+		"reload_returns_no_material_after_commit");
+	a.fire("pageshow");
+	a.fire("focus");
+	await settle();
+	check(session()?.v === 1, "reload_blocks_late_focus_and_pageshow_reseal");
+	const b = await openVaultTab();
+	await a.internal.prepareForReload();
+	check(b.internal.hasDirectSession() && await isRuntimeSealed(), "old_reload_cannot_overwrite_new_owner");
+	await b.api.signOut();
+}
+
+{
+	const old = await openVaultTab();
+	await old.internal.ingestDirectSession(testAccount());
+	const fresh = await openVaultTab();
+	check(!fresh.api.hasSession(), "orphaned_runtime_record_is_not_recoverable");
+	await fresh.internal.ingestDirectSession({ ...testAccount(), msRefreshToken: "replacement" });
+	await old.internal.prepareForReload();
+	check(await isRuntimeSealed(), "old_owner_cannot_clobber_replacement_login");
+	await fresh.internal.prepareForReload();
+	check((await readWithStoredKey(session())).msRefreshToken === "replacement",
+		"fresh_login_can_replace_orphaned_seal");
+	await fresh.api.signOut();
+}
+
+{
+	const delayed = delayedHandoff();
+	let timeout;
+	const a = await openVaultTab({ ...delayed,
+		setTimeout(fn, ms) { timeout = { fn, ms }; return 1; }, clearTimeout() {}
+	});
+	await a.internal.ingestDirectSession(testAccount());
+	const pending = a.internal.prepareForReload();
+	timeout.fn();
+	check(timeout.ms > 0 && timeout.ms <= 2500 && await pending === undefined,
+		"stalled_reload_transaction_has_bounded_wait");
+	await a.api.signOut();
+}
+
+{
+	let fallback;
+	const a = await openVaultTab({
+		setTimeout(fn, ms) { fallback = { fn, ms }; return 1; }, clearTimeout() {}
+	});
+	await a.internal.ingestDirectSession(testAccount());
+	a.fire("beforeunload");
+	await settle();
+	a.visibility(true, false);
+	fallback.fn();
+	await settle();
+	check(fallback.ms >= 5000 && session()?.v === 1, "slow_hidden_unload_does_not_reseal");
+	a.visibility(false);
+	await settle();
+	a.fire("beforeunload");
+	a.fire("pagehide");
+	fallback.fn();
+	a.fire("focus");
+	await settle();
+	check(session()?.v === 1, "pagehide_blocks_already_queued_reseal");
+	a.fire("pageshow");
+	await settle();
+	a.fire("beforeunload");
+	await settle();
+	a.fire("focus");
+	await settle();
+	check(await isRuntimeSealed(), "focus_after_cancelled_navigation_reseals");
+	await a.api.signOut();
+}
+
+{
+	const started = Promise.withResolvers(), release = Promise.withResolvers();
+	const a = await openVaultTab({ crypto: {
+		getRandomValues: crypto.getRandomValues.bind(crypto),
+		subtle: {
+			generateKey: crypto.subtle.generateKey.bind(crypto.subtle),
+			decrypt: crypto.subtle.decrypt.bind(crypto.subtle),
+			async encrypt(...args) {
+				started.resolve();
+				await release.promise;
+				return crypto.subtle.encrypt(...args);
+			}
+		}
+	} });
+	const ingest = a.internal.ingestDirectSession(testAccount());
+	await started.promise;
+	let finished = false;
+	const ready = a.internal.prepareForReload().then(() => { finished = true; });
+	await settle();
+	check(!finished, "reload_waits_for_inflight_encryption");
+	release.resolve();
+	await Promise.all([ready, ingest]);
+	check((await readWithStoredKey(session())).msRefreshToken === SECRET_REFRESH, "reload_commits_inflight_record");
+	await a.api.signOut();
+}
+
+{
+	const delayed = delayedHandoff(), actions = [];
+	const shell = { allowUnload() { actions.push("allow"); } };
+	const a = await openVaultTab({ ...delayed, Event, URLSearchParams, MinecraftWeb: shell,
+		location: { href: "https://example.invalid/play?testupdate=1", protocol: "https:", search: "?testupdate=1",
+			replace(url) { actions.push(url); } },
+		setTimeout(fn, ms) { const timer = setTimeout(fn, ms); timer.unref(); return timer; }
+	});
+	await a.internal.ingestDirectSession(testAccount());
+	vm.runInContext(fs.readFileSync(path.join(path.dirname(VAULT_JS), "minecraft-web-updater.js"), "utf8"), a.tab);
+	const updater = a.tab.WebcraftUpdater;
+	await updater.checkNow(false);
+	const surfaces = [a.tab, a.api, shell, a.tab.__webcraftAuthGuard, updater];
+	check(surfaces.every(x => !("prepareForReload" in x)) && a.api.claimInternal() === null &&
+		typeof a.internal.prepareForReload === "function" && Object.isFrozen(a.internal),
+		"prepareForReload_only_on_private_single_claim_handle");
+	const spoof = new Event("webcraft:update-reload", { cancelable: true });
+	spoof.detail = { url: "https://example.invalid/alternate", callback() { actions.push("forged"); } };
+	check(!Reflect.set(updater, "reloadVersion", () => "1.2.3") && !Reflect.set(a.tab, "WebcraftUpdater", {}) &&
+		a.tab.dispatchEvent(spoof) && updater.reloadVersion(spoof) === null, "updater_rejects_forged_reload_event");
+	await settle();
+	check(!actions.length && await isRuntimeSealed() && !JSON.stringify(updater.getStatus()).includes(SECRET_JWT),
+		"forged_update_does_not_unseal_or_expose_secrets");
+	await updater.applyUpdate();
+	await settle();
+	check(!actions.length && await isRuntimeSealed(), "updater_waits_before_disarming_guard");
+	delayed.commit();
+	await settle();
+	check(actions.length === 2 && actions[0] === "allow" &&
+		actions[1] === a.tab.location.href + "&updated=" + updater.getAvailableVersion() && session()?.v === 1,
+		"updater_navigates_only_after_commit");
+	await a.api.signOut();
+}
+
+{
+	const local = { location: { protocol: "file:" }, crypto: { getRandomValues: crypto.getRandomValues.bind(crypto) } };
+	const a = await openVaultTab(local);
+	await a.internal.ingestDirectSession(testAccount());
+	const fileKey = stores.get("keys").get("chacha20_poly1305_v1");
+	function decrypt(record) {
+		const bytes = Buffer.from(record.ct);
+		const d = createDecipheriv("chacha20-poly1305", fileKey, record.iv, { authTagLength: 16 });
+		d.setAAD(Buffer.from("webcraft-auth-vault-v1"));
+		d.setAuthTag(bytes.subarray(-16));
+		return JSON.parse(Buffer.concat([d.update(bytes.subarray(0, -16)), d.final()]).toString());
+	}
+	let opened = false, exposed = false;
+	try { decrypt(session()); opened = true; } catch {}
+	try { a.tab.indexedDB.open("webcraft_auth_vault_v1"); exposed = true; } catch {}
+	check(!opened && !exposed && fileKey?.length === 32 && session().sealedRuntime && a.api.getPublicProfile().persisted,
+		"file_runtime_seal_requires_ephemeral_key_and_blocks_mod_idb_open");
+	await a.internal.prepareForReload();
+	const record = session();
+	const plaintext = decrypt(record);
+	check(record.v === 1 && record.iv.length === 12 && plaintext.mcAccessToken === SECRET_JWT &&
+		plaintext.msRefreshToken === SECRET_REFRESH && !Buffer.from(record.ct).includes(SECRET_JWT) &&
+		!JSON.stringify(a.api.getPublicProfile()).includes(SECRET_REFRESH), "file_cipher_interoperates_with_native_chacha20_poly1305");
+	let allLengths = true;
+	for (let n = 0; n <= 64; n++) {
+		const token = SECRET_REFRESH + "x".repeat(n);
+		await a.internal.ingestDirectSession({ ...testAccount(), msRefreshToken: token });
+		allLengths = allLengths && decrypt(session()).msRefreshToken === token;
+	}
+	check(allLengths, "file_cipher_authenticates_across_block_boundaries");
+	for (const field of ["ct", "tag", "iv"]) {
+		const changed = structuredClone(record);
+		if (field === "tag") changed.ct[changed.ct.length - 1] ^= 1;
+		else changed[field][0] ^= 1;
+		stores.get("records").set("session_v1", changed);
+		const bad = await openVaultTab(local);
+		check(!bad.api.hasSession() && !bad.internal.hasDirectSession(), "file_rejects_modified_" + field);
+	}
+	stores.get("records").set("session_v1", record);
+	const b = await openVaultTab(local);
+	check(b.internal.hasDirectSession() && b.api.getPublicProfile().username === "RedTeamSteve" && session().sealedRuntime,
+		"file_encrypted_round_trip_reseals");
+	await b.internal.prepareForReload();
+	check(!Buffer.from(record.iv).equals(session().iv) && decrypt(session()).mcAccessToken === SECRET_JWT,
+		"file_rotates_nonce_on_new_snapshot");
+	const upgraded = await openVaultTab({ location: local.location });
+	check(upgraded.api.hasSession() && await isRuntimeSealed(), "file_prefers_webcrypto_when_it_becomes_available");
+	await upgraded.api.signOut();
+	const insecure = await openVaultTab({ ...local, location: { protocol: "http:" } });
+	await insecure.internal.ingestDirectSession(testAccount());
+	check(!session() && !insecure.api.getPublicProfile().persisted, "fallback_is_limited_to_file_origin");
+	await insecure.api.signOut();
+}
+
 {
 	const timers = new Set();
 	const a = await openVaultTab({

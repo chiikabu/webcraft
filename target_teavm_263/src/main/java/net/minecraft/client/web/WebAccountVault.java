@@ -75,11 +75,8 @@ public final class WebAccountVault {
 		internalHandle = claimInternalJs();
 		installStateListenerJs(() -> {
 			localAuthEpoch++;
-			if (WebProfile.microsoftMode() && hasSession()) {
-				String name = linkedName();
-				if (!name.isEmpty()) {
-					WebProfile.applySession(name);
-				}
+			if (hasSession()) {
+				WebProfile.syncActiveSession();
 			}
 			Runnable l = uiListener;
 			if (l != null) {
@@ -193,8 +190,8 @@ public final class WebAccountVault {
 		String mode = authMode();
 		String transport = "direct-iwa".equals(mode) ? "Direct IWA"
 			: ("direct".equals(mode) ? "Direct" : ("relay".equals(mode) ? "Relay" : "Active"));
-		String store = isRuntimeIdbSealed() ? "Sealed AES-GCM"
-			: (isPersistedEncrypted() ? "AES-GCM Vault" : "Memory Vault");
+		String store = isRuntimeIdbSealed() ? "Sealed Vault"
+			: (isPersistedEncrypted() ? "Encrypted Vault" : "Memory Vault");
 		return "Session Protected (" + transport + " / " + store + ")";
 	}
 
@@ -225,6 +222,11 @@ public final class WebAccountVault {
 				onReady.run();
 			}
 		});
+	}
+
+	public static void prepareForReload(final Runnable done) {
+		init();
+		prepareForReloadJs(internalHandle, done::run);
 	}
 
 	public static void signOut() {
@@ -483,6 +485,12 @@ public final class WebAccountVault {
 		+ "if (!v || typeof v.claimInternal !== 'function') { return null; }"
 		+ "return v.claimInternal();")
 	private static native JSObject claimInternalJs();
+
+	@JSBody(params = { "h", "cb" }, script = ""
+		+ "if (!h || typeof h.prepareForReload !== 'function') { cb(); return; }"
+		+ "var finish = function() { cb(); };"
+		+ "try { h.thenSafe(h.prepareForReload(), finish, finish); } catch (e) { finish(); }")
+	private static native void prepareForReloadJs(JSObject h, VoidCallback cb);
 
 	@JSBody(params = { "cb" }, script = ""
 		+ "var v = globalThis.__webcraftAuthVault;"

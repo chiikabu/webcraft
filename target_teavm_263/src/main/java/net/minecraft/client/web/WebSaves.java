@@ -156,13 +156,13 @@ public final class WebSaves {
 
 	private static String joinRoots() {
 		StringBuilder sb = new StringBuilder();
+		if (tracksGameData()) sb.append(GAME_DATA).append('\n');
 		for (int i = 0; i < roots.length; i++) {
 			if (i > 0) {
 				sb.append('\n');
 			}
 			sb.append(roots[i]);
 		}
-		if (tracksGameData()) sb.append('\n').append(GAME_DATA);
 		return sb.toString();
 	}
 
@@ -267,8 +267,12 @@ public final class WebSaves {
 		return split;
 	}
 
-	static boolean persistenceEnabled() {
+	public static boolean persistenceEnabled() {
 		return enabled;
+	}
+
+	public static boolean restoreComplete() {
+		return restoreState == 2;
 	}
 
 	static boolean mirrored(final String path) {
@@ -298,6 +302,12 @@ public final class WebSaves {
 	private static int pendingTransactions;
 	private static int failedTransactions;
 	private static Runnable afterTransactions;
+	private static String saveFailure = "";
+
+	public static String saveFailureReason() {
+		if (!enabled) return "Browser storage is unavailable.";
+		return saveFailure.isEmpty() ? "Check browser storage and free space." : saveFailure;
+	}
 
 	public static void flush() {
 		if (enabled) {
@@ -312,22 +322,43 @@ public final class WebSaves {
 			done.accept(!requirePersistence);
 			return;
 		}
-		int failures = failedTransactions;
-		boolean submitted = flushChanges();
-		Runnable finish = () -> done.accept(submitted && failedTransactions == failures
-			&& mutationCounter == lastFlushedMutation);
+		flushPass(failedTransactions, 5, done);
+	}
+
+	private static void flushPass(int failures, int remaining, Consumer<Boolean> done) {
+		flushChanges();
+		whenSettled(() -> {
+			if (failedTransactions != failures || !enabled) {
+				done.accept(false);
+			} else if (mutationCounter == lastFlushedMutation) {
+				done.accept(true);
+			} else if (remaining > 1) {
+				flushPass(failures, remaining - 1, done);
+			} else {
+				saveFailure = "Files are still changing. Wait a moment and retry.";
+				done.accept(false);
+			}
+		});
+	}
+
+	private static void whenSettled(Runnable finish) {
 		if (pendingTransactions == 0) {
 			finish.run();
 		} else {
 			Runnable earlier = afterTransactions;
 			afterTransactions = earlier == null ? finish : () -> {
 				earlier.run();
-				finish.run();
+				// An earlier waiter may have started a follow-up transaction.
+				whenSettled(finish);
 			};
 		}
 	}
 
-	private static boolean flushChanges() {
+	private static void flushChanges() {
+		flushChanges(true);
+	}
+
+	private static void flushChanges(boolean recover) {
 		installFsTracker();
 		final int seenMutation = mutationCounter;
 		Map<String, long[]> current = new HashMap<>();
@@ -340,7 +371,7 @@ public final class WebSaves {
 		addTrackedDirtyChanges(current, changed);
 		if (changed.isEmpty() && gone.isEmpty()) {
 			lastFlushedMutation = seenMutation;
-			return true;
+			return;
 		}
 		final Map<String, long[]> prevGoneSnapshot = new HashMap<>();
 		final Map<String, Integer> previousPieces = new HashMap<>();
@@ -354,11 +385,25 @@ public final class WebSaves {
 			}
 			rememberPieceCount(path, previousPieces);
 		}
-		if (!beginTx(ok -> {
+		pendingTransactions++;
+		if (!beginTx(DB, recover, (ok, retry, reason) -> {
 			if (!ok) {
-				System.out.println("[26.3-web] IndexedDB transaction failed, retaining changes for retry");
-				failedTransactions++;
 				onTxFailed(changed, gone, prevGoneSnapshot, previousPieces);
+				if (retry) {
+					// Rebuild from the current VFS so recovery cannot replay stale
+					// bytes over a later save or resurrect a deleted pack.
+					try {
+						flushChanges(false);
+					} catch (RuntimeException e) {
+						failedTransactions++;
+						saveFailure = "Could not retry the save.";
+					}
+				} else {
+					failedTransactions++;
+					saveFailure = "QuotaExceededError".equals(reason)
+						? "Browser storage is full. Free up space and try again."
+						: "Browser storage failed. Check site permissions and free space.";
+				}
 			}
 			if (--pendingTransactions == 0 && afterTransactions != null) {
 				Runnable finish = afterTransactions;
@@ -366,15 +411,15 @@ public final class WebSaves {
 				finish.run();
 			}
 		})) {
-			return false;
+			// The open or recovery callback will settle this pending transaction.
+			return;
 		}
-		pendingTransactions++;
 		try {
 			for (String path : changed) {
 				if (!mirror(path)) {
 					// Do not commit a partially readable file or a partial save batch.
 					abortTx();
-					return false;
+					return;
 				}
 			}
 			for (String path : gone) {
@@ -383,14 +428,13 @@ public final class WebSaves {
 		} catch (Throwable e) {
 			abortTx();
 			System.out.println("[26.3-web] could not write save batch: " + e);
-			return false;
+			return;
 		} finally {
 			endTx();
 		}
 		lastFlushedMutation = seenMutation;
 		snapshot.clear();
 		snapshot.putAll(current);
-		return true;
 	}
 
 	private static void rememberPieceCount(String path, Map<String, Integer> counts) {
@@ -746,6 +790,7 @@ public final class WebSaves {
 		idleFlushSkips = 0;
 		pendingTransactions = 0;
 		failedTransactions = 0;
+		saveFailure = "";
 		afterTransactions = null;
 		restoreState = 0;
 		pendingRestoreNext = null;
@@ -1265,7 +1310,9 @@ public final class WebSaves {
 		+ "var isFileOrigin = false;"
 		+ "try { isFileOrigin = !!(globalThis.location && globalThis.location.protocol === 'file:'); } catch (e) {}"
 		+ "var openTimeoutMs = isFileOrigin ? 1200 : 5000;"
-		+ "var hardCapMs = isFileOrigin ? 12000 : 20000;"
+		+ "var hardCapMs = isFileOrigin ? 30000 : 60000;"
+		+ "var stallTimeoutMs = isFileOrigin ? 4000 : 8000;"
+		+ "var scanning = false;"
 		+ "var startedAt = Date.now();"
 		// Keep a stalled offline scan short while allowing a large, active restore.
 		+ "var lastProgress = startedAt;"
@@ -1273,7 +1320,9 @@ public final class WebSaves {
 		+ "  if (settled) { return; }"
 		+ "  var elapsed = Date.now() - startedAt;"
 		+ "  var idle = Date.now() - Math.max(startedAt, lastProgress);"
-		+ "  if (rq && rq.readyState === 'done' && elapsed < hardCapMs && (!isFileOrigin || idle < 4000)) {"
+		// Allow a cold hosted cursor to start before applying the inter-entry timeout.
+		+ "  var idleLimit = !isFileOrigin && !scanning ? 15000 : stallTimeoutMs;"
+		+ "  if (rq && rq.readyState === 'done' && elapsed < hardCapMs && idle < idleLimit) {"
 		+ "    timerId = setTimeout(deadline, Math.min(1000, hardCapMs - elapsed)); return;"
 		+ "  }"
 		+ "  console.error('[26.3-web] IndexedDB timed out after ' + elapsed + 'ms'"
@@ -1284,10 +1333,16 @@ public final class WebSaves {
 		+ "try {"
 		+ "  if (!globalThis.indexedDB) { fail(); return; }"
 		+ "  if (wipe) { globalThis.indexedDB.deleteDatabase(name); }"
-		+ "  rq = globalThis.indexedDB.open(name, schema);"
-		+ "  rq.onerror = fail;"
+		+ "  var open = function(retry) {"
+		+ "  if (settled) { return; }"
+		+ "  try { rq = retry ? globalThis.indexedDB.open(name) : globalThis.indexedDB.open(name, schema); }"
+		+ "  catch (err) { fail(); return; }"
+		+ "  rq.onerror = function() {"
+		+ "    if (!retry && rq.error && rq.error.name === 'VersionError') { open(true); } else { fail(); }"
+		+ "  };"
 		+ "  rq.onblocked = fail;"
 		+ "  rq.onupgradeneeded = function() {"
+		+ "    if (retry) { rq.transaction.abort(); return; }"
 		+ "    var db = rq.result;"
 		+ "    if (db.objectStoreNames.contains('files')) { db.deleteObjectStore('files'); }"
 		+ "    db.createObjectStore('files');"
@@ -1295,14 +1350,17 @@ public final class WebSaves {
 		+ "  rq.onsuccess = function() {"
 		+ "    var db = rq.result;"
 		+ "    if (settled) { try { db.close(); } catch (e) {} return; }"
-		+ "    db.onversionchange = function() {"
-		+ "      if (globalThis.__minecraftDb === db) { globalThis.__minecraftDb = null; }"
-		+ "      try { db.close(); } catch (e) {}"
-		+ "    };"
+		+ "    db.onclose = function() { if (globalThis.__minecraftDb === db) { globalThis.__minecraftDb = null; } };"
+		+ "    db.onversionchange = function() { db.onclose(); db.close(); };"
 		+ "    globalThis.__minecraftDb = db;"
 		+ "    lastProgress = Date.now();"
 		+ "    try {"
-		+ "      var os = db.transaction('files', 'readonly').objectStore('files');"
+		+ "      var tx = db.transaction('files', 'readonly');"
+		+ "      tx.onerror = tx.onabort = function() {"
+		+ "        console.error('[26.3-web] IndexedDB restore', tx.error && tx.error.name, tx.error && tx.error.message);"
+		+ "        fail();"
+		+ "      };"
+		+ "      var os = tx.objectStore('files');"
 		+ "      var ranges = [];"
 		+ "      if (rootsSpec && typeof IDBKeyRange !== 'undefined' && typeof IDBKeyRange.bound === 'function') {"
 		+ "        var list = rootsSpec.split('\\n');"
@@ -1324,9 +1382,10 @@ public final class WebSaves {
 		+ "        } else {"
 		+ "          cur = os.openCursor();"
 		+ "        }"
-		+ "        cur.onerror = function() { if (ranges.length && scanIndex < ranges.length) { scanNext(); } else { finish(true); } };"
+		+ "        cur.onerror = fail;"
 		+ "        cur.onsuccess = function() {"
 		+ "          if (settled) { return; }"
+		+ "          scanning = true;"
 		+ "          lastProgress = Date.now();"
 		+ "          var c = cur.result;"
 		+ "          if (!c) { if (ranges.length && scanIndex < ranges.length) { scanNext(); } else { finish(true); } return; }"
@@ -1335,25 +1394,99 @@ public final class WebSaves {
 		+ "        };"
 		+ "      };"
 		+ "      scanNext();"
-		+ "    } catch (e) { finish(true); }"
+		+ "    } catch (e) {"
+		+ "      if (!retry && e.name === 'InvalidStateError') { db.onversionchange(); open(true); } else { fail(); }"
+		+ "    }"
 		+ "  };"
+		+ "  };"
+		+ "  open(false);"
 		+ "} catch (e) { fail(); }")
 	private static native void openAndRestore(String name, int schema, boolean wipe, String rootsSpec, EntryHandler onEntry, DoneHandler onDone);
 
-	@JSBody(params = {"onDone"}, script = ""
-		+ "try {"
-		+ "  var db = globalThis.__minecraftDb; if (!db) { return false; }"
-		+ "  var tx = db.transaction('files', 'readwrite');"
-		+ "  var failed = false;"
-		+ "  tx.onerror = function() { failed = true; };"
-		+ "  tx.onabort = function() { onDone(false); };"
-		+ "  tx.oncomplete = function() { onDone(!failed); };"
-		+ "  globalThis.__minecraftTx = tx;"
-		+ "  return true;"
-		+ "} catch (e) { globalThis.__minecraftTx = null; return false; }")
-	private static native boolean beginTx(DoneHandler onDone);
+	@JSFunctor
+	private interface TransactionHandler extends JSObject {
+		void done(boolean ok, boolean retry, String error);
+	}
 
-	@JSBody(script = "try { globalThis.__minecraftTx.abort(); } catch (e) {}")
+	@JSBody(params = {"name", "recover", "onDone"}, script = """
+		var db = globalThis.__minecraftDb;
+		var settled = false;
+		var timer = 0;
+		function finish(ok, retry, error) {
+			if (settled) { return; }
+			settled = true;
+			if (timer) { clearTimeout(timer); }
+			onDone(ok, retry, error || '');
+		}
+		function log(where, err) {
+			console.error('[26.3-web] IndexedDB ' + where, err && err.name, err && err.message);
+		}
+		function reopen() {
+			if (globalThis.__minecraftDb === db) { globalThis.__minecraftDb = null; }
+			try { if (db) { db.close(); } } catch (e) {}
+			if (!recover) { finish(false, false, 'InvalidStateError'); return; }
+			timer = setTimeout(function() { finish(false, false, 'TimeoutError'); }, 3000);
+			try {
+				var req = globalThis.indexedDB.open(name);
+				req.onupgradeneeded = function() { req.transaction.abort(); };
+				req.onerror = function() { log('reopen', req.error); finish(false, false, req.error && req.error.name); };
+				req.onsuccess = function() {
+					var opened = req.result;
+					if (settled || globalThis.__minecraftDb) {
+						opened.close();
+					} else {
+						opened.onclose = function() {
+							if (globalThis.__minecraftDb === opened) { globalThis.__minecraftDb = null; }
+						};
+						opened.onversionchange = function() { opened.onclose(); opened.close(); };
+						globalThis.__minecraftDb = opened;
+					}
+					finish(false, true, 'InvalidStateError');
+				};
+			} catch (e) { log('reopen', e); finish(false, false, e.name); }
+		}
+		function failed(err) {
+			var reason = err && err.name;
+			if (reason === 'InvalidStateError') { reopen(); return; }
+			if (!recover || reason !== 'QuotaExceededError') { finish(false, false, reason); return; }
+			// Only discard translated programs. Pack archives live in the files store.
+			var retry = function() { finish(false, true, reason); };
+			timer = setTimeout(retry, 2500);
+			try {
+				var cache = globalThis.__minecraftShaderCacheDb;
+				globalThis.__minecraftShaderCacheDb = null;
+				if (cache) { cache.close(); }
+				var drop = globalThis.indexedDB.deleteDatabase('minecraft-web-shader-cache');
+				drop.onsuccess = drop.onerror = retry;
+			} catch (e) { retry(); }
+		}
+		globalThis.__minecraftTx = null;
+		if (!db) { setTimeout(reopen, 0); return false; }
+		try {
+			var tx = db.transaction('files', 'readwrite');
+			var batch = { tx: tx, error: null };
+			tx.onerror = function(ev) {
+				batch.error = (ev && ev.target && ev.target.error) || tx.error || batch.error;
+				log('error', tx.error || batch.error);
+			};
+			tx.onabort = function() {
+				log('abort', tx.error || batch.error);
+				failed(batch.error && batch.error.name === 'QuotaExceededError' ? batch.error : tx.error || batch.error);
+			};
+			tx.oncomplete = function() {
+				if (batch.error) { failed(batch.error); } else { finish(true, false, ''); }
+			};
+			globalThis.__minecraftTx = batch;
+			return true;
+		} catch (e) {
+			log('transaction', e);
+			setTimeout(function() { failed(e); }, 0);
+			return false;
+		}
+		""")
+	private static native boolean beginTx(String name, boolean recover, TransactionHandler onDone);
+
+	@JSBody(script = "try { globalThis.__minecraftTx.tx.abort(); } catch (e) {}")
 	private static native void abortTx();
 
 	@JSBody(params = {}, script = "globalThis.__minecraftTx = null;")
@@ -1363,14 +1496,14 @@ public final class WebSaves {
 		+ "try {"
 		+ "  var buf = (data.byteOffset === 0 && data.byteLength === data.buffer.byteLength)"
 		+ "    ? data.buffer : data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);"
-		+ "  globalThis.__minecraftTx.objectStore('files').put(buf, path);"
+		+ "  globalThis.__minecraftTx.tx.objectStore('files').put(buf, path);"
 		+ "  return true;"
-		+ "} catch (e) { return false; }")
+		+ "} catch (e) { globalThis.__minecraftTx.error = e; return false; }")
 	private static native boolean put(String path, Int8Array data);
 
 	@JSBody(params = {"path"}, script = ""
-		+ "try { globalThis.__minecraftTx.objectStore('files').delete(path); return true; }"
-		+ "catch (e) { return false; }")
+		+ "try { globalThis.__minecraftTx.tx.objectStore('files').delete(path); return true; }"
+		+ "catch (e) { globalThis.__minecraftTx.error = e; return false; }")
 	private static native boolean removeStoredKey(String path);
 
 	@JSBody(params = {}, script = "try { var s = globalThis.location && globalThis.location.search;"

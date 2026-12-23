@@ -1755,6 +1755,7 @@ public final class ModrinthClient {
 			int modsInstalled = 0;
 			int rpsInstalled = 0;
 			int shadersInstalled = 0;
+			boolean shaderOptionsWritten = false;
 			int dpsInstalled = 0;
 			int configsApplied = 0;
 			int entryErrors = 0;
@@ -1845,6 +1846,7 @@ public final class ModrinthClient {
 							try {
 								WebSaves.mkdirs("/config/shaderpacks");
 								WebSaves.writeFile("/config/shaderpacks/" + safeTxt, raw);
+								shaderOptionsWritten = true;
 								configsApplied++;
 							} catch (Throwable ignored) {
 							}
@@ -1920,7 +1922,12 @@ public final class ModrinthClient {
 			if (failedDownloads > 0 || entryErrors > 0) {
 				msg.append(" [").append(failedDownloads + entryErrors).append(" skipped/failed]");
 			}
-			onDone.accept(true, msg.toString());
+			if (shadersInstalled > 0 || shaderOptionsWritten) {
+				WebSaves.flushFinal(true, saved -> onDone.accept(saved,
+					saved ? msg.toString() : "Could not save modpack shaders. " + WebSaves.saveFailureReason()));
+			} else {
+				onDone.accept(true, msg.toString());
+			}
 		} catch (Throwable e) {
 			onDone.accept(false, "Modpack install error: " + e.getMessage());
 		} finally {
@@ -2384,23 +2391,19 @@ public final class ModrinthClient {
 				if (index == 0) enableRequired();
 				while (index < items.size()) {
 					PlanItem item = items.get(index);
-					if ("resourcepack".equals(item.projectType) && jsBatchResultOk(batchId, index)) break;
+					if (("resourcepack".equals(item.projectType) || "shader".equals(item.projectType))
+							&& jsBatchResultOk(batchId, index)) break;
 					int i = index++;
 					String error;
 					try {
 						byte[] raw = bytes(batchId, i);
-						String file = item.filename;
-						if ("shader".equals(item.projectType)) {
-							error = ShaderPacks.accept(file, raw);
-						} else {
-							file = ModJarInspector.sanitizeFilename(file);
-							error = dependenciesOnly
-								? WebMods.accept(item.filename, raw, WebMods.ImportSource.MISSING_DEPENDENCY)
-								: WebMods.accept(item.filename, raw);
-							String previous = INSTALLED_PROJECT_FILES.get(item.projectId);
-							if (!dependenciesOnly && (error == null || error.isEmpty()) && previous != null && !previous.equalsIgnoreCase(file)) {
-								WebMods.removeBatch(Collections.singletonList(previous));
-							}
+						String file = ModJarInspector.sanitizeFilename(item.filename);
+						error = dependenciesOnly
+							? WebMods.accept(item.filename, raw, WebMods.ImportSource.MISSING_DEPENDENCY)
+							: WebMods.accept(item.filename, raw);
+						String previous = INSTALLED_PROJECT_FILES.get(item.projectId);
+						if (!dependenciesOnly && (error == null || error.isEmpty()) && previous != null && !previous.equalsIgnoreCase(file)) {
+							WebMods.removeBatch(Collections.singletonList(previous));
 						}
 						if (error == null || error.isEmpty()) {
 							record(item, file);
@@ -2454,6 +2457,24 @@ public final class ModrinthClient {
 
 		void installPack(int batchId, int i) {
 			PlanItem item = items.get(i);
+			if ("shader".equals(item.projectType)) {
+				byte[] shader;
+				try {
+					shader = bytes(batchId, i);
+				} catch (Throwable e) {
+					packFailed(batchId, item, "Download failed: " + e.getMessage());
+					return;
+				}
+				ShaderPacks.accept(item.filename, shader, (error, stored) -> {
+					if (error != null) {
+						packFailed(batchId, item, error);
+						return;
+					}
+					record(item, stored);
+					apply(batchId);
+				});
+				return;
+			}
 			// Retain a tracked project's on-disk ID across versioned downloads. The
 			// parent pack selection model also uses that ID for its unsaved ordering.
 			String previous = INSTALLED_PROJECT_FILES.get(item.projectId);

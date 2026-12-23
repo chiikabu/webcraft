@@ -538,7 +538,7 @@ final class WebGpuDevice implements GpuDeviceBackend {
 					}
 					JsonObject stObj = resp.getAsJsonObject("stage");
 					String wgsl = stObj.get("wgsl").getAsString();
-					JSObject mod = WebGpuNatives.createModule(wgsl, label + (isFrag ? ".frag" : ".vert"));
+					JSObject mod = WebGpuNatives.createModModule(wgsl, label + (isFrag ? ".frag" : ".vert"));
 					if (mod == null) {
 						warnOnce("runtime WGSL module creation failed for " + label + " (" + shader.name() + ")");
 						return null;

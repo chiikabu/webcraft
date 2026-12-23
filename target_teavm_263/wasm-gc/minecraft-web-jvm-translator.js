@@ -3576,6 +3576,53 @@ const DIRECT_PARAM_LISTS=[
 "rt,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10,a11,a12,a13,a14,a15,a16",
 "rt,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10,a11,a12,a13,a14,a15,a16,a17"];
 const entryLeader=new Set([0]);
+// The VFX scans union sprites by identity. expandVariants already unwraps weighted
+// choices in VfxMaterials. A SingleVariant always returns the same baked part.
+// Find the loop by its collectParts receiver and back edge, not byte offsets or
+// the literal 512 (also the size of the grass shader's sprite table).
+function markSpriteRolls(cls,method,insns,cp){
+const vfx="com/shinyflvres/immersivevfx/client/";
+const grass=cls.name===vfx+"VfxGrass"&&method.name==="collect";
+if(!grass&&!(cls.name===vfx+"VfxMaterials"&&method.name==="build"))return;
+const limit=grass?4096:512;
+if(!insns.some(i=>i.op===0x11&&i.v===limit))return;
+for(let i=6;i<insns.length;i++){
+const call=insns[i],ref=call.op===0xB9&&cp[call.idx];
+if(!ref||ref.name!=="collectParts"||ref.owner!=="net/minecraft/client/renderer/block/dispatch/BlockStateModel")continue;
+const model=insns[i-3];
+if(model.op!==0x19)continue;
+for(let j=i-4;j>=2;j--){
+const test=insns[j],bound=insns[j-1],counter=insns[j-2];
+if(test.op!==0xA2||test.target<=call.pc||counter.op!==0x15)continue;
+if(grass?bound.op!==0x11||bound.v!==limit:bound.op!==0x15)continue;
+if(!insns.some((edge,k)=>edge.op===0xA7&&edge.target===counter.pc&&edge.nextPc===test.target&&
+insns[k-1].op===0x84&&insns[k-1].idx===counter.idx))continue;
+bound.spriteModel=model.idx;
+return;}}}
+function spriteRolls(model,requested){
+// Modded multipart models can still draw random parts. Keep multiple seeded
+// samples for them without replaying thousands of full quad traversals.
+return model&&model.__cls==="net/minecraft/client/renderer/block/dispatch/SingleVariant"?1:Math.min(requested,32);}
+
+const SOUND_PHYSICS="com/sonicether/soundphysics/";
+// Adapt only the values consumed by the evaluator. Config files, GUI values,
+// attenuation, absorption, and all four reverb sends remain the mod's own.
+function soundPhysicsBudget(rt,field,value){
+if(field==="soundUpdateInterval")return Math.max(value,10);
+if(field==="maxOcclusionRays")return Math.min(value,8);
+if(field==="environmentEvaluationRayBounces")return Math.max(2,Math.min(value,rt._acousticRays>=8?3:2));
+// One budget per animation frame, including moving sounds. Never drop a sound:
+// subsequent sources still get direct occlusion and a coarser reflection pass.
+if(!rt._acousticBatch){
+rt._acousticBatch=true;
+rt._acousticRemaining=16;
+const reset=function(){rt._acousticBatch=false;};
+if(typeof requestAnimationFrame==="function")requestAnimationFrame(reset);
+else setTimeout(reset,16);}
+const rays=Math.max(2,Math.min(value,rt._acousticRemaining>=8?8:2));
+rt._acousticRemaining-=rays;
+rt._acousticRays=rays;
+return rays;}
 function compileJvmMethod(rt,cls,method){
 if(method._unsplit)return rt._engine.compileSplit(cls,method);
 const isStatic=(method.accessFlags&ACC_STATIC)!==0;
@@ -3768,6 +3815,7 @@ const weavePlan=(method._weaves&&method._weaves.length>0)
 :null;
 const hasInlineWeaves=!!(weavePlan&&weavePlan.hasInline);
 if(!hasInlineWeaves)rewriteStringNews(insns,cp);
+if(cls.name.startsWith("com/shinyflvres/immersivevfx/"))markSpriteRolls(cls,method,insns,cp);
 const maxStack=Math.max(code.maxStack||0,4)+4;
 const maxLocals=maxLocalRef+1;
 const useScalarLocals=!hasInlineWeaves&&maxLocals<=128;
@@ -4300,6 +4348,10 @@ if(preWeaves){
 const pwid=addConst(preWeaves);
 const retPeek=(op>=0xAC&&op<=0xB0)?"S[sp - 1]":"undefined";
 _bp("H.runPreWeaves(_mCtx, "+cSlot(pwid)+", "+pc+", "+retPeek+"); "+emitCancelCheck());}
+if(insn.spriteModel!==undefined){
+const bound=op===0x11?String(insn.v):loc(insn.idx);
+emitPush1(cSlot(addConst(spriteRolls))+"("+loc(insn.spriteModel)+","+bound+")");
+return;}
 switch(op){
 case 0x00:break;
 case 0x01:pushAtomic1("null",-1);break;
@@ -5022,7 +5074,14 @@ break;}
 const unbox=(!hasInlineWeaves&&op===0xB6)?matchUnboxIntrinsic(rt,canonOwner,ref.name,ref.descriptor):null;
 if(unbox){
 const o=ia.recv;
-const expr="("+o+" != null && "+o+".__cls === '"+unbox.cls+"') ? "+unbox.expr(o)+" : H.icVirt0(rt, "+cSlot(cid)+", "+o+")";
+let expr="("+o+" != null && "+o+".__cls === '"+unbox.cls+"') ? "+unbox.expr(o)+" : H.icVirt0(rt, "+cSlot(cid)+", "+o+")";
+if(ref.name==="intValue"&&idx>=3&&insns[idx-1].op===0xC0&&insns[idx-2].op===0xB9&&insns[idx-3].op===0xB4){
+const field=cp[insns[idx-3].idx];
+if(field.owner===SOUND_PHYSICS+"config/SoundPhysicsConfig"&&cp[insns[idx-2].idx].name==="get"&&
+((field.name==="soundUpdateInterval"&&method.name.includes("tickNonPaused"))||
+(cls.name===SOUND_PHYSICS+"SoundPhysics"&&
+(field.name==="maxOcclusionRays"||field.name==="environmentEvaluationRayCount"||field.name==="environmentEvaluationRayBounces")))){
+expr=cSlot(addConst(soundPhysicsBudget))+"(rt,'"+field.name+"',("+expr+"))";}}
 _bp(ia.setup?("{ "+ia.setup+" "+emitStoreRetExpr(pd.ret,expr)+" }"):emitStoreRetExpr(pd.ret,expr));
 break;}
 const virtIntr=(!hasInlineWeaves&&op===0xB6)?matchVirtualIntrinsic(rt,canonOwner,ref.name,ref.descriptor,ia.recv,ia.args,cSlot(cid)):null;
@@ -52497,10 +52556,15 @@ const jex=this.wrapException(err);
 if(this.isInstanceOf(jex,_JL+"Error")){
 cls.initError=jex;
 throw jex;}
-const eiieMsg=cls.name.replace(/\//g,".")+(jex.detailMessage?": "+jex.detailMessage:"");
+// A failed mod initializer is often caught after unwinding into the loader.
+// Keep the original throwing frame and identify message-less Java exceptions.
+const detail=jex.detailMessage||(jex.__cls||"").replace(/\//g,".");
+const eiieMsg=cls.name.replace(/\//g,".")+(detail?": "+detail:"");
 const eiie=this.makeException(_JL+"ExceptionInInitializerError",eiieMsg);
 eiie.cause=jex;
 eiie.exception=jex;
+const origin=extractJvmStackInfo(jex);
+if(origin.frames.length)eiie._jvmFrames=origin.frames;
 cls.initError=eiie;
 throw eiie;}},
 loadClass(internalName){
@@ -81150,6 +81214,64 @@ if(_IA(ann.values.targets))for(const t of ann.values.targets)addT(t);}}
 }catch(_eMt){}}}
 return _mxByTarget.get(normT)||[];}
 return{arm,transform,generate,classBytes,targets,dropped,prunedCompat,mixinsTargeting,early,times,get applied(){return applied;},get launcher(){return launcher;},get packages(){return owned;}};}
+// Sound Physics normally snapshots chunks for a separate OpenAL thread.
+// Here the mixer hooks run synchronously on the client thread. Cache the mod's
+// direct view per level, including the unconditional initial load cache request.
+function engineSoundPhysics(rt,engine){
+const access=SOUND_PHYSICS+"utils/LevelAccessUtils",unsafe=SOUND_PHYSICS+"world/UnsafeClientLevel";
+if(!rt._classExists(access)||!rt._classExists(unsafe))return;
+const level="Lnet/minecraft/client/multiplayer/ClientLevel;",pos="Lnet/minecraft/core/BlockPos;";
+const views=new WeakMap();
+function direct(r,world){
+if(!world)return null;
+let view=views.get(world);
+if(!view){view=r.newInstance(unsafe,"("+level+")V",[world]);views.set(world,view);}
+return view;}
+function refresh(r,world){direct(r,world);}
+engine.answer(access,"updateLevelCache("+level+pos+"J)V",refresh);
+engine.answer(access,"tickLevelCache("+level+")V",refresh);
+engine.answer(access,"getClientLevelProxy(Lnet/minecraft/client/Minecraft;)L"+SOUND_PHYSICS+"world/ClientLevelProxy;",
+function(r,mc){return direct(r,r.getField(mc,"net/minecraft/client/Minecraft","level",level));});
+
+// BlockGetter.clip does the same collider/empty collision context + nearest
+// fluid test as RaycastUtils, entirely inside the engine instead of invoking
+// two translated lambdas and fetching several objects for every voxel.
+const owner=SOUND_PHYSICS+"utils/RaycastUtils",getter="net/minecraft/world/level/BlockGetter";
+const vec="net/minecraft/world/phys/Vec3",v="L"+vec+";",hit="Lnet/minecraft/world/phys/BlockHitResult;";
+const context="net/minecraft/world/level/ClipContext",collision="net/minecraft/world/phys/shapes/CollisionContext";
+const key="rayCast(L"+getter+";"+v+v+pos+")"+hit;
+let original,collider,fluid,empty;
+function clip(r,world,from,to){
+if(!empty){
+collider=r.getStatic(context+"$Block","COLLIDER","L"+context+"$Block;");
+fluid=r.getStatic(context+"$Fluid","ANY","L"+context+"$Fluid;");
+empty=r.invokeStatic(collision,"empty","()L"+collision+";",_EA);}
+const ctx=r.newInstance(context,"("+v+v+"L"+context+"$Block;L"+context+"$Fluid;L"+collision+";)V",[from,to,collider,fluid,empty]);
+return r.invokeVirtual(world,"clip","(L"+context+";)"+hit,[ctx],getter);}
+engine.answer(owner,key,function(r,view,from,to,ignore){
+if(!view||view.__cls!==unsafe){
+if(!original){
+const cls=r.loadClass(owner);
+original=compileJvmMethod(r,cls,cls.methodDefs[key]);}
+return original(r,[view,from,to,ignore]);}
+const world=r.getField(view,unsafe,"clientLevel",level);
+const result=clip(r,world,from,to);
+if(!ignore)return result;
+const block=r.invokeVirtual(result,"getBlockPos","()"+pos,_EA);
+if(!r.invokeVirtual(block,"equals","(Ljava/lang/Object;)Z",[ignore]))return result;
+// Only retry if the first hit is the excluded voxel. Advance to its far
+// face in ray order, including negative coordinates and axis-aligned rays.
+const start=[],delta=[];
+let exit=Infinity;
+for(const axis of ["x","y","z"]){
+const x=r.getField(from,vec,axis,"D"),d=r.getField(to,vec,axis,"D")-x;
+start.push(x);delta.push(d);
+if(d!==0){
+const lo=r.invokeVirtual(ignore,"get"+axis.toUpperCase(),"()I",_EA);
+exit=Math.min(exit,(lo+(d>0?1:0)-x)/d);}}
+const t=Math.min(1,Math.max(0,exit)+2e-7);
+const next=t<1?r.newInstance(vec,"(DDD)V",start.map((x,i)=>x+t*delta[i])):to;
+return clip(r,world,next,to);});}
 /*engine-fabric-v1*/
 // Fabric API writes the classes that call an event's listeners with the JDK's class-file generator. Here the same
 // classes are put together directly; everything else of its event code runs as it is.
@@ -82088,6 +82210,20 @@ return archive?[...new Set(result.concat(listFiles(archive,path,deep)))]:result;
 const m=byId.get(id);
 return m===undefined?undefined:listFiles(m,path,deep);}};
 // ---- Entrypoints.
+// If a mod entrypoint throws mid-registration after constructing intrusive
+// holders (e.g. Blocks), discard those orphaned holders before BuiltInRegistries
+// freezes so one failing mod cannot brick startup for the client or other mods.
+function discardOrphanIntrusiveHolders(r){
+try{
+const regCls=_MC+"core/MappedRegistry";
+const root=r.getStatic(_MC+"core/registries/BuiltInRegistries","REGISTRY","L"+_MC+"core/Registry;");
+if(!root)return;
+const count=r.invokeVirtual(root,"size","()I",_EA,regCls);
+for(let id=-1;id<count;id++){
+const reg=id<0?root:r.invokeVirtual(root,"byId","(I)Ljava/lang/Object;",[id],regCls);
+if(reg&&r.isInstanceOf(reg,regCls)&&!r.invokeVirtual(reg,"webIsFrozen","()Z",_EA,regCls)){
+r.invokeSpecial(reg,regCls,"webDiscardOrphanIntrusiveHolders","()V",_EA);}}
+}catch(cleanupErr){console.warn("[mods] orphan intrusive holder cleanup skipped:",cleanupErr&&cleanupErr.message||cleanupErr);}}
 /** Runs one kind of entrypoint of every mod, in order: (stage, interface, method). */
 function invoke(key,type,method){
 const list=entries(key).slice();
@@ -82100,7 +82236,8 @@ rt.invokeInterface(o,type,method,"()V",_EA);
 n++;
 if(m)m.ran.push(key+":"+e.spec);});
 }catch(x){
-failed(e.modId,"Entrypoint "+key+":"+e.spec,x);}}
+failed(e.modId,"Entrypoint "+key+":"+e.spec,x);
+discardOrphanIntrusiveHolders(rt);}}
 return n;}
 /** The object of an entrypoint; asking again for the same one gives the same object. */
 function instance(e,type){
@@ -82398,6 +82535,7 @@ rt._deferInvalidate=defer;
 rt._invalidateCaches();}
 installApi();
 engineFabric(rt,rt._engine);
+engineSoundPhysics(rt,rt._engine);
 rt._engine.options.tweak=tweakClass;
 setUpAdapters();
 if(opts.mixins!==false){

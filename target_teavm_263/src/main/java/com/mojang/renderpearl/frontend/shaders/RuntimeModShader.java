@@ -63,6 +63,7 @@ public final class RuntimeModShader {
 	private static final Pattern IO_DECL = Pattern.compile(
 		"^[ \\t]*(?:layout\\s*\\(([^)]*)\\)\\s*)?((?:(?:flat|smooth|noperspective|centroid|sample|highp|mediump|lowp)\\s+)*)(in|out)\\s+(\\w+)\\s+(\\w+)(?:\\s*\\[(\\d+)\\])?\\s*;\\s*$"
 	);
+	private static final Pattern ARRAY_MACRO = Pattern.compile("\\[\\s*([A-Za-z_]\\w*)\\s*\\]");
 	private static final Pattern LOCATION_ATTR = Pattern.compile("\\blocation\\s*=\\s*(\\d+)");
 	private static final Pattern MAIN_DECL = Pattern.compile("\\bvoid\\s+main\\s*\\(\\s*(?:void)?\\s*\\)");
 	private static final Pattern POINT_SIZE_LINE = Pattern.compile("(?m)^[ \\t]*gl_PointSize\\s*=.*;\\s*$");
@@ -324,7 +325,15 @@ public final class RuntimeModShader {
 	 * assigned by RenderPearl's PipelineBuilder onto our reflected descriptors.
 	 */
 	public String emitWebGlEs() {
-		String body = this.preprocessedBody;
+		// Do this before qualifying UBO fields. GlslEs can no longer recognize
+		// ChunkPosition or TextureSize after they acquire an instance prefix.
+		String body = replaceIdentifier(this.preprocessedBody, "gl_VertexIndex", "gl_VertexID");
+		body = replaceIdentifier(body, "gl_InstanceIndex", "gl_InstanceID");
+		body = body.replaceAll("\\(\\s*ChunkPosition\\s*-\\s*CameraBlockPos\\s*\\)", "vec3(ChunkPosition - CameraBlockPos)")
+			.replaceAll("/\\s*TextureSize\\b", "/ vec2(TextureSize)");
+		if (body.contains("OIT_NUMBER_OF_DEPTH_BINS")) {
+			body = explicitOitFloats(unrollOitWrites(body));
+		}
 
 		// 1. Rewrite uniform block names to _uniform_SS_BB so GlProgram.setupBindGroupLayouts binds them.
 		Map<String, String> uboRename = new HashMap<>();
@@ -449,6 +458,177 @@ public final class RuntimeModShader {
 		return RenderPearlGlslEs.translate(full, this.type == ShaderType.FRAGMENT);
 	}
 
+	// ES requires constant indices for fragment output arrays. Each OIT
+	// attachment receives four consecutive coefficients (4, 8 or 16 total).
+	private static final Pattern OIT_WRITE_LOOP = Pattern.compile(
+		"for\\s*\\(int attachmentIndex = 0; attachmentIndex < OIT_COEFF_ATTACHMENT_COUNT; attachmentIndex\\+\\+\\)\\s*\\{"
+			+ "\\s*for\\s*\\(int i = 0; i < 4; i\\+\\+\\)\\s*\\{\\s*coeff\\[attachmentIndex\\]\\[i\\]\\s*=\\s*"
+			+ "coefficients\\[attachmentIndex \\* 4 \\+ i\\];\\s*\\}\\s*\\}"
+	);
+
+	private static String unrollOitWrites(String source) {
+		Matcher loop = OIT_WRITE_LOOP.matcher(source);
+		if (!loop.find()) return source;
+		StringBuilder writes = new StringBuilder();
+		for (int i = 0; i < 4; i++) {
+			writes.append("\n#if OIT_COEFF_ATTACHMENT_COUNT > ").append(i).append("\ncoeff[").append(i).append("] = vec4(");
+			for (int c = 0; c < 4; c++) {
+				if (c > 0) writes.append(", ");
+				writes.append("coefficients[").append(4 * i + c).append("]");
+			}
+			writes.append(");\n#endif\n");
+		}
+		return loop.replaceFirst(writes.toString());
+	}
+
+	// Desktop GLSL promotes integers in the 26.3 wavelet functions. ES 3.00
+	// requires matching overloads. Keep bin, shift and array indices integral.
+	private static String explicitOitFloats(String body) {
+		return body.replace("0.0001)), 0, 4.0", "0.0001)), 0.0, 4.0")
+			.replace("averageAbsorbance == 0)", "averageAbsorbance == 0.0)")
+			.replace("? averageAbsorbance : 0;", "? averageAbsorbance : 0.0;")
+			.replace("coefficients[i] = 0;", "coefficients[i] = 0.0;")
+			.replace("(1 - depth)", "(1.0 - depth)")
+			.replace("originalDepth * (OIT_NUMBER_OF_DEPTH_BINS - 1)", "originalDepth * float(OIT_NUMBER_OF_DEPTH_BINS - 1)")
+			.replace("/ OIT_NUMBER_OF_DEPTH_BINS;", "/ float(OIT_NUMBER_OF_DEPTH_BINS);")
+			.replace("depthMeasuredInBins >= OIT_NUMBER_OF_DEPTH_BINS", "depthMeasuredInBins >= float(OIT_NUMBER_OF_DEPTH_BINS)")
+			.replace("exp2(-power)", "exp2(-float(power))")
+			.replace("exp2(power *", "exp2(float(power) *")
+			.replaceAll("\\b(isRightHalf[AB]?|waveletSign[AB]?)\\s*\\*\\s*(waveletWidth|depthOffsetRelativeToWavelet)", "float($1) * $2")
+			.replaceAll("\\*\\s*(waveletSign[AB]);", "* float($1);");
+	}
+
+	// Resolve object aliases at the point of use before splitting the combined
+	// sampler. Otherwise the driver expands an alias to a name that no longer exists.
+	private static String expandSamplerAliases(String source, Map<String, String> types) {
+		Map<String, String> aliases = new LinkedHashMap<>();
+		StringBuilder out = new StringBuilder(source.length());
+		for (String line : source.split("\n", -1)) {
+			if (line.trim().startsWith("#")) {
+				Matcher def = DEFINE_OBJ_LINE.matcher(line);
+				Matcher undef = UNDEF_LINE.matcher(line);
+				if (def.matches() && def.group(2) != null) {
+					String value = def.group(2).trim();
+					if (types.containsKey(value)) aliases.put(def.group(1), value);
+				} else if (undef.matches()) {
+					aliases.remove(undef.group(1));
+				}
+			} else {
+				for (Map.Entry<String, String> e : aliases.entrySet()) {
+					line = replaceIdentifier(line, e.getKey(), e.getValue());
+				}
+			}
+			out.append(line).append('\n');
+		}
+		return out.toString();
+	}
+
+	// Naga assigns a function handle at its prototype and rejects calls to
+	// later handles. Postpone callers (and their callers) until the definition
+	// is available. Keep globals and unrelated functions in source order.
+	private static final Pattern FUNCTION_HEADER = Pattern.compile(
+		"(?m)^[ \\t]*(?!return\\b)\\w+[ \\t]+(\\w+)\\s*\\(([^(){};]*)\\)\\s*([;{])"
+	);
+	private static final Pattern FUNCTION_CALL = Pattern.compile("\\b(\\w+)\\s*\\(");
+
+	private static String orderForwardCalls(String source) {
+		Matcher header = FUNCTION_HEADER.matcher(source);
+		Set<String> pending = new HashSet<>();
+		StringBuilder delayed = new StringBuilder();
+		StringBuilder out = new StringBuilder(source.length());
+		int start = 0;
+		while (header.find(start)) {
+			String name = header.group(1);
+			out.append(source, start, header.start());
+			start = header.end();
+			if (";".equals(header.group(3))) {
+				// Only remove a prototype when its matching definition exists.
+				String signature = source.substring(header.start(), start - 1).trim();
+				if (source.indexOf(signature + " {", start) < 0 && source.indexOf(signature + "{", start) < 0) {
+					out.append(source, header.start(), start);
+				} else {
+					pending.add(name);
+				}
+				continue;
+			}
+			int depth = 1;
+			while (start < source.length() && depth > 0) {
+				char ch = source.charAt(start++);
+				if (ch == '{') depth++;
+				if (ch == '}') depth--;
+			}
+			if (depth != 0) return source;
+			boolean defer = false;
+			if (!pending.isEmpty()) {
+				Matcher call = FUNCTION_CALL.matcher(source.substring(header.end(), start));
+				while (call.find()) {
+					if (pending.contains(call.group(1))) {
+						defer = true;
+						break;
+					}
+				}
+			}
+			if (defer) {
+				pending.add(name);
+				delayed.append(source, header.start(), start).append('\n');
+			} else {
+				pending.remove(name);
+				out.append(source, header.start(), start);
+			}
+		}
+		return out.append(source, start, source.length()).append('\n').append(delayed).toString();
+	}
+
+	// Terrain already computes its atlas gradients before the grass discard.
+	// Pass them to both filter paths, including the unswayed pixels.
+	private static String explicitTerrainGradients(String source) {
+		if (!source.contains("vec2 grassDu = dFdx(texCoord0);")) return source;
+		int start = source.indexOf("bool vfx_grass_uv(");
+		int end = source.indexOf("void main()", Math.max(0, start));
+		if (start < 0 || end < 0 || !source.contains("bool vfx_sway_uv(")) return source;
+		// The sprite rectangle is constant across a primitive. Differentiate
+		// its affine UV transform using the precomputed atlas gradients.
+		String functions = source.substring(start, end)
+			.replace("dFdx(across)", "(webDu.x / (rect.z - rect.x))")
+			.replace("dFdy(across)", "(webDv.x / (rect.z - rect.x))")
+			.replace("dFdx(pos.xz)", "webPosDx.xz").replace("dFdy(pos.xz)", "webPosDy.xz")
+			.replace("dFdx(pos)", "webPosDx").replace("dFdy(pos)", "webPosDy")
+			.replace("dFdx(corner.x)", "webCornerDx.x").replace("dFdx(corner.y)", "webCornerDx.y")
+			.replace("dFdy(corner.x)", "webCornerDy.x").replace("dFdy(corner.y)", "webCornerDy.y")
+			.replace("dFdx(uv.x)", "webDu.x").replace("dFdx(uv.y)", "webDu.y")
+			.replace("dFdy(uv.x)", "webDv.x").replace("dFdy(uv.y)", "webDv.y")
+			.replace("vec2 texel, out vec2 moved)", "vec2 texel, out vec2 moved, vec2 webDu, vec2 webDv,"
+				+ " vec3 webPosDx, vec3 webPosDy, vec2 webCornerDx, vec2 webCornerDy)");
+		String main = source.substring(end)
+			.replace("vec2 grassDv = dFdy(texCoord0);", "vec2 grassDv = dFdy(texCoord0);\n"
+				+ "    vec3 webPosDx = dFdx(vfxPos), webPosDy = dFdy(vfxPos);\n"
+				+ "    vec2 webCornerDx = dFdx(vfxSwayCorner), webCornerDy = dFdy(vfxSwayCorner);")
+			.replace(", grassUv))", ", grassUv, grassDu, grassDv, webPosDx, webPosDy, webCornerDx, webCornerDy))");
+		source = source.substring(0, start) + functions + main;
+		return source.replaceAll("(vec4 sampleRGSS\\(sampler2D source, vec2 uv, vec2 pixelSize)\\)\\s*\\{\\s*"
+				+ "vec2 du = dFdx\\(uv\\);\\s*vec2 dv = dFdy\\(uv\\);", "$1, vec2 du, vec2 dv) {")
+			.replaceAll("(sampleRGSS\\(Sampler0, texCoord0, [^(),]+)\\)", "$1, grassDu, grassDv)")
+			.replaceAll("(sampleNearest\\(Sampler0, texCoord0, [^(),]+)\\)",
+				"$1, grassDu, grassDv, sqrt(grassDu * grassDu + grassDv * grassDv))");
+	}
+
+	// Compute derivatives before both the per-particle kind branch and the
+	// singular Jacobian guard. The two paths use identical UVs and vertex color.
+	private static String uniformFireDerivatives(String source) {
+		if (!source.contains("vec4 texelValue(vec2 uv, vec2 cell, vec4 value)")
+				|| !source.contains("float det = dx.x * dy.y - dx.y * dy.x;")
+				|| !source.contains("int kind = fireInfo.x;")
+				|| !source.contains("pool(texCoord0, vertexColor, t)")
+				|| !source.contains("foam(texCoord0, vertexColor, t)")) return source;
+		return source.replace("dFdx(value)", "webValueDx").replace("dFdy(value)", "webValueDy")
+			.replace("float det = dx.x * dy.y - dx.y * dy.x;",
+				"vec4 webValueDx = dFdx(value), webValueDy = dFdy(value);\n    float det = dx.x * dy.y - dx.y * dy.x;")
+			.replace("texelValue(uv, cell, color)", "color")
+			.replace("int kind = fireInfo.x;", "vec4 webCellColor = texelValue(texCoord0, floor(texCoord0), vertexColor);\n    int kind = fireInfo.x;")
+			.replace("pool(texCoord0, vertexColor, t)", "pool(texCoord0, webCellColor, t)")
+			.replace("foam(texCoord0, vertexColor, t)", "foam(texCoord0, webCellColor, t)");
+	}
+
 	/**
 	 * Emits Vulkan-flavoured GLSL 450 suitable for minecraft_web_wgsl.wasm (Naga),
 	 * allocating consistent global even binding numbers in {@code bindingOf}.
@@ -468,8 +648,25 @@ public final class RuntimeModShader {
 		}
 		header.append(this.definesBlock);
 
-		body = body.replace("gl_VertexID", "gl_VertexIndex");
-		body = body.replace("gl_InstanceID", "gl_InstanceIndex");
+		// Naga exposes the WebGPU index built-ins as unsigned. Desktop GLSL
+		// expects signed arithmetic even when using the Vulkan spelling.
+		body = replaceIdentifier(body, "gl_VertexID", "gl_VertexIndex");
+		body = replaceIdentifier(body, "gl_InstanceID", "gl_InstanceIndex");
+		body = replaceIdentifier(body, "gl_VertexIndex", "int(gl_VertexIndex)");
+		body = replaceIdentifier(body, "gl_InstanceIndex", "int(gl_InstanceIndex)");
+		// Naga resolves array sizes in global scope. Inline the constant
+		// expression only at the local array declaration, leaving loop bounds alone.
+		body = body.replaceAll("(const\\s+int\\s+(\\w+)\\s*=\\s*([\\w ()*/+-]+);\\s*\\w+\\s+\\w+\\s*\\[)\\2\\]", "$1($3)]");
+		if (this.type == ShaderType.FRAGMENT) {
+			body = uniformFireDerivatives(body);
+			body = explicitTerrainGradients(body);
+			body = orderForwardCalls(body);
+			body = body.replaceAll("any\\(isnan\\((\\w+)\\)\\)", "any(notEqual($1, $1))");
+			// The volumetric noise tile has only a base mip and is sampled in
+			// a ray march whose termination varies per fragment.
+			body = body.replace("texture(NetherNoise, (cell + f + 0.5) / NOISE_SIZE)",
+				"textureLod(NetherNoise, (cell + f + 0.5) / NOISE_SIZE, 0.0)");
+		}
 		body = POINT_SIZE_LINE.matcher(body).replaceAll("");
 
 		// 1. Add set=0, binding=B to UBO declarations.
@@ -525,7 +722,8 @@ public final class RuntimeModShader {
 			body = sb.toString();
 		}
 
-		if (!samplerTypes.isEmpty()) {
+		if (!samplerTypes.isEmpty() || HELPER_SAMPLER_PARAM.matcher(body).find()) {
+			body = expandSamplerAliases(body, samplerTypes);
 			Set<String> helperFns = new HashSet<>();
 			Matcher hfm = HELPER_SAMPLER_FN.matcher(body);
 			while (hfm.find()) {
@@ -910,6 +1108,19 @@ public final class RuntimeModShader {
 
 			if (!active) {
 				continue;
+			}
+			// Reflection runs before the driver preprocessor. Resolve numeric
+			// dimensions of interface arrays (notably OIT attachment counts)
+			// with the definitions in effect at this declaration.
+			if (braceDepth == 0 && line.indexOf('[') >= 0) {
+				Matcher dimension = ARRAY_MACRO.matcher(line);
+				if (dimension.find()) {
+					String value = macros.get(dimension.group(1));
+					if (value != null && value.matches("[1-9][0-9]*")) {
+						String declaration = dimension.replaceFirst("[" + value + "]");
+						if (IO_DECL.matcher(declaration).matches()) line = declaration;
+					}
+				}
 			}
 			out.append(line);
 			if (i + 1 < lines.length) {

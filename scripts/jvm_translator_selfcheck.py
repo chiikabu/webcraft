@@ -2200,6 +2200,23 @@ class Verify {
         assert registry.get(kept).orElseThrow().get(0) == holder;
         assert registry.webIsFrozen() && !registry.webCompleteBootstrapFreezeIfNeeded();
 
+        // A failed mod can abandon constructed values before Registry.register.
+        var intrusive = new MappedRegistry<>(key, Lifecycle.stable(), true);
+        var registered = new Object();
+        var registeredHolder = intrusive.createIntrusiveHolder(registered);
+        var registeredKey = ResourceKey.create(key, kept.location());
+        intrusive.register(registeredKey, registered, net.minecraft.core.RegistrationInfo.BUILT_IN);
+        var orphan = intrusive.createIntrusiveHolder(new Object());
+        intrusive.createIntrusiveHolder(new Object());
+        assert intrusive.webCompleteBootstrapFreezeIfNeeded();
+        assert !orphan.isBound() && intrusive.size() == 1;
+        assert intrusive.get(registeredKey).orElseThrow() == registeredHolder;
+        intrusive.webSetFrozen(false);
+        var secondOrphan = intrusive.createIntrusiveHolder(new Object());
+        intrusive.webSetFrozen(true);
+        assert intrusive.webIsFrozen() && !secondOrphan.isBound() && registeredHolder.isBound();
+        assert intrusive.byId(0) == registered;
+
         var invalid = new MappedRegistry<>(key, Lifecycle.stable());
         invalid.createRegistrationLookup().getOrThrow(ResourceKey.create(key, kept.location()));
         try {

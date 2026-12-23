@@ -17,6 +17,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -25,6 +26,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.minecraft.client.Minecraft;
@@ -63,6 +66,7 @@ public final class ShaderPacks {
 
 	private static String selected;
 	private static boolean loadedSelection;
+	private static final Set<String> installing = new HashSet<>();
 	private static ShaderPackBackend runtime;
 	private static ShaderUniforms uniforms;
 	private static String builtForName;
@@ -188,28 +192,36 @@ public final class ShaderPacks {
 	/** The chosen pack's file name, or null for Off. */
 	public static String selected() {
 		if (!loadedSelection) {
-			loadedSelection = true;
+			if (!WebSaves.restoreComplete()) return null;
 			byte[] b = WebSaves.readFile(SELECTED);
-			String s = b == null ? "" : new String(b, StandardCharsets.UTF_8).trim();
-			selected = s.isEmpty() || !new File(DIR + "/" + s).exists() ? null : s;
-			lsSet(LS_SELECTED, selected == null ? "" : selected); // keep the boot-time mirror in step
+			// An explicitly empty file means Off. An absent file may still
+			// have a valid boot mirror from an earlier interrupted save.
+			String s = b == null ? lsGet(LS_SELECTED) : new String(b, StandardCharsets.UTF_8).trim();
+			selected = s != null && !s.isEmpty() && s.equals(sanitize(s)) && new File(DIR, s).isFile() ? s : null;
+			loadedSelection = WebSaves.persistenceEnabled();
+			if (loadedSelection) lsSet(LS_SELECTED, selected == null ? "" : selected);
 		}
 		return selected;
 	}
 
 	public static void select(final String name) {
+		if (!WebSaves.restoreComplete()) {
+			WebSaves.restore(() -> select(name));
+			return;
+		}
 		selected();
 		if (name == null ? selected == null : name.equals(selected)) {
 			return;
 		}
-		selected = name;
 		try {
 			WebSaves.mkdirs(DIR);
 			WebSaves.writeFile(SELECTED, (name == null ? "" : name).getBytes(StandardCharsets.UTF_8));
 		} catch (Throwable e) {
-			System.out.println("[shaderpack] could not save the selection: " + e);
+			saveError("shader selection", String.valueOf(e));
+			return;
 		}
-		lsSet(LS_SELECTED, name == null ? "" : name);
+		selected = name;
+		loadedSelection = true;
 		ramCache.clear();
 		unload();
 		if (name != null && !renderScaleUserSet && !hasQueryParam("renderscale") && !hasQueryParam("shaderscale")) {
@@ -219,6 +231,22 @@ public final class ShaderPacks {
 			}
 		}
 		status = name == null ? "" : "Loads when the world is drawn";
+		persist("shader selection", ok -> {
+			if (ok && java.util.Objects.equals(selected, name)) lsSet(LS_SELECTED, name == null ? "" : name);
+		});
+	}
+
+	private static void saveError(String item, String detail) {
+		status = "Could not save " + item + ". " + detail;
+		System.out.println("[shaderpack] " + status);
+		toast("Could not save " + item, detail);
+	}
+
+	private static void persist(String item, Consumer<Boolean> done) {
+		WebSaves.flushFinal(true, ok -> {
+			if (!ok) saveError(item, WebSaves.saveFailureReason());
+			done.accept(ok);
+		});
 	}
 
 	/** localStorage mirror of the selection: readable synchronously at boot, before the VFS is restored. */
@@ -301,14 +329,25 @@ public final class ShaderPacks {
 	private static native void lsSetRaw(String k, String v);
 
 	public static void remove(final String name) {
-		if (name.equals(selected())) {
+		if (installing.contains(name)) {
+			toast("Still saving shader pack", "Try removing " + name + " again in a moment.");
+			return;
+		}
+		boolean wasSelected = name.equals(selected());
+		File pack = new File(DIR, name);
+		File options = new File(optionsFile(name));
+		if ((options.exists() && !options.delete()) || !pack.delete()) {
+			saveError("shader removal", "Could not delete " + name);
+			return;
+		}
+		if (wasSelected) {
 			select(null);
 		}
-		new File(DIR + "/" + name).delete();
-		new File(optionsFile(name)).delete();
 		optionsCache.remove(name);
 		evictRamCache(name);
-		net.minecraft.client.web.mods.ModrinthClient.forgetInstalled("", name);
+		persist("shader removal", ok -> {
+			if (ok) net.minecraft.client.web.mods.ModrinthClient.forgetInstalled("", name);
+		});
 	}
 
 	private static final Map<String, PackOptions> optionsCache = new HashMap<>();
@@ -354,13 +393,15 @@ public final class ShaderPacks {
 			WebSaves.mkdirs(DIR);
 			WebSaves.writeFile(optionsFile(name), PackOptions.writeValues(nonDefault).getBytes(StandardCharsets.UTF_8));
 		} catch (Throwable e) {
-			System.out.println("[shaderpack] could not save the options of " + name + ": " + e);
+			saveError("options for " + name, String.valueOf(e));
+			return;
 		}
 		evictRamCache(name);
 		if (name.equals(selected())) {
 			unload();
 			status = "Reloads with the new options when the world is drawn";
 		}
+		persist("options for " + name, ok -> {});
 	}
 
 	public static String status() {
@@ -382,31 +423,63 @@ public final class ShaderPacks {
 	}
 
 	public static String accept(final String filename, final byte[] bytes) {
+		return accept(filename, bytes, (error, stored) -> {});
+	}
+
+	/** Returns immediate validation errors. The completion reports the durable result and on-disk name. */
+	public static String accept(final String filename, final byte[] bytes, BiConsumer<String, String> done) {
+		String name = sanitize(filename);
 		Set<String> entryNames = WebZipPack.entryNames(bytes);
 		if (entryNames == null) {
 			toast("Could not add " + filename, "Not a .zip file.");
+			done.accept("not a zip", name);
 			return "not a zip";
 		}
 		if (ShaderPack.findRoot(entryNames) == null) {
 			toast("Could not add " + filename, "No shaders/ folder inside: not a shader pack.");
+			done.accept("not a shader pack", name);
 			return "not a shader pack";
 		}
-		String name = sanitize(filename);
+		String path = DIR + "/" + name;
+		if (!installing.add(name)) {
+			toast("Still saving shader pack", name);
+			done.accept("Already saving " + name, name);
+			return "Already saving " + name;
+		}
+		byte[] previous = WebSaves.readFile(path);
 		optionsCache.remove(name); // a new version of the pack may have different options
 		evictRamCache(name);
 		try {
 			WebSaves.mkdirs(DIR);
-			WebSaves.writeFile(DIR + "/" + name, bytes);
+			if (previous == null && new File(path).exists()) throw new java.io.IOException("Could not back up " + name);
+			WebSaves.writeFile(path, bytes);
 		} catch (Throwable e) {
+			installing.remove(name);
 			toast("Could not add " + filename, "The browser refused to store it (out of space?)");
+			done.accept("store failed", name);
 			return "store failed";
 		}
-		System.out.println("[shaderpack] added " + name + " (" + bytes.length + " bytes)");
 		Runnable r = onAdded;
 		onAdded = null;
-		if (r != null) {
-			r.run();
-		}
+		int length = bytes.length;
+		persist(name, ok -> {
+			installing.remove(name);
+			if (!ok) {
+				String reason = WebSaves.saveFailureReason();
+				try {
+					if (previous != null) WebSaves.writeFile(path, previous);
+					else new File(path).delete();
+					WebSaves.flush();
+				} catch (Throwable e) {
+					saveError("previous shader pack", String.valueOf(e));
+				}
+				done.accept(reason, name);
+				return;
+			}
+			System.out.println("[shaderpack] added " + name + " (" + length + " bytes)");
+			done.accept(null, name);
+			if (r != null) r.run();
+		});
 		return null;
 	}
 

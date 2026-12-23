@@ -2700,32 +2700,181 @@
 	}
 
 	// =========================================================================
-	// 6. WEBCRYPTO NON-EXTRACTABLE AES-GCM-256 ISOLATED IDB PERSISTENCE
+	// 6. ENCRYPTED ISOLATED IDB PERSISTENCE
 	//    + CRYPTOGRAPHIC RUNTIME IDB DOUBLE-SEAL (DEFEATS FRESH-REALM IDB READ!)
 	// =========================================================================
+	// RFC 8439 for local HTML without SubtleCrypto. Keep all key operations on
+	// captured primitives and indexed typed arrays, including the ephemeral seal.
+	var fileOrigin = !!(root.location && root.location.protocol === "file:");
+	var fileCipher = fileOrigin && !nativeSubtle;
+	var fileKeyId = "chacha20_poly1305_v1";
+	var NativeUint32Array = Uint32Array;
+	var NativeFloat64Array = Float64Array;
+	var typedLength = snapGetter(NativeUint8Array.prototype, "length");
+	var nativeFloor = Math.floor;
+
+	function le32(bytes, i) {
+		return bytes[i] | bytes[i + 1] << 8 | bytes[i + 2] << 16 | bytes[i + 3] << 24;
+	}
+
+	function quarterRound(x, a, b, c, d) {
+		x[a] += x[b]; x[d] ^= x[a]; x[d] = (x[d] << 16) | (x[d] >>> 16);
+		x[c] += x[d]; x[b] ^= x[c]; x[b] = (x[b] << 12) | (x[b] >>> 20);
+		x[a] += x[b]; x[d] ^= x[a]; x[d] = (x[d] << 8) | (x[d] >>> 24);
+		x[c] += x[d]; x[b] ^= x[c]; x[b] = (x[b] << 7) | (x[b] >>> 25);
+	}
+
+	function chachaBlock(key, iv, counter) {
+		var state = new NativeUint32Array(16);
+		state[0] = 0x61707865; state[1] = 0x3320646e; state[2] = 0x79622d32; state[3] = 0x6b206574;
+		for (var i = 0; i < 8; i++) { state[i + 4] = le32(key, 4 * i); }
+		state[12] = counter;
+		for (i = 0; i < 3; i++) { state[i + 13] = le32(iv, 4 * i); }
+		var x = new NativeUint32Array(state);
+		for (i = 0; i < 10; i++) {
+			quarterRound(x, 0, 4, 8, 12); quarterRound(x, 1, 5, 9, 13);
+			quarterRound(x, 2, 6, 10, 14); quarterRound(x, 3, 7, 11, 15);
+			quarterRound(x, 0, 5, 10, 15); quarterRound(x, 1, 6, 11, 12);
+			quarterRound(x, 2, 7, 8, 13); quarterRound(x, 3, 4, 9, 14);
+		}
+		var out = new NativeUint8Array(64);
+		for (i = 0; i < 16; i++) {
+			var word = x[i] + state[i];
+			for (var j = 0; j < 4; j++) { out[4 * i + j] = word >>> (8 * j); }
+		}
+		return out;
+	}
+
+	// Ten base-8192 limbs keep the products exact even before carrying.
+	function polyTag(block, ct, size) {
+		var r = new NativeFloat64Array(10), h = new NativeFloat64Array(10), t = new NativeFloat64Array(10);
+		var i, j, carry, v;
+		for (i = 3; i < 16; i += 4) { block[i] &= 15; }
+		for (i = 4; i < 16; i += 4) { block[i] &= 252; }
+		function addBlock(limbs, bytes, offset, count) {
+			var bits = 0, acc = 0, index = 0;
+			for (var k = 0; k < 16; k++) {
+				if (k < count) { acc |= bytes[offset + k] << bits; }
+				bits += 8;
+				if (bits >= 13) {
+					limbs[index++] += acc & 8191;
+					acc >>>= 13; bits -= 13;
+				}
+			}
+			limbs[9] += acc;
+		}
+		addBlock(r, block, 0, 16);
+		function absorb(bytes, length) {
+			for (var off = 0; off < length; off += 16) {
+				addBlock(h, bytes, off, length - off);
+				h[9] += 2048; // Append bit 128 after zero padding.
+				for (i = 0; i < 10; i++) {
+					t[i] = 0;
+					for (j = 0; j < 10; j++) {
+						t[i] += h[j] * (j <= i ? r[i - j] : 5 * r[i + 10 - j]);
+					}
+				}
+				// Fold each carry past bit 130 back into the low limb modulo 2^130 - 5.
+				for (var pass = 0; pass < 3; pass++) {
+					carry = 0;
+					for (i = 0; i < 10; i++) {
+						v = t[i] + carry;
+						t[i] = v & 8191;
+						carry = nativeFloor(v / 8192);
+					}
+					t[0] += 5 * carry;
+				}
+				for (i = 0; i < 10; i++) { h[i] = t[i]; }
+			}
+		}
+		var aadSize = typedLength(VAULT_AAD);
+		var lengths = new NativeUint8Array(16);
+		for (i = 0; i < 4; i++) {
+			lengths[i] = aadSize >>> (8 * i);
+			lengths[i + 8] = size >>> (8 * i);
+		}
+		absorb(VAULT_AAD, aadSize);
+		absorb(ct, size);
+		absorb(lengths, 16);
+		carry = 5;
+		for (i = 0; i < 10; i++) {
+			v = h[i] + carry; t[i] = v & 8191; carry = v >>> 13;
+		}
+		var mask = -carry;
+		var tag = new NativeUint8Array(16);
+		var acc = 0, bits = 0, index = 0;
+		carry = 0;
+		for (i = 0; i < 10; i++) {
+			acc |= ((t[i] & mask) | (h[i] & ~mask)) << bits;
+			bits += 13;
+			while (bits >= 8) {
+				v = (acc & 255) + block[16 + index] + carry;
+				tag[index++] = v; carry = v >>> 8;
+				acc >>>= 8; bits -= 8;
+			}
+		}
+		return tag;
+	}
+
+	function fileAead(key, iv, input, decrypt) {
+		var n = typedLength(input) - (decrypt ? 16 : 0);
+		if (typedLength(key) !== 32 || typedLength(iv) !== 12 || n < 0 || n > 0xffffffff) {
+			throw new Error("Invalid vault record");
+		}
+		var first = chachaBlock(key, iv, 0);
+		var i, tag;
+		if (decrypt) {
+			tag = polyTag(first, input, n);
+			var diff = 0;
+			for (i = 0; i < 16; i++) { diff |= input[n + i] ^ tag[i]; }
+			if (diff !== 0) { throw new Error("Vault authentication failed"); }
+		}
+		var out = new NativeUint8Array(n + (decrypt ? 0 : 16));
+		for (var off = 0; off < n; off += 64) {
+			var stream = chachaBlock(key, iv, 1 + off / 64);
+			for (i = 0; i < 64 && off + i < n; i++) { out[off + i] = input[off + i] ^ stream[i]; }
+		}
+		if (!decrypt) {
+			tag = polyTag(first, out, n);
+			for (i = 0; i < 16; i++) { out[n + i] = tag[i]; }
+		}
+		return out;
+	}
+
+	function createSealKey() {
+		if (fileCipher) {
+			var bytes = new NativeUint8Array(32);
+			cryptoGetRandomValues(bytes);
+			return promiseResolve(sealResult({ key: bytes }));
+		}
+		return callPromiseThen(subtleGenerateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]), function (key) {
+			lockNonThenableChain(key);
+			return sealResult({ key: key });
+		});
+	}
+
+	function encryptRecord(key, iv, bytes) {
+		if (fileCipher) { return promiseResolve(fileAead(key, iv, bytes, false)); }
+		return subtleEncrypt({ name: "AES-GCM", iv: iv, additionalData: VAULT_AAD, tagLength: 128 }, key, bytes);
+	}
+
 	var runtimeSealKeyPromise = null;
+	var persistentKeyPromise = null;
 	var cachedVaultDb = null;
 	var cachedPersistentRecord = null;
 	var cachedRuntimeSealedRecord = null;
 	var lastSessionWrite = null;
+	var observedSeal = null;
+	var pendingPersist = null;
+	var reloadInProgress = false;
+	var pageHidden = false;
 	var persistRevision = 0;
 	var persistentRequested = false;
 	var unloadResealTimer = 0;
 	var waitingForHandoff = false;
 
 	function getRuntimeSealKey() {
-		if (!subtleGenerateKey) { return promiseReject(new Error("WebCrypto unavailable")); }
-		if (!runtimeSealKeyPromise) {
-			// Ephemeral closure-only non-extractable AES-GCM-256 key (NEVER stored in IDB!).
-			runtimeSealKeyPromise = callPromiseThen(subtleGenerateKey(
-				{ name: "AES-GCM", length: 256 },
-				false,
-				["encrypt", "decrypt"]
-			), function (key) {
-				lockNonThenableChain(key);
-				return sealResult({ key: key });
-			});
-		}
+		if (!runtimeSealKeyPromise) { runtimeSealKeyPromise = createSealKey(); }
 		return runtimeSealKeyPromise;
 	}
 
@@ -2762,6 +2911,21 @@
 		return getIdbTxError ? getIdbTxError(tx) : tx.error;
 	}
 
+	// A non-secret counter invalidates the direct-write shortcut across tabs.
+	// Without shared storage always compare the IV inside the transaction.
+	var generationKey = "webcraft:vault.generation";
+	function advanceGeneration() {
+		var generation = safeLsGet(nativeLocalStorage, generationKey);
+		try {
+			var next = String(Math.max(nativeDateNow(), (+generation || 0) + 1));
+			callStorageSet(nativeLocalStorage, generationKey, next);
+			return next;
+		} catch (e) {
+			safeLsRemove(nativeLocalStorage, generationKey);
+			return "";
+		}
+	}
+
 	function writeSessionRecord() {
 		var record = persistentRequested ? cachedPersistentRecord : cachedRuntimeSealedRecord;
 		if (!cachedVaultDb || !record || !hasActiveSession()) { return promiseResolve(false); }
@@ -2770,16 +2934,19 @@
 		// rotated, resealed or deleted the session. Compare the IV in the same
 		// transaction as the put before taking it back or saving a hidden refresh.
 		var previous = lastSessionWrite;
-		var expected = previous && !previous.ownsSeal ? previous.record : null;
+		var ownsSeal = previous && previous.ownsSeal && previous.generation
+			&& previous.generation === safeLsGet(nativeLocalStorage, generationKey);
+		var expected = previous ? (ownsSeal ? null : previous.record) : observedSeal;
 		var runtime = record === cachedRuntimeSealedRecord;
-		var write = { record: record, ownsSeal: runtime && !expected };
+		var generation = ownsSeal ? previous.generation : (runtime || !previous ? advanceGeneration() : "");
+		var write = { record: record, ownsSeal: false, completion: null, generation: generation };
 		lastSessionWrite = write;
-		return callPromiseThen(idbPut(cachedVaultDb, "records", "session_v1", record, expected), function (written) {
+		write.completion = callPromiseThen(idbPut(cachedVaultDb, "records", "session_v1", record, expected, !previous), function (written) {
 			write.ownsSeal = written && runtime;
 			if (lastSessionWrite === write) {
 				vault.persisted = written;
 				auditState.runtimeIdbSealed = write.ownsSeal;
-				if (!written && !persistentRequested) {
+				if (!written && !persistentRequested && previous) {
 					// A newer persistent snapshot may have arrived while we were hidden.
 					hydrateVaultFromIdb(false);
 				}
@@ -2792,6 +2959,7 @@
 			}
 			return false;
 		});
+		return write.completion;
 	}
 
 	function cancelUnloadReseal() {
@@ -2799,8 +2967,46 @@
 		unloadResealTimer = 0;
 	}
 
+	function prepareForReload() {
+		reloadInProgress = true;
+		persistentRequested = true;
+		cancelUnloadReseal();
+		return new NativePromise(function (resolve) {
+			var finished = false;
+			var timer = nativeSetTimeout ? nativeSetTimeout(finish, 2500) : 0;
+			function finish() {
+				if (finished) { return; }
+				finished = true;
+				if (timer && nativeClearTimeout) { nativeClearTimeout(timer); }
+				resolve();
+			}
+			function drain() {
+				if (finished) { return; }
+				// Encryption may still be building the pair, or a rotation may
+				// have superseded the write we were waiting for.
+				if (pendingPersist) {
+					rawPromiseThen(pendingPersist, drain, finish);
+					return;
+				}
+				if (!cachedPersistentRecord || !hasActiveSession()) { finish(); return; }
+				var write = lastSessionWrite;
+				var committed = write && write.record === cachedPersistentRecord
+					? write.completion : writeSessionRecord();
+				rawPromiseThen(committed || promiseResolve(), function () {
+					if (pendingPersist) { drain(); } else { finish(); }
+				}, finish);
+			}
+			drain();
+		});
+	}
+
+	function documentHidden() {
+		return !!(vaultDocument && (getDocumentHidden ? getDocumentHidden(vaultDocument) : vaultDocument.hidden === true));
+	}
+
 	function resealRuntimeRecordNow() {
 		cancelUnloadReseal();
+		if (reloadInProgress || pageHidden || documentHidden()) { return; }
 		var wasPersistent = persistentRequested;
 		persistentRequested = false;
 		if (waitingForHandoff && !hasActiveSession()) {
@@ -2826,6 +3032,7 @@
 			recordBlockedAttempt("untrusted_unload_event", String(evType || "unload"), "rejected synthetic unload event attempting to unseal runtime IDB");
 			return;
 		}
+		if (evType === "pagehide") { pageHidden = true; }
 		if (evType !== "beforeunload") { cancelUnloadReseal(); }
 		if (persistentRequested) {
 			// Retry an aborted flush, but never repeat a completed handoff.
@@ -2835,13 +3042,16 @@
 		persistentRequested = true;
 		writeSessionRecord();
 		// Only a cancelled navigation needs this fallback. Never undo a subsequent hide.
-		if (evType === "beforeunload" && nativeSetTimeout) {
-			unloadResealTimer = nativeSetTimeout(resealRuntimeRecordNow, 1500);
+		if (evType === "beforeunload" && !reloadInProgress && nativeSetTimeout) {
+			unloadResealTimer = nativeSetTimeout(resealRuntimeRecordNow, 5000);
 		}
 	}
 
 	function resealRuntimeRecordOnShow(ev) {
 		if (!ev || ev.isTrusted !== true) { return; }
+		if ((getEventType && safeInstanceOf(ev, NativeEvent) ? getEventType(ev) : ev.type) === "pageshow") {
+			pageHidden = false;
+		}
 		resealRuntimeRecordNow();
 	}
 
@@ -2850,11 +3060,58 @@
 			recordBlockedAttempt("untrusted_unload_event", "visibilitychange", "rejected synthetic visibility change");
 			return;
 		}
-		if (getDocumentHidden ? getDocumentHidden(vaultDocument) : vaultDocument.hidden === true) {
+		if (documentHidden()) {
 			flushPersistentRecordOnUnload(ev);
 		} else {
 			resealRuntimeRecordNow();
 		}
+	}
+
+	// The updater loads after mods. Accept only its current, synchronous
+	// notification and own the whole navigation. Never give the sender a
+	// capability, a promise, a caller-supplied redirect or an unseal-only action.
+	var locationAtBoot = root.location;
+	var nativeReload = locationAtBoot && typeof locationAtBoot.reload === "function"
+		? fnBind.call(locationAtBoot.reload, locationAtBoot) : null;
+	var nativeReplace = locationAtBoot && typeof locationAtBoot.replace === "function"
+		? fnBind.call(locationAtBoot.replace, locationAtBoot) : null;
+	var preventDefault = NativeEvent && NativeEvent.prototype.preventDefault
+		? uncurryThis(NativeEvent.prototype.preventDefault) : null;
+	var getParams = snapGetter(urlProto, "searchParams");
+	var setParam = root.URLSearchParams ? uncurryThis(root.URLSearchParams.prototype.set) : null;
+
+	function onUpdateReload(ev) {
+		if (!preventDefault || reloadInProgress) { return; }
+		var updater = nativeGetOwnPropDesc(root, "WebcraftUpdater");
+		if (!updater || updater.configurable || updater.writable || !updater.value) { return; }
+		var request = nativeGetOwnPropDesc(updater.value, "reloadVersion");
+		if (!request || request.configurable || request.writable || typeof request.value !== "function") { return; }
+		var version = request.value(ev);
+		if (typeof version !== "string") { return; }
+		var target = "";
+		if (version) {
+			if (!nativeReplace || !getParams || !setParam || !callReTest(/^[0-9A-Za-z.+-]{1,80}$/, version)) { return; }
+			var url = new NativeURL(locationAtBoot.href);
+			setParam(getParams(url), "updated", version);
+			target = callUrlHref(url);
+		} else if (!nativeReload) { return; }
+		preventDefault(ev);
+		if (root.MinecraftWeb && root.MinecraftWeb.inWorld) { return; }
+		rawPromiseThen(prepareForReload(), function () {
+			var shell = root.MinecraftWeb;
+			if (shell && shell.inWorld) {
+				reloadInProgress = false;
+				resealRuntimeRecordNow();
+				return;
+			}
+			try {
+				if (shell && typeof shell.allowUnload === "function") { shell.allowUnload(); }
+				if (target) { nativeReplace(target); } else { nativeReload(); }
+			} catch (e) {
+				reloadInProgress = false;
+				resealRuntimeRecordNow();
+			}
+		});
 	}
 
 	function ensureUnloadHooks() {
@@ -2863,12 +3120,14 @@
 			nativeAddEventListener("pagehide", flushPersistentRecordOnUnload);
 			nativeAddEventListener("beforeunload", flushPersistentRecordOnUnload);
 			nativeAddEventListener("pageshow", resealRuntimeRecordOnShow);
+			nativeAddEventListener("focus", resealRuntimeRecordOnShow);
+			nativeAddEventListener("webcraft:update-reload", onUpdateReload, true);
 			if (nativeDocumentListen) { nativeDocumentListen("visibilitychange", onVaultVisibilityChange, true); }
 		} catch (e) {}
 	}
 
 	function canPersistEncrypted() {
-		return !!(idbOpen && subtleGenerateKey && subtleEncrypt && subtleDecrypt && cryptoGetRandomValues);
+		return !!(idbOpen && cryptoGetRandomValues && (fileCipher || (subtleGenerateKey && subtleEncrypt && subtleDecrypt)));
 	}
 
 	function openVaultDb() {
@@ -2906,7 +3165,7 @@
 		});
 	}
 
-	function idbPut(db, storeName, key, value, expected) {
+	function idbPut(db, storeName, key, value, expected, firstSession) {
 		return new NativePromise(function (resolve, reject) {
 			try {
 				var tx = idbDbTx(db, storeName, "readwrite");
@@ -2919,11 +3178,20 @@
 					// Start committing even if the page freezes before request callbacks run.
 					if (callIdbTxCommit) { callIdbTxCommit(tx); }
 				}
-				if (!expected) { put(); return; }
+				// Concurrent first logins must share the same persistent key.
+				if (storeName !== "keys" && !expected && !firstSession) { put(); return; }
 				var req = idbStoreGet(store, key);
 				bindDomEvent(req, "success", setIdbReqOnSuccess, "onsuccess", function () {
 					var current = idbReqResult(req);
-					if (!current || !bytesEqual(current.iv, expected.iv)) { resolve(false); return; }
+					if (storeName === "keys") {
+						if (current) { resolve(false); } else { put(); }
+						return;
+					}
+					// An unrelated tab cannot replace a live owner's seal. A
+					// returning tab must also match the exact snapshot it handed off.
+					if (expected ? !current || !bytesEqual(current.iv, expected.iv) : current && current.sealedRuntime) {
+						resolve(false); return;
+					}
 					put();
 				});
 			} catch (e) { reject(e); }
@@ -2942,24 +3210,28 @@
 	}
 
 	function getOrCreateVaultKey(db) {
-		return callPromiseThen(idbGet(db, "keys", "aes_gcm_v1"), function (res) {
+		if (persistentKeyPromise) { return persistentKeyPromise; }
+		var keyId = fileCipher ? fileKeyId : "aes_gcm_v1";
+		persistentKeyPromise = callPromiseCatch(callPromiseThen(idbGet(db, "keys", keyId), function (res) {
 			var existing = res && res.value;
 			if (existing) {
 				lockNonThenableChain(existing);
 				return sealResult({ key: existing });
 			}
-			// extractable = false: browser keeps raw AES-256 key material opaque to ALL JS!
-			return callPromiseThen(subtleGenerateKey(
-				{ name: "AES-GCM", length: 256 },
-				false,
-				["encrypt", "decrypt"]
-			), function (key) {
-				lockNonThenableChain(key);
-				return callPromiseThen(idbPut(db, "keys", "aes_gcm_v1", key), function () {
-					return sealResult({ key: key });
+			return callPromiseThen(createSealKey(), function (created) {
+				return callPromiseThen(idbPut(db, "keys", keyId, created.key), function (inserted) {
+					if (inserted) { return created; }
+					return callPromiseThen(idbGet(db, "keys", keyId), function (stored) {
+						lockNonThenableChain(stored.value);
+						return sealResult({ key: stored.value });
+					});
 				});
 			});
+		}), function (err) {
+			persistentKeyPromise = null;
+			throw err;
 		});
+		return persistentKeyPromise;
 	}
 
 	function buildPersistPayload() {
@@ -2982,6 +3254,14 @@
 	}
 
 	function persistVaultAsync() {
+		var pending = persistSnapshot();
+		pendingPersist = pending;
+		function clear() { if (pendingPersist === pending) { pendingPersist = null; } }
+		rawPromiseThen(pending, clear, clear);
+		return pending;
+	}
+
+	function persistSnapshot() {
 		if (!canPersistEncrypted()) {
 			vault.persisted = false;
 			return promiseResolve(false);
@@ -3000,8 +3280,8 @@
 			return callPromiseThen(vaultAll([getOrCreateVaultKey(db), getRuntimeSealKey()]), function (keysRes) {
 				var persistKey = keysRes.items[0].key, rtKey = keysRes.items[1].key;
 				return callPromiseThen(vaultAll([
-					subtleEncrypt({ name: "AES-GCM", iv: pIv, additionalData: VAULT_AAD, tagLength: 128 }, persistKey, plainBytes),
-					subtleEncrypt({ name: "AES-GCM", iv: rIv, additionalData: VAULT_AAD, tagLength: 128 }, rtKey, plainBytes)
+					encryptRecord(persistKey, pIv, plainBytes),
+					encryptRecord(rtKey, rIv, plainBytes)
 				]), function (ctsRes) {
 					if (revision !== persistRevision || !hasActiveSession()) { return false; }
 					var now = nativeDateNow();
@@ -3009,6 +3289,10 @@
 					// arrive during encryption, so choose which to write only now.
 					cachedPersistentRecord = { v: 1, iv: pIv, ct: new NativeUint8Array(ctsRes.items[0]), updatedAt: now };
 					cachedRuntimeSealedRecord = { v: 2, sealedRuntime: true, iv: rIv, ct: new NativeUint8Array(ctsRes.items[1]), updatedAt: now };
+					if (fileCipher) {
+						setNullProp(cachedPersistentRecord, "alg", fileKeyId);
+						setNullProp(cachedRuntimeSealedRecord, "alg", fileKeyId);
+					}
 					return writeSessionRecord();
 				});
 			});
@@ -3020,6 +3304,8 @@
 
 	function deletePersistedVaultAsync() {
 		persistRevision++;
+		safeLsRemove(nativeLocalStorage, generationKey);
+		observedSeal = null;
 		waitingForHandoff = false;
 		lastSessionWrite = null;
 		vault.persisted = false;
@@ -3101,6 +3387,7 @@
 			try {
 				for (var ki = 0; ki < st.length; ki++) {
 					var k = callStorageKey(st, ki);
+					if (st === nativeLocalStorage && k === generationKey && callReTest(/^[0-9]{1,16}$/, safeLsGet(st, k))) { continue; }
 					if (k && isHardBlockedStorageKey(k)) { callArrPush(toPurge, k); }
 				}
 			} catch (e2) {}
@@ -3128,36 +3415,43 @@
 		callPromiseCatch(callPromiseThen(openVaultDb(), function (dbRes) {
 			var db = dbRes.db;
 			return callPromiseThen(vaultAll([
-				idbGet(db, "keys", "aes_gcm_v1"),
+				idbGet(db, "keys", fileCipher ? fileKeyId : "aes_gcm_v1"),
 				idbGet(db, "records", "session_v1"),
-				callPromiseCatch(getRuntimeSealKey(), function () { return null; })
+				fileOrigin && !fileCipher ? idbGet(db, "keys", fileKeyId) : null
 			]), function (pairRes) {
 				var key = pairRes.items[0] && pairRes.items[0].value;
 				var rec = pairRes.items[1] && pairRes.items[1].value;
+				var localRecord = fileOrigin && rec && callHasOwn(rec, "alg") && rec.alg === fileKeyId;
+				if (localRecord && !fileCipher) { key = pairRes.items[2].value; }
 				// A runtime seal may still belong to another live tab. Only its
 				// owner can hand it off. Never delete a concurrent hide/refresh.
-				if (revision !== persistRevision || !key || !rec || !rec.iv || !rec.ct) {
+				if (revision !== persistRevision || !key || !rec || !rec.iv || !rec.ct || (fileCipher && !localRecord)) {
 					resolveReadyWaiters();
 					return;
 				}
 				if (rec.sealedRuntime) {
 					waitingForHandoff = !hasActiveSession();
+					// A fresh login may replace a crashed tab's unreadable seal,
+					// but only if it has not changed since this boot.
+					if (waitingForHandoff) { observedSeal = rec; }
 					resolveReadyWaiters();
 					return;
 				}
 				lockNonThenableChain(key);
-				return callPromiseThen(subtleDecrypt(
+				var decrypted = localRecord ? promiseResolve(fileAead(key, rec.iv, rec.ct, true)) : subtleDecrypt(
 					{ name: "AES-GCM", iv: rec.iv, additionalData: VAULT_AAD, tagLength: 128 },
 					key,
 					rec.ct
-				), function (plainBuf) {
+				);
+				return callPromiseThen(decrypted, function (plainBuf) {
 					if (revision !== persistRevision) { resolveReadyWaiters(); return; }
 					var obj = nativeJsonParse(decodeUtf8(new NativeUint8Array(plainBuf)));
 					var active = applyVaultSnapshot(obj);
 					if (active) {
+						observedSeal = null;
 						cachedPersistentRecord = rec;
 						cachedRuntimeSealedRecord = null;
-						lastSessionWrite = { record: rec, ownsSeal: false };
+						lastSessionWrite = { record: rec, ownsSeal: false, completion: null };
 						return callPromiseThen(persistVaultAsync(), function () {
 							resolveReadyWaiters();
 							notifyStateListeners();
@@ -5006,6 +5300,7 @@
 			cancelDirectLink: { value: cancelDirectLinkInternal, enumerable: true, writable: false, configurable: false },
 			fetchDirectCertificates: { value: fetchDirectCertificatesInternal, enumerable: true, writable: false, configurable: false },
 			ingestDirectSession: { value: ingestDirectSessionInternal, enumerable: true, writable: false, configurable: false },
+			prepareForReload: { value: prepareForReload, enumerable: false, writable: false, configurable: false },
 			hasRelayAccount: { value: function () { return !!vault.relayAccount; }, enumerable: true, writable: false, configurable: false },
 			hasDirectSession: { value: function () { return !!vault.mcAccessToken; }, enumerable: true, writable: false, configurable: false },
 			getAuthEpoch: { value: function () { return vault.epoch; }, enumerable: true, writable: false, configurable: false },

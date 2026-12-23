@@ -5652,7 +5652,7 @@ public final class WebMods {
 				return;
 			}
 			finished = true;
-			jsReloadPage(recoveryUrl);
+			net.minecraft.client.web.WebAccountVault.prepareForReload(() -> jsReloadPage(recoveryUrl));
 		}
 
 		private void fail(String detail) {

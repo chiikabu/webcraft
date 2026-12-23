@@ -9,7 +9,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.webgl.WebGL2RenderingContext;
 import java.io.File;
 import java.net.Proxy;
-import java.util.Optional;
+import java.util.Locale;
 import java.util.OptionalInt;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.ClientBootstrap;
@@ -285,6 +285,7 @@ public class WebMain {
 			net.minecraft.client.FramerateLimiter.externallyPaced = true;
 			minecraft = new Minecraft(gameConfig(canvas));
 			MappedRegistry.webCompleteBuiltInRegistries();
+			WebProfile.syncActiveSession();
 			WebProfile.applySkin();
 			if (queryFlag("memcheck")) {
 				WebMemCheck.run();
@@ -308,7 +309,8 @@ public class WebMain {
 			}
 		} catch (Throwable e) {
 			System.out.println("[26.3-web] construction failed: " + e.getClass().getName() + " msg=" + e.getMessage());
-			if (com.mojang.blaze3d.webgpu.WebGpuBackend.live()) {
+			if (com.mojang.blaze3d.webgpu.WebGpuBackend.live()
+					&& graphicsConstructionFailure(e, "engine".equals(WebMods.engineMode()))) {
 				com.mojang.blaze3d.webgpu.WebGpuBackend.reloadWithWebGl("construction failed: " + e);
 				return;
 			}
@@ -342,6 +344,30 @@ public class WebMain {
 		installFullscreenSync();
 		installVisibilitySync();
 		scheduleFrame();
+	}
+
+	private static boolean graphicsConstructionFailure(Throwable cause, boolean modsActive) {
+		boolean backend = false;
+		boolean renderer = false;
+		for (int depth = 0; cause != null && depth < 16; depth++, cause = cause.getCause()) {
+			String detail = (cause.getClass().getName() + " " + cause.getMessage()).toLowerCase(Locale.ROOT);
+			if (detail.contains("mixin") || detail.contains("registry") || detail.contains("registries")
+					|| detail.contains("mod initializer") || detail.contains("mod entrypoint")
+					|| detail.contains("failed to load mod") || detail.contains("fabricloader")) return false;
+			backend |= detail.contains("webgpu") || detail.contains("gpuvalidationerror")
+				|| detail.contains("gpu device lost") || detail.contains("wgsl");
+			renderer |= detail.contains("renderer") || detail.contains("graphics backend")
+				|| detail.contains("render pipeline") || detail.contains("shader compilation");
+			StackTraceElement[] trace = cause.getStackTrace();
+			if (trace != null && trace.length > 0) {
+				String origin = String.valueOf(trace[0].getClassName());
+				if (origin.contains("Mixin") || origin.contains("MappedRegistry")
+						|| origin.startsWith("net.fabricmc.loader.")) return false;
+				backend |= origin.startsWith("com.mojang.blaze3d.webgpu.");
+				renderer |= origin.startsWith("com.mojang.renderpearl.") || origin.startsWith("com.mojang.blaze3d.");
+			}
+		}
+		return backend || (!modsActive && renderer);
 	}
 
 	private static void installFullscreenSync() {
@@ -390,7 +416,7 @@ public class WebMain {
 	}
 
 	private static GameConfig gameConfig(HTMLCanvasElement canvas) {
-		User user = new User(WebProfile.username(), WebProfile.uuid(), "", Optional.empty(), Optional.empty());
+		User user = WebProfile.activeUser(WebProfile.activeName());
 		return new GameConfig(
 			new GameConfig.UserData(user, Proxy.NO_PROXY),
 			new DisplayData(canvas.getClientWidth(), canvas.getClientHeight(), OptionalInt.empty(), OptionalInt.empty(), false),

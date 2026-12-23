@@ -555,11 +555,23 @@
 		}
 	}
 
+	// Loaded after the vault capability was claimed. Only a live update can
+	// issue this notification. Neither the event nor the API carries a vault callback.
+	var pendingReload = null;
 	function reloadUpdated(url) {
 		var shell = root.MinecraftWeb;
 		if (shell && shell.inWorld) {
 			statusNote = "Update ready. Exit the world and reload to finish.";
 			return;
+		}
+		if (root.__webcraftAuthVault && typeof root.dispatchEvent === "function" && typeof Event === "function") {
+			var event = new Event("webcraft:update-reload", { cancelable: true });
+			pendingReload = { event: event, version: url ? state.latestVersion : "" };
+			try {
+				if (!root.dispatchEvent(event)) return;
+			} finally {
+				pendingReload = null;
+			}
 		}
 		if (shell && typeof shell.allowUnload === "function") shell.allowUnload();
 		if (url) location.replace(url);
@@ -599,7 +611,7 @@
 	}
 
 	function applyUpdate() {
-		if (applying) return;
+		if (applying || !state.available) return;
 		if (canUpdateInPlace()) return applyInPlaceOtaUpdate();
 		if (!isHostedHttp() && isOfflineBuild()) {
 			var silent = isSilentBuild();
@@ -679,7 +691,12 @@
 		applyUpdate: applyUpdate
 	};
 
-	root.WebcraftUpdater = api;
+	Object.defineProperty(api, "reloadVersion", {
+		value: function (event) {
+			return pendingReload && pendingReload.event === event ? pendingReload.version : null;
+		}
+	});
+	Object.defineProperty(root, "WebcraftUpdater", { value: api, enumerable: true });
 
 	// Schedule non-blocking check on opening once TitleScreen appears (with a safe fallback timer)
 	try {

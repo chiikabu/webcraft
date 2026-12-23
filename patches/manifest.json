@@ -1924,7 +1924,7 @@
         {
           "path": "port263/java/net/minecraft/core/MappedRegistry.java",
           "edits": "port263/net/minecraft/core/MappedRegistry.json",
-          "sha256": "62082f9e3dde310cf012c7c8652a21b26fc93cf9a4dd396be71843cd5b1b619e"
+          "sha256": "0101bfbdc8d78fded55aa08a54c947ce52855db3504df76568b7e2401df2de78"
         }
       ]
     },
