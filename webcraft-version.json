@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.63",
+  "version": "26.3.3-beta.64",
   "minecraftVersion": "26.3",
   "releaseDate": "2026-12-23",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
@@ -10,6 +10,14 @@
   "otaManifestUrl": "https://chiikabu.moe/dl/ota/manifest.json",
   "githubUrl": "https://github.com/chiikabu/webcraft",
   "releases": [
+    {
+      "version": "26.3.3-beta.64",
+      "date": "2026-12-23",
+      "changes": [
+        "Fixed client freezes during Sonar anti-bot boat verification by fixing TeaVM NaN float and double comparisons.",
+        "Fixed SDL3, GLFW, and CursorType cursor APIs so custom cursor mods and mouse button states work in browsers."
+      ]
+    },
     {
       "version": "26.3.3-beta.63",
       "date": "2026-12-23",
