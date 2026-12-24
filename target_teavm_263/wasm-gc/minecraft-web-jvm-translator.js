@@ -51628,8 +51628,9 @@ const annCls=this._resolveClassNoInit(annInternal);
 const rawValues=annData.values||Object.create(null);
 const samMap=Object.create(null);
 const resolvedValues=Object.create(null);
+const elemMeta=Object.create(null);
 const self=this;
-function bindElem(mName,mDesc,rawVal){
+function bindElem(mName,mDesc,rawVal,guessed){
 const retDesc=parseMethodDescriptor(mDesc).ret;
 let computed=false;
 let cachedVal;
@@ -51641,15 +51642,17 @@ return cachedVal;};
 samMap[mName+mDesc]=getter;
 samMap[mName+self.canonicalizeDescriptor(mDesc)]=getter;
 samMap[mName]=getter;
-resolvedValues[mName]=getter;}
+resolvedValues[mName]=getter;
+elemMeta[mName]={desc:mDesc,ret:retDesc,guessed:!!guessed};}
 const boundNames=new Set();
 if(annCls&&annCls.parsed&&annCls.parsed.methods){
 for(let i=0;i<annCls.parsed.methods.length;i++){
 const m=annCls.parsed.methods[i];
 if(m.name==="<init>"||m.name==="<clinit>")continue;
+if((m.accessFlags&ACC_STATIC)!==0||parseMethodDescriptor(m.descriptor).params.length!==0)continue;
 const hasExplicit=_HOP.call(rawValues,m.name);
 const rawVal=hasExplicit?rawValues[m.name]:m.annotationDefault;
-bindElem(m.name,m.descriptor,rawVal);
+bindElem(m.name,m.descriptor,rawVal,false);
 boundNames.add(m.name);}}
 const extraKeys=_OK(rawValues);
 for(let i=0;i<extraKeys.length;i++){
@@ -51661,13 +51664,73 @@ if(typeof rv==="string")guessRet=_LS;
 else if(typeof rv==="boolean")guessRet="Z";
 else if(typeof rv==="number")guessRet="I";
 else if(typeof rv==="bigint")guessRet="J";
-bindElem(k,"()"+guessRet,rv);}
+else if(_IA(rv))guessRet="[Ljava/lang/Object;";
+bindElem(k,"()"+guessRet,rv,true);}
+function getElemMeta(k){
+const meta=elemMeta[k];
+if(meta&&meta.guessed){
+const clsNow=self._resolveClassNoInit(annInternal);
+if(clsNow&&clsNow.parsed&&clsNow.parsed.methods){
+for(let i=0;i<clsNow.parsed.methods.length;i++){
+const m=clsNow.parsed.methods[i];
+if(m.name===k&&(m.accessFlags&ACC_STATIC)===0&&parseMethodDescriptor(m.descriptor).params.length===0){
+meta.desc=m.descriptor;
+meta.ret=parseMethodDescriptor(m.descriptor).ret;
+meta.guessed=false;
+break;}}}}
+return meta;}
+function annArrElemDesc(arr,retDesc){
+if(retDesc&&retDesc.charCodeAt(0)===91)return retDesc.slice(1);
+if(arr&&typeof arr.__cls==="string"&&arr.__cls.charCodeAt(0)===91)return arr.__cls.slice(1);
+if(arr instanceof Float32Array)return"F";
+if(arr instanceof Float64Array)return"D";
+if(typeof BigInt64Array!=="undefined"&&arr instanceof BigInt64Array)return"J";
+if(arr instanceof Int8Array&&arr.__elemType==="Z")return"Z";
+if(arr instanceof Uint8Array)return"Z";
+return _LO;}
+function annValEquals(va,vb,retDesc){
+if(retDesc==="Z")return Boolean(va)===Boolean(vb);
+if(retDesc==="B"||retDesc==="S"||retDesc==="C"||retDesc==="I")return(va|0)===(vb|0);
+if(retDesc==="J")return _toJ(va)===_toJ(vb);
+if(retDesc==="F")return Object.is(Math.fround(Number(va)),Math.fround(Number(vb)));
+if(retDesc==="D")return Object.is(Number(va),Number(vb));
+if(retDesc.charCodeAt(0)===91||((_IA(va)||ArrayBuffer.isView(va))&&(_IA(vb)||ArrayBuffer.isView(vb)))){
+if(va===vb)return true;
+if(va==null||vb==null||va.length!==vb.length)return false;
+const ed=annArrElemDesc(va,retDesc);
+for(let i=0;i<va.length;i++){
+if(!annValEquals(va[i],vb[i],ed))return false;}
+return true;}
+if(va===vb)return true;
+if(va==null||vb==null)return false;
+return!!self.invokeStatic(_JU+"Objects","equals",_DOOZ,[va,vb]);}
+function annValHashCode(v,retDesc){
+if(retDesc==="Z")return v?1231:1237;
+if(retDesc==="B"||retDesc==="S"||retDesc==="C"||retDesc==="I")return v|0;
+if(retDesc==="J"){const l=_toJ(v);return Number(BigInt.asIntN(32,l^(BigInt.asUintN(64,l)>>32n)));}
+if(retDesc==="F")return javaFloatHashCode(Number(v));
+if(retDesc==="D")return javaDoubleHashCode(Number(v));
+if(retDesc.charCodeAt(0)===91||_IA(v)||ArrayBuffer.isView(v)){
+if(v==null)return 0;
+const ed=annArrElemDesc(v,retDesc);
+let h=1;
+for(let i=0;i<v.length;i++)h=(Math.imul(31,h)+annValHashCode(v[i],ed))|0;
+return h;}
+return v==null?0:(self.invokeStatic(_JU+"Objects","hashCode","(Ljava/lang/Object;)I",[v])|0);}
 const annTypeFn=function(){return self.getClassObject(annInternal);};
 const toStringFn=function(){
 const parts=[];
 const ks=_OK(resolvedValues);
 for(let i=0;i<ks.length;i++){
-parts.push(ks[i]+"="+self.jvmToString(resolvedValues[ks[i]](),_LO));}
+const k=ks[i];
+const meta=getElemMeta(k);
+const retDesc=meta?meta.ret:_LO;
+const v=resolvedValues[k]();
+const isArr=retDesc.charCodeAt(0)===91||_IA(v)||ArrayBuffer.isView(v);
+const s=(isArr&&self._arraysToString)
+?self._arraysToString(v,retDesc.charCodeAt(0)===91?retDesc:null)
+:self.jvmToString(v,retDesc);
+parts.push(k+"="+s);}
 return"@"+annInternal.replace(/\//g,".")+"("+parts.join(", ")+")";};
 const equalsFn=function(other){
 if(this===other)return 1;
@@ -51675,17 +51738,22 @@ if(!other||!self.isInstanceOf(other,annInternal))return 0;
 const ks=_OK(resolvedValues);
 for(let i=0;i<ks.length;i++){
 const k=ks[i];
+const meta=getElemMeta(k);
+const mDesc=meta?meta.desc:_DO;
+const retDesc=meta?meta.ret:_LO;
 const va=resolvedValues[k]();
-const vb=other.__samMethodMap&&other.__samMethodMap[k]?other.__samMethodMap[k]():self.invokeVirtual(other,k,_DO,_EA);
-if(!self.invokeStatic(_JU+"Objects","equals",_DOOZ,[va,vb]))return 0;}
+const fastFn=other.__samMethodMap&&(other.__samMethodMap[k+mDesc]||other.__samMethodMap[k]);
+const vb=typeof fastFn==="function"?fastFn.call(other):self.invokeInterface(other,annInternal,k,mDesc,_EA);
+if(!annValEquals(va,vb,retDesc))return 0;}
 return 1;};
 const hashCodeFn=function(){
 let h=0;
 const ks=_OK(resolvedValues);
 for(let i=0;i<ks.length;i++){
 const k=ks[i];
+const meta=getElemMeta(k);
 const v=resolvedValues[k]();
-const vh=self.invokeStatic(_JU+"Objects","hashCode","(Ljava/lang/Object;)I",[v])|0;
+const vh=annValHashCode(v,meta?meta.ret:_LO)|0;
 h=(h+((Math.imul(127,javaStringHashCode(k))^vh)|0))|0;}
 return h;};
 samMap["annotationType()Ljava/lang/Class;"]=annTypeFn;

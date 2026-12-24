@@ -131,6 +131,79 @@ test("MessageFormat attributed runs preserve literal text and reordered componen
     assert.equal(rt.invokeVirtual(copy,"getIndex","()I",[]),4);
 });
 
+test("annotation proxy equals, hashCode, and toString dispatch typed descriptors against compiled implementations",()=>{
+    const {rt}=runtime();
+    const annName="test/SampleAnn";
+    const implName="test/AutoSampleAnn";
+    const methods=[
+        {name:"value",descriptor:"()I",accessFlags:0x0401},
+        {name:"flag",descriptor:"()Z",accessFlags:0x0401},
+        {name:"big",descriptor:"()J",accessFlags:0x0401},
+        {name:"ratio",descriptor:"()F",accessFlags:0x0401},
+        {name:"scale",descriptor:"()D",accessFlags:0x0401},
+        {name:"tags",descriptor:"()[Ljava/lang/String;",accessFlags:0x0401},
+        {name:"nums",descriptor:"()[I",accessFlags:0x0401}
+    ];
+    rt.definedClasses.set(annName,{
+        name:annName,superName:"java/lang/Object",interfaces:["java/lang/annotation/Annotation"],
+        isInterface:true,isNative:false,isStub:false,initState:2,
+        staticFields:Object.create(null),fields:Object.create(null),
+        methods:Object.create(null),methodDefs:Object.create(null),
+        parsed:{accessFlags:0x2601,methods}
+    });
+    const makeImplClass=(clsName)=>{
+        const mMap=Object.create(null);
+        mMap["annotationType()Ljava/lang/Class;"]=function(){return rt.getClassObject(annName);};
+        mMap["value()I"]=function(){return this._v|0;};
+        mMap["flag()Z"]=function(){return this._f?1:0;};
+        mMap["big()J"]=function(){return this._b;};
+        mMap["ratio()F"]=function(){return Math.fround(this._r);};
+        mMap["scale()D"]=function(){return this._s;};
+        mMap["tags()[Ljava/lang/String;"]=function(){return this._t;};
+        mMap["nums()[I"]=function(){return this._n;};
+        rt.definedClasses.set(clsName,{
+            name:clsName,superName:"java/lang/Object",interfaces:[annName],
+            isInterface:false,isNative:false,isStub:false,initState:2,
+            staticFields:Object.create(null),fields:Object.create(null),
+            methods:mMap,methodDefs:Object.create(null),parsed:null
+        });
+    };
+    makeImplClass(implName);
+    const makeArr=(desc,vals)=>{const a=rt.createArray(desc,vals.length);for(let i=0;i<vals.length;i++)a[i]=vals[i];return a;};
+    const proxy=rt._createAnnotationProxy({
+        internalName:annName,visible:true,
+        values:{value:2,flag:true,big:0x100000002n,ratio:Number.NaN,scale:-0.0,tags:["a","b"],nums:[3,4]}
+    });
+    const matching={
+        __cls:implName,_v:2,_f:true,_b:0x100000002n,_r:Number.NaN,_s:-0.0,
+        _t:makeArr("[Ljava/lang/String;",["a","b"]),_n:makeArr("[I",[3,4])
+    };
+    const diffInt={...matching,_v:3};
+    const diffZero={...matching,_s:0.0};
+    const diffArr={...matching,_n:makeArr("[I",[3,5])};
+    assert.equal(rt.invokeVirtual(proxy,"equals","(Ljava/lang/Object;)Z",[matching]),1);
+    assert.equal(rt.invokeVirtual(proxy,"equals","(Ljava/lang/Object;)Z",[diffInt]),0);
+    assert.equal(rt.invokeVirtual(proxy,"equals","(Ljava/lang/Object;)Z",[diffZero]),0);
+    assert.equal(rt.invokeVirtual(proxy,"equals","(Ljava/lang/Object;)Z",[diffArr]),0);
+    const strHash=(s)=>{let h=0;for(let i=0;i<s.length;i++)h=(Math.imul(31,h)+s.charCodeAt(i))|0;return h;};
+    const tagsHash=(Math.imul(31,(Math.imul(31,1)+strHash("a"))|0)+strHash("b"))|0;
+    const numsHash=(Math.imul(31,(Math.imul(31,1)+3)|0)+4)|0;
+    const expectedHash=(
+        ((Math.imul(127,strHash("value"))^2)|0)+
+        ((Math.imul(127,strHash("flag"))^1231)|0)+
+        ((Math.imul(127,strHash("big"))^(2^1))|0)+
+        ((Math.imul(127,strHash("ratio"))^0x7fc00000)|0)+
+        ((Math.imul(127,strHash("scale"))^(-2147483648))|0)+
+        ((Math.imul(127,strHash("tags"))^tagsHash)|0)+
+        ((Math.imul(127,strHash("nums"))^numsHash)|0)
+    )|0;
+    assert.equal(rt.invokeVirtual(proxy,"hashCode","()I",[]),expectedHash);
+    const text=rt.invokeVirtual(proxy,"toString","()Ljava/lang/String;",[]);
+    assert.match(text,/flag=true/);
+    assert.match(text,/tags=\[a, b\]/);
+    assert.match(text,/nums=\[3, 4\]/);
+});
+
 // Optional local integration fixture. Never download or check the mod into the repository.
 const jar=process.env.WORLDEDIT_JAR;
 for (const side of ["client","server"]) {
@@ -187,6 +260,21 @@ for (const side of ["client","server"]) {
         said(/2 blocks affected/);
         for (const x of [11,12]) assert.equal(host.getBlockStateStr(player.dim,x,64,12),"minecraft:stone");
         assert.equal(blocks.size,3);
+        const beforeGen=chat.length;
+        command("//sphere stone 2");
+        said(/160 blocks have been created/);
+        command("//cyl stone 2 2");
+        said(/64 blocks have been created/);
+        command("//hcyl stone 2 2");
+        said(/32 blocks have been created/);
+        command("//copy");
+        command("//paste");
+        command("//undo");
+        command("//redo");
+        command("//replace dirt stone");
+        command("//walls stone");
+        command("//help");
+        assert.ok(!chat.slice(beforeGen).some(([,text])=>/Please report this error|NoSuchMethodError/.test(text)),JSON.stringify(chat.slice(beforeGen)));
         B.dispatchServerStop();
     });
 }
