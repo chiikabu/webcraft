@@ -31,6 +31,7 @@ public final class WebSaves {
 	static final String PACKS = "/resourcepacks";
 	static final String DOWNLOADS = "/downloads";
 	static final String CONFIG = "/config";
+	static final String SCHEMATICS = "/schematics";
 
 	// An IndexedDB key range only. Keep files beside the game executable
 	// separate from identically named config files, worlds and jar mounts.
@@ -72,7 +73,7 @@ public final class WebSaves {
 		}
 	}
 
-	private static final String[] ROOTS = {CONFIG, SAVES, PACKS, DOWNLOADS};
+	private static final String[] ROOTS = {CONFIG, SAVES, PACKS, DOWNLOADS, SCHEMATICS};
 
 	private static String[] roots = ROOTS;
 
@@ -234,9 +235,10 @@ public final class WebSaves {
 			roots = new String[]{SAVES};
 			TVfs.disown(PACKS);
 			TVfs.disown(DOWNLOADS);
+			TVfs.disown(SCHEMATICS);
 			split = true;
 		} else if (savesOwnedByWorker) {
-			roots = new String[]{CONFIG, PACKS, DOWNLOADS};
+			roots = new String[]{CONFIG, PACKS, DOWNLOADS, SCHEMATICS};
 			TVfs.disown(SAVES);
 			split = true;
 		}
@@ -1278,6 +1280,41 @@ public final class WebSaves {
 		} catch (IOException e) {
 		}
 	}
+
+	// Vanilla starts without the JVM bridge. Give the shell access to the same tracked files in that case.
+	static void bindDirectoryManager() {
+		bindFiles(path -> {
+			if (!TVfs.owns(path)) return -1;
+			VirtualFile file = TVfs.at(path);
+			return file.isDirectory() ? -2 : file.isFile() ? file.length() : -1;
+		}, path -> TVfs.owns(path) ? String.join("\n", TVfs.children(TVfs.at(path))) : "", path -> {
+			if (!TVfs.owns(path)) return null;
+			byte[] data = readFile(path);
+			return data == null ? null : Int8Array.copyFromJavaArray(data);
+		}, (path, data) -> {
+			if (!TVfs.owns(path)) return false;
+			try {
+				writeFile(path, data.copyToJavaArray());
+				return true;
+			} catch (IOException e) {
+				return false;
+			}
+		}, path -> TVfs.owns(path) && TVfs.at(path).isFile() && TVfs.at(path).delete(), WebSaves::flush);
+	}
+
+	// Nonnegative byte length, -2 for directories, -1 for missing or unavailable entries.
+	@JSFunctor private interface StatFile extends JSObject { int stat(String path); }
+	@JSFunctor private interface ListFiles extends JSObject { String list(String path); }
+	@JSFunctor private interface ReadFile extends JSObject { Int8Array read(String path); }
+	@JSFunctor private interface WriteFile extends JSObject { boolean write(String path, Int8Array data); }
+	@JSFunctor private interface DeleteFile extends JSObject { boolean remove(String path); }
+	@JSFunctor private interface FlushFiles extends JSObject { void flush(); }
+
+	@JSBody(params = {"stat", "list", "read", "write", "remove", "flush"}, script = ""
+		+ "var web = window.MinecraftWeb;"
+		+ "if (web && web.bindVfs) { web.bindVfs(stat, list, read, write, remove, flush); }")
+	private static native void bindFiles(StatFile stat, ListFiles list, ReadFile read, WriteFile write,
+			DeleteFile remove, FlushFiles flush);
 
 	@JSFunctor
 	private interface EntryHandler extends JSObject {

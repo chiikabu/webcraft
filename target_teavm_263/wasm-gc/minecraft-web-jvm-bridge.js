@@ -899,7 +899,7 @@ if(ctx&&ctx.longMode&&!ctx.longMode.factory){
 if(typeof v==="bigint"){ctx.longMode.useBigInt=true;}}}
 var FS_PREFIX="eagler.jvmfs.";
 var FS_DIRS_KEY="eagler.jvmfs.__dirs__";
-function normalizePath(p){
+function normalizePath(p,strict){
 // Already normalized resource paths make repeated trips through the file APIs.
 var s=String(p==null?"":p).trim();
 if(!s||s==="/")return "/";
@@ -910,7 +910,7 @@ for(var i=0;i<parts.length;i++){
 var seg=parts[i];
 if(!seg||seg==="."){continue;}
 if(seg===".."){
-if(out.length>0){out.pop();}}else{
+if(out.length>0){out.pop();}else if(strict===true){return null;}}else{
 out.push(seg);}}
 return "/"+out.join("/");}
 function bytesToBase64(bytes){
@@ -1053,6 +1053,7 @@ set["/config"]=true;
 set["/config/mods"]=true;
 set["/logs"]=true;
 set["/saves"]=true;
+set["/schematics"]=true;
 set["/resourcepacks"]=true;
 // The rest of a game directory's standard folders, so Files.list on them (a mod scanning mods/ for
 // add-on packs) finds an empty folder instead of NoSuchFileException.
@@ -1187,11 +1188,29 @@ decodeUtf8:decodeUtf8,
 attachEngine(ops){
 engineFs=ops||null;
 if(!engineFs){return;}
-var std=["/config","/logs","/mods","/shaderpacks","/screenshots","/defaultconfigs"];
+var std=["/config","/logs","/mods","/shaderpacks","/screenshots","/defaultconfigs","/schematics"];
 for(var si=0;si<std.length;si++){
 try{if(engineFs.kind(std[si])===0){engineFs.mkdirs(std[si]);}}catch(_eStd){}}
 if(idbReady){carryOver();}else if(!idbFailed){carryPending=true;}},
 hasEngine(){return engineFs!==null;},
+// Only hand local, existing directories to the page. Never turn a remote file URI into a local path.
+openDirectory(path,uriOnly){
+var web=root.MinecraftWeb;
+if(!web||typeof web.openVfsDirectory!=="function"||typeof path!=="string"){return false;}
+if(/^file:/i.test(path)){
+var local=/^file:(?:\/\/(?:localhost)?)?(\/[^?#]*)$/i.exec(path);
+if(!local){return false;}
+try{path=decodeURIComponent(local[1]);}catch(e){return false;}}
+else if(uriOnly){return false;}
+if(!path.trim()||/^(?:[a-z][a-z0-9+.-]*:|[\\/]{2})|[\x00-\x1f]/i.test(path)){return false;}
+var norm=normalizePath(path,true);
+return !!norm&&!isBlockedVfsPath(norm)&&this.isDirectory(norm)&&web.openVfsDirectory(norm)!==false;},
+size(p){
+var norm=normalizePath(p);
+if(isBlockedVfsPath(norm)){return -1;}
+if(engineFs){return engineFs.size(norm);}
+var bytes=this.readBytes(norm);
+return bytes===null?-1:bytes.length;},
 isIdbReady(){return idbReady;},
 isIdbAvailable(){return!idbFailed;},
 attachWorkerHost(host){
@@ -1268,11 +1287,11 @@ if(raw.indexOf("utf8:")===0){return encodeUtf8(raw.slice(5));}
 return encodeUtf8(raw);},
 writeBytes(p,bytes,append){
 var norm=normalizePath(p);
-if(isBlockedVfsPath(norm)){recordAuthBlock("vfs",norm,"blocked write");return;}
+if(isBlockedVfsPath(norm)){recordAuthBlock("vfs",norm,"blocked write");return false;}
 var src=unwrapArray(bytes)||new Uint8Array(0);
 var u8=new Uint8Array(src.length);
 for(var i=0;i<src.length;i++){u8[i]=src[i]&0xff;}
-if(engineFs){engineWrite(norm,u8,!!append);return;}
+if(engineFs){return engineWrite(norm,u8,!!append);}
 ensureParents(norm);
 if(append){
 var prev=this.readBytes(norm);
@@ -1281,7 +1300,8 @@ var merged=new Uint8Array(prev.length+u8.length);
 merged.set(prev,0);
 merged.set(u8,prev.length);
 u8=merged;}}
-rawSet(norm,"b64:"+bytesToBase64(u8));},
+rawSet(norm,"b64:"+bytesToBase64(u8));
+return true;},
 deleteEntry(p){
 var norm=normalizePath(p);
 if(engineFs){
@@ -1625,6 +1645,13 @@ function isAnyGuiScreenOpen(ctx0){
 var c=ctx0||activeBridgeCtx;
 if(c&&(c._activeModScreen||c._overlayScreenObj)){return true;}
 return!!getLiveNativeScreenName(c);}
+// Window capture runs before the dialog can stop propagation to the game.
+function isDirectoryEvent(ev){
+if(ev&&ev.target&&ev.target.closest&&ev.target.closest("#tc-files")){return true;}
+if(typeof document!=="undefined"&&document.getElementById){
+var dlg=document.getElementById("tc-files");
+if(dlg&&dlg.open){return true;}}
+return false;}
 function isTextInputActive(){
 if(typeof document==="undefined"){return false;}
 var el=document.activeElement;
@@ -1687,6 +1714,7 @@ var sBits=self.sdlKeyDownBits;
 var sClicks=self.sdlKeyClickCounts;
 var mBits=self.mouseDownBits;
 window.addEventListener("keydown",function(ev){
+if(isDirectoryEvent(ev)){return;}
 var glfw=domEventToGlfwKey(ev);
 var sdl=domEventToSdlKey(ev);
 if((glfw<0||glfw>=512)&&(sdl<0||sdl>=512)){return;}
@@ -1731,6 +1759,7 @@ if(!km){continue;}
 if((km._keyType==="KEYBOARD"&&sdl>0&&km._keyCode===sdl)||
 (km._keyType==="KEYSYM"&&glfw>0&&km._keyCode===glfw)){
 km._down=false;}}
+if(isDirectoryEvent(ev)){return;}
 if(!root.__mcWebModsDrivesKey&&self.hasInputHooks("key")){
 var kev=self._keyEv;
 kev.key=glfw>=0?glfw:sdl;
@@ -1743,6 +1772,7 @@ if(kev.cancelled){
 if(typeof ev.preventDefault==="function"){ev.preventDefault();}
 if(typeof ev.stopImmediatePropagation==="function"){ev.stopImmediatePropagation();}}}},true);
 window.addEventListener("mousedown",function(ev){
+if(isDirectoryEvent(ev)){return;}
 var rawBtn=ev.button|0;
 var btn=rawBtn===1?2:(rawBtn===2?1:rawBtn);
 var sdlBtn=rawBtn===0?1:(rawBtn===1?2:(rawBtn===2?3:rawBtn+1));
@@ -1778,6 +1808,7 @@ for(var i=0,len=mappings.length;i<len;i++){
 var km=mappings[i];
 if(km&&km._keyType==="MOUSE"&&km._keyCode===sdlBtn){
 km._down=false;}}
+if(isDirectoryEvent(ev)){return;}
 if(!root.__mcWebModsDrivesMouse&&self.hasInputHooks("mouse")){
 var mev=self._mouseEv;
 mev.button=btn;
@@ -1786,7 +1817,7 @@ mev.modifiers=domModsToGlfw(ev);
 mev.cancelled=false;
 self.fireInputHook("mouse",mev);}},true);
 window.addEventListener("wheel",function(ev){
-if(root.__mcWebModsDrivesMouse||!self.hasInputHooks("scroll")){return;}
+if(root.__mcWebModsDrivesMouse||!self.hasInputHooks("scroll")||isDirectoryEvent(ev)){return;}
 var dx=-(ev.deltaX||0)/100;
 var dy=-(ev.deltaY||0)/100;
 var sev=self._scrollEv;
@@ -6068,6 +6099,12 @@ _R(_JI+"File",{
 interfaces:[_JI+"Serializable",_JL+"Comparable"],
 statics:{separator:"/",pathSeparator:":",separatorChar:47,pathSeparatorChar:58},
 methods:fileMethods});
+var desktopActions=ctx.regEnum("java/awt/Desktop$Action",["OPEN","EDIT","PRINT","MAIL","BROWSE"]);
+var desktop=_O("java/awt/Desktop",{});
+_R("java/awt/Desktop",{
+staticMethods:{isDesktopSupported:RET_TRUE,getDesktop(){return desktop;}},
+methods:{isSupported:_B(function(action){return action===desktopActions.OPEN;}),
+open(file){if(file!=null){VFS.openDirectory(javaToString(rt,file));}}}});
 function pathOfArg(a){return(a&&typeof a==="object"&&a._path)?a._path:VFS.normalize(toJsStr(a));}
 _R(_JI+"FileReader",{
 superName:_JI+"Reader",
@@ -27725,7 +27762,7 @@ var gx=((cx-rect.left)/rw)*m.guiWidth;
 var gy=((cy-rect.top)/rh)*m.guiHeight;
 return{x:gx,y:gy};}
 function handleMouseMove(ev){
-if(!ctx._activeModScreen||(ev&&ev.__jvmModScreenHandled)){return;}
+if(!ctx._activeModScreen||(ev&&ev.__jvmModScreenHandled)||isDirectoryEvent(ev)){return;}
 if(ev){ev.__jvmModScreenHandled=true;}
 var p=toGuiCoords(ev);
 dispatchModScreenMouseImpl(ctx,"move",p.x,p.y,ctx._modScreenDraggingBtn,0,0);}
@@ -27740,21 +27777,21 @@ if(b===2){return{sdl:2,glfw:2};}
 if(b===3){return{sdl:3,glfw:1};}
 return{sdl:b,glfw:b};}
 function handleMouseDown(ev){
-if(!ctx._activeModScreen||(ev&&ev.__jvmModScreenHandled)){return;}
+if(!ctx._activeModScreen||(ev&&ev.__jvmModScreenHandled)||isDirectoryEvent(ev)){return;}
 if(ev){ev.__jvmModScreenHandled=true;}
 try{ev.preventDefault();ev.stopPropagation();}catch(_eP){}
 var p=toGuiCoords(ev);
 var nb=normalizeMouseButtons(ev.button,"dom");
 dispatchModScreenMouseImpl(ctx,"down",p.x,p.y,nb.sdl,0,0);}
 function handleMouseUp(ev){
-if(!ctx._activeModScreen||(ev&&ev.__jvmModScreenHandled)){return;}
+if(!ctx._activeModScreen||(ev&&ev.__jvmModScreenHandled)||isDirectoryEvent(ev)){return;}
 if(ev){ev.__jvmModScreenHandled=true;}
 try{ev.preventDefault();ev.stopPropagation();}catch(_eP){}
 var p=toGuiCoords(ev);
 var nb=normalizeMouseButtons(ev.button,"dom");
 dispatchModScreenMouseImpl(ctx,"up",p.x,p.y,nb.sdl,0,0);}
 function handleWheel(ev){
-if(!ctx._activeModScreen||(ev&&ev.__jvmModScreenHandled)){return;}
+if(!ctx._activeModScreen||(ev&&ev.__jvmModScreenHandled)||isDirectoryEvent(ev)){return;}
 if(ev){ev.__jvmModScreenHandled=true;}
 try{ev.preventDefault();ev.stopPropagation();}catch(_eP){}
 var p=toGuiCoords(ev);
@@ -27796,7 +27833,7 @@ window.addEventListener("mousedown",handleMouseDown,true);
 window.addEventListener("mouseup",handleMouseUp,true);
 window.addEventListener("wheel",handleWheel,{passive:false,capture:true});
 window.addEventListener("keydown",function(ev){
-if(!ctx._activeModScreen){return;}
+if(!ctx._activeModScreen||isDirectoryEvent(ev)){return;}
 try{ev.preventDefault();ev.stopPropagation();}catch(_eP){}
 var sdlCode=domEventToSdlKey(ev);
 var glfwCode=domEventToGlfwKey(ev);
@@ -27807,7 +27844,7 @@ var mods=domModsToGlfw(ev);
 var ch=(typeof ev.key==="string"&&ev.key.length===1&&!ev.ctrlKey&&!ev.metaKey&&!ev.altKey)?ev.key:"";
 dispatchModScreenKeyImpl(ctx,"down",sdlCode>=0?sdlCode:glfwCode,glfwCode>=0?glfwCode:0,mods,ch,sdlCode>=0);},true);
 window.addEventListener("keyup",function(ev){
-if(!ctx._activeModScreen){return;}
+if(!ctx._activeModScreen||isDirectoryEvent(ev)){return;}
 try{ev.preventDefault();ev.stopPropagation();}catch(_eP){}
 var sdlCode=domEventToSdlKey(ev);
 var glfwCode=domEventToGlfwKey(ev);
@@ -45939,7 +45976,9 @@ finally{ctx._execDepth=d;}},
 forName:RET_THIS,
 service(){return _O(_JUC+"ThreadPoolExecutor",{});}}});
 var tracingExec=_O(_M+"TracingExecutor",{});
-var osPlatStatics=ctx.regEnum(_M+"util/Util$OS",["LINUX","SOLARIS","WINDOWS","OSX","UNKNOWN"],{methods:{openUri:NOOP_FN,openFile:NOOP_FN}});
+function openPath(value){if(value!=null){VFS.openDirectory(javaToString(rt,value));}}
+function openUri(value){if(value!=null){VFS.openDirectory(javaToString(rt,value),true);}}
+var osPlatStatics=ctx.regEnum(_M+"util/Util$OS",["LINUX","SOLARIS","WINDOWS","OSX","UNKNOWN"],{methods:{openUri:openUri,openPath:openPath,openFile:openPath}});
 _SF(_M+"util/Util$OS","field_1135",osPlatStatics.LINUX);
 _SF(_M+"util/Util$OS","field_1136",osPlatStatics.SOLARIS);
 _SF(_M+"util/Util$OS","field_1133",osPlatStatics.WINDOWS);

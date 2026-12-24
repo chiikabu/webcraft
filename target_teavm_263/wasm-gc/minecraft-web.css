@@ -74,6 +74,35 @@ html, body {
 .tc-btn.tc-small { font-size: 13px; padding: 6px 10px 7px; }
 .tc-btn.tc-wide { width: 100%; }
 
+#tc-files {
+	box-sizing: border-box; width: min(650px, 96vw); max-height: 94vh;
+	background: #1d1c20; color: var(--mc-text); border: 2px solid #666;
+	box-shadow: 0 0 0 2px #000, 0 12px 40px #0009;
+	padding: 16px; font: 14px/1.4 var(--mc-font); overflow-wrap: anywhere;
+}
+#tc-files[open] { display: flex; flex-direction: column; gap: 12px; }
+#tc-files::backdrop { background: #000a; }
+.tc-files-row, .tc-files-drop { display: flex; gap: 8px; align-items: center; }
+.tc-files-row > :is(strong, span) { flex: 1; min-width: 0; user-select: text; }
+#tc-files-path { font-size: 16px; color: var(--mc-yellow); max-height: 20vh; overflow: auto; }
+.tc-files-list {
+	min-height: 60px; max-height: 50vh; overflow: auto; overscroll-behavior: contain;
+	background: #101012; border: 1px solid #45444a; padding: 10px; scrollbar-width: thin;
+}
+.tc-files-list .tc-files-row { padding: 6px 0; border-bottom: 1px solid #353439; }
+.tc-files-list small { color: #c1bec8; white-space: nowrap; }
+.tc-files-list .tc-files-row button:last-child { color: #ffb6ae; background: #663a39; }
+.tc-files-list > button { width: 100%; white-space: normal; text-align: left; color: #ffe8a3; background: #333237; }
+.tc-files-drop { flex-wrap: wrap; justify-content: center; padding: 14px; border: 2px dashed #777; color: #ccc; }
+.tc-files-drop.active { border-color: #92df83; background: #233324; }
+#tc-files [role="status"] { min-height: 1.4em; font-size: 13px; }
+@media (max-width: 480px) {
+	#tc-files { padding: 10px; }
+	.tc-files-list .tc-files-row { flex-wrap: wrap; }
+	.tc-files-list .tc-files-row > span { flex-basis: 100%; }
+	.tc-files-list small { margin-right: auto; }
+}
+
 /* Persistent, non-modal mod diagnostics. Keep the game usable behind the notice. */
 #tc-mod-error {
 	position: fixed; z-index: 2010;

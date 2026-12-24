@@ -1200,6 +1200,165 @@
 		}
 	});
 
+	(function () {
+		var gameFiles, flush, closeActive;
+		// The plain game has no mod engine. The linked engine already shares these files with the bridge.
+		T.bindVfs = function (stat, list, read, write, remove, save) {
+			flush = save;
+			gameFiles = {
+				isDirectory: function (p) { return stat(p) === -2; },
+				size: stat,
+				list: function (p) { var names = list(p); return names ? names.split("\n").sort() : []; },
+				readBytes: read,
+				writeBytes: function (p, bytes) { return write(p, new Int8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)); },
+				deleteEntry: remove
+			};
+		};
+
+		function directory(path) {
+			if (typeof path !== "string" || !path.trim() || /^(?:[a-z][a-z0-9+.-]*:|[\\/]{2})|[\x00-\x1f]/i.test(path)) return null;
+			var parts = [], names = path.trim().split(/[\\/]/);
+			for (var i = 0; i < names.length; i++) {
+				if (!names[i] || names[i] === ".") continue;
+				if (names[i] === "..") {
+					if (!parts.length) return null;
+					parts.pop();
+				} else parts.push(names[i]);
+			}
+			return "/" + parts.join("/");
+		}
+		function hidden(path) {
+			return /(^\/_modjar(?:\/|$)|auth[-_]vault|webcraft_vault|ms_token|microsoft_token|launcher_accounts)/i.test(path);
+		}
+		function fileSize(bytes) {
+			if (bytes < 1024) return bytes + " B";
+			return bytes < 1048576 ? (bytes / 1024).toFixed(1) + " KiB" : (bytes / 1048576).toFixed(1) + " MiB";
+		}
+		function button(text, action) {
+			return el("button", { type: "button", class: "tc-btn tc-small", text: text, onclick: action });
+		}
+		T.openVfsDirectory = function (path) {
+			if (typeof document === "undefined" || !document.body) return false;
+			var bridge = window.EaglerJvmBridge && window.EaglerJvmBridge.fs;
+			var fs = bridge && bridge.hasEngine() ? bridge : gameFiles || bridge;
+			var dir = directory(path);
+			if (!fs || !dir || hidden(dir)) return false;
+			try { if (!fs.isDirectory(dir)) return false; } catch (e) { return false; }
+			if (closeActive) closeActive();
+			if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
+
+			var title = el("strong", { id: "tc-files-path" });
+			var up = button(".. Up", function () { show(dir.slice(0, dir.lastIndexOf("/")) || "/"); });
+			var list = el("div", { class: "tc-files-list", tabindex: "0" });
+			var status = el("div", { role: "status" });
+			var picker = el("input", { type: "file", multiple: "", hidden: "" });
+			var uploadButton = button("Upload Files", function () { picker.click(); });
+			var drop = el("div", { class: "tc-files-drop" }, [uploadButton, el("span", { text: "or drop files here" }), picker]);
+			var dialog = el("dialog", { id: "tc-files", tabindex: "-1", "aria-labelledby": title.id }, [
+				el("div", { class: "tc-files-row" }, [up, title, button("Close", close)]), list, drop, status
+			]);
+			function close() {
+				if (dialog.close) dialog.close();
+				dialog.remove();
+				closeActive = null;
+			}
+			function download(path, name) {
+				var bytes = fs.readBytes(path);
+				if (!bytes) { status.textContent = "Could not read " + name; return; }
+				var url = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
+				var link = el("a", { href: url, download: name });
+				dialog.appendChild(link);
+				link.click();
+				link.remove();
+				setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+			}
+			function remove(path, name) {
+				if (!window.confirm("Delete " + path + "?")) return;
+				try {
+					if (fs.size(path) < 0 || !fs.deleteEntry(path)) { status.textContent = "Could not delete " + name; return; }
+					show(dir);
+					if (flush) flush();
+					status.textContent = "Deleted " + name;
+				} catch (e) { status.textContent = "Could not save deletion"; }
+			}
+			function show(next) {
+				dir = next;
+				title.textContent = dir;
+				up.disabled = dir === "/";
+				list.textContent = status.textContent = "";
+				fs.list(dir).forEach(function (name) {
+					var child = (dir === "/" ? "/" : dir + "/") + name;
+					if (hidden(child) || /[\\/]/.test(name) || directory(child) !== child) return;
+					if (fs.isDirectory(child)) {
+						list.appendChild(button(name + "/", function () { show(child); }));
+						return;
+					}
+					var size = fs.size(child);
+					if (size < 0) return;
+					list.appendChild(el("div", { class: "tc-files-row" }, [
+						el("span", { text: name }), el("small", { text: fileSize(size) }),
+						button("Download", function () { download(child, name); }),
+						button("Delete", function () { remove(child, name); })
+					]));
+				});
+				if (!list.firstChild) list.textContent = "This directory is empty.";
+				list.scrollTop = 0;
+				// Removing a focused row or disabling Up at the root can return focus to the game.
+				if (dialog.open && document.activeElement === document.body) list.focus();
+			}
+			async function upload(files) {
+				if (!files.length || uploadButton.disabled) return;
+				var target = dir, count = 0;
+				if (document.activeElement === uploadButton) list.focus();
+				uploadButton.disabled = true;
+				status.textContent = "Uploading…";
+				for (var file of files) {
+					var name = file.name.split(/[\\/]/).pop().replace(/[\x00-\x1f]/g, "").replace(/\.{2,}/g, "").trim();
+					var dest = (target === "/" ? "/" : target + "/") + name;
+					if (!name || name === "." || hidden(dest)) continue;
+					try {
+						var bytes = new Uint8Array(await file.arrayBuffer());
+						if (fs.isDirectory(dest) || (fs.size(dest) >= 0 && !window.confirm("Replace " + dest + "?"))) continue;
+						if (fs.writeBytes(dest, bytes, false)) count++;
+					} catch (e) { /* Count failed reads and refused writes below. */ }
+				}
+				uploadButton.disabled = false;
+				if (dir === target) show(dir);
+				status.textContent = "Uploaded " + count + (count === 1 ? " file" : " files")
+					+ (count < files.length ? ", skipped " + (files.length - count) : "");
+				try { if (count && flush) flush(); } catch (e) { status.textContent = "Uploaded, but could not save changes"; }
+			}
+			picker.addEventListener("change", function () {
+				var files = Array.from(picker.files);
+				picker.value = "";
+				upload(files);
+			});
+			["dragenter", "dragleave", "dragover", "drop"].forEach(function (name) {
+				dialog.addEventListener(name, function (e) {
+					e.stopPropagation();
+					e.preventDefault();
+					drop.classList.toggle("active", name === "dragenter" || name === "dragover");
+					if (name === "drop" && e.dataTransfer) upload(Array.from(e.dataTransfer.files));
+				});
+			});
+			["keydown", "keyup", "keypress", "input", "mousedown", "mouseup", "click", "wheel", "cancel"].forEach(function (name) {
+				dialog.addEventListener(name, function (e) {
+					e.stopPropagation();
+					if (name === "cancel" || (name === "keydown" && e.key === "Escape")) {
+						e.preventDefault();
+						close();
+					}
+				});
+			});
+			show(dir);
+			document.body.appendChild(dialog);
+			dialog.showModal();
+			closeActive = close;
+			uploadButton.focus();
+			return true;
+		};
+	})();
+
 	var dropOverlay = null;
 	var dragDepth = 0;
 

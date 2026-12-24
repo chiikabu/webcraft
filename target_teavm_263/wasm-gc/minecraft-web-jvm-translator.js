@@ -33004,7 +33004,7 @@ return BigInt(Math.floor(v));},
 staticMethods:{
 "createTempFile(Ljava/lang/String;Ljava/lang/String;)Ljava/io/File;"(p,s){return _mkTemp(p,s,null);},
 "createTempFile(Ljava/lang/String;Ljava/lang/String;Ljava/io/File;)Ljava/io/File;"(p,s,d){return _mkTemp(p,s,d);}}});
-// ---- processes: nothing can be executed in a browser, which a JVM reports as a missing program
+// ---- processes: only directory openers have a browser equivalent. Never execute a command.
 const _noProg=function(cmd,dir){
 return _mEx(_IOEx,"Cannot run program \""+cmd+"\""+(dir!=null?(" (in directory \""+_js(_iv(dir,"getPath","()Ljava/lang/String;",_EA))+"\")"):"")+": error=2, No such file or directory");};
 const _progOf=function(arr){
@@ -33012,21 +33012,33 @@ if(arr==null)throw _mEx(_NPE,null);
 for(let i=0;i<arr.length;i++)if(arr[i]==null)throw _mEx(_NPE,null);
 if(!arr.length)throw _mEx(_AIOOBE,"Index 0 out of bounds for length 0");
 return _js(arr[0]);};
+const _startProcess=function(arr,dir){
+const cmd=_progOf(arr);
+if(arr.length===2&&/^(xdg-open|open|explorer|explorer\.exe)$/.test(cmd)){
+const b=getBridge();
+if(b&&b.fs&&b.fs.openDirectory(_js(arr[1])))return{__cls:_JL+"Process"};}
+throw _noProg(cmd,dir);};
 const _execStr=function(c,dir){
 if(c==null)throw _mEx(_NPE,null);
 const s=_js(c);
 if(s.length===0)throw _mEx(_IAE,"Empty command");
-throw _noProg(_progOf(s.split(/[ \t\n\r\f]+/).filter(Boolean)),dir);};
+return _startProcess(s.split(/[ \t\n\r\f]+/).filter(Boolean),dir);};
 _reg(_JL+"Runtime",{methods:{
 "exec(Ljava/lang/String;)Ljava/lang/Process;"(c){return _execStr(c,null);},
 "exec(Ljava/lang/String;[Ljava/lang/String;)Ljava/lang/Process;"(c){return _execStr(c,null);},
 "exec(Ljava/lang/String;[Ljava/lang/String;Ljava/io/File;)Ljava/lang/Process;"(c,e,d){return _execStr(c,d);},
-"exec([Ljava/lang/String;)Ljava/lang/Process;"(a){throw _noProg(_progOf(a),null);},
-"exec([Ljava/lang/String;[Ljava/lang/String;)Ljava/lang/Process;"(a){throw _noProg(_progOf(a),null);},
-"exec([Ljava/lang/String;[Ljava/lang/String;Ljava/io/File;)Ljava/lang/Process;"(a,e,d){throw _noProg(_progOf(a),d);},
+"exec([Ljava/lang/String;)Ljava/lang/Process;"(a){return _startProcess(a,null);},
+"exec([Ljava/lang/String;[Ljava/lang/String;)Ljava/lang/Process;"(a){return _startProcess(a,null);},
+"exec([Ljava/lang/String;[Ljava/lang/String;Ljava/io/File;)Ljava/lang/Process;"(a,e,d){return _startProcess(a,d);},
 "load(Ljava/lang/String;)V"(f){_sysLoad(f);},
 "loadLibrary(Ljava/lang/String;)V"(n){_sysLoadLib(n);}}});
-_newIfMissing(_JL+"Process",{methods:{"<init>()V"(){}}});
+_newIfMissing(_JL+"Process",{methods:{
+"<init>()V":_NOOP,"destroy()V":_NOOP,"destroyForcibly()Ljava/lang/Process;"(){return this;},
+"exitValue()I"(){return 0;},"waitFor()I"(){return 0;},"isAlive()Z"(){return 0;},
+"waitFor(JLjava/util/concurrent/TimeUnit;)Z"(){return 1;},
+"getInputStream()Ljava/io/InputStream;"(){return _is(_JI+"InputStream","nullInputStream","()Ljava/io/InputStream;",_EA);},
+"getErrorStream()Ljava/io/InputStream;"(){return _is(_JI+"InputStream","nullInputStream","()Ljava/io/InputStream;",_EA);},
+"getOutputStream()Ljava/io/OutputStream;"(){return _is(_JI+"OutputStream","nullOutputStream","()Ljava/io/OutputStream;",_EA);}}});
 const _pbRedirect={__cls:_JL+"ProcessBuilder$Redirect",_type:"PIPE"};
 _newIfMissing(_JL+"ProcessBuilder$Redirect",{methods:{"type()Ljava/lang/ProcessBuilder$Redirect$Type;"(){return null;},"file()Ljava/io/File;"(){return this._file||null;}},
 staticFields:{PIPE:_pbRedirect,INHERIT:{__cls:_JL+"ProcessBuilder$Redirect",_type:"INHERIT"},DISCARD:{__cls:_JL+"ProcessBuilder$Redirect",_type:"WRITE"}},
@@ -33063,7 +33075,7 @@ return this._env;},
 "redirectError()Ljava/lang/ProcessBuilder$Redirect;"(){return _pbRedirect;},
 "start()Ljava/lang/Process;"(){
 const arr=_iv(this._cmd,"toArray","()[Ljava/lang/Object;",_EA)||[];
-throw _noProg(_progOf(arr),this._dir||null);}}});
+return _startProcess(arr,this._dir||null);}}});
 // ---- java.lang.System: stdin, stream redirection, native libraries
 const _sysCls=rt.nativeClasses.get(_JL+"System");
 const _setSysStream=function(name,v){
@@ -77558,9 +77570,13 @@ if(c.methodDefs[lm+"()V"]===undefined){
 c.methodDefs[lm+"()V"]={name:lm,descriptor:"()V",accessFlags:ACC_PUBLIC|ACC_STATIC,code:null};
 here.set(c.name+"."+lm+"()V",compiledFn(_NOOP));}}}
 if(c.name==="net/minecraft/util/Util$OS"){
-if(c.methodDefs["openUri(Ljava/lang/String;)V"]===undefined){
-c.methodDefs["openUri(Ljava/lang/String;)V"]={name:"openUri",descriptor:"(Ljava/lang/String;)V",accessFlags:ACC_PUBLIC,code:null};
-here.set(c.name+".openUri(Ljava/lang/String;)V",compiledFn(_NOOP));}}
+for(const [name,type] of [["openUri","java/lang/String"],["openUri","java/net/URI"],["openPath","java/nio/file/Path"],["openFile","java/io/File"]]){
+const descriptor="(L"+type+";)V",key=name+descriptor;
+if(c.methodDefs[key]!==undefined)continue;
+c.methodDefs[key]={name,descriptor,accessFlags:ACC_PUBLIC,code:null};
+here.set(c.name+"."+key,compiledFn(function(r,self,value){
+const b=getBridge();
+if(b&&b.fs&&value!=null)b.fs.openDirectory(r.jvmToString(value,_LO),name==="openUri");}));}}
 if(c.name==="net/minecraft/server/level/ServerPlayer"){
 const d2="(Lnet/minecraft/world/item/ItemStack;Z)Lnet/minecraft/world/entity/item/ItemEntity;";
 const d3="(Lnet/minecraft/world/item/ItemStack;ZZ)Lnet/minecraft/world/entity/item/ItemEntity;";

@@ -294,6 +294,7 @@ public class WebMain {
 			WebRelayAuth.restore();
 			WebPacks.install();
 			net.minecraft.client.web.via.WebVia.installHooks();
+			WebSaves.bindDirectoryManager();
 			net.minecraft.util.Util.openUriHandler = WebMain::openUri;
 			minecraft.options.prioritizeChunkUpdates().set(net.minecraft.client.PrioritizeChunkUpdates.PLAYER_AFFECTED);
 			if (firstRun || !FAST_DEFAULTS_VERSION.equals(lsGet(KEY_DEFAULTS))) {
@@ -883,6 +884,13 @@ public class WebMain {
 
 	public static boolean openUri(java.net.URI uri) {
 		String scheme = uri.getScheme();
+		if ("file".equalsIgnoreCase(scheme)) {
+			String authority = uri.getAuthority();
+			String path = uri.getPath();
+			return (authority == null || authority.isEmpty() || "localhost".equalsIgnoreCase(authority))
+				&& uri.getQuery() == null && uri.getFragment() == null && path != null && path.startsWith("/")
+				&& openVfsDirectory(path);
+		}
 		if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) {
 			return false;
 		}
@@ -896,6 +904,10 @@ public class WebMain {
 		}
 		return true;
 	}
+
+	@JSBody(params = {"path"}, script = "var web = window.MinecraftWeb;"
+		+ "return !!(web && web.openVfsDirectory && web.openVfsDirectory(path));")
+	private static native boolean openVfsDirectory(String path);
 
 	@JSBody(params = { "url" }, script = "try {"
 		+ " var active = !!(navigator.userActivation && navigator.userActivation.isActive);"
