@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.71",
+  "version": "26.3.3-beta.72",
   "minecraftVersion": "26.3",
   "releaseDate": "2026-12-24",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
@@ -10,6 +10,14 @@
   "otaManifestUrl": "https://chiikabu.moe/dl/ota/manifest.json",
   "githubUrl": "https://github.com/chiikabu/webcraft",
   "releases": [
+    {
+      "version": "26.3.3-beta.72",
+      "date": "2026-12-24",
+      "changes": [
+        "Fixed Litematica schematic hologram blocks not rendering due to fiber sleep state checks and daemon tick hooks.",
+        "Fixed WASM traps on mod-defined enums in Util.makeEnumMap and added Guava Futures callbacks for chunk uploads."
+      ]
+    },
     {
       "version": "26.3.3-beta.71",
       "date": "2026-12-24",
