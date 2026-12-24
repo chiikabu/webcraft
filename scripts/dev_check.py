@@ -34,7 +34,7 @@ computer crafting crops crosshair_compat cursor decay display engine_arrays engi
 engine_init engine_time entrypoints exhibit face_storage factories feature_checks
 field_slots food frame_capture gallery game_data game_input generated_blocks gson_output habitat
 handling harvest hidden_class_and_executor initializer_readers inspect_actions inspector_pipe key_options
-key_trials ladder lambda_fast landscape live_log loader_evidence market market_evidence
+key_trials ladder lambda_fast landscape litematica_schematic_render live_log loader_evidence market market_evidence
 menus migrations mixin_arguments mixin_capture mixin_md_and_unsafe mod_ui_compat movement open_dir openal_efx orbs pairs pasture
 pipeline_capture portable portal prewarm profile_cost recording recovery registry_check
 registry_sync routes runtime_events runtime_proof scenario screen_probe server_start

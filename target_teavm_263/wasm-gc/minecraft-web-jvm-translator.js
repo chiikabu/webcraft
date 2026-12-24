@@ -39180,10 +39180,12 @@ staticMethods:withBare({
 _reg(_JL+"Thread",{
 methods:{"getState()Ljava/lang/Thread$State;"(){
 if(this===rt._mainThreadObj)return _tsSf.RUNNABLE;
-if(!this._bgFiber)return _tsSf.NEW;
-if(this._bgFiber.done)return _tsSf.TERMINATED;
-if(this._bgFiber.waitUntil>0)return _tsSf.TIMED_WAITING;
-if(this._bgFiber.parked||this._bgFiber.waitObj)return _tsSf.WAITING;
+const f=this._bgFiber;
+if(!f)return _tsSf.NEW;
+if(f.done)return _tsSf.TERMINATED;
+if(f.state==="SLEEPING"||f.waitUntil>0)return _tsSf.TIMED_WAITING;
+if(f.state==="WAITING"||f.state==="PARKED"||f.state==="WAITING_QUEUE"||f.parked||f.waitObj||f.waitQueue){
+return(f.wakeAtMs>0)?_tsSf.TIMED_WAITING:_tsSf.WAITING;}
 return _tsSf.RUNNABLE;},getState(){return _iv(this,"getState","()Ljava/lang/Thread$State;",_EA);},
 "getThreadGroup()Ljava/lang/ThreadGroup;"(){return(this._bgFiber&&this._bgFiber.done)?null:(this._group||rt._mainThreadGroup);},
 getThreadGroup(){return(this._bgFiber&&this._bgFiber.done)?null:(this._group||rt._mainThreadGroup);}},
@@ -41281,6 +41283,102 @@ const _r5MeSt=withBare({
 "listeningDecorator(Ljava/util/concurrent/ExecutorService;)Lcom/google/common/util/concurrent/ListeningExecutorService;"(ex){
 if(!ex)throw _mEx(_NPE,"delegate");return _iio(ex,_r5LesCls)?ex:_r5MkLes(ex);}});
 _reg(_GC+"util/concurrent/MoreExecutors",{fallbackOnly:true,staticMethods:_r5MeSt,methods:_r5MeSt});}
+const _r5FcCls=_GC+"util/concurrent/FutureCallback";
+if(!rt.nativeClasses.has(_r5FcCls)){
+_reg(_r5FcCls,{fallbackOnly:true,isInterface:true,methods:withBare({
+"onSuccess(Ljava/lang/Object;)V":_NOOP,
+"onFailure(Ljava/lang/Throwable;)V":_NOOP})});}
+const _r5LftCls=_GC+"util/concurrent/ListenableFutureTask";
+const _r5NotifyLf=function(f){
+const ls=f._listeners;if(!ls||!ls.length)return;f._listeners=null;
+for(let i=0;i<ls.length;i++){const pair=ls[i];
+if(pair[1]&&pair[1].__samMethodMap&&pair[1].__samMethodMap["execute(Ljava/lang/Runnable;)V"])pair[1].__samMethodMap["execute(Ljava/lang/Runnable;)V"](pair[0]);
+else if(pair[1])_ii(pair[1],_JUC+"Executor","execute","(Ljava/lang/Runnable;)V",[pair[0]]);
+else _r5RunRunnable(pair[0]);}};
+if(!rt.nativeClasses.has(_r5LftCls)){
+_reg(_r5LftCls,{fallbackOnly:true,interfaces:[_r5LfCls,_JUC+"Future",_JUC+"RunnableFuture",_JL+"Runnable"],
+methods:withBare({
+"run()V"(){if(this._done)return;try{
+if(this._callable)this._val=_r5RunCallable(this._callable);
+else if(this._runnable){_r5RunRunnable(this._runnable);this._val=this._resVal;}
+}catch(e){if(e===BG_YIELD_SIGNAL||(e&&e.__jvmStepLimit))throw e;this._err=e;}
+this._done=true;_r5NotifyLf(this);},
+"get()Ljava/lang/Object;"(){if(!this._done)_iv(this,"run","()V",_EA);if(this._err)throw makeExecutionException(rt,this._err);return this._val;},
+"get(JLjava/util/concurrent/TimeUnit;)Ljava/lang/Object;"(){return _iv(this,"get","()Ljava/lang/Object;",_EA);},
+"isDone()Z"(){return this._done?1:0;},
+"isCancelled()Z"(){return this._cancelled?1:0;},
+"cancel(Z)Z"(){if(this._done)return 0;this._cancelled=true;this._done=true;this._err=_mEx(_JUC+"CancellationException","cancelled");_r5NotifyLf(this);return 1;},
+"addListener(Ljava/lang/Runnable;Ljava/util/concurrent/Executor;)V"(r,ex){
+if(!r||!ex)throw _mEx(_NPE,"null listener/executor");
+if(this._done){
+if(ex.__samMethodMap&&ex.__samMethodMap["execute(Ljava/lang/Runnable;)V"])ex.__samMethodMap["execute(Ljava/lang/Runnable;)V"](r);
+else _ii(ex,_JUC+"Executor","execute","(Ljava/lang/Runnable;)V",[r]);}
+else{if(!this._listeners)this._listeners=[];this._listeners.push([r,ex]);}}}),
+staticMethods:withBare({
+"create(Ljava/util/concurrent/Callable;)Lcom/google/common/util/concurrent/ListenableFutureTask;"(c){
+return{__cls:_r5LftCls,__interfaces:[_r5LfCls,_JUC+"Future",_JUC+"RunnableFuture",_JL+"Runnable"],_callable:c,_runnable:null,_resVal:null,_val:null,_err:null,_done:false,_cancelled:false,_listeners:null};},
+"create(Ljava/lang/Runnable;Ljava/lang/Object;)Lcom/google/common/util/concurrent/ListenableFutureTask;"(r,v){
+return{__cls:_r5LftCls,__interfaces:[_r5LfCls,_JUC+"Future",_JUC+"RunnableFuture",_JL+"Runnable"],_callable:null,_runnable:r,_resVal:v,_val:null,_err:null,_done:false,_cancelled:false,_listeners:null};}})});}
+const _r5FutCls=_GC+"util/concurrent/Futures";
+if(!rt.nativeClasses.has(_r5FutCls)){
+const _r5CollectAll=function(items,allowFail){
+const list=_ni(_AL,_EA);
+const arr=list._arr||(list._arr=[]);
+if(!items||!items.length)return _r5MkLf(list,null);
+let pending=0,firstErr=null;
+const out={__cls:_r5LftCls,__interfaces:[_r5LfCls,_JUC+"Future",_JUC+"RunnableFuture",_JL+"Runnable"],_val:list,_err:null,_done:false,_cancelled:false,_listeners:null};
+const checkDone=function(){
+if(pending>0)return;
+if(firstErr&&!allowFail)out._err=firstErr;
+out._done=true;_r5NotifyLf(out);};
+for(let i=0;i<items.length;i++){
+const f=items[i];arr.push(null);
+if(!f)continue;
+const done=_ii(f,_JUC+"Future","isDone","()Z",_EA);
+if(done){
+try{arr[i]=_ii(f,_JUC+"Future","get","()Ljava/lang/Object;",_EA);}
+catch(e){if(!firstErr)firstErr=e;arr[i]=null;}}
+else{
+pending++;const idx=i;
+const r={__cls:_JL+"Runnable",__interfaces:[_JL+"Runnable"],__jsCallable(){
+try{arr[idx]=_ii(f,_JUC+"Future","get","()Ljava/lang/Object;",_EA);}
+catch(e){if(!firstErr)firstErr=e;arr[idx]=null;}
+pending--;checkDone();}};
+const dEx={__cls:_JUC+"Executor",__interfaces:[_JUC+"Executor"],__samMethodMap:{"execute(Ljava/lang/Runnable;)V"(rn){_r5RunRunnable(rn);}}};
+_ii(f,_r5LfCls,"addListener","(Ljava/lang/Runnable;Ljava/util/concurrent/Executor;)V",[r,dEx]);}}
+if(pending===0){
+if(firstErr&&!allowFail)return _r5MkLf(null,firstErr);
+return _r5MkLf(list,null);}
+return out;};
+const _r5IterToArr=function(itbl){
+if(!itbl)return[];
+if(Array.isArray(itbl))return itbl;
+if(Array.isArray(itbl._arr))return itbl._arr;
+const res=[];const it=_ii(itbl,_JL+"Iterable","iterator","()Ljava/util/Iterator;",_EA);
+while(it&&_ii(it,_JU+"Iterator","hasNext","()Z",_EA))res.push(_ii(it,_JU+"Iterator","next","()Ljava/lang/Object;",_EA));
+return res;};
+const _r5FutSt=withBare({
+"immediateFuture(Ljava/lang/Object;)Lcom/google/common/util/concurrent/ListenableFuture;"(v){return _r5MkLf(v,null);},
+"immediateVoidFuture()Lcom/google/common/util/concurrent/ListenableFuture;"(){return _r5MkLf(null,null);},
+"immediateFailedFuture(Ljava/lang/Throwable;)Lcom/google/common/util/concurrent/ListenableFuture;"(e){return _r5MkLf(null,e);},
+"immediateCancelledFuture()Lcom/google/common/util/concurrent/ListenableFuture;"(){const f=_r5MkLf(null,_mEx(_JUC+"CancellationException","cancelled"));f._cancelled=true;return f;},
+"allAsList(Ljava/lang/Iterable;)Lcom/google/common/util/concurrent/ListenableFuture;"(it){return _r5CollectAll(_r5IterToArr(it),false);},
+"allAsList([Lcom/google/common/util/concurrent/ListenableFuture;)Lcom/google/common/util/concurrent/ListenableFuture;"(a){return _r5CollectAll(a||[],false);},
+"successfulAsList(Ljava/lang/Iterable;)Lcom/google/common/util/concurrent/ListenableFuture;"(it){return _r5CollectAll(_r5IterToArr(it),true);},
+"successfulAsList([Lcom/google/common/util/concurrent/ListenableFuture;)Lcom/google/common/util/concurrent/ListenableFuture;"(a){return _r5CollectAll(a||[],true);},
+"addCallback(Lcom/google/common/util/concurrent/ListenableFuture;Lcom/google/common/util/concurrent/FutureCallback;Ljava/util/concurrent/Executor;)V"(f,cb,ex){
+if(!f||!cb)return;
+const runCb=function(){
+let val=null,err=null;
+try{val=_ii(f,_JUC+"Future","get","()Ljava/lang/Object;",_EA);}catch(e){err=e&&(e.cause||e._cause)||e;}
+if(err)_ii(cb,_r5FcCls,"onFailure","(Ljava/lang/Throwable;)V",[err]);
+else _ii(cb,_r5FcCls,"onSuccess","(Ljava/lang/Object;)V",[val]);};
+const r={__cls:_JL+"Runnable",__interfaces:[_JL+"Runnable"],__jsCallable:runCb};
+const exec=ex||{__cls:_JUC+"Executor",__interfaces:[_JUC+"Executor"],__samMethodMap:{"execute(Ljava/lang/Runnable;)V"(rn){_r5RunRunnable(rn);}}};
+_ii(f,_r5LfCls,"addListener","(Ljava/lang/Runnable;Ljava/util/concurrent/Executor;)V",[r,exec]);},
+"getDone(Ljava/util/concurrent/Future;)Ljava/lang/Object;"(f){return _ii(f,_JUC+"Future","get","()Ljava/lang/Object;",_EA);},
+"getUnchecked(Ljava/util/concurrent/Future;)Ljava/lang/Object;"(f){return _ii(f,_JUC+"Future","get","()Ljava/lang/Object;",_EA);}});
+_reg(_r5FutCls,{fallbackOnly:true,staticMethods:_r5FutSt,methods:_r5FutSt});}
 // Apache Commons Lang3: NumberUtils, Fraction, RandomStringUtils
 const _r5ArrMinMax=function(arr,isMax,isFloat){
 if(!arr)throw _mEx(_NPE,"array");if(!arr.length)throw _mEx(_IAE,"Array cannot be empty.");
@@ -77569,6 +77667,20 @@ for(const lm of ["setupForFlatItems","setupFor3DItems"]){
 if(c.methodDefs[lm+"()V"]===undefined){
 c.methodDefs[lm+"()V"]={name:lm,descriptor:"()V",accessFlags:ACC_PUBLIC|ACC_STATIC,code:null};
 here.set(c.name+"."+lm+"()V",compiledFn(_NOOP));}}}
+if(c.name==="net/minecraft/util/Util"){
+const memD="(Ljava/lang/Class;Ljava/util/function/Function;)Ljava/util/Map;";
+const memK="makeEnumMap"+memD;
+if(keysOf(ci).has(memK)){
+here.set(c.name+"."+memK,compiledFn(function(r,enumCls,fn){
+if(enumCls==null)throw r.makeException(_NPE,"enumClass");
+const out=r.newInstance("java/util/EnumMap");
+r.invokeSpecial(out,"java/util/EnumMap","<init>","(Ljava/lang/Class;)V",[enumCls]);
+const cs=r.invokeVirtual(enumCls,"getEnumConstants","()[Ljava/lang/Object;",_EA);
+if(cs){for(let i=0;i<cs.length;i++){
+const k=cs[i];if(k==null)continue;
+const v=fn!=null?r.invokeInterface(fn,"java/util/function/Function","apply","(Ljava/lang/Object;)Ljava/lang/Object;",[k]):null;
+r.invokeVirtual(out,"put","(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",[k,v]);}}
+return out;}));}}
 if(c.name==="net/minecraft/util/Util$OS"){
 for(const [name,type] of [["openUri","java/lang/String"],["openUri","java/net/URI"],["openPath","java/nio/file/Path"],["openFile","java/io/File"]]){
 const descriptor="(L"+type+";)V",key=name+descriptor;
@@ -85603,10 +85715,17 @@ if(typeof console!=="undefined"&&console.error)console.error("[mods] "+summary);
 throw r.makeException(_JL+"IllegalStateException",summary);}
 return rdlOwn(r,errMap);});
 }catch(_eRdlW){warn("RegistryDataLoader.logErrors hook failed",_eRdlW);}}
-if(rt._engine&&typeof rt._engine.watchCall==="function"){
-const pumpBg=function(r){if(r&&r.hasBackgroundWork()&&!r._bgSteppingFromMain&&typeof r.stepBackgroundThreads==="function"){try{r.stepBackgroundThreads(1.5);}catch(_eBg){}}};
+if(rt._engine){
+const pumpBg=function(r){if(r&&r.hasBackgroundWork()&&!r._bgSteppingFromMain&&typeof r.stepBackgroundThreads==="function"){try{r.stepBackgroundThreads(2.0);}catch(_eBg){}}};
+if(typeof rt._engine.preWatch==="function"){
+if(side==="client"){
+rt._engine.preWatch("net/minecraft/client/Minecraft","runTick(Z)V",pumpBg);
+rt._engine.preWatch("net/minecraft/client/Minecraft","tick()V",pumpBg);}
+else{
+rt._engine.preWatch("net/minecraft/server/MinecraftServer","tickServer(Ljava/util/function/BooleanSupplier;)V",pumpBg);}}
+if(typeof rt._engine.watchCall==="function"){
 if(side==="client")rt._engine.watchCall("net/minecraft/client/Minecraft","runTick(Z)V",pumpBg,false);
-else rt._engine.watchCall("net/minecraft/server/MinecraftServer","tickServer(Ljava/util/function/BooleanSupplier;)V",pumpBg,false);}
+else rt._engine.watchCall("net/minecraft/server/MinecraftServer","tickServer(Ljava/util/function/BooleanSupplier;)V",pumpBg,false);}}
 // Client KeyboardHandler.keyPress & MouseHandler.onButton compat bridge for dropped 1.20/1.21 input mixins
 // (26.3 wrapped (key, scancode, modifiers) into KeyEvent and (button, modifiers) into MouseButtonInfo).
 if(side==="client"&&rt._engine&&typeof rt._engine.replace==="function"&&rt._modLoader&&rt._modLoader.mixins){
