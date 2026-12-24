@@ -23689,6 +23689,86 @@ regNew(_IIS_MEM,{superName:_IIS_IMPL,interfaces:[_IIS_IF,_JI+"DataInput",_JI+"Cl
 regNew(_IIS_FILE,{superName:_IIS_IMPL,interfaces:[_IIS_IF,_JI+"DataInput",_JI+"Closeable",_JL+"AutoCloseable"],methods:withBare({"<init>(Ljava/io/InputStream;Ljava/io/File;)V"(is){_iisStreamInit.call(this,is);}})});
 const makeImageInputStream=function(bytes){
 return{__cls:_IIS_MEM,__interfaces:[_IIS_IF,_JI+"DataInput",_JI+"Closeable",_JL+"AutoCloseable"],_iioBytes:bytes,_pos:0,_marks:[],_closed:false,_le:false};};
+const _IOS_IF="javax/imageio/stream/ImageOutputStream";
+const _IOS_IMPL="javax/imageio/stream/ImageOutputStreamImpl";
+const _IOS_MEM="javax/imageio/stream/MemoryCacheImageOutputStream";
+const _IOS_FILE="javax/imageio/stream/FileCacheImageOutputStream";
+const _iosEnsureBuf=function(s){return s._iioOutBuf||(s._iioOutBuf=[]);};
+const _iosWriteOne=function(s,v){
+_iisCheckOpen(s);
+const buf=_iosEnsureBuf(s);
+const p=s._pos|0;
+while(buf.length<p)buf.push(0);
+if(p<buf.length)buf[p]=v&0xFF;else buf.push(v&0xFF);
+s._pos=p+1;};
+const _iosWriteArr=function(s,arr,off,len){
+_iisCheckOpen(s);
+if(arr==null)throw _mEx(_NPE,"b == null!");
+const o=off|0,l=len|0;
+if(o<0||l<0||o+l>arr.length)throw _mEx(_JL+"IndexOutOfBoundsException","bounds");
+if(l===0)return;
+const buf=_iosEnsureBuf(s);
+let p=s._pos|0;
+while(buf.length<p)buf.push(0);
+for(let i=0;i<l;i++){
+const b=arr[o+i]&0xFF;
+if(p<buf.length)buf[p]=b;else buf.push(b);
+p++;}
+s._pos=p;};
+const _iosFlushToTarget=function(s,upTo){
+const buf=s._iioOutBuf;
+if(!buf)return;
+const start=s._flushedPos|0;
+const end=Math.min(buf.length,upTo==null?buf.length:Math.max(start,upTo|0));
+if(end<=start)return;
+const slice=new Uint8Array(end-start);
+for(let i=0;i<slice.length;i++)slice[i]=buf[start+i]&0xFF;
+if(s._outStream)writeStreamAll(s._outStream,slice);
+else if(s._outFile)writeVfsBytes(s._outFile,new Uint8Array(buf));
+s._flushedPos=end;};
+const _iosMethods=withBare({
+"write(I)V"(b){_iosWriteOne(this,b);},
+"write([B)V"(b){if(b==null)throw _mEx(_NPE,"b == null!");_iosWriteArr(this,b,0,b.length);},
+"write([BII)V"(b,off,len){_iosWriteArr(this,b,off,len);},
+"writeBoolean(Z)V"(v){_iosWriteOne(this,v?1:0);},
+"writeByte(I)V"(v){_iosWriteOne(this,v);},
+"writeShort(I)V"(v){
+if(this._le){_iosWriteOne(this,v);_iosWriteOne(this,v>>8);}
+else{_iosWriteOne(this,v>>8);_iosWriteOne(this,v);}},
+"writeChar(I)V"(v){
+if(this._le){_iosWriteOne(this,v);_iosWriteOne(this,v>>8);}
+else{_iosWriteOne(this,v>>8);_iosWriteOne(this,v);}},
+"writeInt(I)V"(v){
+if(this._le){_iosWriteOne(this,v);_iosWriteOne(this,v>>8);_iosWriteOne(this,v>>16);_iosWriteOne(this,v>>24);}
+else{_iosWriteOne(this,v>>24);_iosWriteOne(this,v>>16);_iosWriteOne(this,v>>8);_iosWriteOne(this,v);}},
+"writeLong(J)V"(v){
+const n=BigInt.asUintN(64,BigInt(v));
+if(this._le){for(let i=0;i<8;i++)_iosWriteOne(this,Number((n>>BigInt(i*8))&0xFFn));}
+else{for(let i=7;i>=0;i--)_iosWriteOne(this,Number((n>>BigInt(i*8))&0xFFn));}},
+"writeFloat(F)V"(v){_rectDV.setFloat32(0,v,!!this._le);for(let i=0;i<4;i++)_iosWriteOne(this,_rectDV.getUint8(i));},
+"writeDouble(D)V"(v){_rectDV.setFloat64(0,v,!!this._le);for(let i=0;i<8;i++)_iosWriteOne(this,_rectDV.getUint8(i));},
+"writeBytes(Ljava/lang/String;)V"(str){if(str==null)throw _mEx(_NPE,null);const s=_js(str);for(let i=0;i<s.length;i++)_iosWriteOne(this,s.charCodeAt(i));},
+"writeChars(Ljava/lang/String;)V"(str){if(str==null)throw _mEx(_NPE,null);const s=_js(str);for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);if(this._le){_iosWriteOne(this,c);_iosWriteOne(this,c>>8);}else{_iosWriteOne(this,c>>8);_iosWriteOne(this,c);}}},
+"writeUTF(Ljava/lang/String;)V"(str){if(str==null)throw _mEx(_NPE,null);const enc=encodeUtf8Bytes(_js(str));_iosWriteOne(this,enc.length>>8);_iosWriteOne(this,enc.length);_iosWriteArr(this,enc,0,enc.length);},
+"length()J"(){return BigInt(this._iioOutBuf?this._iioOutBuf.length:0);},
+"flush()V"(){_iisCheckOpen(this);_iosFlushToTarget(this,this._pos|0);},
+"flushBefore(J)V"(pos){_iisCheckOpen(this);_iosFlushToTarget(this,Number(pos));},
+"getFlushedPosition()J"(){return BigInt(this._flushedPos|0);},
+"close()V"(){if(this._closed)return;try{_iosFlushToTarget(this);}finally{this._closed=true;}}});
+const _iosIfaces=[_IOS_IF,_IIS_IF,_JI+"DataOutput",_JI+"DataInput",_JI+"Closeable",_JL+"AutoCloseable"];
+const _iosStreamInit=function(os){
+if(os==null)throw _mEx(_IAE,"stream == null!");
+this._outStream=os;this._iioOutBuf=[];this._pos=0;this._flushedPos=0;this._marks=[];this._closed=false;this._le=false;};
+regNew(_IOS_IF,{interfaces:_iosIfaces.slice(1),methods:Object.assign({},_iisMethods,_iosMethods)});
+regNew(_IOS_IMPL,{superName:_IIS_IMPL,interfaces:_iosIfaces,methods:_iosMethods});
+regNew(_IOS_MEM,{superName:_IOS_IMPL,interfaces:_iosIfaces,methods:withBare({"<init>(Ljava/io/OutputStream;)V":_iosStreamInit})});
+regNew(_IOS_FILE,{superName:_IOS_IMPL,interfaces:_iosIfaces,methods:withBare({"<init>(Ljava/io/OutputStream;Ljava/io/File;)V"(os){_iosStreamInit.call(this,os);}})});
+const makeImageOutputStream=function(out){
+if(out==null)return null;
+if(_iio(out,_IOS_IF))return out;
+if(_iio(out,_JI+"OutputStream"))return{__cls:_IOS_MEM,__interfaces:_iosIfaces,_outStream:out,_iioOutBuf:[],_pos:0,_flushedPos:0,_marks:[],_closed:false,_le:false};
+if(_iio(out,_JI+"File"))return{__cls:_IOS_MEM,__interfaces:_iosIfaces,_outFile:out,_iioOutBuf:[],_pos:0,_flushedPos:0,_marks:[],_closed:false,_le:false};
+return null;};
 const _rectDV=new DataView(new ArrayBuffer(8));
 const _mkRect=function(x,y,w,h){return{__cls:"java/awt/Rectangle",x:x|0,y:y|0,width:w|0,height:h|0};};
 const _rectContains=function(self,X,Y,W,H){
@@ -24004,6 +24084,9 @@ if(inp==null)throw _mEx(_IAE,"input == null!");
 if(_iio(inp,_IIS_IF))return inp;
 const b=extractIioBytes(inp);
 return b?makeImageInputStream(b):null;},
+"createImageOutputStream(Ljava/lang/Object;)Ljavax/imageio/stream/ImageOutputStream;"(out){
+if(out==null)throw _mEx(_IAE,"output == null!");
+return makeImageOutputStream(out);},
 "read(Ljava/io/InputStream;)Ljava/awt/image/BufferedImage;"(is){
 if(!is)return null;
 return decodeBytesToBufferedImage(readStreamAll(is));},
@@ -24020,6 +24103,17 @@ return decodeBytesToBufferedImage(bytes);},
 if(!u)return null;
 const is=_iv(u,"openStream","()Ljava/io/InputStream;",_EA);
 return decodeBytesToBufferedImage(readStreamAll(is));},
+"write(Ljava/awt/image/RenderedImage;Ljava/lang/String;Ljavax/imageio/stream/ImageOutputStream;)Z"(img,_fmt,ios){
+if(img==null)throw _mEx(_IAE,"im == null!");
+if(_fmt==null)throw _mEx(_IAE,"formatName == null!");
+if(ios==null)throw _mEx(_IAE,"output == null!");
+if(_js(_fmt).toLowerCase()!=="png")return 0;
+const pngBytes=phase3EncodeArgbToPng(img._width||1,img._height||1,_imageArgb(img));
+const ba=new Int8Array(pngBytes.length);
+for(let i=0;i<pngBytes.length;i++)ba[i]=(pngBytes[i]<<24)>>24;
+ba.__cls="[B";ba.__elemType="B";
+_ii(ios,_IOS_IF,"write","([B)V",[ba]);
+return 1;},
 "write(Ljava/awt/image/RenderedImage;Ljava/lang/String;Ljava/io/OutputStream;)Z"(img,_fmt,os){
 if(!img||!os||_js(_fmt).toLowerCase()!=="png")return 0;
 const pngBytes=phase3EncodeArgbToPng(img._width||1,img._height||1,_imageArgb(img));
@@ -80412,6 +80506,7 @@ let incSigByTarget=null,incIfacesByTarget=null;
 const reusedTargets=new Set();
 let owned=[],ready=false,applied=0,launcher=null,liveReady=false,configErrors=0,inArm=false,lastCacheRec=undefined,saveTimer=null,cacheDirty=false;
 const MIXIN_ANNO_BYTES=(function(){const s="org/spongepowered/asm/mixin/Mixin",a=new Uint8Array(s.length);for(let i=0;i<s.length;i++)a[i]=s.charCodeAt(i);return a;})();
+const RENDER_PREFIX_BYTES=(function(){const s="render",a=new Uint8Array(s.length);for(let i=0;i<s.length;i++)a[i]=s.charCodeAt(i);return a;})();
 function bytesHasAscii(buf,pat){
 if(!buf||buf.length<pat.length)return false;
 const first=pat[0],n=pat.length,end=buf.length-n;
@@ -80892,6 +80987,149 @@ if(prunedNames.length>0)console.info("[mods] Pruned "+prunedNames.length+" incom
 if(narrowedNames.length>0)console.info("[mods] Narrowed "+narrowedNames.length+" unused-param compat @Inject descriptor(s) in "+mxName+": "+narrowedNames.join(", "));}}
 return pruned;
 }catch(_eP){return buf;}}
+/**
+ * MC 26.3 renamed many net/minecraft/client/gui/* and renderer render<X> methods to extract<X>
+ * (e.g. Hud.renderVignette -> Hud.extractVignette). Rewrite stale Mixin injector method targets
+ * when render<X> does not exist on any @Mixin target class and extract<X> does.
+ */
+function remapMixinRenderExtractTargets(mxName,buf){
+try{
+const pm=parseClass(buf);
+if(!pm||!_IA(pm.annotations)||!_IA(pm.methods))return buf;
+const targets=[];
+for(let i=0;i<pm.annotations.length;i++){
+const ann=pm.annotations[i];
+if(!ann||(ann.type!=="Lorg/spongepowered/asm/mixin/Mixin;"&&ann.internalName!=="org/spongepowered/asm/mixin/Mixin")||!ann.values)continue;
+const pushT=function(tn){
+if(!tn)return;
+const norm=String(tn).replace(/\./g,"/").replace(/^L|;$/g,"");
+if(norm.startsWith("net/minecraft/client/"))targets.push(norm);};
+if(_IA(ann.values.value))for(const v of ann.values.value)pushT(v&&(v.className||v));
+if(_IA(ann.values.targets))for(const t of ann.values.targets)pushT(t);}
+if(targets.length===0)return buf;
+const infos=[];
+for(let i=0;i<targets.length;i++){const ti=inspectTargetClass(targets[i]);if(ti)infos.push(ti);}
+if(infos.length===0)return buf;
+const resolveTarget=function(raw){
+const s=String(raw||"");
+if(!s)return null;
+let ownerPfx="",rest=s;
+if(s.charCodeAt(0)===76){const semi=s.indexOf(";");if(semi>0){ownerPfx=s.slice(0,semi+1);rest=s.slice(semi+1);}}
+const lp=rest.indexOf("(");
+const name=lp>=0?rest.slice(0,lp):rest;
+const desc=lp>=0?rest.slice(lp):"";
+if(name.length<=6||!name.startsWith("render"))return null;
+const c6=name.charCodeAt(6);
+if(c6<65||c6>90)return null;
+const alt="extract"+name.slice(6);
+for(let ii=0;ii<infos.length;ii++){
+const inf=infos[ii];
+if(desc?(inf.methodsByKey.has(name+desc)):(inf.methodsByName.has(name)))return null;}
+for(let ii=0;ii<infos.length;ii++){
+const inf=infos[ii];
+if(desc?(inf.methodsByKey.has(alt+desc)):(inf.methodsByName.has(alt)))return ownerPfx+alt+desc;}
+return null;};
+const dv=new DataView(buf.buffer,buf.byteOffset,buf.byteLength);
+const u2=function(o){return dv.getUint16(o);};
+const u4=function(o){return dv.getUint32(o);};
+const cpCount=u2(8);
+const cpUtf8=new Map(),utf8ToIdx=new Map();
+let p=10;
+for(let i=1;i<cpCount;i++){
+const tag=buf[p++];
+if(tag===1){const ln=u2(p);p+=2;const s=decodeUtf8Bytes(buf.subarray(p,p+ln));cpUtf8.set(i,s);utf8ToIdx.set(s,i);p+=ln;}
+else if(tag===3||tag===4||tag===9||tag===10||tag===11||tag===12||tag===17||tag===18){p+=4;}
+else if(tag===5||tag===6){p+=8;i++;}
+else if(tag===7||tag===8||tag===16||tag===19||tag===20){p+=2;}
+else if(tag===15){p+=3;}
+else return buf;}
+const cpEnd=p;
+let nextCpIdx=cpCount;
+const extraCpBytes=[];
+const ensureUtf8=function(str){
+let idx=utf8ToIdx.get(str);
+if(idx!==undefined)return idx;
+idx=nextCpIdx++;
+utf8ToIdx.set(str,idx);
+cpUtf8.set(idx,str);
+const enc=encodeUtf8Bytes(str);
+const ent=new Uint8Array(3+enc.length);
+ent[0]=1;ent[1]=(enc.length>>8)&255;ent[2]=enc.length&255;ent.set(enc,3);
+extraCpBytes.push(ent);
+return idx;};
+p+=6;
+const ifcCount=u2(p);p+=2+ifcCount*2;
+const fldCount=u2(p);p+=2;
+for(let fi=0;fi<fldCount;fi++){
+p+=6;
+const ac=u2(p);p+=2;
+for(let ai=0;ai<ac;ai++){p+=2;const al=u4(p);p+=4+al;}}
+const skipElemVal=function(off){
+const t=buf[off++];
+if(t===66||t===67||t===68||t===70||t===73||t===74||t===83||t===90||t===115||t===99)return off+2;
+if(t===101)return off+4;
+if(t===64)return skipAnn(off);
+if(t===91){const n=u2(off);off+=2;for(let j=0;j<n;j++){off=skipElemVal(off);if(off<0)return-1;}return off;}
+return -1;};
+const skipAnn=function(off){
+off+=2;
+const n=u2(off);off+=2;
+for(let j=0;j<n;j++){off+=2;off=skipElemVal(off);if(off<0)return-1;}
+return off;};
+const patches=[];
+const rewritten=[];
+const mCount=u2(p);p+=2;
+for(let mi=0;mi<mCount;mi++){
+p+=6;
+const ac=u2(p);p+=2;
+for(let ai=0;ai<ac;ai++){
+const aName=cpUtf8.get(u2(p))||"",aLen=u4(p+2);
+const infoStart=p+6,attrEnd=infoStart+aLen;
+if((aName==="RuntimeVisibleAnnotations"||aName==="RuntimeInvisibleAnnotations")&&aLen>=2){
+const annCount=u2(infoStart);
+let ap=infoStart+2;
+for(let k=0;k<annCount&&ap>=0&&ap<attrEnd;k++){
+const annType=cpUtf8.get(u2(ap))||"";
+const pairCount=u2(ap+2);
+let vp=ap+4;
+const isInj=COMPAT_INJECTOR_ANNS.has(annType);
+for(let j=0;j<pairCount&&vp>=0&&vp<attrEnd;j++){
+const eName=cpUtf8.get(u2(vp))||"";
+vp+=2;
+if(isInj&&eName==="method"){
+const tag=buf[vp];
+if(tag===115){
+const orig=cpUtf8.get(u2(vp+1))||"";
+const rep=resolveTarget(orig);
+if(rep&&rep!==orig){patches.push([vp+1,ensureUtf8(rep)]);rewritten.push(orig+"->"+rep);}}
+else if(tag===91){
+const cnt=u2(vp+1);
+let ep=vp+3;
+for(let ei=0;ei<cnt&&ep>=0&&ep<attrEnd;ei++){
+if(buf[ep]===115){
+const orig=cpUtf8.get(u2(ep+1))||"";
+const rep=resolveTarget(orig);
+if(rep&&rep!==orig){patches.push([ep+1,ensureUtf8(rep)]);rewritten.push(orig+"->"+rep);}}
+ep=skipElemVal(ep);}}}
+vp=skipElemVal(vp);}
+ap=vp;}}
+p=attrEnd;}}
+if(patches.length===0)return buf;
+let addLen=0;
+for(let i=0;i<extraCpBytes.length;i++)addLen+=extraCpBytes[i].length;
+const out=new Uint8Array(buf.length+addLen);
+out.set(buf.subarray(0,cpEnd),0);
+out[8]=(nextCpIdx>>8)&255;out[9]=nextCpIdx&255;
+let co=cpEnd;
+for(let i=0;i<extraCpBytes.length;i++){out.set(extraCpBytes[i],co);co+=extraCpBytes[i].length;}
+out.set(buf.subarray(cpEnd),co);
+for(let i=0;i<patches.length;i++){
+const off=patches[i][0]+addLen,idx=patches[i][1];
+out[off]=(idx>>8)&255;out[off+1]=idx&255;}
+if(typeof console!=="undefined"&&console.info){
+console.info("[mods] Remapped 26.3 render->extract Mixin target(s) in "+mxName+": "+rewritten.join(", "));}
+return out;
+}catch(_eRe){return buf;}}
 /** A class file as it is before mixins. Classes that guard the account have none for anybody. */
 function classBytes(n){
 if(rt.isAuthProtectedClass(n))return null;
@@ -80902,8 +81140,10 @@ if(!b){
 const rawEntry=rt._resolveResourceRaw(n+".class",true);
 const res=rawEntry?materializeLazyBuffer(rawEntry):null;
 if(res){
-const remapped=remap262ClassBytes(res,INTERMEDIARY_CLASSES.size>0,SRG_METHODS.size>0);
+let remapped=remap262ClassBytes(res,INTERMEDIARY_CLASSES.size>0,SRG_METHODS.size>0);
 const isCompat=!!(rawEntry&&(rawEntry.remap121||rawEntry.remapSrg||rawEntry._remapped))||(remapped!==res);
+if(bytesHasAscii(remapped,MIXIN_ANNO_BYTES)&&bytesHasAscii(remapped,RENDER_PREFIX_BYTES)){
+remapped=remapMixinRenderExtractTargets(n,remapped);}
 b=(isCompat&&bytesHasAscii(remapped,MIXIN_ANNO_BYTES))?pruneCompatMixinBytes(n,remapped):remapped;
 }else{b=stubFile(n);}}
 if(rawBytesCache.size<4096)rawBytesCache.set(n,b);
