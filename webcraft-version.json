@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.70",
+  "version": "26.3.3-beta.71",
   "minecraftVersion": "26.3",
   "releaseDate": "2026-12-24",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
@@ -10,6 +10,16 @@
   "otaManifestUrl": "https://chiikabu.moe/dl/ota/manifest.json",
   "githubUrl": "https://github.com/chiikabu/webcraft",
   "releases": [
+    {
+      "version": "26.3.3-beta.71",
+      "date": "2026-12-24",
+      "changes": [
+        "Fixed assets_index.json unavailable crashes during mod preLaunch by publishing embedded assets before WASM load.",
+        "Fixed OTA updates rolling back or reverting on reload by clearing pending boot flags and raising file storage timeouts.",
+        "Added a Distant Horizons and Bobby configuration screen wired to Configure in the Mods menu.",
+        "Fixed native LOD mods leaking desktop JARs into the linked mod engine and boot defaults resetting render distance."
+      ]
+    },
     {
       "version": "26.3.3-beta.70",
       "date": "2026-12-24",
