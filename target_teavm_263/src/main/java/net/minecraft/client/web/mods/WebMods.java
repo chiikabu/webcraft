@@ -2672,6 +2672,14 @@ public final class WebMods {
 		return WebLodEngine.isEnabled();
 	}
 
+	public static boolean setNativeLodEnabled(final boolean enabled) {
+		return lodSetEnabled(enabled);
+	}
+
+	public static int setNativeLodDistance(final int chunks) {
+		return lodSetDistance(chunks);
+	}
+
 	public static boolean isNativeLodActiveFor(final InstalledMod mod) {
 		return mod != null && mod.enabled && isNativeLodMod(mod) && WebLodEngine.isEnabled();
 	}
@@ -2780,9 +2788,13 @@ public final class WebMods {
 		Minecraft mc = Minecraft.getInstance();
 		if (WebLodEngine.isEnabled() && mc != null && mc.options != null) {
 			int clamped = Math.max(2, Math.min(net.minecraft.client.Options.WEB263_LOD_MAX_RENDER_DISTANCE, chunks));
+			mc.options.web263SyncLodRenderDistance(true, WebLodEngine.maxRealChunksForVanilla());
 			mc.options.renderDistance().set(clamped);
 			mc.options.save();
 			WebLodEngine.syncFromVanillaRenderDistance(clamped, mc.options.getEffectiveRenderDistance());
+			if (mc.player != null) {
+				mc.options.broadcastOptions();
+			}
 			return WebLodEngine.getLodDistanceChunks();
 		}
 		WebLodEngine.setLodDistanceChunks(chunks);
@@ -5758,21 +5770,41 @@ public final class WebMods {
 		return clamped;
 	}
 
-	/** Returns true when a running translated Java mod exposes a ModMenu/Cloth/YACL/MaLiLib config screen. */
+	/** Returns true when a running translated Java mod or native LOD mod exposes a config screen. */
 	public static boolean hasModConfigScreen(final InstalledMod mod) {
-		if (!installed || mod == null || !mod.enabled || !mod.jvmTranslated) {
+		if (!installed || mod == null || !mod.enabled) {
+			return false;
+		}
+		if (isNativeLodMod(mod)) {
+			return true;
+		}
+		if (!mod.jvmTranslated) {
 			return false;
 		}
 		return jsHasModConfigScreen(mod.info != null ? mod.info.id : "", mod.file);
 	}
 
 	/**
-	 * Open a translated Java mod's interactive config screen on {@code #eagler-mod-hud-canvas}.
+	 * Open a translated Java mod's interactive config screen on {@code #eagler-mod-hud-canvas},
+	 * or Webcraft's native {@link net.minecraft.client.web.lod.WebLodConfigScreen} for native LOD mods.
 	 * Caller should close any active vanilla screen (e.g. {@link ModsScreen}) immediately before
 	 * calling so pointer-lock &amp; virtual screen focus transfer cleanly.
 	 */
 	public static boolean openModConfigScreen(final InstalledMod mod) {
-		if (!installed || mod == null || !mod.enabled || !mod.jvmTranslated) {
+		if (!installed || mod == null || !mod.enabled) {
+			return false;
+		}
+		if (isNativeLodMod(mod)) {
+			Minecraft mc = Minecraft.getInstance();
+			if (mc != null && mc.gui != null && mc.options != null) {
+				String title = mod.info != null && mod.info.name != null && !mod.info.name.isEmpty()
+					? mod.info.name : "Distant Horizons";
+				mc.gui.setScreen(new net.minecraft.client.web.lod.WebLodConfigScreen(mc.gui.screen(), mc.options, title));
+				return true;
+			}
+			return false;
+		}
+		if (!mod.jvmTranslated) {
 			return false;
 		}
 		return jsOpenModConfigScreen(mod.info != null ? mod.info.id : "", mod.file);
@@ -6012,6 +6044,9 @@ public final class WebMods {
 		if (mod == null) {
 			mods.put(name, unreadableMod(name, failure.isEmpty() ? STORED_MOD_ERROR : failure));
 			return true;
+		}
+		if (isNativeLodMod(mod)) {
+			return false;
 		}
 		if (!failure.isEmpty() && !failure.equals(mod.runtimeError)) {
 			markFailed(mod, failure);

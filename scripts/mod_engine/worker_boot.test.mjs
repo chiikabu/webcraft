@@ -806,3 +806,56 @@ test("adopted EntityType$Builder synthesizes 1.21 build(String) shim delegating 
     const refDecl=r.invokeVirtual(etbClsObj,"getDeclaredMethod","(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;",["build",paramsArr]);
     assert.ok(refDecl!=null,"Class.getDeclaredMethod('build', String.class) must succeed");
 });
+
+test("engineBegin skips native LOD mod JARs (Distant Horizons and Bobby) handled by WebLodEngine",async()=>{
+    const makeModJar=(filename,fmj)=>({filename,bytes:buildTinyZip([{name:"fabric.mod.json",data:JSON.stringify(Object.assign({schemaVersion:1,version:"1.0.0"},fmj))}])});
+    const dhByFile=makeModJar("DistantHorizons-2.3.2-b-1.21.4.jar",{id:"distanthorizons",name:"Distant Horizons",environment:"*",depends:{minecraft:"26.3"}});
+    const dhRenamed=makeModJar("custom-lod-pack.jar",{id:"distanthorizons",name:"Distant Horizons",environment:"*",depends:{minecraft:"26.3"}});
+    const bobbyJar=makeModJar("bobby-5.2.jar",{id:"bobby",name:"Bobby",environment:"client",depends:{minecraft:"26.3"}});
+    const filesMap=new Map([
+        ["/config/mods/"+dhByFile.filename,dhByFile.bytes],
+        ["/config/mods/"+dhRenamed.filename,dhRenamed.bytes],
+        ["/config/mods/"+bobbyJar.filename,bobbyJar.bytes]
+    ]);
+    const idb={
+        open(){
+            const rq={};
+            queueMicrotask(()=>{
+                rq.result={
+                    close(){},
+                    transaction(){
+                        return{objectStore(){
+                            const rangeMatch=(key,range)=>key>=range.lower&&key<range.upper;
+                            return{
+                                getAllKeys(range){
+                                    const q={};
+                                    queueMicrotask(()=>{q.result=[...filesMap.keys()].filter(k=>rangeMatch(k,range));q.onsuccess&&q.onsuccess();});
+                                    return q;
+                                },
+                                getAll(range){
+                                    const q={};
+                                    queueMicrotask(()=>{q.result=[...filesMap.entries()].filter(([k])=>rangeMatch(k,range)).map(([,v])=>v);q.onsuccess&&q.onsuccess();});
+                                    return q;
+                                }
+                            };
+                        }};
+                    }
+                };
+                rq.onsuccess&&rq.onsuccess();
+            });
+            return rq;
+        }
+    };
+    const ctx=vm.createContext({
+        console:{log(){},warn(){},error(){}},
+        TextEncoder,TextDecoder,performance,setTimeout,clearTimeout,atob,btoa,URL,
+        indexedDB:idb,
+        IDBKeyRange:{bound:(lower,upper)=>({lower,upper})}
+    });
+    ctx.window=ctx.self=ctx.globalThis=ctx;
+    new vm.Script(source).runInContext(ctx);
+    const res=await ctx.EaglerJvmTranslator.engineBegin({parts:{wasm:"classes263m.wasm"}});
+    assert.equal(res,null,"When only Distant Horizons / Bobby are installed, linked engine must not boot");
+    assert.deepEqual(Object.keys(ctx.__minecraftEngineSite.asked),[],
+        "Native LOD JARs must never enter engineSite.asked");
+});

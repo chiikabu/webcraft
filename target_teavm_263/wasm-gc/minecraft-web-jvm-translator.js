@@ -86344,6 +86344,25 @@ if(!worker||typeof g.postMessage!=="function")return;
 const data=new Uint8Array(8);data[0]=5;data[1]=phase;
 for(let i=2,t=Date.now();i<8;i++,t=Math.floor(t/256))data[i]=t;
 g.postMessage({ch:"BOOT",dat:data.buffer});}
+// Distant Horizons and Bobby are implemented natively by Webcraft's WasmGC WebLodEngine
+// (matching WebMods.isNativeLodInfo); keep their raw desktop JARs out of the linked mod engine.
+function isNativeLodEngineJar(j){
+if(!j)return false;
+const file=String(j.filename||j.name||"").toLowerCase();
+if(file.indexOf("distanthorizons")>=0||file.indexOf("distant-horizons")>=0||file.indexOf("distant_horizons")>=0
+||file.startsWith("bobby-")||file.startsWith("bobby_")||file==="bobby.jar")return true;
+if(!j.bytes)return false;
+try{
+let dir=ENGINE_READ.get(j.bytes);
+if(!dir){dir=scanZipDirectory(toUint8Array(j.bytes));ENGINE_READ.set(j.bytes,dir);}
+let desc=parseModDescriptorFromZip(dir,[]);
+if(_IA(desc))desc=desc[0];
+if(!desc)return false;
+const id=String(desc.id||"").toLowerCase();
+const name=String(desc.name||"").toLowerCase();
+return id==="distanthorizons"||id==="distant_horizons"||id==="distant-horizons"||id==="bobby"
+||name.indexOf("distant horizons")>=0||name==="bobby";
+}catch(_eLod){return false;}}
 function engineBegin(o){
 const g=globalScope,worker=o.worker===true,side=worker?"server":"client",parts={};
 // Addresses a worker can use as well.
@@ -86368,6 +86387,7 @@ const raw=o.raw&&typeof o.raw==="object"?o.raw:null;
 // Read the JARs just once, even for a stale hold.
 const prep=(o.off===true?Promise.resolve([]):worker&&raw&&_IA(raw.jars)?Promise.resolve(raw.jars.slice()):storedMods(recovery?null:states)).then(function(jars){
 if(o.off===true){site.mode="off";site.detail="Started without mods, as the address asks";return null;}
+jars=jars.filter(function(j){return !isNativeLodEngineJar(j);});
 if(recovery){
 session=currentEngineRecovery(session,jars);
 states=session&&session.set||null;

@@ -202,6 +202,34 @@ final class WebLodStorage {
 		return false;
 	}
 
+	/**
+	 * Deletes all persisted {@code .wlod} files for the currently open world/dimension while keeping
+	 * the active directory open so newly captured chunks immediately resume saving cleanly.
+	 */
+	int clearCurrentWorldStorage() {
+		int removed = 0;
+		if (!this.activeDir.isEmpty()) {
+			try {
+				removed += fsDeleteTree(this.activeDir);
+				if (!this.activeMetaPath.isEmpty() && fsIsFile(this.activeMetaPath) && fsDeleteSingle(this.activeMetaPath)) {
+					removed++;
+				}
+				if (removed > 0) {
+					fsFlush();
+				}
+			} catch (Throwable ignored) {
+			}
+		}
+		this.knownDiskRegions.clear();
+		this.loadedDiskRegions.clear();
+		this.dirtyRegions.clear();
+		this.evictedRegions.clear();
+		this.framesSinceSave = 0;
+		this.loadedRegionCount = 0;
+		this.activeMetaDirty = this.activeHasSeed;
+		return removed;
+	}
+
 	String getActiveDirForTest() {
 		return this.activeDir;
 	}

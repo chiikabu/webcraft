@@ -1491,10 +1491,17 @@ public class ModsScreen extends Screen {
 
 	private void configureSelectedMod() {
 		WebMods.InstalledMod mod = this.selectedMod();
-		if (mod == null || isLodBacked(mod) || !this.isEffectiveEnabled(mod) || !WebMods.hasModConfigScreen(mod)) {
+		if (mod == null || !this.isEffectiveEnabled(mod) || !(isLodBacked(mod) || WebMods.hasModConfigScreen(mod))) {
 			return;
 		}
 		this.commitPendingChanges();
+		if (isLodBacked(mod)) {
+			if (this.minecraft != null && this.minecraft.gui != null && this.minecraft.options != null) {
+				this.minecraft.gui.setScreen(new net.minecraft.client.web.lod.WebLodConfigScreen(
+					this, this.minecraft.options, mod.info != null ? mod.info.name : "Distant Horizons"));
+			}
+			return;
+		}
 		boolean opened = WebMods.openModConfigScreen(mod);
 		boolean nativeOpened = this.minecraft != null && this.minecraft.gui != null
 			&& this.minecraft.gui.screen() != this && this.minecraft.gui.screen() != null;
@@ -1581,9 +1588,8 @@ public class ModsScreen extends Screen {
 			this.configureButton.active = pack == null
 				&& mod != null
 				&& !pendingDel
-				&& !isLodBacked(mod)
 				&& effectiveOn
-				&& WebMods.hasModConfigScreen(mod);
+				&& (isLodBacked(mod) || WebMods.hasModConfigScreen(mod));
 		}
 
 		if (this.removeButton != null) {

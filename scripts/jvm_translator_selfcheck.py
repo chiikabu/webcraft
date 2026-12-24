@@ -2437,7 +2437,7 @@ def check_css_and_java_mod_sources() -> list:
         "getInstalledRequiredDepKeys",
     ):
         assert ms_sym in ms_src, f"ModsScreen.java missing vanilla UI / batch-apply / config / Phase-9/10 symbol: {ms_sym}"
-    assert "LodConfigScreen" not in ms_src and "!isLodBacked(" in ms_src, "ModsScreen.java must NOT reference deleted LodConfigScreen and must keep Configure disabled for native LOD mods"
+    assert "WebLodConfigScreen" in ms_src and "!isLodBacked(" not in ms_src, "ModsScreen.java must open WebLodConfigScreen for native LOD mods (Distant Horizons / Bobby)"
 
     # Phase 5 vanilla UI & shadow pack runtime source checks
     shader_java_dir = MODS_JAVA_DIR.parent / "shaderpack"

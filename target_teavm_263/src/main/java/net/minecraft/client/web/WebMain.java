@@ -290,12 +290,6 @@ public class WebMain {
 			if (queryFlag("memcheck")) {
 				WebMemCheck.run();
 			}
-			WebProfile.install();
-			WebRelayAuth.restore();
-			WebPacks.install();
-			net.minecraft.client.web.via.WebVia.installHooks();
-			WebSaves.bindDirectoryManager();
-			net.minecraft.util.Util.openUriHandler = WebMain::openUri;
 			minecraft.options.prioritizeChunkUpdates().set(net.minecraft.client.PrioritizeChunkUpdates.PLAYER_AFFECTED);
 			if (firstRun || !FAST_DEFAULTS_VERSION.equals(lsGet(KEY_DEFAULTS))) {
 				applyFastDefaults(minecraft.options);
@@ -308,6 +302,12 @@ public class WebMain {
 			if (!com.mojang.blaze3d.webgpu.WebGpuBackend.live()) {
 				minecraft.options.cloudStatus().set(net.minecraft.client.CloudStatus.OFF);
 			}
+			WebProfile.install();
+			WebRelayAuth.restore();
+			WebPacks.install();
+			net.minecraft.client.web.via.WebVia.installHooks();
+			WebSaves.bindDirectoryManager();
+			net.minecraft.util.Util.openUriHandler = WebMain::openUri;
 		} catch (Throwable e) {
 			System.out.println("[26.3-web] construction failed: " + e.getClass().getName() + " msg=" + e.getMessage());
 			if (com.mojang.blaze3d.webgpu.WebGpuBackend.live()

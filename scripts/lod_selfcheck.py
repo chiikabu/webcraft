@@ -177,6 +177,26 @@ def run_static_checks() -> None:
         assert req in video_src, f"Missing LOD Source control in VideoSettingsScreen.java: {req}"
     print("  [PASS] VideoSettingsScreen.java: LOD Source toggle exposed in Quality options when LOD active")
 
+    config_src = (LOD_DIR / "WebLodConfigScreen.java").read_text(encoding="utf-8")
+    for req in (
+        "extends OptionsSubScreen",
+        "WebMods.setNativeLodEnabled(",
+        "WebMods.setNativeLodDistance(",
+        "WebLodEngine.setProceduralGenEnabled(",
+        "WebLodEngine.clearCurrentWorldCache()",
+        "WebLodEngine.resetConfigToDefaults()",
+        "WebGpuBackend.live()",
+    ):
+        assert req in config_src, f"Missing native LOD config control in WebLodConfigScreen.java: {req}"
+    mods_screen_src = (WEB_DIR / "mods" / "ModsScreen.java").read_text(encoding="utf-8")
+    assert "&& !isLodBacked(mod)" not in mods_screen_src, "ModsScreen.java must not disable Configure... for native LOD mods"
+    assert "new net.minecraft.client.web.lod.WebLodConfigScreen(" in mods_screen_src, "ModsScreen.java must open WebLodConfigScreen for native LOD mods"
+    web_main_src = (WEB_DIR / "WebMain.java").read_text(encoding="utf-8")
+    idx_fast = web_main_src.index("applyFastDefaults(minecraft.options);")
+    idx_packs = web_main_src.index("WebPacks.install();")
+    assert idx_fast < idx_packs, "WebMain.java must apply fast defaults BEFORE WebPacks.install() so LOD first-enable render distance is not overwritten"
+    print("  [PASS] Native LOD config screen, ModsScreen Configure... hook, and WebMain boot order verified")
+
 
 LOD_TEST_JAVA = r"""
 package net.minecraft.client.web.lod;
@@ -990,6 +1010,42 @@ public final class LodSelfCheckRunner {
 			"SP seed mismatch purge, same-seed reload, legacy purge, delete purge, MP proxy buckets<=4, 0 RAM leak");
 	}
 
+	private static void test13ClearCurrentWorldCache() {
+		InMemoryStorageBackend fs = new InMemoryStorageBackend();
+		WebLodStorage.testBackend = fs;
+		try {
+			WebLodEngine.setEnabled(true);
+			WebLodStorage storage = WebLodEngine.getStorageForTest();
+			Long2ObjectOpenHashMap<WebLodChunkData> cache = WebLodEngine.getChunkCacheForTest();
+			check(storage != null && cache != null, "Engine storage and cache must be initialized");
+			cache.clear();
+
+			long seed = 0x55AA1234L;
+			storage.openWorld("sp_ClearMe", "minecraft:overworld", true, seed);
+			WebLodChunkData c0 = makeRealFlatChunk(0, 0, (short) 72, WebLodMaterials.MAT_GRASS, 0x55AA44, WebLodChunkData.EMPTY_Y);
+			cache.put(ChunkPos.pack(0, 0), c0);
+			storage.markChunkDirty(0, 0);
+			storage.flushDirtyRegions(cache, 4, true);
+			check(!fs.files.isEmpty(), "Flushed region must exist on disk before clearCurrentWorldCache");
+
+			int cleared = WebLodEngine.clearCurrentWorldCache();
+			check(cleared >= 1, "clearCurrentWorldCache must report cleared entries, got " + cleared);
+			check(cache.isEmpty(), "clearCurrentWorldCache must clear in-memory chunkCache");
+			check(storage.getKnownDiskRegionCount() == 0, "clearCurrentWorldCache must clear knownDiskRegions");
+			check(fs.files.isEmpty(), "clearCurrentWorldCache must delete active world .wlod & meta files");
+
+			// Subsequent captures still persist cleanly to the same active world directory
+			WebLodChunkData c1 = makeRealFlatChunk(1, 1, (short) 80, WebLodMaterials.MAT_STONE, 0x808080, WebLodChunkData.EMPTY_Y);
+			cache.put(ChunkPos.pack(1, 1), c1);
+			storage.markChunkDirty(1, 1);
+			storage.flushDirtyRegions(cache, 4, true);
+			check(!fs.files.isEmpty(), "World storage must remain writable after clearCurrentWorldCache");
+		} finally {
+			WebLodStorage.testBackend = null;
+		}
+		pass("test13_clear_current_world_cache", "in-memory cache & active world disk storage cleared cleanly and remain writable");
+	}
+
 	public static void main(final String[] args) throws Exception {
 		System.out.println("=== Part B1: Live JDK 25 WebLodEngine / Storage / ChunkData / Mesher Tests ===");
 		test1DefaultVisitedOnlyAndLegacyMigration();
@@ -1001,7 +1057,8 @@ public final class LodSelfCheckRunner {
 		test7MultiSpanWaferSuppressionAndRealArchPreservation();
 		test8TallTreeTrunkDepthInMesher();
 		test11PastWorldIsolationAndSeedFingerprints();
-		System.out.println("LOD_ENGINE_SELFCHECK_PASS (" + passed + "/9)");
+		test13ClearCurrentWorldCache();
+		System.out.println("LOD_ENGINE_SELFCHECK_PASS (" + passed + "/10)");
 	}
 }
 """
@@ -1196,7 +1253,7 @@ def run_live_jdk_tests() -> None:
 def main() -> int:
     run_static_checks()
     run_live_jdk_tests()
-    print("\nLOD_SELFCHECK_PASS (6 static checks + 12 live JDK 25 runtime tests)")
+    print("\nLOD_SELFCHECK_PASS (7 static checks + 13 live JDK 25 runtime tests)")
     return 0
 
 

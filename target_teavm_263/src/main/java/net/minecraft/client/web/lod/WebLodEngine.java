@@ -857,6 +857,85 @@ public final class WebLodEngine {
 		purgeProceduralChunks();
 	}
 
+	public static int getCachedChunkCount() {
+		return chunkCache != null ? chunkCache.size() : 0;
+	}
+
+	public static boolean isInStandby() {
+		return enabled && vanillaSliderSynced
+			&& !isLodRenderingActiveForCurrentDistance(lodDistanceChunks, syncedEffectiveVanillaChunks);
+	}
+
+	/**
+	 * Clears all in-memory and on-disk LOD data for the currently active world/dimension and resets
+	 * chunk scanning so currently loaded chunks re-capture cleanly without leaving the world.
+	 *
+	 * @return number of cached chunks/disk files cleared
+	 */
+	public static int clearCurrentWorldCache() {
+		int clearedChunks = chunkCache != null ? chunkCache.size() : 0;
+		int clearedDiskFiles = storage != null ? storage.clearCurrentWorldStorage() : 0;
+		if (regionMeshes != null) {
+			ObjectIterator<WebLodMesher.LodRegionMesh> it = regionMeshes.values().iterator();
+			while (it.hasNext()) {
+				it.next().close();
+			}
+			regionMeshes.clear();
+		}
+		if (macroRegionMeshes != null) {
+			ObjectIterator<WebLodMesher.LodRegionMesh> it = macroRegionMeshes.values().iterator();
+			while (it.hasNext()) {
+				it.next().close();
+			}
+			macroRegionMeshes.clear();
+		}
+		if (mesher != null) {
+			mesher.closeArena();
+		}
+		if (dormantRegionKeys != null) {
+			dormantRegionKeys.clear();
+		}
+		if (dormantMacroKeys != null) {
+			dormantMacroKeys.clear();
+		}
+		clearRegionLists();
+		Arrays.fill(solidTintState64, null);
+		if (chunkCache != null) {
+			chunkCache.clear();
+		}
+		if (captureQueue != null) {
+			captureQueue.clear();
+		}
+		if (captureQueueSet != null) {
+			captureQueueSet.clear();
+		}
+		if (lightRecaptureQueue != null) {
+			lightRecaptureQueue.clear();
+		}
+		if (lightRecaptureSet != null) {
+			lightRecaptureSet.clear();
+		}
+		if (renderer != null) {
+			renderer.clearPreparedFrame();
+		}
+		WebWorkerLodBridge.clearPendingBatches();
+		pushProceduralDisable();
+		sessionEpoch++;
+		lastReqSent = false;
+		lastCamChunkX = Integer.MIN_VALUE;
+		lastCamChunkZ = Integer.MIN_VALUE;
+		lastFullRefreshCamX = Integer.MIN_VALUE;
+		lastFullRefreshCamZ = Integer.MIN_VALUE;
+		lastVanillaRd = -1;
+		lastLodDist = -1;
+		lastVanillaMeshSeq = Integer.MIN_VALUE;
+		lastNearMaskRefreshFrame = -100;
+		emergencyUnloadCapturesThisFrame = 0;
+		emergencyUnloadNanosThisFrame = 0L;
+		resetLoadedChunkScan();
+		return clearedChunks > 0 ? clearedChunks : clearedDiskFiles;
+	}
+
 	public static String getStatsSummary() {
 		if (!enabled) {
 			return "LOD Off";
