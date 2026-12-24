@@ -302,6 +302,10 @@ public final class GlslTranslator {
 		DYNAMIC_TRANSFORMS_UBO
 		+ "uniform mat4 iris_CameraBob;\n"
 		+ "mat4 iris_entityModelView() { return iris_CameraBob * iris_DynModelViewMat; }\n";
+	private static final String ENTITY_TEXTURE_MATRIX0_DECL =
+		DYNAMIC_TRANSFORMS_UBO
+		+ "uniform float iris_UseDynTextureMat;\n"
+		+ "mat4 iris_entityTextureMatrix0() { if (iris_UseDynTextureMat > 0.5) { return iris_DynTextureMat; } return mat4(1.0); }\n";
 	private static final String DYN_NORMAL_MATRIX_FN =
 		"mat3 iris_dynNormalMatrix() { mat3 m = mat3(iris_entityModelView()); return abs(determinant(m)) > 1e-8 ? transpose(inverse(m)) : mat3(1.0); }\n";
 
@@ -1067,7 +1071,7 @@ public final class GlslTranslator {
 					break;
 				case "textureMatrix":
 					if (gbuffers && entity) {
-						s = replaceBareIfPresent(s, "textureMatrix", "iris_DynTextureMat", decls, DYNAMIC_TRANSFORMS_UBO);
+						s = replaceBareIfPresent(s, "textureMatrix", "iris_entityTextureMatrix0()", decls, ENTITY_TEXTURE_MATRIX0_DECL);
 					} else {
 						s = replaceBareIfPresent(s, "textureMatrix", "iris_TextureMatrix0", decls, "uniform mat4 iris_TextureMatrix0;\n");
 					}
@@ -1923,9 +1927,9 @@ public final class GlslTranslator {
 
 		if (s.contains("gl_TextureMatrix")) {
 			final boolean dynTex0 = gbuffers && entity;
-			final String texMat0 = dynTex0 ? "iris_DynTextureMat" : "iris_TextureMatrix0";
-			final String texMat0Decl = dynTex0 ? DYNAMIC_TRANSFORMS_UBO : "uniform mat4 iris_TextureMatrix0;\n";
-			// Constant gl_TextureMatrix[0] -> iris_DynTextureMat (entity) / iris_TextureMatrix0, [1] & [2] -> iris_TextureMatrix1, [3+] -> mat4(1.0)
+			final String texMat0 = dynTex0 ? "iris_entityTextureMatrix0()" : "iris_TextureMatrix0";
+			final String texMat0Decl = dynTex0 ? ENTITY_TEXTURE_MATRIX0_DECL : "uniform mat4 iris_TextureMatrix0;\n";
+			// Constant gl_TextureMatrix[0] -> iris_entityTextureMatrix0() (entity) / iris_TextureMatrix0, [1] & [2] -> iris_TextureMatrix1, [3+] -> mat4(1.0)
 			Matcher tm = TEXTURE_MATRIX_CONST.matcher(s);
 			StringBuilder out = new StringBuilder(s.length());
 			int from = 0;

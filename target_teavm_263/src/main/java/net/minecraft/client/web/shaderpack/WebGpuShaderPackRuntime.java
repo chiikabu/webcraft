@@ -704,6 +704,7 @@ public final class WebGpuShaderPackRuntime implements ShaderPackBackend, WebGpuP
 		final int renderStage;
 		final float alphaTestRef;
 		final boolean keepVanillaSampler;
+		final boolean useDynTextureMat;
 		final String layoutJson;
 		final String layoutKey;
 		final boolean hasInstanceLayout;
@@ -728,6 +729,14 @@ public final class WebGpuShaderPackRuntime implements ShaderPackBackend, WebGpuP
 			final boolean sky, final boolean celestial, final int renderStage, final float alphaTestRef, final boolean keepVanillaSampler,
 			final String layoutJson, final boolean blendEnabled, final String[] blendFactors, final boolean cullEnabled,
 			final boolean depthWrite, final String depthCompare, final int depthBias, final float depthSlope, final boolean valid) {
+			this(role, terrain, opaqueTerrain, translucent, sky, celestial, renderStage, alphaTestRef, keepVanillaSampler,
+				false, layoutJson, blendEnabled, blendFactors, cullEnabled, depthWrite, depthCompare, depthBias, depthSlope, valid);
+		}
+
+		VanillaRoute(final String role, final boolean terrain, final boolean opaqueTerrain, final boolean translucent,
+			final boolean sky, final boolean celestial, final int renderStage, final float alphaTestRef, final boolean keepVanillaSampler,
+			final boolean useDynTextureMat, final String layoutJson, final boolean blendEnabled, final String[] blendFactors, final boolean cullEnabled,
+			final boolean depthWrite, final String depthCompare, final int depthBias, final float depthSlope, final boolean valid) {
 			this.role = role;
 			if (role == null) {
 				this.roleKind = ROLE_NONE;
@@ -748,6 +757,7 @@ public final class WebGpuShaderPackRuntime implements ShaderPackBackend, WebGpuP
 			this.renderStage = renderStage;
 			this.alphaTestRef = alphaTestRef;
 			this.keepVanillaSampler = keepVanillaSampler;
+			this.useDynTextureMat = useDynTextureMat;
 			this.layoutJson = layoutJson;
 			this.layoutKey = layoutJson == null ? "" : Integer.toHexString(layoutJson.hashCode()) + ":" + layoutJson.length();
 			this.hasInstanceLayout = layoutJson != null && layoutJson.contains("\"instance\"");
@@ -3912,6 +3922,7 @@ public final class WebGpuShaderPackRuntime implements ShaderPackBackend, WebGpuP
 		if (!want.hasCustomAlphaTest) {
 			this.worldUniforms.setAlphaTestRef(this.cloudDrawActive ? 0.01F : route.alphaTestRef);
 		}
+		this.worldUniforms.setUseDynTextureMat(!this.cloudDrawActive && route.useDynTextureMat);
 		if (route.sky) {
 			this.skyBasicRanThisFrame = true;
 		}
@@ -4281,9 +4292,9 @@ public final class WebGpuShaderPackRuntime implements ShaderPackBackend, WebGpuP
 				ShaderUniforms.STAGE_ENTITIES, 0.0F, true, layoutJson, blend, blendFactors, cull,
 				depthWrite, depthCompare, depthBias, depthSlope, true);
 		}
-		if (loc.contains("glint")) {
+		if (loc.equals("glint")) {
 			return new VanillaRoute("gbuffers_armor_glint", false, false, true, false, false,
-				ShaderUniforms.STAGE_ENTITIES, 0.1F, true, layoutJson, blend, blendFactors, cull,
+				ShaderUniforms.STAGE_ENTITIES, 0.1F, true, true, layoutJson, blend, blendFactors, cull,
 				depthWrite, depthCompare, depthBias, depthSlope, true);
 		}
 		if (loc.contains("beacon_beam")) {
@@ -4296,9 +4307,10 @@ public final class WebGpuShaderPackRuntime implements ShaderPackBackend, WebGpuP
 			boolean trans = blend || loc.contains("translucent") || loc.contains("breeze_wind")
 				|| loc.contains("banner_pattern") || loc.contains("energy_swirl");
 			float alpha = loc.contains("solid") ? 0.0F : 0.1F;
+			boolean useDynTexMat = loc.contains("breeze_wind") || loc.contains("energy_swirl");
 			return new VanillaRoute(trans ? "gbuffers_entities_translucent" : "gbuffers_entities",
-				false, false, trans, false, false, ShaderUniforms.STAGE_ENTITIES, alpha, true, layoutJson, blend, blendFactors, cull,
-				depthWrite, depthCompare, depthBias, depthSlope, true);
+				false, false, trans, false, false, ShaderUniforms.STAGE_ENTITIES, alpha, true, useDynTexMat,
+				layoutJson, blend, blendFactors, cull, depthWrite, depthCompare, depthBias, depthSlope, true);
 		}
 		if (loc.contains("block") && !loc.contains("crumbling")) {
 			return new VanillaRoute("gbuffers_block", false, false, blend, false, false,

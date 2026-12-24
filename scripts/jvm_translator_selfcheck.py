@@ -2454,7 +2454,7 @@ def check_css_and_java_mod_sources() -> list:
     assert "repositionElements()" in sos_src, "ShaderOptionsScreen missing repositionElements()"
     for sp_sym in (
         "hasShadowPass(", "willRenderShadowThisFrame(", "shadowResolution(", "shadowCullDistance(",
-        "shadowFrustumVersion(", "shadowFrustumSectionBounds(", "isSectionInShadowFrustum(", "mw-sp-v9",
+        "shadowFrustumVersion(", "shadowFrustumSectionBounds(", "isSectionInShadowFrustum(", "mw-sp-v10",
         "isLowEndGpu(", "shadowBackgroundCompileBudget(", "notifyShadowGeometryChanged(",
         "onTagsUpdated(", "0.75F",
     ):

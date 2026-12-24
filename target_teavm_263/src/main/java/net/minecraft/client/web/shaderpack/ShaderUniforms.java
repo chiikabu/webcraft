@@ -242,6 +242,7 @@ public final class ShaderUniforms {
 
 	private final Slot renderStageSlot;
 	private final Slot alphaTestRefSlot;
+	private final Slot useDynTextureMatSlot;
 	private final Slot entityColorSlot;
 	private final Slot colorModulatorSlot;
 
@@ -445,6 +446,7 @@ public final class ShaderUniforms {
 		this.renderStageSlot = this.slot("renderStage", 1);
 		this.alphaTestRefSlot = this.slot("iris_AlphaTestRef", 1);
 		this.slots.put("alphaTestRef", this.alphaTestRefSlot);
+		this.useDynTextureMatSlot = this.slot("iris_UseDynTextureMat", 1);
 		this.entityColorSlot = this.slot("entityColor", 4);
 		this.colorModulatorSlot = this.slot("iris_ColorModulator", 4);
 		this.slots.put("colorModulator", this.colorModulatorSlot);
@@ -1134,6 +1136,7 @@ public final class ShaderUniforms {
 
 		// Per-draw defaults at frame start
 		this.setAlphaTestRef(0.1F);
+		this.setUseDynTextureMat(false);
 		this.setRenderStage(STAGE_NONE);
 		this.setDynamicEntityColor(0.0F, 0.0F, 0.0F, 0.0F);
 		this.setColorModulator(1.0F, 1.0F, 1.0F, 1.0F);
@@ -1545,6 +1548,14 @@ public final class ShaderUniforms {
 		}
 	}
 
+	public void setUseDynTextureMat(final boolean use) {
+		float f = use ? 1.0F : 0.0F;
+		if (this.useDynTextureMatSlot.version == 0 || this.useDynTextureMatSlot.value[0] != f) {
+			this.useDynTextureMatSlot.value[0] = f;
+			this.useDynTextureMatSlot.version++;
+		}
+	}
+
 	public void setDynamicEntityColor(final float r, final float g, final float b, final float a) {
 		float[] v = this.entityColorSlot.value;
 		if (this.entityColorSlot.version == 0 || v[0] != r || v[1] != g || v[2] != b || v[3] != a) {
@@ -1785,6 +1796,7 @@ public final class ShaderUniforms {
 	boolean isPerDrawSlot(final Slot s) {
 		return s != null && (s == this.renderStageSlot
 			|| s == this.alphaTestRefSlot
+			|| s == this.useDynTextureMatSlot
 			|| s == this.entityColorSlot
 			|| s == this.colorModulatorSlot
 			|| s == this.s_iris_KeepSky

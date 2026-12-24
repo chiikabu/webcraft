@@ -133,7 +133,7 @@ public final class ShaderPackRuntime implements ShaderPackBackend {
 	};
 
 	private static final Set<String> PER_DRAW_UNIFORM_NAMES = new HashSet<>(Arrays.asList(
-		"renderStage", "iris_AlphaTestRef", "alphaTestRef", "entityColor",
+		"renderStage", "iris_AlphaTestRef", "alphaTestRef", "iris_UseDynTextureMat", "entityColor",
 		"iris_ColorModulator", "colorModulator", "iris_KeepSky", "iris_DirectScene"
 	));
 
@@ -524,19 +524,21 @@ public final class ShaderPackRuntime implements ShaderPackBackend {
 		final boolean celestial;
 		final float alphaTestRef;
 		final boolean keepVanillaSampler;
+		final boolean useDynTextureMat;
 		final int[] layout;
 		final String layoutKey;
 		final int[] defaultBlend;
 
 		WorldPipelineBinding(final com.mojang.renderpearl.frontend.FrontendRenderPipeline frontend,
 			final WorldProgramGroup group, final int renderStage, final boolean celestial, final float alphaTestRef,
-			final boolean keepVanillaSampler, final int[] layout, final int[] defaultBlend) {
+			final boolean keepVanillaSampler, final boolean useDynTextureMat, final int[] layout, final int[] defaultBlend) {
 			this.frontend = frontend;
 			this.group = group;
 			this.renderStage = renderStage;
 			this.celestial = celestial;
 			this.alphaTestRef = alphaTestRef;
 			this.keepVanillaSampler = keepVanillaSampler;
+			this.useDynTextureMat = useDynTextureMat;
 			this.layout = layout;
 			this.layoutKey = Arrays.toString(layout);
 			this.defaultBlend = defaultBlend;
@@ -608,6 +610,7 @@ public final class ShaderPackRuntime implements ShaderPackBackend {
 	private int blockIdTex;
 	private int maxDrawBuffers = 8;
 	private boolean hasIndexedBlend;
+	private boolean indexedBlendFuncDirty;
 	private static int maxTexUnits = 32;
 
 	private final Map<PackPrograms.Program, WorldProgramGroup> worldGroupsByProgram = new IdentityHashMap<>();
@@ -1545,17 +1548,11 @@ public final class ShaderPackRuntime implements ShaderPackBackend {
 				if (loc.contains("eyes")) {
 					return "gbuffers_spidereyes";
 				}
-				if (loc.contains("glint")) {
-					return "gbuffers_armor_glint";
-				}
 				if (loc.contains("translucent") || loc.contains("breeze_wind") || loc.contains("banner_pattern") || loc.contains("energy_swirl")) {
 					return "gbuffers_entities_translucent";
 				}
 				return "gbuffers_entities";
 			case "core/item":
-				if (loc.contains("glint")) {
-					return "gbuffers_armor_glint";
-				}
 				if (loc.contains("translucent")) {
 					return "gbuffers_entities_translucent";
 				}
@@ -1605,6 +1602,17 @@ public final class ShaderPackRuntime implements ShaderPackBackend {
 			default:
 				return ShaderUniforms.STAGE_ENTITIES;
 		}
+	}
+
+	private static boolean usesDynTextureMatrix(final com.mojang.renderpearl.api.pipeline.RenderPipeline rp,
+		final String vsPath, final String loc) {
+		if ("core/glint".equals(vsPath)) {
+			return true;
+		}
+		if (rp != null && rp.getShaderDefines() != null && rp.getShaderDefines().flags().contains("APPLY_TEXTURE_MATRIX")) {
+			return true;
+		}
+		return loc.contains("breeze_wind") || loc.contains("energy_swirl");
 	}
 
 	private static float classifyAlphaTestRef(final String loc, final String vsPath) {
@@ -2224,17 +2232,6 @@ public final class ShaderPackRuntime implements ShaderPackBackend {
 		}
 	}
 
-	private void applyTranslucentWarmupBlend(final Pass p) {
-		this.disableAllBlend();
-		Target t0 = p.drawBuffers != null && p.drawBuffers.length > 0 && p.drawBuffers[0] >= 0
-			&& p.drawBuffers[0] < ShaderPack.MAX_COLOR_TARGETS ? this.targets[p.drawBuffers[0]] : null;
-		if (t0 == null || (t0.format.intKind == 0 && (t0.format.type != FLOAT || GlApi.hasFloatBlend()))) {
-			GlStateManager._blendEquationSeparate(FUNC_ADD, FUNC_ADD);
-			GlStateManager._enableBlend(0);
-			GlStateManager._blendFuncSeparate(SRC_ALPHA, ONE_MINUS_SRC_ALPHA, ONE, ONE_MINUS_SRC_ALPHA);
-		}
-	}
-
 	private void prepareWarmupQueue() {
 		if (this.warmupFence != 0) {
 			GlApi.glDeleteFence(this.warmupFence);
@@ -2512,11 +2509,7 @@ public final class ShaderPackRuntime implements ShaderPackBackend {
 						GlStateManager._depthFunc(GEQUAL);
 						GlStateManager._depthMask(true);
 					}
-					if (p.hasCustomBlend) {
-						this.applyBlend(p);
-					} else if (isTranslucentWorld) {
-						this.applyTranslucentWarmupBlend(p);
-					}
+					this.applyBlend(p, isTranslucentWorld ? ALPHA_BLEND_FACTORS : null);
 				} else {
 					this.applyBlend(p);
 					GlStateManager._disableDepthTest();
@@ -3613,24 +3606,30 @@ public final class ShaderPackRuntime implements ShaderPackBackend {
 		}
 	}
 
+	private boolean canBlendTarget(final Target t) {
+		return t == null || (t.format.intKind == 0 && (t.format.type != FLOAT || GlApi.hasFloatBlend()));
+	}
+
 	private void applyBlend(final Pass p) {
 		this.applyBlend(p, null);
 	}
 
 	private void applyBlend(final Pass p, final int[] defaultBlend) {
-		if (!p.hasCustomBlend) {
+		int[] base = p.hasCustomBlend
+			? (p.blendOff ? null : (p.globalBlend != null ? p.globalBlend : defaultBlend))
+			: defaultBlend;
+		boolean anyOverride = p.hasCustomBlend && p.perBufferBlendByIdx != null;
+		if (base == null && !anyOverride) {
 			this.disableAllBlend();
 			return;
 		}
-		this.disableAllBlend();
 		GlStateManager._blendEquationSeparate(FUNC_ADD, FUNC_ADD);
 		int[] db = p.drawBuffers;
 		int len = db == null ? 0 : Math.min(db.length, this.maxDrawBuffers);
-		int[] base = p.blendOff ? null : (p.globalBlend != null ? p.globalBlend : defaultBlend);
 		if (!this.hasIndexedBlend) {
 			int[] f = base;
 			boolean off = base == null;
-			if (p.perBufferBlendByIdx != null && len > 0 && db[0] >= 0 && db[0] < ShaderPack.MAX_COLOR_TARGETS) {
+			if (anyOverride && len > 0 && db[0] >= 0 && db[0] < ShaderPack.MAX_COLOR_TARGETS) {
 				int[] b0 = p.perBufferBlendByIdx[db[0]];
 				if (b0 != null) {
 					off = b0.length == 0;
@@ -3638,23 +3637,53 @@ public final class ShaderPackRuntime implements ShaderPackBackend {
 				}
 			}
 			Target t0 = len > 0 && db[0] >= 0 && db[0] < ShaderPack.MAX_COLOR_TARGETS ? this.targets[db[0]] : null;
-			if (!off && f != null && (t0 == null || t0.format.intKind == 0)) {
+			if (!off && f != null && this.canBlendTarget(t0)) {
 				GlStateManager._enableBlend(0);
 				GlStateManager._blendFuncSeparate(f[0], f[1], f[2], f[3]);
+			} else {
+				GlStateManager._disableBlend(0);
 			}
 			return;
 		}
-		for (int i = 0; i < len; i++) {
+		// Keep GlStateManager.BLEND synced with attachment 0 so non-indexed callers and vanilla passthrough draws
+		// never see a stale cache after per-buffer overrides.
+		int[] f0 = null;
+		if (len > 0 && db[0] >= 0 && db[0] < ShaderPack.MAX_COLOR_TARGETS) {
+			int col0 = db[0];
+			if (this.canBlendTarget(this.targets[col0])) {
+				f0 = base;
+				if (anyOverride) {
+					int[] ov0 = p.perBufferBlendByIdx[col0];
+					if (ov0 != null) {
+						f0 = ov0.length == 0 ? null : ov0;
+					}
+				}
+			}
+		}
+		if (f0 != null) {
+			GlStateManager._enableBlend(0);
+			GlStateManager._blendFuncSeparate(f0[0], f0[1], f0[2], f0[3]);
+			if (this.indexedBlendFuncDirty) {
+				GlApi.glBlendFuncSeparate(f0[0], f0[1], f0[2], f0[3]);
+				this.indexedBlendFuncDirty = false;
+			}
+		} else {
+			GlStateManager._disableBlend(0);
+		}
+		boolean needPerBufFunc = anyOverride || this.indexedBlendFuncDirty || f0 == null;
+		for (int i = 1; i < len; i++) {
 			int colIdx = db[i];
 			if (colIdx < 0 || colIdx >= ShaderPack.MAX_COLOR_TARGETS) {
+				GlStateManager._disableBlend(i);
 				continue;
 			}
 			Target t = this.targets[colIdx];
-			if (t != null && t.format.intKind != 0) {
-				continue; // WebGL2 disallows blending on integer render targets
+			if (!this.canBlendTarget(t)) {
+				GlStateManager._disableBlend(i);
+				continue; // WebGL2 disallows blending on integer or non-blendable float render targets
 			}
 			int[] f = base;
-			if (p.perBufferBlendByIdx != null) {
+			if (anyOverride) {
 				int[] ov = p.perBufferBlendByIdx[colIdx];
 				if (ov != null) {
 					f = ov.length == 0 ? null : ov;
@@ -3662,8 +3691,16 @@ public final class ShaderPackRuntime implements ShaderPackBackend {
 			}
 			if (f != null) {
 				GlStateManager._enableBlend(i);
-				GlApi.glBlendFuncSeparateiARB(i, f[0], f[1], f[2], f[3]);
+				if (needPerBufFunc && (f0 == null || f[0] != f0[0] || f[1] != f0[1] || f[2] != f0[2] || f[3] != f0[3])) {
+					GlApi.glBlendFuncSeparateiARB(i, f[0], f[1], f[2], f[3]);
+					this.indexedBlendFuncDirty = true;
+				}
+			} else {
+				GlStateManager._disableBlend(i);
 			}
+		}
+		for (int i = Math.max(1, len); i < this.maxDrawBuffers; i++) {
+			GlStateManager._disableBlend(i);
 		}
 	}
 
@@ -4478,8 +4515,9 @@ public final class ShaderPackRuntime implements ShaderPackBackend {
 			boolean celestial = loc.contains("celestial");
 			float alphaRef = classifyAlphaTestRef(loc, vsPath);
 			boolean keepVanillaSampler = !vsPath.equals("core/block");
+			boolean useDynTextureMat = usesDynTextureMatrix(rp, vsPath, loc);
 			int[] defaultBlend = extractPipelineBlend(f);
-			this.worldPipelineBindings.put(be, new WorldPipelineBinding(f, group, stage, celestial, alphaRef, keepVanillaSampler, layout, defaultBlend));
+			this.worldPipelineBindings.put(be, new WorldPipelineBinding(f, group, stage, celestial, alphaRef, keepVanillaSampler, useDynTextureMat, layout, defaultBlend));
 			covered++;
 		}
 		if (covered > 0) {
@@ -4550,6 +4588,7 @@ public final class ShaderPackRuntime implements ShaderPackBackend {
 		int stage = ShaderUniforms.STAGE_NONE;
 		float alphaRef = 0.0F;
 		boolean keepVanillaSampler = false;
+		boolean useDynTextureMat = false;
 		int[] defaultBlend = null;
 
 		boolean opaqueTerrain = false;
@@ -4596,6 +4635,7 @@ public final class ShaderPackRuntime implements ShaderPackBackend {
 					}
 					alphaRef = binding.alphaTestRef;
 					keepVanillaSampler = binding.keepVanillaSampler;
+					useDynTextureMat = binding.useDynTextureMat;
 					if (want != null && (stage == ShaderUniforms.STAGE_SKY || stage == ShaderUniforms.STAGE_SUNSET)) {
 						this.skyBasicRanThisFrame = true;
 					}
@@ -4666,22 +4706,13 @@ public final class ShaderPackRuntime implements ShaderPackBackend {
 				}
 				this.attach(want, this.scratchColors, count, this.worldMainDepth);
 				GlStateManager._colorMaskAll(true, true, true, true);
-				if (want.hasCustomBlend) {
-					this.applyBlend(want, defaultBlend);
-				} else if (this.hasIndexedBlend) {
-					// Ensure integer attachments do not inherit an enabled blend flag
-					for (int i = 0; i < dbLen && i < this.maxDrawBuffers; i++) {
-						int idx = want.drawBuffers[i];
-						if (idx >= 0 && idx < ShaderPack.MAX_COLOR_TARGETS && this.targets[idx] != null && this.targets[idx].format.intKind != 0) {
-							GlStateManager._disableBlend(i);
-						}
-					}
-				}
+				this.applyBlend(want, defaultBlend);
 			}
 			this.worldUniforms.setRenderStage(stage);
 			if (!want.hasCustomAlphaTest) {
 				this.worldUniforms.setAlphaTestRef(alphaRef);
 			}
+			this.worldUniforms.setUseDynTextureMat(useDynTextureMat);
 			this.useWorldProgram(run, keepVanillaSampler);
 			if (afterDepthPass) {
 				// Depth is already final: shade only the fragment the pre-pass kept. The next

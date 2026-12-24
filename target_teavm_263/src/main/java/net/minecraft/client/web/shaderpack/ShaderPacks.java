@@ -1119,7 +1119,7 @@ public final class ShaderPacks {
 	public static boolean shaderCacheEnabled = true;
 	private static final String SHADER_CACHE_DB = "minecraft-web-shader-cache";
 	private static final int SHADER_CACHE_DB_VERSION = 1;
-	private static final String TRANSLATOR_SCHEMA_VERSION = "mw-sp-v9";
+	private static final String TRANSLATOR_SCHEMA_VERSION = "mw-sp-v10";
 	private static final int SHADER_CACHE_MAGIC = 0x4D575343;
 	private static final int SHADER_CACHE_FORMAT = 2;
 	private static final int RAM_CACHE_MAX_ENTRIES = 3;
