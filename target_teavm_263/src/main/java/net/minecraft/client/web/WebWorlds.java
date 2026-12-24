@@ -39,7 +39,17 @@ public final class WebWorlds {
 
 	private static final String LOCK = "session.lock";
 
+	/** Optional hook registered at boot to purge persisted LOD cache when a world is deleted or recreated. */
+	public static java.util.function.Consumer<String> onWorldLodPurgeHook;
+
 	private WebWorlds() {
+	}
+
+	private static void purgeWorldLod(final String levelId) {
+		java.util.function.Consumer<String> hook = onWorldLodPurgeHook;
+		if (hook != null && levelId != null && !levelId.isEmpty()) {
+			hook.accept(levelId);
+		}
 	}
 
 	public static void install() {
@@ -76,6 +86,7 @@ public final class WebWorlds {
 			return draft.isModded() ? Component.literal(draft.tooltipText()) : null;
 		};
 		CreateWorldScreen.onWorldCreatingHook = (screen, worldFolder) -> {
+			purgeWorldLod(worldFolder);
 			WorldModProfile draft = draftProfileOf(screen);
 			WorldModProfile.saveForWorld(worldFolder, draft);
 			// In split worker mode, WebWorkerLifecycle.requestOpen activates the profile after verifying
@@ -118,7 +129,10 @@ public final class WebWorlds {
 				WorldModProfile.setActiveWorldProfile(levelId);
 			}
 		};
-		WorldSelectionList.onWorldDeletedHook = WorldModProfile::deleteForWorld;
+		WorldSelectionList.onWorldDeletedHook = levelId -> {
+			WorldModProfile.deleteForWorld(levelId);
+			purgeWorldLod(levelId);
+		};
 	}
 
 	private static void restoreClientModsIfAtMenu() {
@@ -259,6 +273,7 @@ public final class WebWorlds {
 		String folder = freeFolder(folderName(filename, root), WebWorlds::exists);
 		// Clear any orphaned page-realm config tombstone for this newly allocated folder name.
 		WorldModProfile.deleteConfigOnly(folder);
+		purgeWorldLod(folder);
 		int written = 0;
 		long bytes = 0;
 		try {
@@ -582,6 +597,7 @@ public final class WebWorlds {
 		}
 		deleteTree(SAVES + "/" + levelId);
 		WorldModProfile.deleteForWorld(levelId);
+		purgeWorldLod(levelId);
 		WebSaves.flush();
 		return levelDat(levelId) == null;
 	}

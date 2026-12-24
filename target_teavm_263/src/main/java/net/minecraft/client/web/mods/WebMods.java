@@ -594,6 +594,7 @@ public final class WebMods {
 			WebLodEngine.syncFromVanillaRenderDistance(totalRd, effectiveRd);
 		};
 		net.minecraft.client.web.WebWorkerLodBridge.install();
+		net.minecraft.client.web.WebWorlds.onWorldLodPurgeHook = WebLodEngine::onSingleplayerWorldDeleted;
 		WebModsWorldBridge.install();
 		WebMods3DBridge.install();
 		WebModsClientApiV2.install();

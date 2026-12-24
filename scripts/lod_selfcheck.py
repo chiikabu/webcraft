@@ -182,10 +182,15 @@ LOD_TEST_JAVA = r"""
 package net.minecraft.client.web.lod;
 
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import java.io.IOException;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import net.minecraft.world.level.ChunkPos;
 
 public final class LodSelfCheckRunner {
@@ -467,12 +472,16 @@ public final class LodSelfCheckRunner {
 	private static void test5WorldAndDimensionKeyIsolation() throws Exception {
 		String w1 = WebLodEngine.resolveWorldKeyParts("Survival 1", null, null, null, null);
 		String w2 = WebLodEngine.resolveWorldKeyParts("Creative 2", null, null, null, null);
+		String wDup1 = WebLodEngine.resolveWorldKeyParts("New World", "New World", null, null, null);
+		String wDup2 = WebLodEngine.resolveWorldKeyParts("New World", "New World (1)", null, null, null);
 		String wWorker = WebLodEngine.resolveWorldKeyParts(null, "world_uuid_42", "Fallback", null, null);
 		String wMp = WebLodEngine.resolveWorldKeyParts(null, null, null, "play.example.org:25565", "Example");
 		String wP2p1 = WebLodEngine.resolveWorldKeyParts(null, null, null, "p2p://ABCD-1111", "Friends SMP");
 		String wP2p2 = WebLodEngine.resolveWorldKeyParts(null, null, null, "p2p://WXYZ-9999", "Friends SMP");
 
 		check(!w1.equals(w2), "Different SP worlds must have distinct keys");
+		check("sp_New World".equals(wDup1) && "sp_New World (1)".equals(wDup2) && !wDup1.equals(wDup2),
+			"Unique folder ID must beat duplicate SP display name: " + wDup1 + " vs " + wDup2);
 		check("sp_world_uuid_42".equals(wWorker), "Worker world ID must resolve stably: " + wWorker);
 		check("mp_play.example.org:25565".equals(wMp), "MP IP must resolve stably: " + wMp);
 		check(wP2p1.equals(wP2p2) && wP2p1.contains("Friends SMP"),
@@ -766,6 +775,221 @@ public final class LodSelfCheckRunner {
 		pass("test8_tall_tree_trunk_depth", "jungle split=24 blocks (0 stone on 20-block tree), oak split=10 blocks");
 	}
 
+	private static final class InMemoryStorageBackend implements WebLodStorage.StorageBackend {
+		final Map<String, byte[]> files = new HashMap<>();
+		final Map<String, Long> mtimes = new HashMap<>();
+		long clock = 1000L;
+		int flushCount = 0;
+
+		private static String norm(final String path) {
+			if (path == null) return "";
+			String s = path;
+			while (s.length() > 1 && s.endsWith("/")) {
+				s = s.substring(0, s.length() - 1);
+			}
+			return s;
+		}
+
+		@Override
+		public boolean isDirectory(final String path) {
+			String p = norm(path) + "/";
+			for (String k : files.keySet()) {
+				if (k.startsWith(p)) return true;
+			}
+			return false;
+		}
+
+		@Override
+		public boolean isFile(final String path) {
+			return files.containsKey(norm(path));
+		}
+
+		@Override
+		public String[] listFiles(final String dir) {
+			String prefix = norm(dir) + "/";
+			Set<String> children = new HashSet<>();
+			for (String k : files.keySet()) {
+				if (k.startsWith(prefix)) {
+					String rest = k.substring(prefix.length());
+					int slash = rest.indexOf('/');
+					children.add(slash >= 0 ? rest.substring(0, slash) : rest);
+				}
+			}
+			return children.isEmpty() ? new String[0] : children.toArray(new String[0]);
+		}
+
+		@Override
+		public byte[] readFile(final String path) {
+			return files.get(norm(path));
+		}
+
+		@Override
+		public void writeFile(final String path, final byte[] bytes) throws IOException {
+			String p = norm(path);
+			files.put(p, Arrays.copyOf(bytes, bytes.length));
+			mtimes.put(p, ++clock);
+		}
+
+		@Override
+		public long lastModified(final String path) {
+			Long t = mtimes.get(norm(path));
+			return t != null ? t.longValue() : 0L;
+		}
+
+		@Override
+		public boolean deleteFile(final String path) {
+			String p = norm(path);
+			mtimes.remove(p);
+			return files.remove(p) != null;
+		}
+
+		@Override
+		public void trimFiles(final String dir, final int maxFiles) {
+			String prefix = norm(dir) + "/";
+			List<String> direct = new ArrayList<>();
+			for (String k : files.keySet()) {
+				if (k.startsWith(prefix) && k.indexOf('/', prefix.length()) < 0) {
+					direct.add(k);
+				}
+			}
+			direct.sort((a, b) -> Long.compare(lastModified(b), lastModified(a)));
+			for (int i = Math.max(0, maxFiles); i < direct.size(); i++) {
+				deleteFile(direct.get(i));
+			}
+		}
+
+		@Override
+		public void flush() {
+			flushCount++;
+		}
+	}
+
+	private static void test11PastWorldIsolationAndSeedFingerprints() throws Exception {
+		InMemoryStorageBackend fs = new InMemoryStorageBackend();
+		WebLodStorage.testBackend = fs;
+		try {
+			WebLodStorage storage = new WebLodStorage();
+			long seedA = 0x1111222233334444L;
+			long seedB = 0xAAAABBBBCCCCDDDDL;
+
+			// 1. SP World A ("New World", seed A): save a real chunk at (1,1) y=88
+			Long2ObjectOpenHashMap<WebLodChunkData> cacheA = new Long2ObjectOpenHashMap<>();
+			storage.openWorld("sp_New World", "minecraft:overworld", true, seedA);
+			cacheA.put(ChunkPos.pack(1, 1), makeRealFlatChunk(1, 1, (short) 88, WebLodMaterials.MAT_BRICKS, 0x993322, WebLodChunkData.EMPTY_Y));
+			storage.markChunkDirty(1, 1);
+			storage.closeWorld(cacheA);
+			check(fs.isFile("/config/weblod/sp_New_World/minecraft_overworld/r.0.0.wlod"),
+				"SP World A region file must persist");
+			check(fs.isFile("/config/weblod/sp_New_World/meta.minecraft_overworld.wlm"),
+				"SP World A metadata fingerprint must persist outside activeDir");
+
+			// 2. Reload SAME SP World A (same name, same seed A) -> cached chunk MUST survive!
+			Long2ObjectOpenHashMap<WebLodChunkData> reloadA = new Long2ObjectOpenHashMap<>();
+			storage.openWorld("sp_New World", "minecraft:overworld", true, seedA);
+			check(storage.getKnownDiskRegionCount() == 1, "Reloading same world+seed must find 1 region");
+			int restoredA = storage.tickFrame(1, 1, 64, reloadA, 10, false, true, false, null);
+			check(restoredA == 1 && reloadA.get(ChunkPos.pack(1, 1)).solidY[0] == 88,
+				"Same world+seed reload must restore cached chunk y=88");
+			storage.closeWorld(reloadA);
+
+			// 3. New SP World B with SAME name ("New World") but DIFFERENT seed B -> stale .wlod MUST be purged!
+			int flushesBefore = fs.flushCount;
+			storage.openWorld("sp_New World", "minecraft:overworld", true, seedB);
+			check(storage.getKnownDiskRegionCount() == 0,
+				"Same-name SP world with different seed must discard stale regions");
+			check(!fs.isFile("/config/weblod/sp_New_World/minecraft_overworld/r.0.0.wlod"),
+				"Stale .wlod file from past world must be deleted on seed mismatch");
+			check(fs.flushCount > flushesBefore, "Purge on seed mismatch must trigger flush");
+			Long2ObjectOpenHashMap<WebLodChunkData> cacheB = new Long2ObjectOpenHashMap<>();
+			// Even with a procedural seedgen chunk at (1,1), tickFrame must NEVER overwrite it with World A!
+			WebLodChunkData procB = makeRealFlatChunk(1, 1, (short) 64, WebLodMaterials.MAT_GRASS, 0x55AA44, WebLodChunkData.EMPTY_Y);
+			procB.isProcedural = true;
+			cacheB.put(ChunkPos.pack(1, 1), procB);
+			int restoredB = storage.tickFrame(1, 1, 64, cacheB, 20, false, true, false, null);
+			check(restoredB == 0 && cacheB.get(ChunkPos.pack(1, 1)).isProcedural && cacheB.get(ChunkPos.pack(1, 1)).solidY[0] == 64,
+				"Past world disk data must never overwrite new world procedural seedgen");
+			storage.closeWorld(cacheB);
+
+			// 4. Legacy pre-fix SP cache (has .wlod file but NO meta file) -> purged once when opening with seed!
+			fs.writeFile("/config/weblod/sp_Legacy_World/minecraft_overworld/r.0.0.wlod", new byte[]{1, 2, 3, 4, 5, 6, 7, 8});
+			storage.openWorld("sp_Legacy World", "minecraft:overworld", true, seedA);
+			check(storage.getKnownDiskRegionCount() == 0 && !fs.isFile("/config/weblod/sp_Legacy_World/minecraft_overworld/r.0.0.wlod"),
+				"Unverified legacy SP .wlod cache without meta must be purged");
+			storage.closeWorld(new Long2ObjectOpenHashMap<>());
+
+			// 5. Explicit SP world deletion purges ALL dimensions even if recreated with the EXACT SAME name & seed!
+			storage.openWorld("sp_SameSeed", "minecraft:overworld", true, seedA);
+			Long2ObjectOpenHashMap<WebLodChunkData> ssOver = new Long2ObjectOpenHashMap<>();
+			ssOver.put(ChunkPos.pack(0, 0), makeRealFlatChunk(0, 0, (short) 77, WebLodMaterials.MAT_STONE, 0x777777, WebLodChunkData.EMPTY_Y));
+			storage.markChunkDirty(0, 0);
+			storage.closeWorld(ssOver);
+			storage.openWorld("sp_SameSeed", "minecraft:the_nether", true, seedA);
+			Long2ObjectOpenHashMap<WebLodChunkData> ssNether = new Long2ObjectOpenHashMap<>();
+			ssNether.put(ChunkPos.pack(0, 0), makeRealFlatChunk(0, 0, (short) 50, WebLodMaterials.MAT_NETHERRACK, 0x662222, WebLodChunkData.EMPTY_Y));
+			storage.markChunkDirty(0, 0);
+			storage.closeWorld(ssNether);
+
+			check(WebLodEngine.onSingleplayerWorldDeleted("SameSeed"), "Deleting SP world must remove stored LOD files");
+			storage.openWorld("sp_SameSeed", "minecraft:overworld", true, seedA);
+			check(storage.getKnownDiskRegionCount() == 0, "Recreated same-name+same-seed Overworld must start clean");
+			storage.openWorld("sp_SameSeed", "minecraft:the_nether", true, seedA);
+			check(storage.getKnownDiskRegionCount() == 0, "Recreated same-name+same-seed Nether must start clean");
+			storage.closeWorld(new Long2ObjectOpenHashMap<>());
+
+			// 6. MP / Proxy multi-world isolation (Hub <-> Survival share mpIp & overworld, distinct seeds) + bucket cap
+			fs.writeFile("/config/weblod/mp_proxy.example.net/minecraft_overworld/r.0.0.wlod", new byte[]{1, 2, 3, 4, 5, 6, 7, 8});
+			long hubSeed = 0x0000000000000101L;
+			long survSeed = 0x0000000000000202L;
+			storage.openWorld("mp_proxy.example.net", "minecraft:overworld", true, hubSeed);
+			check(!fs.isFile("/config/weblod/mp_proxy.example.net/minecraft_overworld/r.0.0.wlod"),
+				"Legacy un-fingerprinted MP dir must be purged");
+			Long2ObjectOpenHashMap<WebLodChunkData> hubCache = new Long2ObjectOpenHashMap<>();
+			hubCache.put(ChunkPos.pack(0, 0), makeRealFlatChunk(0, 0, (short) 100, WebLodMaterials.MAT_STONE_BRICKS, 0xEEEEEE, WebLodChunkData.EMPTY_Y));
+			storage.markChunkDirty(0, 0);
+			storage.closeWorld(hubCache);
+
+			storage.openWorld("mp_proxy.example.net", "minecraft:overworld", true, survSeed);
+			check(storage.getKnownDiskRegionCount() == 0, "Proxy subserver with different seed must see 0 Hub regions");
+			Long2ObjectOpenHashMap<WebLodChunkData> survCache = new Long2ObjectOpenHashMap<>();
+			survCache.put(ChunkPos.pack(0, 0), makeRealFlatChunk(0, 0, (short) 64, WebLodMaterials.MAT_GRASS, 0x55AA44, WebLodChunkData.EMPTY_Y));
+			storage.markChunkDirty(0, 0);
+			storage.closeWorld(survCache);
+
+			// Return to Hub -> Hub LODs still cached intact!
+			storage.openWorld("mp_proxy.example.net", "minecraft:overworld", true, hubSeed);
+			check(storage.getKnownDiskRegionCount() == 1, "Returning to Hub seed must preserve Hub LODs");
+			Long2ObjectOpenHashMap<WebLodChunkData> hubReload = new Long2ObjectOpenHashMap<>();
+			int hubRestored = storage.tickFrame(0, 0, 64, hubReload, 30, false, true, false, null);
+			check(hubRestored == 1 && hubReload.get(ChunkPos.pack(0, 0)).solidY[0] == 100,
+				"Hub reload must restore Hub chunk y=100 (not Survival y=64)");
+			storage.closeWorld(hubReload);
+
+			// Open 4 more random minigame seeds -> bucket count capped at MAX_MP_SEED_BUCKETS (4)
+			for (long s = 3L; s <= 6L; s++) {
+				storage.openWorld("mp_proxy.example.net", "minecraft:overworld", true, s);
+				Long2ObjectOpenHashMap<WebLodChunkData> tmp = new Long2ObjectOpenHashMap<>();
+				tmp.put(ChunkPos.pack(0, 0), makeRealFlatChunk(0, 0, (short) (60 + s), WebLodMaterials.MAT_STONE, 0x808080, WebLodChunkData.EMPTY_Y));
+				storage.markChunkDirty(0, 0);
+				storage.closeWorld(tmp);
+			}
+			String[] buckets = fs.listFiles("/config/weblod/mp_proxy.example.net");
+			check(buckets.length <= WebLodStorage.MAX_MP_SEED_BUCKETS,
+				"MP seed buckets must stay bounded <= " + WebLodStorage.MAX_MP_SEED_BUCKETS + ", got " + buckets.length);
+
+			// 7. World leave RAM reset (zero RAM leak across worlds)
+			WebLodEngine.setEnabled(true);
+			Long2ObjectOpenHashMap<WebLodChunkData> liveCache = WebLodEngine.getChunkCacheForTest();
+			liveCache.put(ChunkPos.pack(9, 9), makeRealFlatChunk(9, 9, (short) 70, WebLodMaterials.MAT_GRASS, 0x55AA44, WebLodChunkData.EMPTY_Y));
+			check(liveCache.size() >= 1, "Pre-leave cache must contain test chunk");
+			WebLodEngine.onWorldLeave();
+			check(WebLodEngine.getChunkCacheForTest().isEmpty(), "onWorldLeave must clear chunkCache completely (0 RAM leak)");
+		} finally {
+			WebLodStorage.testBackend = null;
+		}
+		pass("test11_past_world_isolation_and_seed_fingerprints",
+			"SP seed mismatch purge, same-seed reload, legacy purge, delete purge, MP proxy buckets<=4, 0 RAM leak");
+	}
+
 	public static void main(final String[] args) throws Exception {
 		System.out.println("=== Part B1: Live JDK 25 WebLodEngine / Storage / ChunkData / Mesher Tests ===");
 		test1DefaultVisitedOnlyAndLegacyMigration();
@@ -776,7 +1000,8 @@ public final class LodSelfCheckRunner {
 		test6ZeroFakeTreesInAllBilinearPaths();
 		test7MultiSpanWaferSuppressionAndRealArchPreservation();
 		test8TallTreeTrunkDepthInMesher();
-		System.out.println("LOD_ENGINE_SELFCHECK_PASS (" + passed + "/8)");
+		test11PastWorldIsolationAndSeedFingerprints();
+		System.out.println("LOD_ENGINE_SELFCHECK_PASS (" + passed + "/9)");
 	}
 }
 """
@@ -881,11 +1106,44 @@ public final class LodSamplerSelfCheckRunner {
 			"5x5 & 3x3 needles clamped, real peaks preserved, 100% boundary corners invariant");
 	}
 
+	private static void test12BridgeDropsStaleWorldBatches() {
+		net.minecraft.client.web.lod.WebLodEngine.setEnabled(true);
+		net.minecraft.client.web.lod.WebLodEngine.setProceduralGenEnabled(true);
+		WebWorkerLodBridge.attachClient(msg -> {});
+		try {
+			WebWorkerLodBridge.sendRequest(true, 10, "minecraft:overworld", 0, 0, 8, 64, false);
+			byte[] batch10 = new byte[12];
+			batch10[0] = WebWorkerLodBridge.OP_BATCH;
+			WebWorkerLodBridge.writeInt(batch10, 1, 10);
+			WebWorkerLodBridge.receiveOnClient(batch10);
+			check(WebWorkerLodBridge.pendingBatchCount() == 1, "Matching active epoch batch must enqueue");
+
+			// World leave disables bridge -> queued batches cleared & late in-flight packets dropped
+			WebWorkerLodBridge.sendRequest(false, 11, "", 0, 0, 0, 64, false);
+			check(WebWorkerLodBridge.pendingBatchCount() == 0, "Disable must clear pending batches");
+			WebWorkerLodBridge.receiveOnClient(batch10);
+			check(WebWorkerLodBridge.pendingBatchCount() == 0,
+				"Late in-flight OP_BATCH arriving while bridge disabled must be dropped");
+
+			// New world starts at epoch 12 -> stale epoch 10 batch must be dropped
+			WebWorkerLodBridge.sendRequest(true, 12, "minecraft:overworld", 0, 0, 8, 64, false);
+			WebWorkerLodBridge.receiveOnClient(batch10);
+			check(WebWorkerLodBridge.pendingBatchCount() == 0,
+				"Stale previous-world epoch batch must be dropped in new world");
+		} finally {
+			WebWorkerLodBridge.sendRequest(false, 13, "", 0, 0, 0, 64, false);
+			WebWorkerLodBridge.attachClient(null);
+			net.minecraft.client.web.lod.WebLodEngine.setProceduralGenEnabled(false);
+		}
+		pass("test12_bridge_drops_stale_world_batches", "inactive & wrong-epoch worker batches dropped cleanly");
+	}
+
 	public static void main(final String[] args) {
-		System.out.println("=== Part B2: Live JDK 25 WebWorkerLodSampler Tests ===");
+		System.out.println("=== Part B2: Live JDK 25 WebWorkerLodSampler & Bridge Tests ===");
 		test9LowerMedian4SpireAndPitRejection();
 		test10InteriorCornerClampSeamInvariance();
-		System.out.println("LOD_SAMPLER_SELFCHECK_PASS (" + passed + "/2)");
+		test12BridgeDropsStaleWorldBatches();
+		System.out.println("LOD_SAMPLER_SELFCHECK_PASS (" + passed + "/3)");
 	}
 }
 """
@@ -938,7 +1196,7 @@ def run_live_jdk_tests() -> None:
 def main() -> int:
     run_static_checks()
     run_live_jdk_tests()
-    print("\nLOD_SELFCHECK_PASS (6 static checks + 10 live JDK 25 runtime tests)")
+    print("\nLOD_SELFCHECK_PASS (6 static checks + 12 live JDK 25 runtime tests)")
     return 0
 
 

@@ -2802,7 +2802,7 @@
         {
           "path": "port263/java/net/minecraft/world/level/biome/BiomeManager.java",
           "edits": "port263/net/minecraft/world/level/biome/BiomeManager.json",
-          "sha256": "a805777b4806e363a8f9e11f355e414d8ef3a02e8e9ba41bc3c5f4107d7f18f0"
+          "sha256": "75b11fb5ea0be229bc7cadbf368c6dabdb8b8e70f072879ce9b35d69d41a30cb"
         }
       ]
     },

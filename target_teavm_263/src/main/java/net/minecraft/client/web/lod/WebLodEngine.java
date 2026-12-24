@@ -7,6 +7,7 @@ import it.unimi.dsi.fastutil.longs.LongArrayFIFOQueue;
 import it.unimi.dsi.fastutil.longs.LongIterator;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.function.Predicate;
 import net.minecraft.client.Camera;
@@ -30,6 +31,7 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -42,6 +44,7 @@ import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.level.material.FogType;
 import net.minecraft.world.level.material.MapColor;
+import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4fc;
 import org.jspecify.annotations.Nullable;
@@ -966,10 +969,23 @@ public final class WebLodEngine {
 			activeLevel = null;
 			activeSessionKey = "";
 			activeDimKey = "";
+			sessionEpoch++;
+			WebWorkerLodBridge.clearPendingBatches();
 			pushProceduralDisable();
 			return;
 		}
 		shutdownSession(true);
+	}
+
+	/**
+	 * Deletes persisted LOD storage for a deleted or newly created singleplayer world folder so
+	 * recreating a world with the same name (even with the same seed) never displays past-world LODs.
+	 */
+	public static boolean onSingleplayerWorldDeleted(final @Nullable String levelId) {
+		if (levelId == null || levelId.isEmpty()) {
+			return false;
+		}
+		return WebLodStorage.deleteWorldStorage("sp_" + levelId);
 	}
 
 	public static void onChunkLoad(final int cx, final int cz) {
@@ -1729,6 +1745,7 @@ public final class WebLodEngine {
 		activeLevel = null;
 		activeSessionKey = "";
 		activeDimKey = "";
+		sessionEpoch++;
 		lastCamChunkX = Integer.MIN_VALUE;
 		lastCamChunkZ = Integer.MIN_VALUE;
 		lastFullRefreshCamX = Integer.MIN_VALUE;
@@ -1746,14 +1763,36 @@ public final class WebLodEngine {
 		pushProceduralDisable();
 	}
 
+	private static String buildSessionKey(
+		final String worldKey,
+		final String dimKey,
+		final boolean hasSeed,
+		final long seedFingerprint
+	) {
+		if (hasSeed) {
+			return worldKey + "|" + dimKey + "|" + Long.toHexString(seedFingerprint);
+		}
+		return worldKey + "|" + dimKey;
+	}
+
 	private static void syncWorldSession(final ClientLevel level) {
 		String worldKey = resolveWorldKey(Minecraft.getInstance());
 		String dimKey = resolveDimensionKey(level);
-		String sessionKey = worldKey + "|" + dimKey;
+		boolean hasSeed = false;
+		long seedFingerprint = 0L;
+		try {
+			BiomeManager bm = level.getBiomeManager();
+			if (bm != null) {
+				seedFingerprint = bm.web263BiomeZoomSeed();
+				hasSeed = true;
+			}
+		} catch (Throwable ignored) {
+		}
+		String sessionKey = buildSessionKey(worldKey, dimKey, hasSeed, seedFingerprint);
 		if (level == activeLevel && sessionKey.equals(activeSessionKey)) {
 			return;
 		}
-		if (!activeSessionKey.isEmpty()) {
+		if (!activeSessionKey.isEmpty() || activeLevel != null) {
 			// Flush & clear previous world/dimension before opening the new one
 			if (storage != null && chunkCache != null) {
 				storage.closeWorld(chunkCache);
@@ -1798,7 +1837,11 @@ public final class WebLodEngine {
 			if (lightRecaptureSet != null) {
 				lightRecaptureSet.clear();
 			}
+			if (renderer != null) {
+				renderer.clearPreparedFrame();
+			}
 			WebWorkerLodBridge.clearPendingBatches();
+			pushProceduralDisable();
 		}
 		activeLevel = level;
 		blockChangeHookInstalled = true;
@@ -1820,7 +1863,7 @@ public final class WebLodEngine {
 		emergencyUnloadCapturesThisFrame = 0;
 		emergencyUnloadNanosThisFrame = 0L;
 		resetLoadedChunkScan();
-		storage.openWorld(worldKey, dimKey);
+		storage.openWorld(worldKey, dimKey, hasSeed, seedFingerprint);
 	}
 
 	private static void resetLoadedChunkScan() {
@@ -3773,11 +3816,12 @@ public final class WebLodEngine {
 		final @Nullable String mpIp,
 		final @Nullable String mpName
 	) {
-		if (spLevelName != null && !spLevelName.isEmpty()) {
-			return "sp_" + spLevelName;
-		}
+		// Prefer unique world folder ID (workerId / storage levelId) over non-unique display name
 		if (workerId != null && !workerId.isEmpty()) {
 			return "sp_" + workerId;
+		}
+		if (spLevelName != null && !spLevelName.isEmpty()) {
+			return "sp_" + spLevelName;
 		}
 		if (workerName != null && !workerName.isEmpty()) {
 			return "sp_" + workerName;
@@ -3803,18 +3847,30 @@ public final class WebLodEngine {
 			return "world";
 		}
 		String spName = null;
-		try {
-			if (mc.getSingleplayerServer() != null && mc.getSingleplayerServer().getWorldData() != null) {
-				spName = mc.getSingleplayerServer().getWorldData().getLevelName();
-			}
-		} catch (Throwable ignored) {
-		}
 		String workerId = null;
 		String workerName = null;
 		try {
 			if (WebWorkerLifecycle.active()) {
 				workerId = WebWorkerLifecycle.currentWorldId();
 				workerName = WebWorkerLifecycle.currentWorldName();
+			}
+		} catch (Throwable ignored) {
+		}
+		try {
+			if (mc.getSingleplayerServer() != null) {
+				if (workerId == null || workerId.isEmpty()) {
+					Path rootPath = mc.getSingleplayerServer().getWorldPath(LevelResource.ROOT);
+					if (rootPath != null) {
+						Path norm = rootPath.normalize();
+						Path fileName = norm.getFileName();
+						if (fileName != null) {
+							workerId = fileName.toString();
+						}
+					}
+				}
+				if (mc.getSingleplayerServer().getWorldData() != null) {
+					spName = mc.getSingleplayerServer().getWorldData().getLevelName();
+				}
 			}
 		} catch (Throwable ignored) {
 		}
@@ -3962,14 +4018,17 @@ public final class WebLodEngine {
 	}
 
 	private static void pushProceduralDisable() {
-		sessionEpoch++;
 		ProceduralRequestHook hook = proceduralRequestHook;
 		if (hook == null) {
+			if (!lastReqSent || lastReqEnabled) {
+				sessionEpoch++;
+			}
 			lastReqSent = false;
 			lastReqEnabled = false;
 			return;
 		}
 		if (!lastReqSent || lastReqEnabled) {
+			sessionEpoch++;
 			lastReqSent = true;
 			lastReqEnabled = false;
 			lastReqEpoch = sessionEpoch;

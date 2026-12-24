@@ -4,7 +4,9 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongIterator;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import net.minecraft.client.web.WebSaves;
 import net.minecraft.world.level.ChunkPos;
 import org.jspecify.annotations.Nullable;
@@ -26,6 +28,10 @@ import org.teavm.runtime.fs.VirtualFileSystemProvider;
 final class WebLodStorage {
 	private static final String ROOT_DIR = "/config/weblod";
 	private static final int MAGIC = 0x574C4F44; // "WLOD"
+	private static final int META_MAGIC = 0x574C4D31; // "WLM1"
+	private static final int META_VERSION = 1;
+	private static final int META_BYTES = 16;
+	static final int MAX_MP_SEED_BUCKETS = 4;
 	static final int FORMAT_VERSION = 7; // v7: multi-span overhangs (MipSpans, up to 6 spans/col) + MAT_SNOWY_STONE
 	private static final int MAX_EXTRA_SPANS = 256 * WebLodChunkData.MAX_EXTRA_SPANS_PER_COL; // 1280
 	private static final int REGION_SHIFT = 4; // 16x16 chunks per storage region
@@ -35,7 +41,27 @@ final class WebLodStorage {
 	static final int SAVE_INTERVAL_FRAMES_DESKTOP = 60;
 	static final int SAVE_INTERVAL_FRAMES_LOW_END = 120;
 
+	interface StorageBackend {
+		boolean isDirectory(String path);
+		boolean isFile(String path);
+		@Nullable String[] listFiles(String dir);
+		@Nullable byte[] readFile(String path);
+		void writeFile(String path, byte[] bytes) throws IOException;
+		long lastModified(String path);
+		boolean deleteFile(String path);
+		void trimFiles(String dir, int maxFiles);
+		void flush();
+	}
+
+	static @Nullable StorageBackend testBackend;
+
 	private String activeDir = "";
+	private String activeWorldRootDir = "";
+	private String activeMetaPath = "";
+	private long activeSeedFingerprint;
+	private boolean activeHasSeed;
+	private boolean activeIsMultiplayer;
+	private boolean activeMetaDirty;
 	private final LongOpenHashSet knownDiskRegions = new LongOpenHashSet(64);
 	private final LongOpenHashSet loadedDiskRegions = new LongOpenHashSet(64);
 	private final LongOpenHashSet dirtyRegions = new LongOpenHashSet(32);
@@ -67,27 +93,86 @@ final class WebLodStorage {
 	}
 
 	void openWorld(final String worldKey, final String dimKey) {
+		openWorld(worldKey, dimKey, false, 0L);
+	}
+
+	void openWorld(
+		final String worldKey,
+		final String dimKey,
+		final boolean hasSeed,
+		final long seedFingerprint
+	) {
 		this.knownDiskRegions.clear();
 		this.loadedDiskRegions.clear();
 		this.dirtyRegions.clear();
 		this.evictedRegions.clear();
 		this.framesSinceSave = 0;
 		this.loadedRegionCount = 0;
+		this.activeDir = "";
+		this.activeWorldRootDir = "";
+		this.activeMetaPath = "";
+		this.activeHasSeed = hasSeed;
+		this.activeSeedFingerprint = seedFingerprint;
+		this.activeIsMultiplayer = false;
+		this.activeMetaDirty = false;
 
 		String cleanWorld = sanitizeKey(worldKey, "world");
 		String cleanDim = sanitizeKey(dimKey, "minecraft_overworld");
-		this.activeDir = ROOT_DIR + "/" + cleanWorld + "/" + cleanDim;
+		String worldRoot = ROOT_DIR + "/" + cleanWorld;
+		this.activeWorldRootDir = worldRoot;
+		boolean isSp = cleanWorld.startsWith("sp_");
+		this.activeIsMultiplayer = !isSp;
 
 		try {
-			VirtualFileSystem vfs = VirtualFileSystemProvider.getInstance();
-			if (vfs == null) {
+			if (hasSeed) {
+				if (isSp) {
+					this.activeDir = worldRoot + "/" + cleanDim;
+					// Stored beside <dimKey>/ so WebSaves.trimFiles(activeDir, maxFiles) never evicts metadata
+					this.activeMetaPath = worldRoot + "/meta." + cleanDim + ".wlm";
+					if (!metaMatches(this.activeMetaPath, seedFingerprint)) {
+						int removed = fsDeleteTree(this.activeDir);
+						if (fsIsFile(this.activeMetaPath) && fsDeleteSingle(this.activeMetaPath)) {
+							removed++;
+						}
+						this.activeMetaDirty = true;
+						if (removed > 0) {
+							fsFlush();
+						}
+						return;
+					}
+				} else {
+					String bucketName = "s_" + toUnsignedHex16(seedFingerprint);
+					String bucketDir = worldRoot + "/" + bucketName;
+					this.activeDir = bucketDir + "/" + cleanDim;
+					this.activeMetaPath = bucketDir + "/world.meta";
+
+					int removed = purgeLegacyMpEntries(worldRoot);
+					if (fsIsDir(bucketDir)) {
+						if (metaMatches(this.activeMetaPath, seedFingerprint)) {
+							writeMetaQuietly(this.activeMetaPath, seedFingerprint);
+						} else {
+							removed += fsDeleteTree(bucketDir);
+							this.activeMetaDirty = true;
+						}
+					} else {
+						this.activeMetaDirty = true;
+					}
+					removed += trimMpSeedBuckets(worldRoot, bucketName);
+					if (removed > 0) {
+						fsFlush();
+					}
+					if (this.activeMetaDirty) {
+						return;
+					}
+				}
+			} else {
+				this.activeDir = worldRoot + "/" + cleanDim;
+			}
+
+			if (!fsIsDir(this.activeDir)) {
 				return;
 			}
-			VirtualFile dir = vfs.getFile(this.activeDir);
-			if (dir == null || !dir.isDirectory()) {
-				return;
-			}
-			String[] names = dir.listFiles();
+			String[] names = fsList(this.activeDir);
 			if (names == null) {
 				return;
 			}
@@ -101,12 +186,38 @@ final class WebLodStorage {
 		}
 	}
 
+	static boolean deleteWorldStorage(final @Nullable String worldKey) {
+		String cleanWorld = sanitizeKey(worldKey, "");
+		if (cleanWorld.isEmpty()) {
+			return false;
+		}
+		try {
+			int removed = fsDeleteTree(ROOT_DIR + "/" + cleanWorld);
+			if (removed > 0) {
+				fsFlush();
+				return true;
+			}
+		} catch (Throwable ignored) {
+		}
+		return false;
+	}
+
+	String getActiveDirForTest() {
+		return this.activeDir;
+	}
+
 	void closeWorld(final Long2ObjectOpenHashMap<WebLodChunkData> chunkCache) {
 		if (!this.activeDir.isEmpty() && !this.dirtyRegions.isEmpty()) {
 			int flushLimit = Math.min(256, Math.max(32, this.dirtyRegions.size()));
 			flushDirtyRegions(chunkCache, flushLimit, true);
 		}
 		this.activeDir = "";
+		this.activeWorldRootDir = "";
+		this.activeMetaPath = "";
+		this.activeHasSeed = false;
+		this.activeSeedFingerprint = 0L;
+		this.activeIsMultiplayer = false;
+		this.activeMetaDirty = false;
 		this.knownDiskRegions.clear();
 		this.loadedDiskRegions.clear();
 		this.dirtyRegions.clear();
@@ -317,7 +428,7 @@ final class WebLodStorage {
 		if (saved > 0) {
 			int maxFiles = lowEnd ? MAX_STORED_REGIONS_LOW_END : MAX_STORED_REGIONS_DESKTOP;
 			try {
-				WebSaves.trimFiles(this.activeDir, maxFiles);
+				fsTrimFiles(this.activeDir, maxFiles);
 				if (this.knownDiskRegions.size() > maxFiles) {
 					refreshKnownDiskRegions();
 				}
@@ -325,7 +436,7 @@ final class WebLodStorage {
 			}
 			if (triggerWebSavesFlush) {
 				try {
-					WebSaves.flush();
+					fsFlush();
 				} catch (Throwable ignored) {
 				}
 			}
@@ -334,15 +445,10 @@ final class WebLodStorage {
 
 	private void refreshKnownDiskRegions() {
 		try {
-			VirtualFileSystem vfs = VirtualFileSystemProvider.getInstance();
-			if (vfs == null || this.activeDir.isEmpty()) {
+			if (this.activeDir.isEmpty() || !fsIsDir(this.activeDir)) {
 				return;
 			}
-			VirtualFile dir = vfs.getFile(this.activeDir);
-			if (dir == null || !dir.isDirectory()) {
-				return;
-			}
-			String[] names = dir.listFiles();
+			String[] names = fsList(this.activeDir);
 			if (names == null) {
 				return;
 			}
@@ -375,7 +481,7 @@ final class WebLodStorage {
 		int rz = ChunkPos.getZ(regionKey);
 		byte[] bytes;
 		try {
-			bytes = WebSaves.readFile(regionPath(rx, rz));
+			bytes = fsRead(regionPath(rx, rz));
 		} catch (Throwable ignored) {
 			return 0;
 		}
@@ -764,7 +870,7 @@ final class WebLodStorage {
 		if (needsDiskMerge) {
 			byte[] existingBytes = null;
 			try {
-				existingBytes = WebSaves.readFile(path);
+				existingBytes = fsRead(path);
 			} catch (Throwable ignored) {
 			}
 			if (wasEvicted) {
@@ -790,12 +896,257 @@ final class WebLodStorage {
 			return false;
 		}
 		try {
-			WebSaves.mkdirs(this.activeDir);
-			WebSaves.writeFile(path, exact);
+			if (this.activeHasSeed && this.activeMetaDirty && !this.activeMetaPath.isEmpty()) {
+				writeMetaFile(this.activeMetaPath, this.activeSeedFingerprint);
+				this.activeMetaDirty = false;
+				if (this.activeIsMultiplayer && !this.activeWorldRootDir.isEmpty()) {
+					trimMpSeedBuckets(this.activeWorldRootDir, "s_" + toUnsignedHex16(this.activeSeedFingerprint));
+				}
+			}
+			fsWrite(path, exact);
 			return true;
 		} catch (IOException ignored) {
 			return false;
 		}
+	}
+
+	private static boolean metaMatches(final String metaPath, final long expectedSeed) {
+		byte[] bytes = fsRead(metaPath);
+		if (bytes == null || bytes.length < META_BYTES) {
+			return false;
+		}
+		int[] pos = new int[]{0};
+		int magic = readInt(bytes, pos);
+		int ver = readInt(bytes, pos);
+		long storedSeed = readLong(bytes, pos);
+		return magic == META_MAGIC && ver == META_VERSION && storedSeed == expectedSeed;
+	}
+
+	private static void writeMetaFile(final String metaPath, final long seedFingerprint) throws IOException {
+		byte[] out = new byte[META_BYTES];
+		putIntBE(out, 0, META_MAGIC);
+		putIntBE(out, 4, META_VERSION);
+		putLongBE(out, 8, seedFingerprint);
+		fsWrite(metaPath, out);
+	}
+
+	private static void writeMetaQuietly(final String metaPath, final long seedFingerprint) {
+		try {
+			writeMetaFile(metaPath, seedFingerprint);
+		} catch (Throwable ignored) {
+		}
+	}
+
+	private static int purgeLegacyMpEntries(final String worldRoot) {
+		if (!fsIsDir(worldRoot)) {
+			return 0;
+		}
+		String[] names = fsList(worldRoot);
+		if (names == null) {
+			return 0;
+		}
+		int removed = 0;
+		for (int i = 0; i < names.length; i++) {
+			String name = names[i];
+			if (name != null && !name.isEmpty() && !name.startsWith("s_")) {
+				removed += fsDeleteTree(worldRoot + "/" + name);
+			}
+		}
+		return removed;
+	}
+
+	private static int trimMpSeedBuckets(final String worldRoot, final String keepBucket) {
+		if (!fsIsDir(worldRoot)) {
+			return 0;
+		}
+		String[] names = fsList(worldRoot);
+		if (names == null) {
+			return 0;
+		}
+		List<String> others = new ArrayList<>();
+		for (int i = 0; i < names.length; i++) {
+			String name = names[i];
+			if (name != null && name.startsWith("s_") && !name.equals(keepBucket) && fsIsDir(worldRoot + "/" + name)) {
+				others.add(name);
+			}
+		}
+		int maxOthers = Math.max(0, MAX_MP_SEED_BUCKETS - 1);
+		if (others.size() <= maxOthers) {
+			return 0;
+		}
+		others.sort((a, b) -> Long.compare(
+			bucketLastModified(worldRoot + "/" + b),
+			bucketLastModified(worldRoot + "/" + a)
+		));
+		int removed = 0;
+		for (int i = maxOthers; i < others.size(); i++) {
+			removed += fsDeleteTree(worldRoot + "/" + others.get(i));
+		}
+		return removed;
+	}
+
+	private static long bucketLastModified(final String bucketDir) {
+		String meta = bucketDir + "/world.meta";
+		if (fsIsFile(meta)) {
+			return fsLastModified(meta);
+		}
+		return fsLastModified(bucketDir);
+	}
+
+	private static void putIntBE(final byte[] dst, final int off, final int v) {
+		dst[off] = (byte) (v >>> 24);
+		dst[off + 1] = (byte) (v >>> 16);
+		dst[off + 2] = (byte) (v >>> 8);
+		dst[off + 3] = (byte) v;
+	}
+
+	private static void putLongBE(final byte[] dst, final int off, final long v) {
+		putIntBE(dst, off, (int) (v >>> 32));
+		putIntBE(dst, off + 4, (int) v);
+	}
+
+	private static long readLong(final byte[] b, final int[] pos) {
+		long hi = readInt(b, pos) & 0xFFFFFFFFL;
+		long lo = readInt(b, pos) & 0xFFFFFFFFL;
+		return (hi << 32) | lo;
+	}
+
+	private static String toUnsignedHex16(final long v) {
+		final char[] hex = "0123456789abcdef".toCharArray();
+		char[] out = new char[16];
+		for (int i = 15; i >= 0; i--) {
+			out[i] = hex[(int) ((v >>> ((15 - i) * 4)) & 0xFL)];
+		}
+		return new String(out);
+	}
+
+	private static boolean fsIsDir(final String path) {
+		StorageBackend tb = testBackend;
+		if (tb != null) {
+			return tb.isDirectory(path);
+		}
+		VirtualFileSystem vfs = VirtualFileSystemProvider.getInstance();
+		if (vfs == null) {
+			return false;
+		}
+		VirtualFile f = vfs.getFile(path);
+		return f != null && f.isDirectory();
+	}
+
+	private static boolean fsIsFile(final String path) {
+		StorageBackend tb = testBackend;
+		if (tb != null) {
+			return tb.isFile(path);
+		}
+		VirtualFileSystem vfs = VirtualFileSystemProvider.getInstance();
+		if (vfs == null) {
+			return false;
+		}
+		VirtualFile f = vfs.getFile(path);
+		return f != null && f.isFile();
+	}
+
+	private static @Nullable String[] fsList(final String dir) {
+		StorageBackend tb = testBackend;
+		if (tb != null) {
+			return tb.listFiles(dir);
+		}
+		VirtualFileSystem vfs = VirtualFileSystemProvider.getInstance();
+		if (vfs == null) {
+			return null;
+		}
+		VirtualFile f = vfs.getFile(dir);
+		return (f != null && f.isDirectory()) ? f.listFiles() : null;
+	}
+
+	private static @Nullable byte[] fsRead(final String path) {
+		StorageBackend tb = testBackend;
+		if (tb != null) {
+			return tb.readFile(path);
+		}
+		try {
+			return WebSaves.readFile(path);
+		} catch (Throwable ignored) {
+			return null;
+		}
+	}
+
+	private static void fsWrite(final String path, final byte[] bytes) throws IOException {
+		StorageBackend tb = testBackend;
+		if (tb != null) {
+			tb.writeFile(path, bytes);
+			return;
+		}
+		int slash = path.lastIndexOf('/');
+		if (slash > 0) {
+			WebSaves.mkdirs(path.substring(0, slash));
+		}
+		WebSaves.writeFile(path, bytes);
+	}
+
+	private static long fsLastModified(final String path) {
+		StorageBackend tb = testBackend;
+		if (tb != null) {
+			return tb.lastModified(path);
+		}
+		VirtualFileSystem vfs = VirtualFileSystemProvider.getInstance();
+		if (vfs == null) {
+			return 0L;
+		}
+		VirtualFile f = vfs.getFile(path);
+		return f != null ? f.lastModified() : 0L;
+	}
+
+	private static boolean fsDeleteSingle(final String path) {
+		StorageBackend tb = testBackend;
+		if (tb != null) {
+			return tb.deleteFile(path);
+		}
+		VirtualFileSystem vfs = VirtualFileSystemProvider.getInstance();
+		if (vfs == null) {
+			return false;
+		}
+		VirtualFile f = vfs.getFile(path);
+		return f != null && f.delete();
+	}
+
+	private static int fsDeleteTree(final String path) {
+		int deletedFiles = 0;
+		if (fsIsDir(path)) {
+			String[] names = fsList(path);
+			if (names != null) {
+				for (int i = 0; i < names.length; i++) {
+					String name = names[i];
+					if (name != null && !name.isEmpty()) {
+						deletedFiles += fsDeleteTree(path + "/" + name);
+					}
+				}
+			}
+			fsDeleteSingle(path);
+			return deletedFiles;
+		}
+		if (fsIsFile(path) && fsDeleteSingle(path)) {
+			return 1;
+		}
+		return 0;
+	}
+
+	private static void fsTrimFiles(final String dir, final int maxFiles) {
+		StorageBackend tb = testBackend;
+		if (tb != null) {
+			tb.trimFiles(dir, maxFiles);
+			return;
+		}
+		WebSaves.trimFiles(dir, maxFiles);
+	}
+
+	private static void fsFlush() {
+		StorageBackend tb = testBackend;
+		if (tb != null) {
+			tb.flush();
+			return;
+		}
+		WebSaves.flush();
 	}
 
 	private void ensureCapacity(final int extra) {

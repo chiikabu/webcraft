@@ -188,11 +188,11 @@ public final class WebWorkerLodBridge {
 		if (msg == null || msg.length < 9 || msg[0] != OP_BATCH) {
 			return;
 		}
-		if (!WebLodEngine.isEnabled()) {
+		if (!WebLodEngine.isEnabled() || !WebLodEngine.isProceduralGenEnabled() || !lastEnabled) {
 			return;
 		}
 		int epoch = readInt(msg, 1);
-		if (lastEnabled && lastEpoch >= 0 && epoch != lastEpoch) {
+		if (lastEpoch >= 0 && epoch != lastEpoch) {
 			// Drop stale in-flight chunks from a previous world/dimension/session
 			return;
 		}
@@ -205,7 +205,7 @@ public final class WebWorkerLodBridge {
 	 * mid-batch cursor across frames so zero chunks are ever dropped.
 	 */
 	public static int drainPendingBatches(final long budgetNanos) {
-		if (!WebLodEngine.isEnabled()) {
+		if (!WebLodEngine.isEnabled() || !WebLodEngine.isProceduralGenEnabled() || !lastEnabled) {
 			clearPendingBatches();
 			return 0;
 		}
@@ -225,7 +225,7 @@ public final class WebWorkerLodBridge {
 					continue;
 				}
 				int epoch = readInt(next, 1);
-				if (lastEnabled && lastEpoch >= 0 && epoch != lastEpoch) {
+				if (lastEpoch >= 0 && epoch != lastEpoch) {
 					continue;
 				}
 				int dimLen = readUnsignedShort(next, 5);
