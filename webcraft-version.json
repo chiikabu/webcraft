@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.69",
+  "version": "26.3.3-beta.70",
   "minecraftVersion": "26.3",
   "releaseDate": "2026-12-24",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
@@ -10,6 +10,18 @@
   "otaManifestUrl": "https://chiikabu.moe/dl/ota/manifest.json",
   "githubUrl": "https://github.com/chiikabu/webcraft",
   "releases": [
+    {
+      "version": "26.3.3-beta.70",
+      "date": "2026-12-24",
+      "changes": [
+        "Fixed past-world LODs leaking into new worlds by keying caches on world ID and seed metadata.",
+        "Fixed stale LOD sampler batches arriving after world switches or stops.",
+        "Deferred JEI startup until loading screens close to stop singleplayer chunk-wait timeouts.",
+        "Fixed WebGPU shaderpacks turning black by moving cloud white-texture creation outside the main render pass.",
+        "Fixed custom crosshair mods with Mixin extract-method remapping and ImageIO stream support.",
+        "Added a browser file manager modal for mod open-folder buttons such as Litematica schematics."
+      ]
+    },
     {
       "version": "26.3.3-beta.69",
       "date": "2026-12-24",
