@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.65",
+  "version": "26.3.3-beta.66",
   "minecraftVersion": "26.3",
-  "releaseDate": "2026-12-23",
+  "releaseDate": "2026-12-24",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
   "downloadUrl": "https://chiikabu.moe/minecraft/download",
   "offlineHtmlUrl": "https://chiikabu.moe/minecraft/download",
@@ -10,6 +10,13 @@
   "otaManifestUrl": "https://chiikabu.moe/dl/ota/manifest.json",
   "githubUrl": "https://github.com/chiikabu/webcraft",
   "releases": [
+    {
+      "version": "26.3.3-beta.66",
+      "date": "2026-12-24",
+      "changes": [
+        "Fixed NoSuchMethodError in annotation proxies when WorldEdit runs commands like //sphere, //cyl, and //hcyl."
+      ]
+    },
     {
       "version": "26.3.3-beta.65",
       "date": "2026-12-23",
