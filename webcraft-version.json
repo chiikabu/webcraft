@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.68",
+  "version": "26.3.3-beta.69",
   "minecraftVersion": "26.3",
   "releaseDate": "2026-12-24",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
@@ -10,6 +10,15 @@
   "otaManifestUrl": "https://chiikabu.moe/dl/ota/manifest.json",
   "githubUrl": "https://github.com/chiikabu/webcraft",
   "releases": [
+    {
+      "version": "26.3.3-beta.69",
+      "date": "2026-12-24",
+      "changes": [
+        "Fixed Custom Cursor 4.0.1 server crashes, missing mod assets, and blank rotated cursors via AWT transforms.",
+        "Added unbound Toggle Shaders and Reload Shaders keybinds hidden when no shaderpack is enabled.",
+        "Fixed raw key.zoom label in Controls to display Zoom."
+      ]
+    },
     {
       "version": "26.3.3-beta.68",
       "date": "2026-12-24",
