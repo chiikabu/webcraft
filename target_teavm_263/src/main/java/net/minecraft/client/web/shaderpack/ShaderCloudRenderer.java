@@ -147,7 +147,6 @@ public final class ShaderCloudRenderer implements AutoCloseable {
 			NativeImage img = new NativeImage(1, 1, false);
 			img.setPixelABGR(0, 0, 0xFFFFFFFF);
 			this.whiteTexture = new DynamicTexture(() -> "ShaderCloudWhite", img);
-			this.whiteTexture.upload();
 		}
 		return this.whiteTexture.getTextureView();
 	}
@@ -211,6 +210,7 @@ public final class ShaderCloudRenderer implements AutoCloseable {
 		}
 
 		if (this.quadCount > 0) {
+			this.ensureWhiteTextureView();
 			AutoStorageIndexBuffer indices = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
 			indices.requestIndexCount(6 * this.quadCount);
 		}
@@ -419,7 +419,7 @@ public final class ShaderCloudRenderer implements AutoCloseable {
 	}
 
 	public void render(final CloudStatus cloudStatus, final RenderPass renderPass) {
-		if (this.quadCount <= 0 || this.vertexBuffer == null || ShaderPacks.isCloudsDisabled()) {
+		if (this.quadCount <= 0 || this.vertexBuffer == null || this.whiteTexture == null || ShaderPacks.isCloudsDisabled()) {
 			return;
 		}
 		RenderPipeline pipeline = cloudStatus == CloudStatus.FANCY
@@ -430,7 +430,7 @@ public final class ShaderCloudRenderer implements AutoCloseable {
 		this.mvScratch.set(RenderSystem.getModelViewMatrixCopy()).translate(this.offsetX, this.offsetY, this.offsetZ);
 		GpuBufferSlice dynamicTransforms = RenderSystem.getDynamicUniforms().writeTransform(this.mvScratch);
 		GpuSampler nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
-		GpuTextureView whiteView = this.ensureWhiteTextureView();
+		GpuTextureView whiteView = this.whiteTexture.getTextureView();
 		Minecraft mc = Minecraft.getInstance();
 
 		renderPass.pushDebugGroup(() -> "ShaderClouds");

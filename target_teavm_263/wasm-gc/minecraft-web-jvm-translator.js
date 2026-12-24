@@ -84092,6 +84092,66 @@ const RS_CLS="net/minecraft/world/item/crafting/RecipeSerializer";
 const rsIdx=_IA(clsObj.interfaces)?clsObj.interfaces.indexOf(RS_CLS):-1;
 if(rsIdx>=0){clsObj.interfaces.splice(rsIdx,1);clsObj._legacyRecipeSerializer=true;}
 // Fabric API 26.3 ScreenEvents renamed beforeRender/afterRender -> beforeExtract/afterExtract.
+if(clsObj.name==="mezz/jei/fabric/startup/ClientLifecycleHandler"&&mDefs["startJei()V"]){
+// JEI starts synchronously inside ClientPacketListener.handleUpdateRecipes (before LEVEL_CHUNKS_LOAD_START).
+// Under the browser JS interpreter, JeiStarter.start() can take 25-60+s and starve the client NET inbox past
+// LevelLoadTracker.WaitingForServer's 30s timeout ("Timed out waiting for the server to start sending chunks.").
+// Defer startup until LevelLoadingScreen closes (or immediately if an inventory screen opens first).
+const origStartDef=mDefs["startJei()V"],origStopDef=mDefs["stopJei()V"]||null;
+let origStartFn=null,origStopFn=null;
+const cancelDeferred=function(self){
+self._webJeiGen=((self._webJeiGen|0)+1)|0;
+if(self._webJeiTimer){try{clearTimeout(self._webJeiTimer);}catch(_eCt){}self._webJeiTimer=0;}};
+const getMcAndScreen=function(r){
+try{
+const mc=r.invokeStatic("net/minecraft/client/Minecraft","getInstance","()Lnet/minecraft/client/Minecraft;",_EA);
+if(mc==null)return{mc:null,lvl:null,scr:null};
+const lvl=r.getField(mc,"net/minecraft/client/Minecraft","level","Lnet/minecraft/client/multiplayer/ClientLevel;");
+const gui=r.getField(mc,"net/minecraft/client/Minecraft","gui","Lnet/minecraft/client/gui/Gui;");
+const scr=gui!=null?r.invokeVirtual(gui,"screen","()Lnet/minecraft/client/gui/screens/Screen;",_EA):null;
+return{mc,lvl,scr};
+}catch(_eMs){return{mc:null,lvl:null,scr:null};}};
+const isLoadingScreen=function(r,scr){
+if(scr==null)return false;
+try{
+return r.isInstanceOf(scr,"net/minecraft/client/gui/screens/LevelLoadingScreen")
+||r.isInstanceOf(scr,"net/minecraft/client/gui/screens/ProgressScreen")
+||r.isInstanceOf(scr,"net/minecraft/client/gui/screens/GenericMessageScreen")
+||r.isInstanceOf(scr,"net/minecraft/client/gui/screens/ConnectScreen");
+}catch(_eLs){return false;}};
+clsObj.methods["startJei()V"]=_mkCompiledFn(function(r,self){
+if(!origStartFn)origStartFn=r.compileMethod(clsObj,origStartDef);
+const st=getMcAndScreen(r);
+if(st.mc!=null&&isLoadingScreen(r,st.scr)&&typeof setTimeout==="function"){
+cancelDeferred(self);
+const gen=self._webJeiGen|0,startedAt=Date.now();
+if(typeof console!=="undefined"&&console.info)console.info("[mods] Deferring JEI startup until world finishes loading");
+const poll=function(){
+self._webJeiTimer=0;
+if((self._webJeiGen|0)!==gen)return;
+const cur=getMcAndScreen(r);
+if(cur.lvl==null)return;
+if(isLoadingScreen(r,cur.scr)&&Date.now()-startedAt<60000){
+self._webJeiTimer=setTimeout(poll,200);
+return;}
+self._webJeiTimer=setTimeout(function(){
+self._webJeiTimer=0;
+if((self._webJeiGen|0)!==gen)return;
+const fin=getMcAndScreen(r);
+if(fin.lvl==null)return;
+let already=false;
+try{already=!!r.getField(self,clsObj.name,"running","Z");}catch(_eRn){}
+if(!already){
+try{origStartFn(r,[self]);}catch(eJs){if(typeof console!=="undefined"&&console.error)console.error("[mods] Deferred JEI start failed",eJs);}}},250);};
+self._webJeiTimer=setTimeout(poll,200);
+return;}
+cancelDeferred(self);
+return origStartFn(r,[self]);});
+if(origStopDef){
+clsObj.methods["stopJei()V"]=_mkCompiledFn(function(r,self){
+cancelDeferred(self);
+if(!origStopFn)origStopFn=r.compileMethod(clsObj,origStopDef);
+return origStopFn(r,[self]);});}}
 if(clsObj.name==="net/fabricmc/fabric/api/client/screen/v1/ScreenEvents"){
 const seDesc="(Lnet/minecraft/client/gui/screens/Screen;)Lnet/fabricmc/fabric/api/event/Event;";
 const mkScreenBridge=function(oldNm,newNm,oldIface,newIface,oldMeth,newMeth){
