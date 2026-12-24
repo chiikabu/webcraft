@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.67",
+  "version": "26.3.3-beta.68",
   "minecraftVersion": "26.3",
   "releaseDate": "2026-12-24",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
@@ -10,6 +10,14 @@
   "otaManifestUrl": "https://chiikabu.moe/dl/ota/manifest.json",
   "githubUrl": "https://github.com/chiikabu/webcraft",
   "releases": [
+    {
+      "version": "26.3.3-beta.68",
+      "date": "2026-12-24",
+      "changes": [
+        "Fixed enchanted armor and items rendering as flat slabs under shaderpacks.",
+        "Fixed WebGL2 MRT blend state leaking between blended and opaque shaderpack draws."
+      ]
+    },
     {
       "version": "26.3.3-beta.67",
       "date": "2026-12-24",
