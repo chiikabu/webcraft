@@ -496,3 +496,325 @@ test("engine-owned SDL classes expose tree-shaken cursor methods while keeping t
         assert.equal(update(canvas, Number(id), -1), false);
     }
 });
+
+function crc32(buf) {
+    let c = 0xffffffff;
+    for (let i = 0; i < buf.length; i++) {
+        c ^= buf[i];
+        for (let b = 0; b < 8; b++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
+    }
+    return (c ^ 0xffffffff) >>> 0;
+}
+
+function makeZip(entries) {
+    const locals = [], centrals = [];
+    let offset = 0;
+    for (const [name, content] of Object.entries(entries)) {
+        const nameBuf = Buffer.from(name, "utf8");
+        const dataBuf = Buffer.isBuffer(content) ? content : Buffer.from(content, "utf8");
+        const crc = crc32(dataBuf);
+        const lh = Buffer.alloc(30 + nameBuf.length);
+        lh.writeUInt32LE(0x04034b50, 0);
+        lh.writeUInt16LE(20, 4);
+        lh.writeUInt32LE(crc, 14);
+        lh.writeUInt32LE(dataBuf.length, 18);
+        lh.writeUInt32LE(dataBuf.length, 22);
+        lh.writeUInt16LE(nameBuf.length, 26);
+        nameBuf.copy(lh, 30);
+        locals.push(lh, dataBuf);
+        const ch = Buffer.alloc(46 + nameBuf.length);
+        ch.writeUInt32LE(0x02014b50, 0);
+        ch.writeUInt16LE(20, 4);
+        ch.writeUInt16LE(20, 6);
+        ch.writeUInt32LE(crc, 16);
+        ch.writeUInt32LE(dataBuf.length, 20);
+        ch.writeUInt32LE(dataBuf.length, 24);
+        ch.writeUInt16LE(nameBuf.length, 28);
+        ch.writeUInt32LE(offset, 42);
+        nameBuf.copy(ch, 46);
+        centrals.push(ch);
+        offset += lh.length + dataBuf.length;
+    }
+    const cdSize = centrals.reduce((n, b) => n + b.length, 0);
+    const eocd = Buffer.alloc(22);
+    eocd.writeUInt32LE(0x06054b50, 0);
+    eocd.writeUInt16LE(centrals.length, 8);
+    eocd.writeUInt16LE(centrals.length, 10);
+    eocd.writeUInt32LE(cdSize, 12);
+    eocd.writeUInt32LE(offset, 16);
+    return new Uint8Array(Buffer.concat([...locals, ...centrals, eocd]));
+}
+
+function makeClassWithUtf8(strings) {
+    const parts = [Buffer.from([0xca, 0xfe, 0xba, 0xbe, 0, 0, 0, 61])];
+    const count = Buffer.alloc(2);
+    count.writeUInt16BE(strings.length + 1, 0);
+    parts.push(count);
+    for (const s of strings) {
+        const b = Buffer.from(s, "utf8");
+        const hdr = Buffer.alloc(3);
+        hdr[0] = 1;
+        hdr.writeUInt16BE(b.length, 1);
+        parts.push(hdr, b);
+    }
+    parts.push(Buffer.alloc(16));
+    return Buffer.concat(parts);
+}
+
+test("AWT Graphics2D.drawImage(Image, AffineTransform, ImageObserver) renders scaled, mirrored, rotated and bilinear cursors with exact ARGB channels", () => {
+    const {rt, call, invoke, mouse, set, css} = runtime();
+    const biCls = "java/awt/image/BufferedImage", atCls = "java/awt/geom/AffineTransform", rhCls = "java/awt/RenderingHints";
+    const g2dDesc = "()Ljava/awt/Graphics2D;";
+    const drawDesc = "(Ljava/awt/Image;Ljava/awt/geom/AffineTransform;Ljava/awt/image/ImageObserver;)Z";
+    const hintDesc = "(Ljava/awt/RenderingHints$Key;Ljava/lang/Object;)V";
+
+    // 2x2 asymmetric colored ARGB sprite: Red TL, Green TR, Blue BL, Transparent BR.
+    const RED = 0xffff0000 | 0, GREEN = 0xff00ff00 | 0, BLUE = 0xff0000ff | 0, CLEAR = 0;
+    const src = rt.newInstance(biCls, "(III)V", [2, 2, 2]);
+    const srcArr = new Int32Array([RED, GREEN, BLUE, CLEAR]);
+    srcArr.__cls = "[I";
+    invoke(src, "setRGB", "(IIII[III)V", 0, 0, 2, 2, srcArr, 0, 2);
+
+    function renderTransform(size, deg, mirrorX, mirrorY, bilinear) {
+        const dst = rt.newInstance(biCls, "(III)V", [size, size, 2]);
+        const g = invoke(dst, "createGraphics", g2dDesc);
+        const keyInterp = rt.getStatic(rhCls, "KEY_INTERPOLATION", "Ljava/awt/RenderingHints$Key;");
+        const valInterp = rt.getStatic(rhCls, bilinear ? "VALUE_INTERPOLATION_BILINEAR" : "VALUE_INTERPOLATION_NEAREST_NEIGHBOR", "Ljava/lang/Object;");
+        const keyAA = rt.getStatic(rhCls, "KEY_ANTIALIASING", "Ljava/awt/RenderingHints$Key;");
+        const valAA = rt.getStatic(rhCls, "VALUE_ANTIALIAS_ON", "Ljava/lang/Object;");
+        invoke(g, "setRenderingHint", hintDesc, keyInterp, valInterp);
+        invoke(g, "setRenderingHint", hintDesc, keyAA, valAA);
+        const at = rt.newInstance(atCls, "()V", []);
+        invoke(at, "translate", "(DD)V", size / 2, size / 2);
+        invoke(at, "rotate", "(D)V", deg * Math.PI / 180);
+        invoke(at, "scale", "(DD)V", (size / 2) * (mirrorX ? -1 : 1), (size / 2) * (mirrorY ? -1 : 1));
+        invoke(at, "translate", "(DD)V", -1, -1);
+        assert.equal(invoke(g, "drawImage", drawDesc, src, at, null), 1);
+        invoke(g, "dispose", "()V");
+        return invoke(dst, "getRGB", "(IIII[III)[I", 0, 0, size, size, null, 0, size);
+    }
+
+    // 2x nearest scale preserves exact quadrants and channels.
+    const scaled = renderTransform(4, 0, false, false, false);
+    assert.equal(scaled[0], RED);
+    assert.equal(scaled[1], RED);
+    assert.equal(scaled[2], GREEN);
+    assert.equal(scaled[3], GREEN);
+    assert.equal(scaled[8], BLUE);
+    assert.equal(scaled[15], CLEAR);
+
+    // Horizontal mirror swaps left/right columns cleanly with no boundary clipping.
+    const mirrored = renderTransform(4, 0, true, false, false);
+    assert.equal(mirrored[0], GREEN);
+    assert.equal(mirrored[3], RED);
+    assert.equal(mirrored[11], BLUE);
+    assert.equal(mirrored[12], CLEAR);
+
+    // 90-degree clockwise rotation maps TL(Red)->TR, TR(Green)->BR, BL(Blue)->TL, BR(Clear)->BL.
+    const rot90 = renderTransform(4, 90, false, false, false);
+    assert.equal(rot90[0], BLUE);
+    assert.equal(rot90[3], RED);
+    assert.equal(rot90[15], GREEN);
+    assert.equal(rot90[12], CLEAR);
+
+    // Bilinear scaling produces smooth blended intermediate pixels (neither blank nor NaN).
+    const smooth = renderTransform(4, 0, false, false, true);
+    assert.equal(smooth[0], RED);
+    const mid = smooth[1];
+    assert.ok(((mid >>> 24) & 0xff) === 255 && ((mid >>> 16) & 0xff) > 100 && ((mid >>> 8) & 0xff) > 40,
+        "expected red-green bilinear blend at (1,0), got 0x" + (mid >>> 0).toString(16));
+
+    // End-to-end ARGB -> RGBA ByteBuffer -> SDL_CreateSurface -> pixels(buf) -> SDL_CreateColorCursor -> PNG.
+    const rgbaBuf = call("org/lwjgl/BufferUtils", "createByteBuffer", "(I)" + bb, scaled.length * 4);
+    for (let i = 0; i < scaled.length; i++) {
+        const p = scaled[i];
+        invoke(rgbaBuf, "put", "(B)" + bb, ((p >> 16) & 0xff) << 24 >> 24);
+        invoke(rgbaBuf, "put", "(B)" + bb, ((p >> 8) & 0xff) << 24 >> 24);
+        invoke(rgbaBuf, "put", "(B)" + bb, (p & 0xff) << 24 >> 24);
+        invoke(rgbaBuf, "put", "(B)" + bb, ((p >> 24) & 0xff) << 24 >> 24);
+    }
+    invoke(rgbaBuf, "flip", "()Ljava/nio/Buffer;");
+    const surf = call(sdl + "SDLSurface", "SDL_CreateSurface", "(III)" + surface, 4, 4, rgba);
+    assert.equal(invoke(surf, "pixels", "(" + bb + ")" + surface, rgbaBuf), surf);
+    const handle = mouse("CreateColorCursor", "(" + surface + "II)J", surf, 1, 1);
+    assert.ok(handle >= 1000n);
+    assert.equal(set(handle), 1);
+    const match = css().match(/^url\("data:image\/png;base64,([^"]+)"\) 1 1, auto$/);
+    assert.ok(match);
+    const png = Buffer.from(match[1], "base64");
+    const raw = inflateSync(png.subarray(41, 41 + png.readUInt32BE(33)));
+    // Row 0: filter byte 0, then 2 RED pixels and 2 GREEN pixels in RGBA order.
+    assert.deepEqual([...raw.subarray(0, 17)], [0, 255, 0, 0, 255, 255, 0, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255]);
+    mouse("DestroyCursor", "(J)V", handle);
+});
+
+test("environment-wildcard client-only mods stay off the server worker while real common mods remain active", () => {
+    const {env} = runtime();
+    const clientOnlyJar = {
+        filename: "client-cursor-wildcard.jar",
+        bytes: makeZip({
+            "fabric.mod.json": JSON.stringify({
+                schemaVersion: 1, id: "client_cursor_test", version: "1.0.0", environment: "*",
+                entrypoints: {main: ["example.ClientCursorInit"]},
+                mixins: ["client-cursor.mixins.json"]
+            }),
+            "client-cursor.mixins.json": JSON.stringify({
+                package: "example.mixin", mixins: [], client: ["TitleScreenMixin"]
+            }),
+            "assets/client_cursor_test/cursors/arrow.png": Buffer.from([1, 2, 3, 4]),
+            "example/ClientCursorInit.class": makeClassWithUtf8([
+                "net/minecraft/client/Minecraft",
+                "net/minecraft/world/phys/Vec2",
+                "net/minecraft/server/packs/resources/ResourceManager"
+            ])
+        })
+    };
+    const commonServerJar = {
+        filename: "common-block-mod.jar",
+        bytes: makeZip({
+            "fabric.mod.json": JSON.stringify({
+                schemaVersion: 1, id: "common_block_test", version: "1.0.0", environment: "*",
+                entrypoints: {main: ["example.CommonBlockInit"]}
+            }),
+            "example/CommonBlockInit.class": makeClassWithUtf8([
+                "net/minecraft/world/level/block/Block",
+                "net/minecraft/core/registries/BuiltInRegistries"
+            ])
+        })
+    };
+
+    const clientPlan = env.EaglerJvmTranslator.planEngineMods([clientOnlyJar], {side: "client"});
+    assert.equal(clientPlan[0].status, "active");
+    assert.equal(env.EaglerJvmTranslator.engineJarsNeedServer([clientOnlyJar]), false);
+    const serverPlanClientOnly = env.EaglerJvmTranslator.planEngineMods([clientOnlyJar], {side: "server"});
+    assert.notEqual(serverPlanClientOnly[0].status, "active");
+
+    assert.equal(env.EaglerJvmTranslator.engineJarsNeedServer([commonServerJar]), true);
+    const serverPlanCommon = env.EaglerJvmTranslator.planEngineMods([commonServerJar], {side: "server"});
+    assert.equal(serverPlanCommon[0].status, "active");
+});
+
+test("standalone engine mods without fabric-resource-loader expose their assets to ReloadableResourceManager", async () => {
+    const {env} = runtime();
+    const assetBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]);
+    const langBytes = Buffer.from('{"customcursor.openbutton":"Edit cursor"}', "utf8");
+    const modJar = {
+        filename: "standalone-cursor-assets.jar",
+        bytes: makeZip({
+            "fabric.mod.json": JSON.stringify({
+                schemaVersion: 1, id: "standalone_cursor", name: "Standalone Cursor", version: "1.0.0", environment: "client"
+            }),
+            "assets/standalone_cursor/cursors/arrow.png": assetBytes,
+            "assets/standalone_cursor/lang/en_us.json": langBytes
+        })
+    };
+    const rrmCls = "net/minecraft/server/packs/resources/ReloadableResourceManager";
+    const crDesc = "(Ljava/util/concurrent/Executor;Ljava/util/concurrent/Executor;Ljava/util/concurrent/CompletableFuture;Ljava/util/List;)Lnet/minecraft/server/packs/resources/ReloadInstance;";
+    const table = {allocs: [], strings: [], classes: []};
+    const symbol = v => table.strings.push(v) - 1;
+    function row(cls, methods, fields = {}) {
+        const ms = Object.entries(methods).flatMap(([name, desc]) => [symbol(name), symbol(desc), 1, 3]);
+        const fs = Object.entries(fields).flatMap(([name, desc]) => [symbol(name), symbol(desc), 1, 1]);
+        table.classes.push([symbol(cls), -1, 1, 0, [], ms, fs]);
+    }
+    row(rrmCls, {createReload: crDesc}, {type: "Lnet/minecraft/server/packs/PackType;"});
+    const m = env.EaglerJvmTranslator.engineMods({side: "client", table, jars: [modJar]});
+    const rt = m.runtime;
+    rt.registerNativeClass("net/minecraft/server/packs/PackType", {
+        engine: true,
+        methods: {"getDirectory()Ljava/lang/String;"() { return this._dir; }}
+    });
+    rt.registerNativeClass("net/minecraft/resources/Identifier", {
+        engine: true,
+        staticMethods: {
+            "fromNamespaceAndPath(Ljava/lang/String;Ljava/lang/String;)Lnet/minecraft/resources/Identifier;"(ns, path) {
+                return {__cls: "net/minecraft/resources/Identifier", _ns: String(ns), _path: String(path)};
+            }
+        },
+        methods: {
+            "getNamespace()Ljava/lang/String;"() { return this._ns; },
+            "getPath()Ljava/lang/String;"() { return this._path; }
+        }
+    });
+    rt.registerNativeClass("test/FakePack", {
+        engine: true,
+        interfaces: ["net/minecraft/server/packs/PackResources"],
+        methods: {"packId()Ljava/lang/String;"() { return this._id; }}
+    });
+    let capturedPacks = null, replacedMethod = null;
+    m.attach({
+        x_thread: () => ({}),
+        c_0: i => ({i}),
+        x_initializeClass() {},
+        x_classFlag() {},
+        x_flag() {},
+        x_replace(id) { replacedMethod = id; },
+        x_peer(v) { return {__jsVal: v}; },
+        x_peerClass() { return {}; },
+        t_LLLL_L_0(_slot, _self, _bg, _g, _w, packs) {
+            capturedPacks = packs && packs.__jsVal ? packs.__jsVal : packs;
+            return null;
+        }
+    });
+    m.load();
+    assert.equal(replacedMethod, 0);
+    assert.equal(rt._standaloneAssetPacks.installed, true);
+    assert.equal(rt._standaloneAssetPacks.anyHasData, false);
+
+    // Client PackType ("assets") injects ModAssetPackResources between vanilla and user packs.
+    const clientPt = {__cls: "net/minecraft/server/packs/PackType", _dir: "assets"};
+    const serverPt = {__cls: "net/minecraft/server/packs/PackType", _dir: "data"};
+    const basePacks = rt.newInstance("java/util/ArrayList", "()V", []);
+    rt.invokeInterface(basePacks, "java/util/List", "add", "(Ljava/lang/Object;)Z", [{__cls: "test/FakePack", _id: "vanilla"}]);
+    rt.invokeInterface(basePacks, "java/util/List", "add", "(Ljava/lang/Object;)Z", [{__cls: "test/FakePack", _id: "user_pack"}]);
+
+    rt.invokeVirtual({__cls: rrmCls, __e: {}, type: clientPt}, "createReload", crDesc, [null, null, null, basePacks]);
+    assert.ok(capturedPacks);
+    const ids = [];
+    const count = rt.invokeInterface(capturedPacks, "java/util/List", "size", "()I", []);
+    for (let i = 0; i < count; i++) {
+        const p = rt.invokeInterface(capturedPacks, "java/util/List", "get", "(I)Ljava/lang/Object;", [i]);
+        ids.push(rt.asJsString(rt.invokeInterface(p, "net/minecraft/server/packs/PackResources", "packId", "()Ljava/lang/String;", [])));
+    }
+    assert.deepEqual(ids, ["vanilla", "standalone_cursor", "user_pack"]);
+
+    // Verify ModAssetPackResources serves namespaces, exact asset bytes, and listResources entries.
+    const modPack = rt.invokeInterface(capturedPacks, "java/util/List", "get", "(I)Ljava/lang/Object;", [1]);
+    const nsSet = rt.invokeInterface(modPack, "net/minecraft/server/packs/PackResources", "getNamespaces", "(Lnet/minecraft/server/packs/PackType;)Ljava/util/Set;", [clientPt]);
+    assert.equal(rt.invokeInterface(nsSet, "java/util/Set", "contains", "(Ljava/lang/Object;)Z", ["standalone_cursor"]), 1);
+    const arrowId = rt.invokeStatic("net/minecraft/resources/Identifier", "fromNamespaceAndPath", "(Ljava/lang/String;Ljava/lang/String;)Lnet/minecraft/resources/Identifier;", ["standalone_cursor", "cursors/arrow.png"]);
+    const sup = rt.invokeInterface(modPack, "net/minecraft/server/packs/PackResources", "getResource", "(Lnet/minecraft/server/packs/PackType;Lnet/minecraft/resources/Identifier;)Lnet/minecraft/server/packs/resources/IoSupplier;", [clientPt, arrowId]);
+    assert.ok(sup);
+    const stream = rt.invokeInterface(sup, "net/minecraft/server/packs/resources/IoSupplier", "get", "()Ljava/lang/Object;", []);
+    const readBack = [];
+    for (;;) {
+        const b = rt.invokeVirtual(stream, "read", "()I", []);
+        if (b < 0) break;
+        readBack.push(b);
+    }
+    assert.deepEqual(Buffer.from(readBack), assetBytes);
+
+    const listed = [];
+    rt.registerNativeClass("test/ResCollector", {
+        engine: true,
+        interfaces: ["java/util/function/BiConsumer"],
+        methods: {
+            "accept(Ljava/lang/Object;Ljava/lang/Object;)V"(id, ioSup) {
+                listed.push(id._ns + ":" + id._path + ":" + (ioSup != null));
+            }
+        }
+    });
+    rt.invokeInterface(
+        modPack,
+        "net/minecraft/server/packs/PackResources",
+        "listResources",
+        "(Lnet/minecraft/server/packs/PackType;Ljava/lang/String;Ljava/lang/String;Lnet/minecraft/server/packs/PackResources$ResourceOutput;)V",
+        [clientPt, "standalone_cursor", "cursors", {__cls: "test/ResCollector"}]
+    );
+    assert.deepEqual(listed, ["standalone_cursor:cursors/arrow.png:true"]);
+
+    // Server PackType ("data") must leave the pack list untouched.
+    capturedPacks = null;
+    rt.invokeVirtual({__cls: rrmCls, __e: {}, type: serverPt}, "createReload", crDesc, [null, null, null, basePacks]);
+    assert.equal(rt.invokeInterface(capturedPacks, "java/util/List", "size", "()I", []), 2);
+});

@@ -23097,6 +23097,20 @@ regNew(_wr,{superName:_ras,methods:{
 "setDataElements(IIIILjava/lang/Object;)V"(x,y,w,h,a){_rasterPixels(this,x,y,w,h,a,true,true);},
 "setRect(IILjava/awt/image/Raster;)V":_pasteRaster,
 "setRect(Ljava/awt/image/Raster;)V"(other){_pasteRaster.call(this,0,0,other);}}});
+const _g2dComposite=function(dstImg,dx,dy,sp){
+const sa=(sp>>>24)&0xFF;
+if(sa===0)return;
+if(sa===255){_writeArgb(dstImg,dx,dy,sp);return;}
+const dp=_readArgb(dstImg,dx,dy);
+const da=(dp>>>24)&0xFF;
+if(da===0){_writeArgb(dstImg,dx,dy,sp);return;}
+const inv=(da*(255-sa))/255;
+const outA=sa+inv;
+const a=Math.min(255,Math.round(outA));
+const r=Math.min(255,Math.round((((sp>>>16)&0xFF)*sa+((dp>>>16)&0xFF)*inv)/outA));
+const g=Math.min(255,Math.round((((sp>>>8)&0xFF)*sa+((dp>>>8)&0xFF)*inv)/outA));
+const b=Math.min(255,Math.round(((sp&0xFF)*sa+(dp&0xFF)*inv)/outA));
+_writeArgb(dstImg,dx,dy,(a<<24)|(r<<16)|(g<<8)|b);};
 const g2dBlit=function(dstImg,srcImg,dx1,dy1,dx2,dy2,sx1,sy1,sx2,sy2){
 if(!dstImg||!dstImg._pixels||!srcImg||!srcImg._pixels)return;
 const dw=dstImg._width|0,dh=dstImg._height|0;
@@ -23114,26 +23128,215 @@ const dx=dx1+i;
 if(dx<0||dx>=dw)continue;
 const sx=sx1+Math.floor((i*srcW)/dstW);
 if(sx<0||sx>=sw)continue;
-const sp=_readArgb(srcImg,sx,sy);
-const sa=(sp>>>24)&0xFF;
-if(sa===0)continue;
-if(sa===255){_writeArgb(dstImg,dx,dy,sp);continue;}
-const dp=_readArgb(dstImg,dx,dy);
-const inv=255-sa;
-const r=((((sp>>>16)&0xFF)*sa)+(((dp>>>16)&0xFF)*inv))>>>8;
-const g=((((sp>>>8)&0xFF)*sa)+(((dp>>>8)&0xFF)*inv))>>>8;
-const b=(((sp&0xFF)*sa)+((dp&0xFF)*inv))>>>8;
-const a=Math.min(255,sa+((((dp>>>24)&0xFF)*inv)>>>8));
-_writeArgb(dstImg,dx,dy,(a<<24)|(r<<16)|(g<<8)|b);}}};
+_g2dComposite(dstImg,dx,dy,_readArgb(srcImg,sx,sy));}}};
+const _rhKey=function(id,name){return{__cls:"java/awt/RenderingHints$Key",_id:id,_name:name};};
+const _rhVal=function(name){return{__cls:"java/lang/Object",_rhVal:name};};
+const RH_KEY_ANTIALIASING=_rhKey(1,"KEY_ANTIALIASING");
+const RH_VALUE_ANTIALIAS_ON=_rhVal("VALUE_ANTIALIAS_ON");
+const RH_VALUE_ANTIALIAS_OFF=_rhVal("VALUE_ANTIALIAS_OFF");
+const RH_VALUE_ANTIALIAS_DEFAULT=_rhVal("VALUE_ANTIALIAS_DEFAULT");
+const RH_KEY_RENDERING=_rhKey(2,"KEY_RENDERING");
+const RH_VALUE_RENDER_SPEED=_rhVal("VALUE_RENDER_SPEED");
+const RH_VALUE_RENDER_QUALITY=_rhVal("VALUE_RENDER_QUALITY");
+const RH_VALUE_RENDER_DEFAULT=_rhVal("VALUE_RENDER_DEFAULT");
+const RH_KEY_DITHERING=_rhKey(3,"KEY_DITHERING");
+const RH_VALUE_DITHER_DISABLE=_rhVal("VALUE_DITHER_DISABLE");
+const RH_VALUE_DITHER_ENABLE=_rhVal("VALUE_DITHER_ENABLE");
+const RH_VALUE_DITHER_DEFAULT=_rhVal("VALUE_DITHER_DEFAULT");
+const RH_KEY_TEXT_ANTIALIASING=_rhKey(4,"KEY_TEXT_ANTIALIASING");
+const RH_VALUE_TEXT_ANTIALIAS_ON=_rhVal("VALUE_TEXT_ANTIALIAS_ON");
+const RH_VALUE_TEXT_ANTIALIAS_OFF=_rhVal("VALUE_TEXT_ANTIALIAS_OFF");
+const RH_VALUE_TEXT_ANTIALIAS_DEFAULT=_rhVal("VALUE_TEXT_ANTIALIAS_DEFAULT");
+const RH_KEY_FRACTIONALMETRICS=_rhKey(5,"KEY_FRACTIONALMETRICS");
+const RH_VALUE_FRACTIONALMETRICS_OFF=_rhVal("VALUE_FRACTIONALMETRICS_OFF");
+const RH_VALUE_FRACTIONALMETRICS_ON=_rhVal("VALUE_FRACTIONALMETRICS_ON");
+const RH_VALUE_FRACTIONALMETRICS_DEFAULT=_rhVal("VALUE_FRACTIONALMETRICS_DEFAULT");
+const RH_KEY_INTERPOLATION=_rhKey(6,"KEY_INTERPOLATION");
+const RH_VALUE_INTERPOLATION_NEAREST_NEIGHBOR=_rhVal("VALUE_INTERPOLATION_NEAREST_NEIGHBOR");
+const RH_VALUE_INTERPOLATION_BILINEAR=_rhVal("VALUE_INTERPOLATION_BILINEAR");
+const RH_VALUE_INTERPOLATION_BICUBIC=_rhVal("VALUE_INTERPOLATION_BICUBIC");
+const RH_KEY_ALPHA_INTERPOLATION=_rhKey(7,"KEY_ALPHA_INTERPOLATION");
+const RH_VALUE_ALPHA_INTERPOLATION_SPEED=_rhVal("VALUE_ALPHA_INTERPOLATION_SPEED");
+const RH_VALUE_ALPHA_INTERPOLATION_QUALITY=_rhVal("VALUE_ALPHA_INTERPOLATION_QUALITY");
+const RH_VALUE_ALPHA_INTERPOLATION_DEFAULT=_rhVal("VALUE_ALPHA_INTERPOLATION_DEFAULT");
+const RH_KEY_COLOR_RENDERING=_rhKey(8,"KEY_COLOR_RENDERING");
+const RH_VALUE_COLOR_RENDER_SPEED=_rhVal("VALUE_COLOR_RENDER_SPEED");
+const RH_VALUE_COLOR_RENDER_QUALITY=_rhVal("VALUE_COLOR_RENDER_QUALITY");
+const RH_VALUE_COLOR_RENDER_DEFAULT=_rhVal("VALUE_COLOR_RENDER_DEFAULT");
+const RH_KEY_STROKE_CONTROL=_rhKey(9,"KEY_STROKE_CONTROL");
+const RH_VALUE_STROKE_DEFAULT=_rhVal("VALUE_STROKE_DEFAULT");
+const RH_VALUE_STROKE_NORMALIZE=_rhVal("VALUE_STROKE_NORMALIZE");
+const RH_VALUE_STROKE_PURE=_rhVal("VALUE_STROKE_PURE");
+regNew("java/awt/RenderingHints$Key",{methods:{
+"<init>(I)V"(k){this._id=k|0;},
+"intKey()I"(){return this._id|0;},
+"isCompatibleValue(Ljava/lang/Object;)Z"(){return 1;},
+"equals(Ljava/lang/Object;)Z"(o){return this===o?1:0;},
+"hashCode()I"(){return this._id|0;}}});
+regNew("java/awt/RenderingHints",{
+interfaces:[_JU+"Map",_JL+"Cloneable"],
+staticFields:{
+KEY_ANTIALIASING:RH_KEY_ANTIALIASING,VALUE_ANTIALIAS_ON:RH_VALUE_ANTIALIAS_ON,VALUE_ANTIALIAS_OFF:RH_VALUE_ANTIALIAS_OFF,VALUE_ANTIALIAS_DEFAULT:RH_VALUE_ANTIALIAS_DEFAULT,
+KEY_RENDERING:RH_KEY_RENDERING,VALUE_RENDER_SPEED:RH_VALUE_RENDER_SPEED,VALUE_RENDER_QUALITY:RH_VALUE_RENDER_QUALITY,VALUE_RENDER_DEFAULT:RH_VALUE_RENDER_DEFAULT,
+KEY_DITHERING:RH_KEY_DITHERING,VALUE_DITHER_DISABLE:RH_VALUE_DITHER_DISABLE,VALUE_DITHER_ENABLE:RH_VALUE_DITHER_ENABLE,VALUE_DITHER_DEFAULT:RH_VALUE_DITHER_DEFAULT,
+KEY_TEXT_ANTIALIASING:RH_KEY_TEXT_ANTIALIASING,VALUE_TEXT_ANTIALIAS_ON:RH_VALUE_TEXT_ANTIALIAS_ON,VALUE_TEXT_ANTIALIAS_OFF:RH_VALUE_TEXT_ANTIALIAS_OFF,VALUE_TEXT_ANTIALIAS_DEFAULT:RH_VALUE_TEXT_ANTIALIAS_DEFAULT,
+KEY_FRACTIONALMETRICS:RH_KEY_FRACTIONALMETRICS,VALUE_FRACTIONALMETRICS_OFF:RH_VALUE_FRACTIONALMETRICS_OFF,VALUE_FRACTIONALMETRICS_ON:RH_VALUE_FRACTIONALMETRICS_ON,VALUE_FRACTIONALMETRICS_DEFAULT:RH_VALUE_FRACTIONALMETRICS_DEFAULT,
+KEY_INTERPOLATION:RH_KEY_INTERPOLATION,VALUE_INTERPOLATION_NEAREST_NEIGHBOR:RH_VALUE_INTERPOLATION_NEAREST_NEIGHBOR,VALUE_INTERPOLATION_BILINEAR:RH_VALUE_INTERPOLATION_BILINEAR,VALUE_INTERPOLATION_BICUBIC:RH_VALUE_INTERPOLATION_BICUBIC,
+KEY_ALPHA_INTERPOLATION:RH_KEY_ALPHA_INTERPOLATION,VALUE_ALPHA_INTERPOLATION_SPEED:RH_VALUE_ALPHA_INTERPOLATION_SPEED,VALUE_ALPHA_INTERPOLATION_QUALITY:RH_VALUE_ALPHA_INTERPOLATION_QUALITY,VALUE_ALPHA_INTERPOLATION_DEFAULT:RH_VALUE_ALPHA_INTERPOLATION_DEFAULT,
+KEY_COLOR_RENDERING:RH_KEY_COLOR_RENDERING,VALUE_COLOR_RENDER_SPEED:RH_VALUE_COLOR_RENDER_SPEED,VALUE_COLOR_RENDER_QUALITY:RH_VALUE_COLOR_RENDER_QUALITY,VALUE_COLOR_RENDER_DEFAULT:RH_VALUE_COLOR_RENDER_DEFAULT,
+KEY_STROKE_CONTROL:RH_KEY_STROKE_CONTROL,VALUE_STROKE_DEFAULT:RH_VALUE_STROKE_DEFAULT,VALUE_STROKE_NORMALIZE:RH_VALUE_STROKE_NORMALIZE,VALUE_STROKE_PURE:RH_VALUE_STROKE_PURE},
+methods:{
+"<init>(Ljava/awt/RenderingHints$Key;Ljava/lang/Object;)V"(k,v){this._map=new Map();if(k!=null)this._map.set(k,v);},
+"<init>(Ljava/util/Map;)V"(m){this._map=new Map();if(m&&m._map instanceof Map)for(const[k,v]of m._map)this._map.set(k,v);},
+"get(Ljava/lang/Object;)Ljava/lang/Object;"(k){return this._map&&this._map.has(k)?this._map.get(k):null;},
+"put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"(k,v){if(!this._map)this._map=new Map();const p=this._map.has(k)?this._map.get(k):null;this._map.set(k,v);return p;},
+"containsKey(Ljava/lang/Object;)Z"(k){return this._map&&this._map.has(k)?1:0;},
+"size()I"(){return this._map?this._map.size:0;},
+"isEmpty()Z"(){return !this._map||this._map.size===0?1:0;}}});
+const _mkAt=function(m00,m10,m01,m11,m02,m12){
+return{__cls:"java/awt/geom/AffineTransform",_m00:m00,_m10:m10,_m01:m01,_m11:m11,_m02:m02,_m12:m12};};
+const _atMul=function(a,b00,b10,b01,b11,b02,b12){
+const m00=a._m00,m10=a._m10,m01=a._m01,m11=a._m11,m02=a._m02,m12=a._m12;
+a._m00=m00*b00+m01*b10;a._m10=m10*b00+m11*b10;
+a._m01=m00*b01+m01*b11;a._m11=m10*b01+m11*b11;
+a._m02=m00*b02+m01*b12+m02;a._m12=m10*b02+m11*b12+m12;};
+const _atSet=function(a,m00,m10,m01,m11,m02,m12){
+a._m00=m00;a._m10=m10;a._m01=m01;a._m11=m11;a._m02=m02;a._m12=m12;};
+regNew("java/awt/geom/NoninvertibleTransformException",{superName:_JL+"Exception"});
+regNew("java/awt/geom/AffineTransform",{
+interfaces:[_JL+"Cloneable",_JI+"Serializable"],
+staticMethods:{
+"getTranslateInstance(DD)Ljava/awt/geom/AffineTransform;"(tx,ty){return _mkAt(1,0,0,1,Number(tx)||0,Number(ty)||0);},
+"getScaleInstance(DD)Ljava/awt/geom/AffineTransform;"(sx,sy){return _mkAt(Number(sx),0,0,Number(sy),0,0);},
+"getRotateInstance(D)Ljava/awt/geom/AffineTransform;"(t){const c=Math.cos(Number(t)||0),s=Math.sin(Number(t)||0);return _mkAt(c,s,-s,c,0,0);},
+"getRotateInstance(DDD)Ljava/awt/geom/AffineTransform;"(t,ax,ay){const a=_mkAt(1,0,0,1,0,0);_atMul(a,1,0,0,1,Number(ax)||0,Number(ay)||0);const c=Math.cos(Number(t)||0),s=Math.sin(Number(t)||0);_atMul(a,c,s,-s,c,0,0);_atMul(a,1,0,0,1,-(Number(ax)||0),-(Number(ay)||0));return a;},
+"getShearInstance(DD)Ljava/awt/geom/AffineTransform;"(shx,shy){return _mkAt(1,Number(shy)||0,Number(shx)||0,1,0,0);}},
+methods:{
+"<init>()V"(){_atSet(this,1,0,0,1,0,0);},
+"<init>(Ljava/awt/geom/AffineTransform;)V"(o){if(!o)throw _mEx(_NPE);_atSet(this,o._m00,o._m10,o._m01,o._m11,o._m02,o._m12);},
+"<init>(DDDDDD)V"(m00,m10,m01,m11,m02,m12){_atSet(this,Number(m00),Number(m10),Number(m01),Number(m11),Number(m02),Number(m12));},
+"<init>(FFFFFF)V"(m00,m10,m01,m11,m02,m12){_atSet(this,Number(m00),Number(m10),Number(m01),Number(m11),Number(m02),Number(m12));},
+"<init>([D)V"(m){if(!m)throw _mEx(_NPE);_atSet(this,Number(m[0]),Number(m[1]),Number(m[2]),Number(m[3]),m.length>4?Number(m[4]):0,m.length>5?Number(m[5]):0);},
+"<init>([F)V"(m){if(!m)throw _mEx(_NPE);_atSet(this,Number(m[0]),Number(m[1]),Number(m[2]),Number(m[3]),m.length>4?Number(m[4]):0,m.length>5?Number(m[5]):0);},
+"setToIdentity()V"(){_atSet(this,1,0,0,1,0,0);},
+"setTransform(Ljava/awt/geom/AffineTransform;)V"(o){if(!o)throw _mEx(_NPE);_atSet(this,o._m00,o._m10,o._m01,o._m11,o._m02,o._m12);},
+"setTransform(DDDDDD)V"(m00,m10,m01,m11,m02,m12){_atSet(this,Number(m00),Number(m10),Number(m01),Number(m11),Number(m02),Number(m12));},
+"setToTranslation(DD)V"(tx,ty){_atSet(this,1,0,0,1,Number(tx)||0,Number(ty)||0);},
+"setToScale(DD)V"(sx,sy){_atSet(this,Number(sx),0,0,Number(sy),0,0);},
+"setToRotation(D)V"(t){const c=Math.cos(Number(t)||0),s=Math.sin(Number(t)||0);_atSet(this,c,s,-s,c,0,0);},
+"setToRotation(DDD)V"(t,ax,ay){_atSet(this,1,0,0,1,Number(ax)||0,Number(ay)||0);const c=Math.cos(Number(t)||0),s=Math.sin(Number(t)||0);_atMul(this,c,s,-s,c,0,0);_atMul(this,1,0,0,1,-(Number(ax)||0),-(Number(ay)||0));},
+"translate(DD)V"(tx,ty){_atMul(this,1,0,0,1,Number(tx)||0,Number(ty)||0);},
+"scale(DD)V"(sx,sy){_atMul(this,Number(sx),0,0,Number(sy),0,0);},
+"rotate(D)V"(t){const c=Math.cos(Number(t)||0),s=Math.sin(Number(t)||0);_atMul(this,c,s,-s,c,0,0);},
+"rotate(DDD)V"(t,ax,ay){const x=Number(ax)||0,y=Number(ay)||0,c=Math.cos(Number(t)||0),s=Math.sin(Number(t)||0);_atMul(this,1,0,0,1,x,y);_atMul(this,c,s,-s,c,0,0);_atMul(this,1,0,0,1,-x,-y);},
+"rotate(DD)V"(vx,vy){const t=Math.atan2(Number(vy)||0,Number(vx)||0),c=Math.cos(t),s=Math.sin(t);_atMul(this,c,s,-s,c,0,0);},
+"rotate(DDDD)V"(vx,vy,ax,ay){const x=Number(ax)||0,y=Number(ay)||0,t=Math.atan2(Number(vy)||0,Number(vx)||0),c=Math.cos(t),s=Math.sin(t);_atMul(this,1,0,0,1,x,y);_atMul(this,c,s,-s,c,0,0);_atMul(this,1,0,0,1,-x,-y);},
+"shear(DD)V"(shx,shy){_atMul(this,1,Number(shy)||0,Number(shx)||0,1,0,0);},
+"concatenate(Ljava/awt/geom/AffineTransform;)V"(o){if(!o)throw _mEx(_NPE);_atMul(this,o._m00,o._m10,o._m01,o._m11,o._m02,o._m12);},
+"preConcatenate(Ljava/awt/geom/AffineTransform;)V"(o){if(!o)throw _mEx(_NPE);const m00=this._m00,m10=this._m10,m01=this._m01,m11=this._m11,m02=this._m02,m12=this._m12;_atSet(this,o._m00*m00+o._m01*m10,o._m10*m00+o._m11*m10,o._m00*m01+o._m01*m11,o._m10*m01+o._m11*m11,o._m00*m02+o._m01*m12+o._m02,o._m10*m02+o._m11*m12+o._m12);},
+"getScaleX()D"(){return this._m00;},
+"getScaleY()D"(){return this._m11;},
+"getShearX()D"(){return this._m01;},
+"getShearY()D"(){return this._m10;},
+"getTranslateX()D"(){return this._m02;},
+"getTranslateY()D"(){return this._m12;},
+"getDeterminant()D"(){return this._m00*this._m11-this._m01*this._m10;},
+"getMatrix([D)V"(flat){if(!flat)throw _mEx(_NPE);flat[0]=this._m00;flat[1]=this._m10;flat[2]=this._m01;flat[3]=this._m11;if(flat.length>4){flat[4]=this._m02;flat[5]=this._m12;}},
+"isIdentity()Z"(){return this._m00===1&&this._m10===0&&this._m01===0&&this._m11===1&&this._m02===0&&this._m12===0?1:0;},
+"clone()Ljava/lang/Object;"(){return _mkAt(this._m00,this._m10,this._m01,this._m11,this._m02,this._m12);},
+"createInverse()Ljava/awt/geom/AffineTransform;"(){
+const det=this._m00*this._m11-this._m01*this._m10;
+if(!Number.isFinite(det)||Math.abs(det)<1e-12)throw _mEx("java/awt/geom/NoninvertibleTransformException","Determinant is 0");
+return _mkAt(this._m11/det,-this._m10/det,-this._m01/det,this._m00/det,(this._m01*this._m12-this._m11*this._m02)/det,(this._m10*this._m02-this._m00*this._m12)/det);},
+"transform([DI[DII)V"(src,so,dst,doff,n){
+const cnt=n|0,tmp=src===dst?new Float64Array(cnt*2):null;
+for(let i=0;i<cnt;i++){
+const x=src[so+i*2],y=src[so+i*2+1];
+const nx=this._m00*x+this._m01*y+this._m02,ny=this._m10*x+this._m11*y+this._m12;
+if(tmp){tmp[i*2]=nx;tmp[i*2+1]=ny;}else{dst[doff+i*2]=nx;dst[doff+i*2+1]=ny;}}
+if(tmp)for(let i=0;i<cnt*2;i++)dst[doff+i]=tmp[i];},
+"transform([FI[FII)V"(src,so,dst,doff,n){
+const cnt=n|0,tmp=src===dst?new Float32Array(cnt*2):null;
+for(let i=0;i<cnt;i++){
+const x=src[so+i*2],y=src[so+i*2+1];
+const nx=Math.fround(this._m00*x+this._m01*y+this._m02),ny=Math.fround(this._m10*x+this._m11*y+this._m12);
+if(tmp){tmp[i*2]=nx;tmp[i*2+1]=ny;}else{dst[doff+i*2]=nx;dst[doff+i*2+1]=ny;}}
+if(tmp)for(let i=0;i<cnt*2;i++)dst[doff+i]=tmp[i];}}});
+const _g2dAt=function(g){
+if(!g._at)g._at=_mkAt(g._sx===undefined?1:g._sx,0,0,g._sy===undefined?1:g._sy,g._tx||0,g._ty||0);
+return g._at;};
+const g2dBlitAffine=function(dstImg,srcImg,at,bilinear){
+if(!dstImg||!dstImg._pixels||!srcImg||!srcImg._pixels)return;
+const dw=dstImg._width|0,dh=dstImg._height|0;
+const sw=srcImg._width|0,sh=srcImg._height|0;
+if(dw<=0||dh<=0||sw<=0||sh<=0)return;
+const m00=at._m00,m10=at._m10,m01=at._m01,m11=at._m11,m02=at._m02,m12=at._m12;
+const det=m00*m11-m01*m10;
+if(!Number.isFinite(det)||Math.abs(det)<1e-12)return;
+const im00=m11/det,im01=-m01/det,im10=-m10/det,im11=m00/det;
+const im02=-(im00*m02+im01*m12),im12=-(im10*m02+im11*m12);
+const c0x=m02,c0y=m12;
+const c1x=m00*sw+m02,c1y=m10*sw+m12;
+const c2x=m01*sh+m02,c2y=m11*sh+m12;
+const c3x=m00*sw+m01*sh+m02,c3y=m10*sw+m11*sh+m12;
+const pad=bilinear?1:0;
+const x0=Math.max(0,Math.floor(Math.min(c0x,c1x,c2x,c3x))-pad);
+const y0=Math.max(0,Math.floor(Math.min(c0y,c1y,c2y,c3y))-pad);
+const x1=Math.min(dw-1,Math.ceil(Math.max(c0x,c1x,c2x,c3x))+pad);
+const y1=Math.min(dh-1,Math.ceil(Math.max(c0y,c1y,c2y,c3y))+pad);
+if(x0>x1||y0>y1)return;
+if(!bilinear){
+for(let dy=y0;dy<=y1;dy++){
+const py=dy+0.5;
+for(let dx=x0;dx<=x1;dx++){
+const px=dx+0.5;
+const sx=Math.floor(im00*px+im01*py+im02);
+if(sx<0||sx>=sw)continue;
+const sy=Math.floor(im10*px+im11*py+im12);
+if(sy<0||sy>=sh)continue;
+_g2dComposite(dstImg,dx,dy,_readArgb(srcImg,sx,sy));}}
+}else{
+const sample=function(x,y){
+const cx=x<0?0:(x>=sw?sw-1:x),cy=y<0?0:(y>=sh?sh-1:y);
+return _readArgb(srcImg,cx,cy);};
+for(let dy=y0;dy<=y1;dy++){
+const py=dy+0.5;
+for(let dx=x0;dx<=x1;dx++){
+const px=dx+0.5;
+const srcX=im00*px+im01*py+im02;
+const srcY=im10*px+im11*py+im12;
+if(srcX<0||srcX>=sw||srcY<0||srcY>=sh)continue;
+const fx=srcX-0.5,fy=srcY-0.5;
+const ix=Math.floor(fx),iy=Math.floor(fy);
+const tx=fx-ix,ty=fy-iy,itx=1-tx,ity=1-ty;
+const w00=itx*ity,w10=tx*ity,w01=itx*ty,w11=tx*ty;
+const p00=sample(ix,iy),p10=sample(ix+1,iy),p01=sample(ix,iy+1),p11=sample(ix+1,iy+1);
+const a00=(p00>>>24)&0xFF,a10=(p10>>>24)&0xFF,a01=(p01>>>24)&0xFF,a11=(p11>>>24)&0xFF;
+const aF=a00*w00+a10*w10+a01*w01+a11*w11;
+if(aF<0.5)continue;
+const rF=((p00>>>16)&0xFF)*a00*w00+((p10>>>16)&0xFF)*a10*w10+((p01>>>16)&0xFF)*a01*w01+((p11>>>16)&0xFF)*a11*w11;
+const gF=((p00>>>8)&0xFF)*a00*w00+((p10>>>8)&0xFF)*a10*w10+((p01>>>8)&0xFF)*a01*w01+((p11>>>8)&0xFF)*a11*w11;
+const bF=(p00&0xFF)*a00*w00+(p10&0xFF)*a10*w10+(p01&0xFF)*a01*w01+(p11&0xFF)*a11*w11;
+const a=Math.min(255,Math.round(aF));
+const r=Math.min(255,Math.round(rF/aF));
+const g=Math.min(255,Math.round(gF/aF));
+const b=Math.min(255,Math.round(bF/aF));
+_g2dComposite(dstImg,dx,dy,(a<<24)|(r<<16)|(g<<8)|b);}}}};
 const g2dMethods={
 "setColor(Ljava/awt/Color;)V"(c){this._argb=c?(c._argb|0):(0xFF000000|0);},
 "getColor()Ljava/awt/Color;"(){return{__cls:"java/awt/Color",_argb:this._argb===undefined?(0xFF000000|0):(this._argb|0)};},
 "setPaint(Ljava/awt/Paint;)V"(c){if(c&&c._argb!==undefined)this._argb=c._argb|0;},
 "setComposite(Ljava/awt/Composite;)V"(c){this._comp=c;},
-"setRenderingHint(Ljava/awt/RenderingHints$Key;Ljava/lang/Object;)V":_NOOP,
-"translate(II)V"(x,y){this._tx=(this._tx||0)+(x|0);this._ty=(this._ty||0)+(y|0);},
-"translate(DD)V"(x,y){this._tx=(this._tx||0)+Math.trunc(x||0);this._ty=(this._ty||0)+Math.trunc(y||0);},
-"scale(DD)V"(sx,sy){this._sx=(this._sx||1)*Number(sx||1);this._sy=(this._sy||1)*Number(sy||1);},
+"setRenderingHint(Ljava/awt/RenderingHints$Key;Ljava/lang/Object;)V"(k,v){if(!this._hints)this._hints=new Map();if(k!=null)this._hints.set(k,v);},
+"getRenderingHint(Ljava/awt/RenderingHints$Key;)Ljava/lang/Object;"(k){return this._hints&&this._hints.has(k)?this._hints.get(k):null;},
+"translate(II)V"(x,y){const ix=x|0,iy=y|0;this._tx=(this._tx||0)+ix;this._ty=(this._ty||0)+iy;_atMul(_g2dAt(this),1,0,0,1,ix,iy);},
+"translate(DD)V"(x,y){const dx=Number(x)||0,dy=Number(y)||0;this._tx=(this._tx||0)+Math.trunc(dx);this._ty=(this._ty||0)+Math.trunc(dy);_atMul(_g2dAt(this),1,0,0,1,dx,dy);},
+"scale(DD)V"(sx,sy){const nsx=Number(sx),nsy=Number(sy);this._sx=(this._sx===undefined?1:this._sx)*nsx;this._sy=(this._sy===undefined?1:this._sy)*nsy;_atMul(_g2dAt(this),nsx,0,0,nsy,0,0);},
+"rotate(D)V"(t){const c=Math.cos(Number(t)||0),s=Math.sin(Number(t)||0);_atMul(_g2dAt(this),c,s,-s,c,0,0);},
+"rotate(DDD)V"(t,ax,ay){const x=Number(ax)||0,y=Number(ay)||0,c=Math.cos(Number(t)||0),s=Math.sin(Number(t)||0),at=_g2dAt(this);_atMul(at,1,0,0,1,x,y);_atMul(at,c,s,-s,c,0,0);_atMul(at,1,0,0,1,-x,-y);},
+"transform(Ljava/awt/geom/AffineTransform;)V"(o){if(o)_atMul(_g2dAt(this),o._m00,o._m10,o._m01,o._m11,o._m02,o._m12);},
+"setTransform(Ljava/awt/geom/AffineTransform;)V"(o){if(o){_atSet(_g2dAt(this),o._m00,o._m10,o._m01,o._m11,o._m02,o._m12);this._tx=Math.trunc(o._m02);this._ty=Math.trunc(o._m12);this._sx=o._m00;this._sy=o._m11;}},
+"getTransform()Ljava/awt/geom/AffineTransform;"(){const a=_g2dAt(this);return _mkAt(a._m00,a._m10,a._m01,a._m11,a._m02,a._m12);},
 "fillRect(IIII)V"(x,y,w,h){
 const img=this._img;
 if(!img||!img._pixels)return;
@@ -23152,6 +23355,15 @@ for(let px=x0;px<x1;px++)_writeArgb(img,px,py,0);}},
 "drawRect(IIII)V":_NOOP,
 "drawLine(IIII)V":_NOOP,
 "drawString(Ljava/lang/String;II)V":_NOOP,
+"drawImage(Ljava/awt/Image;Ljava/awt/geom/AffineTransform;Ljava/awt/image/ImageObserver;)Z"(src,xform){
+if(!src)return 0;
+const cur=_g2dAt(this);
+const combined=_mkAt(cur._m00,cur._m10,cur._m01,cur._m11,cur._m02,cur._m12);
+if(xform)_atMul(combined,xform._m00,xform._m10,xform._m01,xform._m11,xform._m02,xform._m12);
+const interp=this._hints?this._hints.get(RH_KEY_INTERPOLATION):null;
+const bilinear=interp===RH_VALUE_INTERPOLATION_BILINEAR||interp===RH_VALUE_INTERPOLATION_BICUBIC;
+g2dBlitAffine(this._img,src,combined,bilinear);
+return 1;},
 "drawImage(Ljava/awt/Image;IILjava/awt/image/ImageObserver;)Z"(src,x,y){
 if(!src)return 0;
 const tx=(x|0)+(this._tx|0),ty=(y|0)+(this._ty|0);
@@ -82042,8 +82254,70 @@ if(inner===undefined)ENGINE_READ.set(meta,inner=extractZipEntry(m.dir,meta,false
 const n=read(inner,path.slice(path.lastIndexOf("/")+1),m,m.bundled);
 if(n!==null){n.inside=path;m.nested.push(n);}}
 return m.nested;}
+function isDetectedClientOnlyMod(m){
+if(!m||!m.json||!m.dir||!m.dir.entries)return false;
+if(m._detectedClientOnly!==undefined)return m._detectedClientOnly;
+const env=String(m.json.environment||"*").toLowerCase();
+if(env!=="*"){return m._detectedClientOnly=false;}
+const ep=m.json.entrypoints;
+if(ep&&typeof ep==="object"){
+const srv=ep.server;
+if(_IA(srv)?srv.length>0:!!srv)return m._detectedClientOnly=false;}
+for(const name of m.dir.entries.keys()){
+if(name.startsWith("data/")&&!name.endsWith("/"))return m._detectedClientOnly=false;}
+const mxList=_IA(m.json.mixins)?m.json.mixins:[];
+for(let i=0;i<mxList.length;i++){
+const entry=mxList[i],cfgName=typeof entry==="string"?entry:(entry&&typeof entry.config==="string"?entry.config:null);
+if(!cfgName)continue;
+const cfgEnv=entry&&typeof entry==="object"&&entry.environment?String(entry.environment).toLowerCase():"*";
+if(cfgEnv==="client")continue;
+const meta=m.dir.entries.get(cfgName.replace(/^\/+/,""));
+if(!meta)continue;
+try{
+const parsed=JSON.parse(new TextDecoder("utf-8").decode(extractZipEntry(m.dir,meta,false)));
+if((_IA(parsed.mixins)&&parsed.mixins.length>0)||(_IA(parsed.server)&&parsed.server.length>0))
+return m._detectedClientOnly=false;
+}catch(_e){return m._detectedClientOnly=false;}}
+let hasClientRef=false;
+for(const[name,meta]of m.dir.entries){
+if(!name.endsWith(".class"))continue;
+let b;
+try{b=extractZipEntry(m.dir,meta,false);}catch(_e){continue;}
+if(!b||b.length<12)continue;
+const count=(b[8]<<8)|b[9];
+let p=10;
+for(let i=1;i<count&&p<b.length;i++){
+const tag=b[p];
+if(tag===1){
+const len=(b[p+1]<<8)|b[p+2];
+const s=decodeUtf8Bytes(b.subarray(p+3,p+3+len));
+p+=3+len;
+if(s.indexOf("net/minecraft/world/level/")>=0||s.indexOf("net/minecraft/world/entity/")>=0
+||s.indexOf("net/minecraft/world/item/")>=0||s.indexOf("net/minecraft/world/inventory/")>=0
+||s.indexOf("net/minecraft/world/effect/")>=0||s.indexOf("net/minecraft/commands/")>=0
+||s.indexOf("net/minecraft/network/protocol/")>=0
+||s.indexOf("net/minecraft/core/registries/BuiltInRegistries")>=0
+||s.indexOf("net/minecraft/core/Registry")>=0
+||s.indexOf("net/fabricmc/fabric/api/networking/")>=0
+||s.indexOf("net/fabricmc/fabric/api/command/")>=0
+||s.indexOf("net/fabricmc/fabric/api/registry/")>=0
+||s.indexOf("net/fabricmc/fabric/api/event/lifecycle/v1/Server")>=0)
+return m._detectedClientOnly=false;
+const srvAt=s.indexOf("net/minecraft/server/");
+if(srvAt>=0&&s.indexOf("net/minecraft/server/packs/",srvAt)!==srvAt)return m._detectedClientOnly=false;
+if(!hasClientRef&&(s.indexOf("net/minecraft/client/")>=0
+||s.indexOf("com/mojang/blaze3d/platform/cursor/")>=0
+||s.indexOf("org/lwjgl/sdl/SDLMouse")>=0
+||s.indexOf("org/lwjgl/glfw/GLFW")>=0))hasClientRef=true;
+}else if(tag===3||tag===4||tag===9||tag===10||tag===11||tag===12||tag===17||tag===18){p+=5;}
+else if(tag===5||tag===6){p+=9;i++;}
+else if(tag===7||tag===8||tag===16||tag===19||tag===20){p+=3;}
+else if(tag===15){p+=4;}
+else break;}}
+return m._detectedClientOnly=hasClientRef;}
 function loads(m){
 const e=String(m.json.environment||"*").toLowerCase();
+if(side==="server"&&e==="*"&&isDetectedClientOnlyMod(m))return false;
 return e==="*"||e===side||e==="dedicated_server"&&side==="server"||e!=="client"&&e!=="server"&&e!=="dedicated_server";}
 /** The newest version of every mod among the files given and what they contain. */
 function choose(roots){
@@ -85214,8 +85488,104 @@ const ownList=rt._engine.own(RSR,RSR_L);
 if(ownList!==null){
 rt._engine.replace(RSR,RSR_L,function(r,self){
 return appendReloadListeners(r,self,ownList(r,self));});}}}}
+if(side==="client"&&rt._modLoader&&rt._modLoader.byId.size>0){
+try{rt._standaloneAssetPacks=installStandaloneModAssetPacks(rt,rt._modLoader);}
+catch(x){warn("Standalone mod asset packs could not be hooked",x);}}
 return records;},
 get records(){return records;}};}
+/** Registers standalone mod JAR assets/ packs with ReloadableResourceManager when fabric-resource-loader is absent. */
+function installStandaloneModAssetPacks(r0,L){
+if(!r0||!L||!_IA(L.mods)||L.mods.length===0)return{installed:false,anyHasData:false};
+if(L.byId&&(L.byId.has("fabric-resource-loader-v0")||L.byId.has("fabric-resource-loader-v1")))return{installed:false,anyHasData:false};
+if(!r0._engine||typeof r0._engine.own!=="function"||typeof r0._engine.replace!=="function")return{installed:false,anyHasData:false};
+const assetMods=[];
+let anyHasData=false;
+for(let i=0;i<L.mods.length;i++){
+const mod=L.mods[i];
+if(!mod||!mod.dir||!mod.dir.entries)continue;
+const ns=new Set();
+for(const entryName of mod.dir.entries.keys()){
+if(entryName.endsWith("/"))continue;
+if(entryName.startsWith("assets/")){
+const sl=entryName.indexOf("/",7);
+if(sl>7)ns.add(entryName.slice(7,sl));}
+else if(entryName.startsWith("data/"))anyHasData=true;}
+if(ns.size>0)assetMods.push({id:mod.id,name:(mod.json&&mod.json.name)||mod.id,dir:mod.dir,namespaces:ns});}
+if(assetMods.length===0)return{installed:false,anyHasData};
+const RRM="net/minecraft/server/packs/resources/ReloadableResourceManager";
+const CR_KEY="createReload(Ljava/util/concurrent/Executor;Ljava/util/concurrent/Executor;Ljava/util/concurrent/CompletableFuture;Ljava/util/List;)Lnet/minecraft/server/packs/resources/ReloadInstance;";
+const crOwn=r0._engine.own(RRM,CR_KEY);
+if(!crOwn)return{installed:false,anyHasData};
+if(!r0.nativeClasses.has("webcraft/compat/ModBytesIoSupplier")){
+r0.registerNativeClass("webcraft/compat/ModBytesIoSupplier",{engine:true,interfaces:["net/minecraft/server/packs/resources/IoSupplier"],methods:{
+"get()Ljava/lang/Object;"(){
+const u8=extractZipEntry(this._dir,this._meta,false);
+const arr=new Int8Array(u8.buffer,u8.byteOffset,u8.byteLength);
+arr.__cls="[B";
+return r0.newInstance("java/io/ByteArrayInputStream","([B)V",[arr]);}}});}
+if(!r0.nativeClasses.has("webcraft/compat/ModAssetPackResources")){
+r0.registerNativeClass("webcraft/compat/ModAssetPackResources",{engine:true,interfaces:["net/minecraft/server/packs/PackResources","net/minecraft/server/packs/PackMetadataResources"],methods:{
+"location()Lnet/minecraft/server/packs/PackLocationInfo;"(){
+if(!this._loc){
+const comp=r0.invokeStatic("net/minecraft/network/chat/Component","literal","(Ljava/lang/String;)Lnet/minecraft/network/chat/MutableComponent;",[this._name]);
+const src=r0.getStatic("net/minecraft/server/packs/repository/PackSource","BUILT_IN","Lnet/minecraft/server/packs/repository/PackSource;");
+const opt=r0.invokeStatic("java/util/Optional","empty","()Ljava/util/Optional;",_EA);
+this._loc=r0.newInstance("net/minecraft/server/packs/PackLocationInfo","(Ljava/lang/String;Lnet/minecraft/network/chat/Component;Lnet/minecraft/server/packs/repository/PackSource;Ljava/util/Optional;)V",[this._id,comp,src,opt]);}
+return this._loc;},
+"packId()Ljava/lang/String;"(){return this._id;},
+"knownPackInfo()Ljava/util/Optional;"(){return r0.invokeStatic("java/util/Optional","empty","()Ljava/util/Optional;",_EA);},
+"getRootResource([Ljava/lang/String;)Lnet/minecraft/server/packs/resources/IoSupplier;"(){return null;},
+"getMetadataSection(Lnet/minecraft/server/packs/metadata/MetadataSectionType;)Ljava/lang/Object;"(){return null;},
+"getNamespaces(Lnet/minecraft/server/packs/PackType;)Ljava/util/Set;"(pt){
+const set=r0.newInstance("java/util/HashSet","()V",_EA);
+if(pt&&r0.asJsString(r0.invokeVirtual(pt,"getDirectory","()Ljava/lang/String;",_EA))==="assets"){
+for(const n of this._namespaces)r0.invokeInterface(set,"java/util/Set","add","(Ljava/lang/Object;)Z",[n]);}
+return set;},
+"getResource(Lnet/minecraft/server/packs/PackType;Lnet/minecraft/resources/Identifier;)Lnet/minecraft/server/packs/resources/IoSupplier;"(pt,id){
+if(!pt||!id||r0.asJsString(r0.invokeVirtual(pt,"getDirectory","()Ljava/lang/String;",_EA))!=="assets")return null;
+const ns=r0.asJsString(r0.invokeVirtual(id,"getNamespace","()Ljava/lang/String;",_EA));
+const path=r0.asJsString(r0.invokeVirtual(id,"getPath","()Ljava/lang/String;",_EA));
+const meta=this._dir.entries.get("assets/"+ns+"/"+path);
+return meta?{__cls:"webcraft/compat/ModBytesIoSupplier",_dir:this._dir,_meta:meta}:null;},
+"listResources(Lnet/minecraft/server/packs/PackType;Ljava/lang/String;Ljava/lang/String;Lnet/minecraft/server/packs/PackResources$ResourceOutput;)V"(pt,ns,path,out){
+if(!pt||!out||r0.asJsString(r0.invokeVirtual(pt,"getDirectory","()Ljava/lang/String;",_EA))!=="assets")return;
+const nsStr=r0.asJsString(ns),sub=r0.asJsString(path).replace(/^\/+|\/+$/g,"");
+const prefix="assets/"+nsStr+"/"+(sub?sub+"/":"");
+const baseLen=("assets/"+nsStr+"/").length;
+for(const[entryName,meta]of this._dir.entries){
+if(!entryName.startsWith(prefix)||entryName.endsWith("/"))continue;
+const rel=entryName.slice(baseLen);
+const id=r0.invokeStatic("net/minecraft/resources/Identifier","fromNamespaceAndPath","(Ljava/lang/String;Ljava/lang/String;)Lnet/minecraft/resources/Identifier;",[nsStr,rel]);
+const sup={__cls:"webcraft/compat/ModBytesIoSupplier",_dir:this._dir,_meta:meta};
+r0.invokeInterface(out,"java/util/function/BiConsumer","accept","(Ljava/lang/Object;Ljava/lang/Object;)V",[id,sup]);}},
+"close()V":_NOOP}});}
+const wrapCreateReload=function(r,self,bg,game,waitingFor,packs){
+try{
+const pt=r.getField(self,RRM,"type","Lnet/minecraft/server/packs/PackType;");
+if(pt&&r.asJsString(r.invokeVirtual(pt,"getDirectory","()Ljava/lang/String;",_EA))==="assets"&&packs!=null){
+const list=r.newInstance("java/util/ArrayList","()V",_EA);
+const seenIds=new Set();
+const n=r.invokeInterface(packs,"java/util/List","size","()I",_EA)|0;
+for(let i=0;i<n;i++){
+const p0=r.invokeInterface(packs,"java/util/List","get","(I)Ljava/lang/Object;",[i]);
+if(p0!=null){try{seenIds.add(r.asJsString(r.invokeInterface(p0,"net/minecraft/server/packs/PackResources","packId","()Ljava/lang/String;",_EA)));}catch(_eId){}}}
+const appendModPacks=function(){
+for(let i=0;i<assetMods.length;i++){
+const am=assetMods[i];
+if(seenIds.has(am.id))continue;
+seenIds.add(am.id);
+r.invokeInterface(list,"java/util/List","add","(Ljava/lang/Object;)Z",[{__cls:"webcraft/compat/ModAssetPackResources",_id:am.id,_name:am.name,_dir:am.dir,_namespaces:am.namespaces}]);}};
+if(n>0){
+r.invokeInterface(list,"java/util/List","add","(Ljava/lang/Object;)Z",[r.invokeInterface(packs,"java/util/List","get","(I)Ljava/lang/Object;",[0])]);
+appendModPacks();
+for(let i=1;i<n;i++)r.invokeInterface(list,"java/util/List","add","(Ljava/lang/Object;)Z",[r.invokeInterface(packs,"java/util/List","get","(I)Ljava/lang/Object;",[i])]);}
+else appendModPacks();
+return crOwn(r,self,bg,game,waitingFor,list);}}
+catch(_ePack){if(typeof console!=="undefined"&&console.warn)console.warn("[mods] standalone asset pack hook skipped:",_ePack&&_ePack.message||_ePack);}
+return crOwn(r,self,bg,game,waitingFor,packs);};
+r0._engine.replace(RRM,CR_KEY,wrapCreateReload);
+r0._engine.answer(RRM,CR_KEY,wrapCreateReload);
+return{installed:true,anyHasData};}
 /*engine-start-v1*/
 // Starting the game with mods on a real page. Before the page loads the game's engine it asks
 //   T.engineBegin({parts}).then(function(s){...})     s is null when no mod is to be started: load the plain engine
@@ -85797,6 +86167,9 @@ for(const j of p.jars)if(j.bundled!==true)site.files[j.filename]=true;
 site.runs={};
 for(const r of records)if(r&&typeof r.filename==="string"&&r.runtimeStatus==="active")site.runs[r.filename]=true;
 site.packs=!!(L&&L.byId&&(L.byId.has("fabric-resource-loader-v0")||L.byId.has("fabric-resource-loader-v1")));
+if(!worker&&!site.packs){
+const sa=m.runtime._standaloneAssetPacks;
+if(sa&&sa.installed&&!sa.anyHasData)site.packs=true;}
 site.tags=!!(L&&L.byId&&L.byId.has("fabric-convention-tags-v2"));
 site.mode="engine";
 modBootProgress(g,worker,2);
