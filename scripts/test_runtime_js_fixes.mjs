@@ -539,7 +539,8 @@ function otaFixture({route = "relay", variant = "sound", badSig = false, corrupt
 	};
 
 	async function boot(search = "", overrides = {}) {
-		const title = [], warnings = [], errors = [];
+		const listeners = {title: [], reloaded: [], status: []};
+		const warnings = [], errors = [];
 		const ctx = browser({
 			indexedDB, localStorage, Uint8Array, TextEncoder, TextDecoder, Blob, DecompressionStream, Response, atob,
 			console: {error: (...args) => errors.push(args), warn: (...args) => warnings.push(args)},
@@ -554,7 +555,7 @@ function otaFixture({route = "relay", variant = "sound", badSig = false, corrupt
 				createElement: () => ({click() { links.push([this.href, this.target, this.rel]); }})
 			},
 			MinecraftWeb: {
-				on(name, fn) { if (name === "title") title.push(fn); },
+				on(name, fn) { if (listeners[name]) listeners[name].push(fn); },
 				allowUnload() { actions.push("allow"); }
 			},
 			fetch: () => { actions.push("unexpected network"); throw new Error("offline"); },
@@ -562,7 +563,12 @@ function otaFixture({route = "relay", variant = "sound", badSig = false, corrupt
 		});
 		await vm.runInContext(bootstrap, ctx);
 		assert.deepEqual(errors, []);
-		return {ctx, healthy: () => title.forEach(fn => fn()), warnings};
+		return {
+			ctx,
+			healthy: () => listeners.title.forEach(fn => fn()),
+			emit: (name, data) => (listeners[name] || []).forEach(fn => fn(data)),
+			warnings
+		};
 	}
 	async function updater() {
 		const {ctx, healthy} = await boot();
@@ -706,6 +712,17 @@ test("offline boot swaps signed code, checks every override and rolls back after
 	await assert.rejects(active.readChunk("p-rest"), /corrupt/);
 	assert.equal(f.storage.get(pendingBoot), f.manifest.version + ":1");
 	healthy();
+	assert.equal(f.storage.has(pendingBoot), false);
+	// Post-loading status and reloaded events also confirm a healthy boot (e.g. Quick Play or modded title screens),
+	// whereas LoadingOverlay frames keep the rollback guard armed.
+	const quickPlay = await f.boot();
+	assert.equal(quickPlay.ctx.booted, "updated");
+	quickPlay.emit("status", "[26.3-web] frame 0 screen=GenericMessageScreen overlay=LoadingOverlay level=false");
+	assert.equal(f.storage.get(pendingBoot), f.manifest.version + ":1");
+	quickPlay.emit("status", "[26.3-web] frame 1 screen=ConnectScreen overlay=- level=false");
+	assert.equal(f.storage.has(pendingBoot), false);
+	const resLoaded = await f.boot();
+	resLoaded.emit("reloaded");
 	assert.equal(f.storage.has(pendingBoot), false);
 	assert.equal((await f.boot()).ctx.booted, "updated");
 	assert.equal((await f.boot()).ctx.booted, "updated");

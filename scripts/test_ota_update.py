@@ -205,6 +205,23 @@ start(false).then(() => start(true)).finally(() => clearTimeout(timer));
             self.assertEqual(len(expected), len(set(variants["sound"]["chunks"].values())))
             self.assertEqual(len(list((root / "ota/chunks").iterdir())), len(expected))
 
+    def test_assets_globals_published_before_wasm_load_and_mod_reload_clears_ota_pending(self):
+        main = make_offline.BOOT_MAIN
+        load_at = main.index("TeaVM.wasmGC.load(module)")
+        self.assertLess(main.index("window.__minecraftAssetsBinRaw = assets;"), load_at)
+        self.assertLess(main.index("window.__minecraftAssetsIndex = parsedIndex ? parsedIndex.obj : rawV2Index;"), load_at)
+        self.assertLess(main.index("if (assetsV2Promise)"), load_at)
+        # Every mod-recovery location.reload() clears webcraft.ota.pendingBoot so mod isolation
+        # reloads never trip the 2-strike OTA rollback counter.
+        reloads = [m.start() for m in re.finditer(r"location\.reload\(\);", main)]
+        self.assertEqual(len(reloads), 3)
+        for pos in reloads:
+            window_before = main[max(0, pos - 240):pos]
+            self.assertTrue(
+                "clearOtaPending()" in window_before or 'removeItem("webcraft.ota.pendingBoot")' in window_before,
+                f"reload at {pos} did not clear webcraft.ota.pendingBoot"
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

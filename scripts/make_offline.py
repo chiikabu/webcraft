@@ -834,7 +834,7 @@ P_BOOT_BOOTSTRAP = r""""use strict";
 		return new Promise((resolve, reject) => {
 			const req = indexedDB.open("webcraft_ota_v1", 1);
 			let failed = false;
-			const timer = setTimeout(fail, 1000);
+			const timer = setTimeout(fail, 5000);
 			function fail() {
 				failed = true;
 				clearTimeout(timer);
@@ -857,7 +857,7 @@ P_BOOT_BOOTSTRAP = r""""use strict";
 	function get(db, store, key) {
 		return new Promise((resolve, reject) => {
 			const req = db.transaction(store, "readonly").objectStore(store).get(key);
-			const timer = setTimeout(() => reject(new Error("OTA read timeout")), store === "meta" ? 1000 : 30000);
+			const timer = setTimeout(() => reject(new Error("OTA read timeout")), store === "meta" ? 5000 : 30000);
 			req.onsuccess = () => { clearTimeout(timer); resolve(req.result); };
 			req.onerror = () => { clearTimeout(timer); reject(req.error); };
 		});
@@ -961,9 +961,15 @@ P_BOOT_BOOTSTRAP = r""""use strict";
 			const healthy = () => {
 				try { localStorage.removeItem(pendingKey); } catch (e) {}
 			};
-			if (shell.on) shell.on("title", healthy);
+			if (shell.on) {
+				shell.on("title", healthy);
+				shell.on("reloaded", healthy);
+				shell.on("status", text => {
+					if (typeof text === "string" && text.indexOf("overlay=LoadingOverlay") < 0) healthy();
+				});
+			}
 			// Also catch a title event that fired before the listener was attached.
-			setTimeout(() => { if (shell.titleSeen) healthy(); }, 15000);
+			setTimeout(() => { if (shell.titleSeen || shell.inWorld) healthy(); }, 15000);
 		}
 	} catch (e) {
 		var stEl = document.getElementById("stage");
@@ -4204,6 +4210,7 @@ window.__minecraftBootMain = async function (__ctx) {
 							shell.bootRecovery("mods", (prepRec.culprit ? prepRec.culprit : "A mod") + " failed to load \u2014 restarting without it...");
 						}
 						setTimeout(function () {
+							if (window.__webcraftOtaActive) { try { window.localStorage.removeItem("webcraft.ota.pendingBoot"); } catch (e) {} }
 							if (shell && typeof shell.allowUnload === "function") { shell.allowUnload(); }
 							location.reload();
 						}, 450);
@@ -4319,9 +4326,6 @@ window.__minecraftBootMain = async function (__ctx) {
 			WebAssembly.compile = function (src, opts) {
 				return src instanceof WebAssembly.Module ? Promise.resolve(src) : compile.call(WebAssembly, src, opts);
 			};
-			var before = Promise.resolve(shell.beforeMain ? shell.beforeMain() : null).catch(function () {});
-			var teavm = (await Promise.all([TeaVM.wasmGC.load(module), before]))[0];
-			startingMods = false;
 			var rawV2Index = null;
 			if (assetsV2Promise) {
 				var v2Done = await assetsV2Promise;
@@ -4406,6 +4410,8 @@ window.__minecraftBootMain = async function (__ctx) {
 					}
 				}
 			}
+			// Publish embedded asset globals before TeaVM.wasmGC.load so mod preLaunch
+			// entrypoints that read Language / WebPackResources see the packed assets.
 			window.__minecraftAssetsBinRaw = assets;
 			window.__minecraftWorkerAssetsRaw = assets;
 			window.__minecraftWorkerAssetsIndex = window.__minecraftAssetsIndex;
@@ -4418,12 +4424,6 @@ window.__minecraftBootMain = async function (__ctx) {
 			assets = null;
 			extraAssetsBin = null;
 			extraAssetsIdx = null;
-			if (typeof teavm.exports.main !== "function") { throw new Error("TeaVM WASM-GC module did not export main"); }
-			var simd = window.__mcWebSimd || window.__twitSimd;
-			if (simd) {
-				var simdMem = window.__teavmMemory || teavm.exports["teavm.memory"];
-				if (simdMem) { simd.bind(simdMem); }
-			}
 			if (needLangLoaderMod()) {
 				var langModP = getLoaderModPromise();
 				if (langModP) {
@@ -4436,11 +4436,33 @@ window.__minecraftBootMain = async function (__ctx) {
 					}
 				}
 			}
+			var before = Promise.resolve(shell.beforeMain ? shell.beforeMain() : null).catch(function () {});
+			var teavm = (await Promise.all([TeaVM.wasmGC.load(module), before]))[0];
+			startingMods = false;
+			if (typeof teavm.exports.main !== "function") { throw new Error("TeaVM WASM-GC module did not export main"); }
+			var simd = window.__mcWebSimd || window.__twitSimd;
+			if (simd) {
+				var simdMem = window.__teavmMemory || teavm.exports["teavm.memory"];
+				if (simdMem) { simd.bind(simdMem); }
+			}
 			glProbeReady = true;
 			stage("Starting", 100);
 			fitCanvas();
 			shell.engineStarting();
 			startingMods = !!engineMods;
+			// Clear OTA pendingBoot once the engine reaches any post-loading frame or resource reload
+			// (covers Quick Play, custom title screens, and older HTML shells whose bootstrap only listens for title).
+			function clearOtaPending() {
+				if (!window.__webcraftOtaActive) { return; }
+				try { window.localStorage.removeItem("webcraft.ota.pendingBoot"); } catch (e) {}
+			}
+			if (window.__webcraftOtaActive && typeof shell.on === "function") {
+				shell.on("title", clearOtaPending);
+				shell.on("reloaded", clearOtaPending);
+				shell.on("status", function (text) {
+					if (typeof text === "string" && text.indexOf("overlay=LoadingOverlay") < 0) { clearOtaPending(); }
+				});
+			}
 			// Count only unfinished mod starts. The cache flush timer is not a title event.
 			if (engineMods && typeof shell.on === "function") {
 				shell.on("title", window.EaglerJvmTranslator.engineTitle);
@@ -4470,6 +4492,7 @@ window.__minecraftBootMain = async function (__ctx) {
 					stage(notice, null);
 				}
 				setTimeout(function () {
+					clearOtaPending();
 					if (shell && typeof shell.allowUnload === "function") { shell.allowUnload(); }
 					location.reload();
 				}, 500);
@@ -4728,6 +4751,7 @@ window.__minecraftBootMain = async function (__ctx) {
 							+ " \u2014 restarting without broken mods...";
 						if (shell && typeof shell.bootRecovery === "function") { shell.bootRecovery("mods", catchNotice); }
 						setTimeout(function () {
+							if (window.__webcraftOtaActive) { try { window.localStorage.removeItem("webcraft.ota.pendingBoot"); } catch (e) {} }
 							if (shell && typeof shell.allowUnload === "function") { shell.allowUnload(); }
 							location.reload();
 						}, 500);
