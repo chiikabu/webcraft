@@ -22,7 +22,7 @@
   {
     "start": 3460,
     "delete": 0,
-    "insert": "   public static @Nullable Runnable webOptionsSaveHook;\n   public static @Nullable Runnable webOptionsLoadHook;\n   public static final int WEB263_LOD_MAX_RENDER_DISTANCE = 256;\n   public static volatile boolean web263LodRenderDistanceEnabled = false;\n   public static volatile boolean web263ModsInitialized = false;\n   public static volatile int web263LodRealChunkCap = 12;\n   public static volatile java.util.function.@Nullable IntConsumer web263RenderDistanceChangedHook;\n   public static volatile @Nullable Consumer<Boolean> web263LodApproxChangedHook;\n   @SuppressWarnings(\"unused\")\n   private static final Object WEB263_ANONYMOUS_SLOT_1 = new Object() {};\n"
+    "insert": "   public static @Nullable Runnable webOptionsSaveHook;\n   public static @Nullable Runnable webOptionsLoadHook;\n   public static final int WEB263_LOD_MAX_RENDER_DISTANCE = 256;\n   public static volatile boolean web263LodRenderDistanceEnabled = false;\n   public static volatile boolean web263ModsInitialized = false;\n   public static volatile int web263LodRealChunkCap = 12;\n   public static volatile java.util.function.@Nullable IntConsumer web263RenderDistanceChangedHook;\n   public static volatile @Nullable Consumer<Boolean> web263LodApproxChangedHook;\n   public static volatile java.util.function.@Nullable BooleanSupplier web263ShaderKeybindsVisibleHook;\n   @SuppressWarnings(\"unused\")\n   private static final Object WEB263_ANONYMOUS_SLOT_1 = new Object() {};\n"
   },
   {
     "start": 3570,
@@ -107,7 +107,24 @@
   {
     "start": 38815,
     "delete": 0,
-    "insert": "   public final KeyMapping keyZoom = new KeyMapping(\"key.zoom\", 6, Category.MISC);\n"
+    "insert": [
+      "   public final KeyMapping keyZoom = new KeyMapping(\"key.zoom\", 6",
+      {
+        "copy": 38687,
+        "length": 45
+      },
+      "keyShaderToggle = new KeyMapping(\"key.shader.toggle",
+      {
+        "copy": 38892,
+        "length": 81
+      },
+      "keyShaderReload = new KeyMapping(\"key.shader.reload",
+      {
+        "copy": 40419,
+        "length": 47
+      },
+      "MISC);\n"
+    ]
   },
   {
     "start": 44873,
@@ -117,7 +134,7 @@
   {
     "start": 45065,
     "delete": 0,
-    "insert": "            this.keyZoom,\n"
+    "insert": "            this.keyZoom,\n            this.keyShaderToggle,\n            this.keyShaderReload,\n"
   },
   {
     "start": 52800,
@@ -179,7 +196,7 @@
     "start": 57061,
     "delete": 0,
     "insert": [
-      "// Several preset options rebuild the entire section grid. Run once with the final distance.\n   private boolean web263LevelRebuildPending;\n\n   private void web263RequestLevelRebuild() {\n      if (",
+      "// Several preset options rebuild the entire section grid. Run once with the final distance.\n   private boolean web263LevelRebuildPending;\n\n   public boolean web263IsHiddenKeyMapping(final KeyMapping key) {\n      if (key != this.keyShaderToggle && key != this.keyShaderReload) {\n         return false;\n      }\n      java.util.function.BooleanSupplier hook = web263ShaderKeybindsVisibleHook;\n      return hook == null || !hook.getAsBoolean();\n   }\n\n   private void web263RequestLevelRebuild() {\n      if (",
       {
         "copy": 67142,
         "length": 47

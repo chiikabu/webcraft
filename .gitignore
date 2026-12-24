@@ -81,6 +81,7 @@ relays.local.json
 /port263/java/net/minecraft/client/gui/screens/options/OnlineOptionsScreen.java
 /port263/java/net/minecraft/client/gui/screens/options/OptionsScreen.java
 /port263/java/net/minecraft/client/gui/screens/options/VideoSettingsScreen.java
+/port263/java/net/minecraft/client/gui/screens/options/controls/KeyBindsList.java
 /port263/java/net/minecraft/client/gui/screens/packs/PackSelectionScreen.java
 /port263/java/net/minecraft/client/gui/screens/social/SocialInteractionsScreen.java
 /port263/java/net/minecraft/client/gui/screens/worldselection/CreateWorldScreen.java

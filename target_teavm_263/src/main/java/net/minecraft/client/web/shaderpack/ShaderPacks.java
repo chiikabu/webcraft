@@ -66,6 +66,8 @@ public final class ShaderPacks {
 
 	private static String selected;
 	private static boolean loadedSelection;
+	private static String lastSelected;
+	private static boolean loadedLastSelected;
 	private static final Set<String> installing = new HashSet<>();
 	private static ShaderPackBackend runtime;
 	private static ShaderUniforms uniforms;
@@ -125,6 +127,9 @@ public final class ShaderPacks {
 		installDumpHook(pass -> runtime == null || uniforms == null ? "no pack running" : runtime.describe(pass, uniforms));
 		installPageHooks(name -> select(name == null || name.isEmpty() ? null : name),
 			() -> String.join(NL, selected() == null ? "off" : selected(), status, String.join(NL, lastLog), "stored: " + String.join(", ", list())));
+		net.minecraft.client.Options.web263ShaderKeybindsVisibleHook = ShaderPacks::hasShaderKeybindsTarget;
+		net.minecraft.client.Minecraft.web263ShaderToggleHook = ShaderPacks::toggleSelected;
+		net.minecraft.client.Minecraft.web263ShaderReloadHook = ShaderPacks::reloadSelected;
 	}
 
 	@JSBody(params = {"name", "fallback"}, script = "try { var m = new RegExp('[?&]' + name + '=(-?[0-9]+)').exec(location.search || '');"
@@ -189,6 +194,10 @@ public final class ShaderPacks {
 		return out;
 	}
 
+	private static boolean isValidInstalledPack(final String name) {
+		return name != null && !name.isEmpty() && name.equals(sanitize(name)) && new File(DIR, name).isFile();
+	}
+
 	/** The chosen pack's file name, or null for Off. */
 	public static String selected() {
 		if (!loadedSelection) {
@@ -197,11 +206,48 @@ public final class ShaderPacks {
 			// An explicitly empty file means Off. An absent file may still
 			// have a valid boot mirror from an earlier interrupted save.
 			String s = b == null ? lsGet(LS_SELECTED) : new String(b, StandardCharsets.UTF_8).trim();
-			selected = s != null && !s.isEmpty() && s.equals(sanitize(s)) && new File(DIR, s).isFile() ? s : null;
+			selected = isValidInstalledPack(s) ? s : null;
 			loadedSelection = WebSaves.persistenceEnabled();
 			if (loadedSelection) lsSet(LS_SELECTED, selected == null ? "" : selected);
+			if (selected != null) {
+				lastSelected = selected;
+				loadedLastSelected = true;
+				lsSetRaw(LS_LAST_SELECTED, selected);
+			}
 		}
 		return selected;
+	}
+
+	/** Last non-null shader pack selected by the player (still installed), or null if none. */
+	public static String lastSelected() {
+		if (!loadedLastSelected) {
+			if (!WebSaves.restoreComplete()) return null;
+			String s = lsGet(LS_LAST_SELECTED);
+			String trimmed = s == null ? null : s.trim();
+			lastSelected = isValidInstalledPack(trimmed) ? trimmed : null;
+			loadedLastSelected = WebSaves.persistenceEnabled();
+			if (loadedLastSelected && lastSelected == null && trimmed != null && !trimmed.isEmpty()) {
+				lsSetRaw(LS_LAST_SELECTED, "");
+			}
+		}
+		if (lastSelected != null && !isValidInstalledPack(lastSelected)) {
+			lastSelected = null;
+			lsSetRaw(LS_LAST_SELECTED, "");
+		}
+		if (lastSelected == null) {
+			String current = selected();
+			if (current != null) {
+				lastSelected = current;
+				loadedLastSelected = true;
+				lsSetRaw(LS_LAST_SELECTED, current);
+			}
+		}
+		return lastSelected;
+	}
+
+	/** True when a shader pack is currently selected or can be toggled back on. */
+	public static boolean hasShaderKeybindsTarget() {
+		return selected() != null || lastSelected() != null;
 	}
 
 	public static void select(final String name) {
@@ -222,6 +268,11 @@ public final class ShaderPacks {
 		}
 		selected = name;
 		loadedSelection = true;
+		if (name != null) {
+			lastSelected = name;
+			loadedLastSelected = true;
+			lsSetRaw(LS_LAST_SELECTED, name);
+		}
 		ramCache.clear();
 		unload();
 		if (name != null && !renderScaleUserSet && !hasQueryParam("renderscale") && !hasQueryParam("shaderscale")) {
@@ -234,6 +285,47 @@ public final class ShaderPacks {
 		persist("shader selection", ok -> {
 			if (ok && java.util.Objects.equals(selected, name)) lsSet(LS_SELECTED, name == null ? "" : name);
 		});
+	}
+
+	/** Toggles the active shader pack off or restores {@link #lastSelected()}. Returns the newly selected pack, or null. */
+	public static String toggleSelected() {
+		String current = selected();
+		if (current != null) {
+			lastSelected = current;
+			loadedLastSelected = true;
+			lsSetRaw(LS_LAST_SELECTED, current);
+			select(null);
+			showActionBar("Shaders: Off");
+			return null;
+		}
+		String prev = lastSelected();
+		if (prev == null) {
+			return null;
+		}
+		select(prev);
+		showActionBar("Shaders: " + prev);
+		return prev;
+	}
+
+	/** Evicts caches and reloads the currently active shader pack on the next world frame. */
+	public static boolean reloadSelected() {
+		String current = selected();
+		if (current == null) {
+			return false;
+		}
+		evictRamCache(current);
+		optionsCache.remove(current);
+		unload();
+		status = "Reloading...";
+		showActionBar("Reloading shaderpack: " + current);
+		return true;
+	}
+
+	private static void showActionBar(final String message) {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc != null && mc.gui != null && mc.gui.hud != null) {
+			mc.gui.hud.setOverlayMessage(Component.literal(message), false);
+		}
 	}
 
 	private static void saveError(String item, String detail) {
@@ -251,6 +343,7 @@ public final class ShaderPacks {
 
 	/** localStorage mirror of the selection: readable synchronously at boot, before the VFS is restored. */
 	private static final String LS_SELECTED = "minecraft.shaderpack.selected";
+	private static final String LS_LAST_SELECTED = "minecraft.shaderpack.lastSelected";
 
 	/**
 	 * True when shader packs should run natively on WebGPU (default ON; opt out with {@code ?webgpushaders=0}).
@@ -334,11 +427,17 @@ public final class ShaderPacks {
 			return;
 		}
 		boolean wasSelected = name.equals(selected());
+		boolean wasLastSelected = name.equals(lastSelected());
 		File pack = new File(DIR, name);
 		File options = new File(optionsFile(name));
 		if ((options.exists() && !options.delete()) || !pack.delete()) {
 			saveError("shader removal", "Could not delete " + name);
 			return;
+		}
+		if (wasLastSelected) {
+			lastSelected = null;
+			loadedLastSelected = true;
+			lsSetRaw(LS_LAST_SELECTED, "");
 		}
 		if (wasSelected) {
 			select(null);

@@ -1,0 +1,19 @@
+[
+  {
+    "start": 1686,
+    "delete": 0,
+    "insert": "         if (minecraft.options.web263IsHiddenKeyMapping(key)) {\n            continue;\n         }\n"
+  },
+  {
+    "start": 7175,
+    "delete": 0,
+    "insert": [
+      "               if (",
+      {
+        "copy": 7124,
+        "length": 36
+      },
+      "web263IsHiddenKeyMapping(otherKey)) {\n                  continue;\n               }\n"
+    ]
+  }
+]

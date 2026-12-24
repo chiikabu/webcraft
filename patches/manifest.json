@@ -75,7 +75,7 @@
       "sha256": "2037be378980d3ba9333e97955f3b2cde392aa124d04ca73ce2eee6657199297"
     }
   ],
-  "jar_sources": 229,
+  "jar_sources": 230,
   "compiler": {
     "repository": "https://github.com/Eaglercraft-TeaVM-Fork/eagler-teavm.git",
     "commit": "c0bac887ae63dba929ca546f07394eca3bd09b80",
@@ -595,7 +595,7 @@
         {
           "path": "port263/java/net/minecraft/client/Minecraft.java",
           "edits": "port263/net/minecraft/client/Minecraft.json",
-          "sha256": "9f8070677cbd0abbb7c3d2277d1e2fd84dba601b35a2c4a3359be7cfe095393a"
+          "sha256": "bf07a6d2288cfa8817819eb92039847ba9ac161b6ccd12578e76e6b695f567e4"
         }
       ]
     },
@@ -615,7 +615,7 @@
         {
           "path": "port263/java/net/minecraft/client/Options.java",
           "edits": "port263/net/minecraft/client/Options.json",
-          "sha256": "1920ff10199e3fb50808a72f6b813c00588ab8f626cc8f9dedbae1d5a9e6e2fe"
+          "sha256": "c616104de7d34270151ad310f61f75aeb90c3960ece704a05bffac4bdb8fb860"
         }
       ]
     },
@@ -978,6 +978,17 @@
           "path": "port263/java/net/minecraft/client/gui/screens/options/VideoSettingsScreen.java",
           "edits": "port263/net/minecraft/client/gui/screens/options/VideoSettingsScreen.json",
           "sha256": "9f45518ef807bfe1e40598e4b88b6c502ff9ee865ae44bf91099f5e541235a41"
+        }
+      ]
+    },
+    "net/minecraft/client/gui/screens/options/controls/KeyBindsList": {
+      "raw": "b209ec6f4f32d63dc3f4e9a714daf18bd0189612950b928cb0d9caf91197a661",
+      "isolated": true,
+      "outputs": [
+        {
+          "path": "port263/java/net/minecraft/client/gui/screens/options/controls/KeyBindsList.java",
+          "edits": "port263/net/minecraft/client/gui/screens/options/controls/KeyBindsList.json",
+          "sha256": "9dc21a439fdf66d796e821874494273acfd001aef6c725ad36c9c4f6d90f7ee9"
         }
       ]
     },
@@ -1553,6 +1564,17 @@
         }
       ]
     },
+    "net/minecraft/client/renderer/debug/ChunkDebugRenderer": {
+      "raw": "577e1e12af5766e5a2ebb2bbbcbb93f7066e426e36147cd6fe15c5dfe626b6ce",
+      "isolated": true,
+      "outputs": [
+        {
+          "path": "port263/java/net/minecraft/client/renderer/debug/ChunkDebugRenderer.java",
+          "edits": "port263/net/minecraft/client/renderer/debug/ChunkDebugRenderer.json",
+          "sha256": "d078ca5ed55d92178475bc48fde0579051e11e34e50765ee8ee8f73ba0534d9b"
+        }
+      ]
+    },
     "net/minecraft/client/renderer/entity/EntityRenderDispatcher": {
       "raw": "854cf1b6858e49c8eaf73d82cae0582124e7b18ee3eeb8686b305f57c3d546ca",
       "outputs": [
@@ -1934,7 +1956,7 @@
         {
           "path": "port263/java/net/minecraft/locale/Language.java",
           "edits": "port263/net/minecraft/locale/Language.json",
-          "sha256": "e20ac87eaa738ea743fa5b2cb301eb88a1cd2fda20560dd9af41c947dc6d59d3"
+          "sha256": "ca80b9608399aa3e7ebdddcd07eac6dff241f404af7d4b8d0df74e47d840cf94"
         }
       ]
     },
@@ -3362,17 +3384,6 @@
           "path": "target_teavm_263/src/main/java/net/minecraft/world/level/validation/PathAllowList.java",
           "edits": "twins/net/minecraft/world/level/validation/PathAllowList.json",
           "sha256": "a679217b20de966066d9f63dc9581ece028f87cb7abaade08ed18cb77dede163"
-        }
-      ]
-    },
-    "net/minecraft/client/renderer/debug/ChunkDebugRenderer": {
-      "raw": "577e1e12af5766e5a2ebb2bbbcbb93f7066e426e36147cd6fe15c5dfe626b6ce",
-      "isolated": true,
-      "outputs": [
-        {
-          "path": "port263/java/net/minecraft/client/renderer/debug/ChunkDebugRenderer.java",
-          "edits": "port263/net/minecraft/client/renderer/debug/ChunkDebugRenderer.json",
-          "sha256": "d078ca5ed55d92178475bc48fde0579051e11e34e50765ee8ee8f73ba0534d9b"
         }
       ]
     }

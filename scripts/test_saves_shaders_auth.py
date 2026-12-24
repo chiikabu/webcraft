@@ -270,13 +270,15 @@ for (const [protocol, cap, stall] of [["file:",30000,4000],["https:",60000,8000]
 """)
 
     def test_shader_install_selection_options_and_removal(self):
-        methods_under_test = methods(SHADERS, "selected", "select", "saveError", "persist", "remove",
-                                     "saveOptionValues", "optionsFile", "sanitize")
+        methods_under_test = methods(SHADERS, "isValidInstalledPack", "selected", "lastSelected",
+                                     "hasShaderKeybindsTarget", "select", "toggleSelected", "reloadSelected",
+                                     "saveError", "persist", "remove", "saveOptionValues", "optionsFile", "sanitize")
         methods_under_test += method(SHADERS, "accept", "final String filename, final byte[] bytes, BiConsumer")
         self.run_java(methods_under_test.replace("net.minecraft.client.web.mods.ModrinthClient", "ModrinthClient") + r"""
-    static String DIR = "packs", SELECTED = DIR + "/selected.txt", LS_SELECTED = "selected";
-    static String selected, status, mirror = "old.zip", lastToast, installed;
-    static boolean loadedSelection, renderScaleUserSet, forgotten;
+    static String DIR = "packs", SELECTED = DIR + "/selected.txt", LS_SELECTED = "selected", LS_LAST_SELECTED = "lastSelected";
+    static String selected, lastSelected, status, mirror = "old.zip", lastMirror = "", lastToast, lastActionBar, installed;
+    static boolean loadedSelection, loadedLastSelected, renderScaleUserSet, forgotten;
+    static int unloadCount, evictCount;
     static Runnable onAdded;
     static Map<String,String> optionsCache = new HashMap<>(), ramCache = new HashMap<>();
     static Set<String> installing = new HashSet<>();
@@ -301,30 +303,44 @@ for (const [protocol, cap, stall] of [["file:",30000,4000],["https:",60000,8000]
     static class PackOptions {static String writeValues(Map<String,String> v) {return v.toString();}}
     static class ModrinthClient {static void forgetInstalled(String id,String name) {forgotten = true;}}
     static class Web263SceneScale {static void set(float scale) {}}
-    static void evictRamCache(String s) {}
-    static void unload() {}
+    static void evictRamCache(String s) {evictCount++;}
+    static void unload() {unloadCount++;}
     static float renderScale() {return 1;}
     static boolean hasQueryParam(String name) {return false;}
-    static String lsGet(String key) {return mirror;}
+    static String lsGet(String key) {return LS_LAST_SELECTED.equals(key) ? lastMirror : mirror;}
     static void lsSet(String key, String value) {mirror = value;}
+    static void lsSetRaw(String key, String value) {if (LS_LAST_SELECTED.equals(key)) lastMirror = value;}
     static void toast(String title, String message) {lastToast = message;}
+    static void showActionBar(String message) {lastActionBar = message;}
     public static void main(String[] args) throws Exception {
         assert selected() == null && !loadedSelection && mirror.equals("old.zip");
         WebSaves.mkdirs(DIR);
         WebSaves.writeFile("packs/old.zip", new byte[]{1});
         WebSaves.ready = true;
-        assert selected().equals("old.zip");
+        assert selected().equals("old.zip") && lastSelected().equals("old.zip") && hasShaderKeybindsTarget();
         accept("new.zip", new byte[]{2}, (err, name) -> {assert err == null; installed = name;});
         assert WebSaves.pending.size() == 1 && installed == null;
         WebSaves.complete(true);
         assert installed.equals("new.zip");
         select(installed);
-        assert WebSaves.pending.size() == 1 && mirror.equals("old.zip");
+        assert WebSaves.pending.size() == 1 && mirror.equals("old.zip") && lastMirror.equals("new.zip");
         WebSaves.complete(true);
         assert mirror.equals("new.zip");
         loadedSelection = false;
         mirror = "";
         assert selected().equals("new.zip") && mirror.equals(selected);
+        // Toggle off keeps lastSelected and keybind visibility; toggle on restores it.
+        assert toggleSelected() == null && selected() == null && "new.zip".equals(lastSelected()) && hasShaderKeybindsTarget();
+        assert "Shaders: Off".equals(lastActionBar);
+        WebSaves.complete(true);
+        assert !reloadSelected();
+        assert "new.zip".equals(toggleSelected()) && "new.zip".equals(selected()) && "Shaders: new.zip".equals(lastActionBar);
+        WebSaves.complete(true);
+        // Reload evicts caches, unloads runtime, and shows action bar feedback.
+        optionsCache.put("new.zip", "cached");
+        int u0 = unloadCount, e0 = evictCount;
+        assert reloadSelected() && unloadCount == u0 + 1 && evictCount == e0 + 1 && !optionsCache.containsKey("new.zip");
+        assert "Reloading shaderpack: new.zip".equals(lastActionBar);
         saveOptionValues(installed, Map.of("FOG", "0"));
         assert WebSaves.pending.size() == 1;
         WebSaves.complete(true);
@@ -334,7 +350,9 @@ for (const [protocol, cap, stall] of [["file:",30000,4000],["https:",60000,8000]
         remove(installed);
         assert !WebSaves.pending.isEmpty() && !forgotten;
         WebSaves.complete(true);
-        assert forgotten && mirror.isEmpty() && selected() == null;
+        assert forgotten && mirror.isEmpty() && selected() == null && lastSelected() == null && !hasShaderKeybindsTarget();
+        lastActionBar = null;
+        assert toggleSelected() == null && !reloadSelected() && lastActionBar == null;
         assert !new File("packs/new.zip").exists() && !new File(optionsFile(installed)).exists();
         loadedSelection = false;
         mirror = "old.zip";

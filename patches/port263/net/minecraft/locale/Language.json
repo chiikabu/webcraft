@@ -1,1 +1,164 @@
-[{"start":79,"delete":100,"insert":""},{"start":222,"delete":0,"insert":"import com.google.gson.stream.JsonReader;\nimport com.google.gson.stream.JsonToken;\n"},{"start":488,"delete":28,"insert":""},{"start":725,"delete":38,"insert":""},{"start":807,"delete":0,"insert":"import org.jspecify.annotations.Nullable;\n"},{"start":928,"delete":48,"insert":""},{"start":1129,"delete":0,"insert":"   private static @Nullable DeprecatedTranslationsInfo web263DefaultDeprecated;\n   public static boolean webSuppressMissingDefaultWarn;\n   private static Map<String, String> web263DefaultStorage = Map.of();\n"},{"start":1264,"delete":0,"insert":["public static DeprecatedTranslationsInfo web263DefaultDeprecated",{"copy":1299,"length":38},"info = web263DefaultDeprecated;\n      if (info == null) {\n         info",{"copy":1351,"length":56},"\n         web263DefaultDeprecated = info;\n      }\n      return info;\n   }\n\n   public static Map<String, String> web263DefaultStorage() {\n      return web263DefaultStorage;\n   }\n\n   "]},{"start":1354,"delete":50,"insert":"web263DefaultDeprecated"},{"start":1461,"delete":0,"insert":"16384"},{"start":1704,"delete":0,"insert":"      web263DefaultStorage = storage;\n"},{"start":2418,"delete":6,"insert":"outputx"},{"start":2758,"delete":0,"insert":"         if (stream == null) {\n            if (!webSuppressMissingDefaultWarn && !\"true\".equals(System.getProperty(\"minecraft.web.suppressMissingLangWarn\"))) {\n               LOGGER.warn(\"Default language resource {} unavailable; translation keys will be shown raw\", path);\n            }\n            return;\n         }\n"},{"start":3045,"delete":10,"insert":"try"},{"start":3056,"delete":7,"insert":"(JsonReader reader"},{"start":3066,"delete":13,"insert":"new JsonReader"},{"start":3133,"delete":1,"insert":"))"},{"start":3135,"delete":10,"insert":"{\n         reader.setStrictness(com.google.gson.Strictness.LENIENT);\n         reader"},{"start":3146,"delete":5,"insert":"beginObject("},{"start":3154,"delete":10,"insert":"         while"},{"start":3166,"delete":42,"insert":"reader"},{"start":3209,"delete":7,"insert":"hasNex"},{"start":3232,"delete":0,"insert":"   String key = reader.nextName();\n            JsonToken tok = reader.peek();\n            String raw;\n            if (tok == JsonToken.STRING || tok == JsonToken.NUMBER) {\n               raw = reader.nextString();\n            } else if (tok == JsonToken.BOOLEAN) {\n               raw = Boolean.toString(reader.nextBoolean());\n            } else {\n               throw new JsonParseException(\"Expected \" + key + \" to be a string, was \" + tok);\n            }\n            "},{"start":3246,"delete":0,"insert":"raw.indexOf('%') >= 0 ? "},{"start":3281,"delete":60,"insert":"raw"},{"start":3361,"delete":0,"insert":" : raw"},{"start":3372,"delete":0,"insert":"   "},{"start":3386,"delete":14,"insert":"key"},{"start":3408,"delete":0,"insert":"\n         }\n         reader.endObject();\n      } catch (IOException | IllegalStateException var6) {\n         throw new JsonParseException(var6);"}]
+[
+  {
+    "start": 79,
+    "delete": 100,
+    "insert": ""
+  },
+  {
+    "start": 222,
+    "delete": 0,
+    "insert": "import com.google.gson.stream.JsonReader;\nimport com.google.gson.stream.JsonToken;\n"
+  },
+  {
+    "start": 488,
+    "delete": 28,
+    "insert": ""
+  },
+  {
+    "start": 725,
+    "delete": 38,
+    "insert": ""
+  },
+  {
+    "start": 807,
+    "delete": 0,
+    "insert": "import org.jspecify.annotations.Nullable;\n"
+  },
+  {
+    "start": 928,
+    "delete": 48,
+    "insert": ""
+  },
+  {
+    "start": 1129,
+    "delete": 0,
+    "insert": "   private static @Nullable DeprecatedTranslationsInfo web263DefaultDeprecated;\n   public static boolean webSuppressMissingDefaultWarn;\n   private static Map<String, String> web263DefaultStorage = Map.of();\n"
+  },
+  {
+    "start": 1264,
+    "delete": 0,
+    "insert": [
+      "public static DeprecatedTranslationsInfo web263DefaultDeprecated",
+      {
+        "copy": 1299,
+        "length": 38
+      },
+      "info = web263DefaultDeprecated;\n      if (info == null) {\n         info",
+      {
+        "copy": 1351,
+        "length": 56
+      },
+      "\n         web263DefaultDeprecated = info;\n      }\n      return info;\n   }\n\n   public static Map<String, String> web263DefaultStorage() {\n      return web263DefaultStorage;\n   }\n\n   "
+    ]
+  },
+  {
+    "start": 1354,
+    "delete": 50,
+    "insert": "web263DefaultDeprecated"
+  },
+  {
+    "start": 1461,
+    "delete": 0,
+    "insert": "16384"
+  },
+  {
+    "start": 1638,
+    "delete": 0,
+    "insert": "      loadedData.putIfAbsent(\"key.zoom\", \"Zoom\");\n      loadedData.putIfAbsent(\"key.shader.toggle\", \"Toggle Shaders\");\n      loadedData.putIfAbsent(\"key.shader.reload\", \"Reload Shaders\");\n"
+  },
+  {
+    "start": 1704,
+    "delete": 0,
+    "insert": "      web263DefaultStorage = storage;\n"
+  },
+  {
+    "start": 2418,
+    "delete": 6,
+    "insert": "outputx"
+  },
+  {
+    "start": 2758,
+    "delete": 0,
+    "insert": "         if (stream == null) {\n            if (!webSuppressMissingDefaultWarn && !\"true\".equals(System.getProperty(\"minecraft.web.suppressMissingLangWarn\"))) {\n               LOGGER.warn(\"Default language resource {} unavailable; translation keys will be shown raw\", path);\n            }\n            return;\n         }\n"
+  },
+  {
+    "start": 3045,
+    "delete": 10,
+    "insert": "try"
+  },
+  {
+    "start": 3056,
+    "delete": 7,
+    "insert": "(JsonReader reader"
+  },
+  {
+    "start": 3066,
+    "delete": 13,
+    "insert": "new JsonReader"
+  },
+  {
+    "start": 3133,
+    "delete": 1,
+    "insert": "))"
+  },
+  {
+    "start": 3135,
+    "delete": 10,
+    "insert": "{\n         reader.setStrictness(com.google.gson.Strictness.LENIENT);\n         reader"
+  },
+  {
+    "start": 3146,
+    "delete": 5,
+    "insert": "beginObject("
+  },
+  {
+    "start": 3154,
+    "delete": 10,
+    "insert": "         while"
+  },
+  {
+    "start": 3166,
+    "delete": 42,
+    "insert": "reader"
+  },
+  {
+    "start": 3209,
+    "delete": 7,
+    "insert": "hasNex"
+  },
+  {
+    "start": 3232,
+    "delete": 0,
+    "insert": "   String key = reader.nextName();\n            JsonToken tok = reader.peek();\n            String raw;\n            if (tok == JsonToken.STRING || tok == JsonToken.NUMBER) {\n               raw = reader.nextString();\n            } else if (tok == JsonToken.BOOLEAN) {\n               raw = Boolean.toString(reader.nextBoolean());\n            } else {\n               throw new JsonParseException(\"Expected \" + key + \" to be a string, was \" + tok);\n            }\n            "
+  },
+  {
+    "start": 3246,
+    "delete": 0,
+    "insert": "raw.indexOf('%') >= 0 ? "
+  },
+  {
+    "start": 3281,
+    "delete": 60,
+    "insert": "raw"
+  },
+  {
+    "start": 3361,
+    "delete": 0,
+    "insert": " : raw"
+  },
+  {
+    "start": 3372,
+    "delete": 0,
+    "insert": "   "
+  },
+  {
+    "start": 3386,
+    "delete": 14,
+    "insert": "key"
+  },
+  {
+    "start": 3408,
+    "delete": 0,
+    "insert": "\n         }\n         reader.endObject();\n      } catch (IOException | IllegalStateException var6) {\n         throw new JsonParseException(var6);"
+  }
+]
