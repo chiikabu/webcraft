@@ -652,6 +652,181 @@ class BootHint {
             path.write_text(harness, encoding="utf-8")
             subprocess.run([java, "-ea", str(path)], check=True)
 
+    def test_webmods_startup_extracted_resource_pack_activation(self):
+        _, java = _find_jdk_tools()
+        if not java:
+            self.skipTest("JDK 17+ required")
+        src = WEB_MODS.read_text(encoding="utf-8")
+
+        def extract_method(signature_prefix: str) -> str:
+            idx = src.index(signature_prefix)
+            # Back up to start of line
+            start = src.rfind("\n", 0, idx) + 1
+            depth = 0
+            started = False
+            end = start
+            for pos in range(idx, len(src)):
+                ch = src[pos]
+                if ch == "{":
+                    depth += 1
+                    started = True
+                elif ch == "}":
+                    depth -= 1
+                    if started and depth == 0:
+                        end = pos + 1
+                        break
+            return src[start:end]
+
+        sync_method = extract_method("private static boolean syncExtractedResourcePacksInRepo(")
+        sync_opts = extract_method("private static void syncOptionsResourcePacksWithoutReload(")
+        # Strip net.minecraft.client. qualifiers inside stub harness if any
+        harness = f"""
+import java.util.*;
+class StartupPackSyncTest {{
+    static final class PackCompatibility {{
+        final boolean compat;
+        PackCompatibility(boolean c) {{ this.compat = c; }}
+        boolean isCompatible() {{ return compat; }}
+    }}
+    static final class Pack {{
+        final String id;
+        final boolean fixed;
+        final boolean compat;
+        Pack(String id, boolean fixed, boolean compat) {{ this.id = id; this.fixed = fixed; this.compat = compat; }}
+        String getId() {{ return id; }}
+        boolean isFixedPosition() {{ return fixed; }}
+        PackCompatibility getCompatibility() {{ return new PackCompatibility(compat); }}
+    }}
+    static final class PackRepository {{
+        List<String> available = new ArrayList<>();
+        List<String> selected = new ArrayList<>();
+        int reloadCalls;
+        void reload() {{ reloadCalls++; }}
+        Collection<String> getAvailableIds() {{ return available; }}
+        Collection<String> getSelectedIds() {{ return selected; }}
+        void setSelected(Collection<String> s) {{ selected = new ArrayList<>(s); }}
+        Collection<Pack> getSelectedPacks() {{
+            List<Pack> out = new ArrayList<>();
+            for (String id : selected) out.add(new Pack(id, false, true));
+            return out;
+        }}
+    }}
+    static final class ModelManager {{
+        boolean waiting;
+        boolean web263Waiting() {{ return waiting; }}
+    }}
+    static final class Gui {{
+        Object ov;
+        Object overlay() {{ return ov; }}
+    }}
+    static final class Options {{
+        List<String> resourcePacks = new ArrayList<>();
+        List<String> incompatibleResourcePacks = new ArrayList<>();
+        int saveCalls;
+        int updateCalls;
+        void save() {{ saveCalls++; }}
+        void updateResourcePacks(PackRepository repo) {{
+            updateCalls++;
+            resourcePacks.clear();
+            incompatibleResourcePacks.clear();
+            for (Pack p : repo.getSelectedPacks()) {{
+                if (!p.isFixedPosition()) resourcePacks.add(p.getId());
+            }}
+        }}
+    }}
+    static final class Minecraft {{
+        static Minecraft INST = new Minecraft();
+        static Minecraft getInstance() {{ return INST; }}
+        PackRepository repo = new PackRepository();
+        Options options = new Options();
+        ModelManager mm = new ModelManager();
+        Gui gui = new Gui();
+        boolean loadFinished;
+        PackRepository getResourcePackRepository() {{ return repo; }}
+        ModelManager getModelManager() {{ return mm; }}
+        boolean isGameLoadFinished() {{ return loadFinished; }}
+    }}
+    static final class ModsScreen {{
+        static int invalidateCalls;
+        static void invalidateNativeSpriteCache() {{ invalidateCalls++; }}
+    }}
+    static final class InstalledMod {{
+        final boolean enabled;
+        final String extractedResourcePack;
+        final boolean enginePack;
+        InstalledMod(boolean enabled, String rp, boolean enginePack) {{
+            this.enabled = enabled;
+            this.extractedResourcePack = rp;
+            this.enginePack = enginePack;
+        }}
+    }}
+    static Map<String, InstalledMod> mods = new LinkedHashMap<>();
+    static int scheduleCalls;
+    static boolean engineLoadsPacksOf(InstalledMod m) {{ return m != null && m.enginePack; }}
+    static void scheduleCoalescedDynamicModelReload() {{ scheduleCalls++; }}
+{sync_method}
+{sync_opts}
+    public static void main(String[] args) {{
+        Minecraft mc = Minecraft.INST;
+        // 1. Vanilla boot: 0 mods -> no PackRepository reload, no scheduled reload.
+        assert !syncExtractedResourcePacksInRepo(false, false);
+        assert mc.repo.reloadCalls == 0;
+        assert scheduleCalls == 0;
+
+        // 2. Startup boot (LoadingOverlay active, allowImmediateReload=false) with extracted mod pack:
+        //    must select pack, persist options without calling updateResourcePacks, and schedule deferred reload.
+        mc.loadFinished = false;
+        mc.mm.waiting = true;
+        mc.gui.ov = new Object();
+        mc.repo.available = new ArrayList<>(List.of("vanilla", "file/__mcweb_mod_voicechat_assets.zip"));
+        mc.repo.selected = new ArrayList<>(List.of("vanilla"));
+        mc.options.resourcePacks = new ArrayList<>(List.of("vanilla"));
+        mods.put("vc.jar", new InstalledMod(true, "__mcweb_mod_voicechat_assets.zip", false));
+        boolean scheduled = syncExtractedResourcePacksInRepo(true, false);
+        assert scheduled : "startup extracted pack must schedule deferred reload";
+        assert mc.repo.selected.contains("file/__mcweb_mod_voicechat_assets.zip") : "pack must be selected in repo";
+        assert mc.options.resourcePacks.contains("file/__mcweb_mod_voicechat_assets.zip") : "pack must persist to options";
+        assert mc.options.saveCalls == 1 : "options.save() must be called on startup pack selection";
+        assert mc.options.updateCalls == 0 : "must not call updateResourcePacks mid-boot";
+        assert scheduleCalls == 1 : "must schedule single coalesced reload";
+
+        // 3. Warm boot (pack already selected in repo, forceReload=false): zero reload, zero extra save.
+        boolean warmScheduled = syncExtractedResourcePacksInRepo(false, false);
+        assert !warmScheduled : "warm boot with pack already selected must not schedule extra reload";
+        assert scheduleCalls == 1;
+        assert mc.options.saveCalls == 1;
+
+        // 4. Engine-owned pack (engineLoadsPacksOf=true) with forceReload=false: skipped completely.
+        mods.clear();
+        mods.put("vc.jar", new InstalledMod(true, "__mcweb_mod_voicechat_assets.zip", true));
+        mc.repo.selected = new ArrayList<>(List.of("vanilla"));
+        int prevReloads = mc.repo.reloadCalls;
+        assert !syncExtractedResourcePacksInRepo(false, false);
+        assert mc.repo.reloadCalls == prevReloads : "engine-owned pack without forceReload should fast-path";
+
+        // 5. Post-boot immediate reload (allowImmediateReload=true): calls updateResourcePacks once, no double reload.
+        mods.clear();
+        mods.put("vc.jar", new InstalledMod(true, "__mcweb_mod_voicechat_assets.zip", false));
+        mc.loadFinished = true;
+        mc.mm.waiting = false;
+        mc.gui.ov = null;
+        mc.repo.selected = new ArrayList<>(List.of("vanilla"));
+        mc.options.resourcePacks = new ArrayList<>(List.of("vanilla"));
+        boolean postBoot = syncExtractedResourcePacksInRepo(true, true);
+        assert postBoot : "post-boot sync should report reload triggered";
+        assert mc.options.updateCalls == 1 : "post-boot should call updateResourcePacks once";
+        assert scheduleCalls == 1 : "post-boot must not double-reload when updateResourcePacks already reloaded";
+    }}
+}}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "StartupPackSyncTest.java"
+            path.write_text(harness, encoding="utf-8")
+            subprocess.run([java, "-ea", str(path)], check=True)
+        # Also verify WebMods wires startup activation + deferred tick hook cleanly.
+        self.assertIn("syncExtractedResourcePacksInRepo(\n\t\t\t\tresourcePacksChanged, reloadResourcesIfChanged)", src)
+        self.assertIn("|| deferredResourcePackReloadNeeded) ? WebMods::onClientTick : null;", src)
+
     def test_revision_and_webmods_minor_wiring(self):
         mji = MOD_JAR_INSPECTOR.read_text(encoding="utf-8")
         wm = WEB_MODS.read_text(encoding="utf-8")

@@ -61,6 +61,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.VanillaPackResources;
 import net.minecraft.server.packs.metadata.pack.PackFormat;
+import net.minecraft.server.packs.repository.Pack;
 import net.minecraft.server.packs.repository.PackRepository;
 import net.minecraft.server.packs.repository.ServerPacksSource;
 import net.minecraft.sounds.SoundEvents;
@@ -748,7 +749,7 @@ public final class WebMods {
 		boolean driveScreen = hasJsScreenListeners || hasJvmScreenChangeHooks || hasJvmScreenHooks
 			|| hasJvmContainerOpenHooks || hasJvmContainerCloseHooks;
 
-		net.minecraft.client.Minecraft.webClientTickHook = (hasJsTickListeners || hasTickHooks || virtualScreenOpen || WebModsClientApiV2.hasActiveInputOverride()) ? WebMods::onClientTick : null;
+		syncClientTickHook();
 		net.minecraft.client.KeyboardHandler.webKeyHook = (hasJvmKeyHooks || hasRegisteredKeyMappings || virtualScreenOpen) ? WebMods::onKeyPress : null;
 		net.minecraft.client.MouseHandler.webMouseButtonHook = (driveMouseBtn || virtualScreenOpen) ? WebMods::onMouseButton : null;
 		net.minecraft.client.MouseHandler.webMouseScrollHook = (hasJvmScrollHooks || virtualScreenOpen) ? WebMods::onMouseScroll : null;
@@ -1193,6 +1194,7 @@ public final class WebMods {
 				&& mc.getModelManager() != null && !mc.getModelManager().web263Waiting()
 				&& (mc.gui == null || mc.gui.overlay() == null)) {
 			deferredResourcePackReloadNeeded = false;
+			syncClientTickHook();
 			ModsScreen.invalidateNativeSpriteCache();
 			mc.reloadResourcePacks();
 		}
@@ -6311,11 +6313,10 @@ public final class WebMods {
 			if (dataPacksRefreshed) {
 				WebSaves.flush();
 			}
-			if (resourcePacksChanged && reloadResourcesIfChanged) {
-				enableExtractedResourcePacksInRepo(true);
-			}
+			boolean resourceReloadScheduled = syncExtractedResourcePacksInRepo(
+				resourcePacksChanged, reloadResourcesIfChanged);
 			if (anyJvmLoaded) {
-				drainClientDynamicRegistryAndRefreshAttrPacks(resourcePacksChanged && reloadResourcesIfChanged);
+				drainClientDynamicRegistryAndRefreshAttrPacks(resourceReloadScheduled);
 			}
 			if (anyJvmLoaded) {
 				dispatchMidWorldCatchUpIfNeeded(Minecraft.getInstance());
@@ -6890,6 +6891,12 @@ public final class WebMods {
 		}
 	}
 
+	private static void syncClientTickHook() {
+		net.minecraft.client.Minecraft.webClientTickHook = (hasJsTickListeners || hasTickHooks
+			|| virtualScreenOpen || WebModsClientApiV2.hasActiveInputOverride()
+			|| deferredResourcePackReloadNeeded) ? WebMods::onClientTick : null;
+	}
+
 	private static void scheduleCoalescedDynamicModelReload() {
 		if (pendingDynamicModelReload) {
 			return;
@@ -6898,6 +6905,7 @@ public final class WebMods {
 		if (mc == null || !mc.isGameLoadFinished() || mc.getModelManager() == null || mc.getModelManager().web263Waiting()
 				|| (mc.gui != null && mc.gui.overlay() != null)) {
 			deferredResourcePackReloadNeeded = true;
+			syncClientTickHook();
 			return;
 		}
 		pendingDynamicModelReload = true;
@@ -6911,6 +6919,7 @@ public final class WebMods {
 				cur.reloadResourcePacks();
 			} else {
 				deferredResourcePackReloadNeeded = true;
+				syncClientTickHook();
 			}
 		});
 	}
@@ -7067,16 +7076,39 @@ public final class WebMods {
 	}
 
 	private static void enableExtractedResourcePacksInRepo(final boolean forceReload) {
+		syncExtractedResourcePacksInRepo(forceReload, true);
+	}
+
+	/**
+	 * Ensure every enabled mod's extracted resource pack is selected in {@link PackRepository} and
+	 * persisted in {@code options.resourcePacks}. When {@code allowImmediateReload} is false (or
+	 * initial boot / deferred model loading is still in progress), updates options without starting
+	 * an overlapping reload and schedules a single coalesced reload once boot completes.
+	 *
+	 * @return {@code true} if a resource pack reload was triggered or scheduled
+	 */
+	private static boolean syncExtractedResourcePacksInRepo(
+			final boolean forceReload, final boolean allowImmediateReload) {
+		boolean anyEnabledExtracted = false;
+		for (InstalledMod mod : mods.values()) {
+			if (mod.enabled && mod.extractedResourcePack != null && !engineLoadsPacksOf(mod)) {
+				anyEnabledExtracted = true;
+				break;
+			}
+		}
+		if (!anyEnabledExtracted && !forceReload) {
+			return false;
+		}
 		Minecraft mc = Minecraft.getInstance();
 		if (mc == null) {
-			return;
+			return false;
 		}
 		PackRepository repo = mc.getResourcePackRepository();
 		repo.reload();
 		List<String> selected = new ArrayList<>(repo.getSelectedIds());
 		boolean changed = false;
 		for (InstalledMod mod : mods.values()) {
-			if (mod.enabled && mod.extractedResourcePack != null) {
+			if (mod.enabled && mod.extractedResourcePack != null && !engineLoadsPacksOf(mod)) {
 				String id = "file/" + mod.extractedResourcePack;
 				if (repo.getAvailableIds().contains(id) && !selected.contains(id)) {
 					selected.add(id);
@@ -7084,12 +7116,47 @@ public final class WebMods {
 				}
 			}
 		}
+		boolean reloadTriggered = false;
 		if (changed) {
 			repo.setSelected(selected);
-			mc.options.updateResourcePacks(repo);
+			boolean canReloadNow = allowImmediateReload
+				&& mc.isGameLoadFinished()
+				&& (mc.getModelManager() == null || !mc.getModelManager().web263Waiting())
+				&& (mc.gui == null || mc.gui.overlay() == null);
+			if (canReloadNow) {
+				List<String> previous = List.copyOf(mc.options.resourcePacks);
+				mc.options.updateResourcePacks(repo);
+				ModsScreen.invalidateNativeSpriteCache();
+				reloadTriggered = !previous.equals(mc.options.resourcePacks);
+			} else {
+				syncOptionsResourcePacksWithoutReload(mc, repo);
+				ModsScreen.invalidateNativeSpriteCache();
+			}
 		}
-		if (changed || forceReload) {
+		if ((changed || forceReload) && !reloadTriggered) {
+			ModsScreen.invalidateNativeSpriteCache();
 			scheduleCoalescedDynamicModelReload();
+			return true;
+		}
+		return reloadTriggered;
+	}
+
+	private static void syncOptionsResourcePacksWithoutReload(final Minecraft mc, final PackRepository repo) {
+		List<String> prevSelected = List.copyOf(mc.options.resourcePacks);
+		List<String> prevIncompatible = List.copyOf(mc.options.incompatibleResourcePacks);
+		mc.options.resourcePacks.clear();
+		mc.options.incompatibleResourcePacks.clear();
+		for (Pack pack : repo.getSelectedPacks()) {
+			if (!pack.isFixedPosition()) {
+				mc.options.resourcePacks.add(pack.getId());
+				if (!pack.getCompatibility().isCompatible()) {
+					mc.options.incompatibleResourcePacks.add(pack.getId());
+				}
+			}
+		}
+		if (!prevSelected.equals(mc.options.resourcePacks)
+				|| !prevIncompatible.equals(mc.options.incompatibleResourcePacks)) {
+			mc.options.save();
 		}
 	}
 
