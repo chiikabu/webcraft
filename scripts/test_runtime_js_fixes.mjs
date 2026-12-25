@@ -900,3 +900,67 @@ test("touch stops polling after 121 retries and still follows gameplay status", 
 	for (const listener of controls.listeners) listener();
 	assert.equal(game.touchPlaying, false);
 });
+
+test("touch HUD exits active pointer lock on touch, clears touch state on mouse, and relayouts on fullscreenchange", () => {
+	const docEvents = new Map(), winEvents = new Map(), rootClasses = new Set();
+	let exitLockCalls = 0;
+	function element() {
+		return {
+			style: {},
+			classList: {
+				add: c => rootClasses.add(c),
+				remove: c => rootClasses.delete(c),
+				toggle: noop,
+				contains: c => rootClasses.has(c)
+			},
+			addEventListener: noop,
+			setAttribute(name, value) { this[name] = value; },
+			appendChild(child) { this.firstChild ??= child; return child; }
+		};
+	}
+	const canvas = { isConnected: true, clientWidth: 640, clientHeight: 360 };
+	const ctx = browser({
+		location: new URL("https://example.invalid/"),
+		navigator: { maxTouchPoints: 5 },
+		setInterval: () => 1,
+		clearInterval: noop,
+		addEventListener(type, fn) { (winEvents.get(type) || winEvents.set(type, []).get(type)).push(fn); },
+		MinecraftWeb: {
+			el: element, ready: fn => fn(), guiUnit: (w, h) => Math.max(1, Math.floor(Math.min(w / 320, h / 240))),
+			on: noop, off: noop
+		}
+	});
+	Object.assign(ctx.document, {
+		body: element(),
+		documentElement: element(),
+		pointerLockElement: canvas,
+		exitPointerLock() { exitLockCalls++; this.pointerLockElement = null; },
+		getElementById: id => id === "game_frame" ? canvas : null,
+		addEventListener(type, fn) { (docEvents.get(type) || docEvents.set(type, []).get(type)).push(fn); },
+		removeEventListener(type, fn) {
+			const list = docEvents.get(type);
+			if (list) { const i = list.indexOf(fn); if (i >= 0) list.splice(i, 1); }
+		},
+		createElementNS(_ns, _tag) { return element(); }
+	});
+	run(ctx, "touch");
+
+	// First touch shows HUD, marks touch active, and exits any existing pointer lock.
+	for (const fn of [...(docEvents.get("pointerdown") || [])]) fn({ pointerType: "touch" });
+	assert.equal(ctx.__minecraftTouchActive, true);
+	assert.equal(rootClasses.has("tc-touch-on"), true);
+	assert.equal(exitLockCalls, 1);
+	assert.equal(ctx.document.pointerLockElement, null);
+
+	// Entering fullscreen updates canvas dimensions and triggers hotbar relayout.
+	assert.ok((docEvents.get("fullscreenchange") || []).includes(ctx.MinecraftWeb.layoutHotbar),
+		"touch HUD must relayout hotbar on fullscreenchange");
+	canvas.clientWidth = 960;
+	canvas.clientHeight = 540;
+	for (const fn of (docEvents.get("fullscreenchange") || [])) fn();
+
+	// Switching back to mouse clears touch active state so desktop pointer lock can resume.
+	for (const fn of [...(docEvents.get("pointerdown") || [])]) fn({ pointerType: "mouse" });
+	assert.equal(ctx.__minecraftTouchActive, false);
+	assert.equal(rootClasses.has("tc-touch-on"), false);
+});

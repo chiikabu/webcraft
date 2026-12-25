@@ -415,3 +415,175 @@ test("missing and rejected Keyboard Lock give a useful fallback, stale requests 
     assert.match(r.notices[0], /Ctrl\+W can close/);
     assert.equal(r.key("KeyD"), true);
 });
+
+const sdlBrowserJava = readFileSync(new URL("../../target_teavm_263/vendor/lwjgl/org/lwjgl/sdl/SDLBrowser.java", import.meta.url), "utf8");
+const browserTouchJava = readFileSync(new URL("../../target_teavm_263/vendor/lwjgl/org/lwjgl/glfw/BrowserTouch.java", import.meta.url), "utf8");
+
+function sdlJsBody(env, name) {
+    const end = sdlBrowserJava.search(new RegExp("native (?:boolean|int|void) " + name + "\\("));
+    assert.ok(end > 0, "Missing @JSBody native method " + name + " in SDLBrowser.java");
+    const src = sdlBrowserJava.slice(sdlBrowserJava.lastIndexOf("@JSBody(", end), end);
+    const args = src.match(/params = \{([^}]+)}/)?.[1].replaceAll('"', "") ?? "";
+    const code = src.slice(src.indexOf("script = ")).match(/"[^"]*"/g).map(JSON.parse).join("");
+    return vm.runInContext("(function(" + args + "){" + code + "})", env);
+}
+
+test("touch mode suppresses pointer lock while desktop mouse and touchscreen-laptop mouse still lock", () => {
+    assert.match(sdlBrowserJava, /scancode != SDLKeymap\.SC_ESCAPE && isTrustedEvent\(event\)/,
+        "SDLBrowser.onKeyDown must not request pointer lock on synthetic touch KeyboardEvents");
+    assert.match(sdlBrowserJava, /public static void requestPointerLock\(HTMLCanvasElement canvas\)\s*\{\s*if \(isTouchInputActive\(\)\)\s*\{\s*return;\s*\}\s*requestPointerLock0\(canvas\);/s,
+        "SDLBrowser.requestPointerLock must skip browser pointer lock while touch input is active");
+    assert.match(sdlBrowserJava, /!isTouchInputActive\(\) && now\(\) - realEscapeAt > ESC_GRACE_MS/,
+        "SDLBrowser.onPointerLockChange must not synthesize Escape when touch mode exits pointer lock");
+
+    function lockEnv({ maxTouchPoints = 0, coarse = false, anyFine = true, touchClass = false, touchActive = false } = {}) {
+        let lockCalls = 0;
+        const classes = new Set(touchClass ? ["tc-touch-on"] : []);
+        const env = vm.createContext({
+            navigator: { maxTouchPoints },
+            document: {
+                documentElement: { classList: { contains: c => classes.has(c) } }
+            },
+            matchMedia: q => ({
+                matches: q === "(pointer: coarse)" ? coarse : (q === "(any-pointer: fine)" ? anyFine : false)
+            })
+        });
+        env.window = env;
+        env.__minecraftTouchActive = touchActive;
+        const canvas = { isConnected: true, requestPointerLock: () => { lockCalls++; return Promise.resolve(); } };
+        const isTouch = sdlJsBody(env, "isTouchInputActive");
+        const isTrusted = sdlJsBody(env, "isTrustedEvent");
+        const lock0 = sdlJsBody(env, "requestPointerLock0");
+        const requestLock = () => { if (!isTouch()) lock0(canvas); };
+        return { env, classes, isTouch, isTrusted, requestLock, lockCalls: () => lockCalls };
+    }
+
+    // Android phone / tablet (coarse primary pointer, no fine pointer): never locks.
+    const phone = lockEnv({ maxTouchPoints: 5, coarse: true, anyFine: false });
+    assert.equal(phone.isTouch(), true);
+    phone.requestLock();
+    assert.equal(phone.lockCalls(), 0);
+
+    // Synthetic KeyboardEvent from touch HUD is untrusted; real physical keydown is trusted.
+    assert.equal(phone.isTrusted({ isTrusted: false }), false);
+    assert.equal(phone.isTrusted({ isTrusted: true }), true);
+
+    // 2-in-1 touchscreen laptop: mouse play locks, touch HUD suppresses lock, returning to mouse locks again.
+    const laptop = lockEnv({ maxTouchPoints: 10, coarse: false, anyFine: true });
+    assert.equal(laptop.isTouch(), false);
+    laptop.requestLock();
+    assert.equal(laptop.lockCalls(), 1);
+    laptop.classes.add("tc-touch-on");
+    assert.equal(laptop.isTouch(), true);
+    laptop.requestLock();
+    assert.equal(laptop.lockCalls(), 1);
+    laptop.classes.delete("tc-touch-on");
+    laptop.env.__minecraftTouchActive = true;
+    assert.equal(laptop.isTouch(), true);
+    laptop.requestLock();
+    assert.equal(laptop.lockCalls(), 1);
+    laptop.env.__minecraftTouchActive = false;
+    assert.equal(laptop.isTouch(), false);
+    laptop.requestLock();
+    assert.equal(laptop.lockCalls(), 2);
+
+    // Plain desktop browser: locks normally.
+    const desktop = lockEnv({ maxTouchPoints: 0, coarse: false, anyFine: true });
+    assert.equal(desktop.isTouch(), false);
+    desktop.requestLock();
+    assert.equal(desktop.lockCalls(), 1);
+});
+
+test("BrowserTouch tracks touch-vs-mouse input and releases active pointer lock on touch", () => {
+    const start = browserTouchJava.indexOf('script = """');
+    assert.ok(start > 0);
+    const bodyStart = start + 'script = """'.length;
+    const bodyEnd = browserTouchJava.indexOf('"""', bodyStart);
+    const installCode = browserTouchJava.slice(bodyStart, bodyEnd);
+
+    const doc = new EventTarget();
+    let exits = 0;
+    const makeNode = () => {
+        const n = new EventTarget();
+        n.style = {};
+        n.children = [];
+        n.setAttribute = () => {};
+        n.appendChild = c => { n.children.push(c); return c; };
+        n.remove = () => {};
+        n.hasPointerCapture = () => false;
+        n.setPointerCapture = () => {};
+        n.releasePointerCapture = () => {};
+        n.getBoundingClientRect = () => ({ left: 0, top: 0 });
+        return n;
+    };
+    const canvas = makeNode();
+    doc.body = makeNode();
+    doc.createElement = () => makeNode();
+    doc.pointerLockElement = canvas;
+    doc.exitPointerLock = () => { exits++; doc.pointerLockElement = null; };
+    const win = new EventTarget();
+    const env = vm.createContext({
+        window: win, document: doc, navigator: { maxTouchPoints: 5 }, Map, Array, String
+    });
+    const install = vm.runInContext("(function(canvas, send){" + installCode + "})", env);
+    const controls = install(canvas, () => {});
+    assert.ok(controls);
+    doc.dispatchEvent(Object.assign(new Event("pointerdown"), { pointerType: "touch", pointerId: 1 }));
+    assert.equal(win.__minecraftTouchActive, true);
+    assert.equal(exits, 1);
+    assert.equal(doc.pointerLockElement, null);
+    doc.dispatchEvent(Object.assign(new Event("pointerdown"), { pointerType: "mouse", pointerId: 2 }));
+    assert.equal(win.__minecraftTouchActive, false);
+    controls.destroy();
+});
+
+test("SDLBrowser fullscreen targets document.documentElement so touch controls remain visible", () => {
+    let rootCalls = 0, canvasCalls = 0, exitCalls = 0;
+    const refusals = [];
+    const env = vm.createContext({
+        document: {
+            documentElement: { requestFullscreen() { rootCalls++; return Promise.resolve(); } },
+            fullscreenElement: null,
+            exitFullscreen() { exitCalls++; this.fullscreenElement = null; return Promise.resolve(); }
+        }
+    });
+    env.window = env;
+    const canvas = { requestFullscreen() { canvasCalls++; return Promise.resolve(); } };
+    const requestFs = sdlJsBody(env, "requestFullscreen");
+    const exitFs = sdlJsBody(env, "exitFullscreen");
+    const isFs = sdlJsBody(env, "isDocumentFullscreen");
+
+    assert.equal(requestFs(canvas, r => refusals.push(r)), true);
+    assert.equal(rootCalls, 1, "fullscreen must request on documentElement so sibling overlays stay visible");
+    assert.equal(canvasCalls, 0, "fullscreen must not isolate the bare canvas element");
+    env.document.fullscreenElement = env.document.documentElement;
+    assert.equal(isFs(), true);
+    exitFs();
+    assert.equal(exitCalls, 1);
+    assert.equal(isFs(), false);
+
+    // WebKit prefixed fallback still targets documentElement.
+    let wkRootCalls = 0, wkExitCalls = 0;
+    const wkEnv = vm.createContext({
+        document: {
+            documentElement: { webkitRequestFullscreen() { wkRootCalls++; } },
+            webkitFullscreenElement: null,
+            webkitExitFullscreen() { wkExitCalls++; this.webkitFullscreenElement = null; }
+        }
+    });
+    wkEnv.window = wkEnv;
+    assert.equal(sdlJsBody(wkEnv, "requestFullscreen")({}, () => {}), true);
+    assert.equal(wkRootCalls, 1);
+    wkEnv.document.webkitFullscreenElement = wkEnv.document.documentElement;
+    assert.equal(sdlJsBody(wkEnv, "isDocumentFullscreen")(), true);
+    sdlJsBody(wkEnv, "exitFullscreen")();
+    assert.equal(wkExitCalls, 1);
+    assert.equal(sdlJsBody(wkEnv, "isDocumentFullscreen")(), false);
+
+    // Fallback to canvas only when documentElement lacks requestFullscreen.
+    let fallbackCanvasCalls = 0;
+    const fbEnv = vm.createContext({ document: { documentElement: {} } });
+    fbEnv.window = fbEnv;
+    assert.equal(sdlJsBody(fbEnv, "requestFullscreen")({ requestFullscreen() { fallbackCanvasCalls++; } }, () => {}), true);
+    assert.equal(fallbackCanvasCalls, 1);
+});

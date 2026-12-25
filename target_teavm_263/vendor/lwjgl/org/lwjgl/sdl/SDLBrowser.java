@@ -451,6 +451,7 @@ public final class SDLBrowser {
 		document.addEventListener("mouseup", (EventListener<MouseEvent>) SDLBrowser::onMouseUp);
 		document.addEventListener("pointerlockchange", event -> onPointerLockChange());
 		document.addEventListener("fullscreenchange", event -> onFullscreenChange());
+		document.addEventListener("webkitfullscreenchange", event -> onFullscreenChange());
 		document.addEventListener("visibilitychange", event -> onVisibilityChange());
 		org.teavm.jso.browser.Window.current().addEventListener("pageshow", event -> onVisibilityChange());
 		org.teavm.jso.browser.Window.current().addEventListener("blur", event -> onFocus(false));
@@ -584,7 +585,7 @@ public final class SDLBrowser {
 		if (scancode == SDLKeymap.SC_ESCAPE) {
 			realEscapeAt = now();
 		}
-		if (relativeMode && !pointerLocked && canvas != null && scancode != SDLKeymap.SC_ESCAPE) {
+		if (relativeMode && !pointerLocked && canvas != null && scancode != SDLKeymap.SC_ESCAPE && isTrustedEvent(event)) {
 			// Entering a world asks for the lock long after the click that started it, so the
 			// browser refuses. A key press is a fresh user gesture: grab the cursor on it
 			// (e.g. the first W press), not only on a click.
@@ -969,7 +970,7 @@ public final class SDLBrowser {
 			skipLockedMoves = 1;
 			recentMotion = 0f;
 			droppedLast = false;
-		} else if (wasLocked && !pointerLocked && relativeMode && active && now() - realEscapeAt > ESC_GRACE_MS) {
+		} else if (wasLocked && !pointerLocked && relativeMode && active && !isTouchInputActive() && now() - realEscapeAt > ESC_GRACE_MS) {
 			// The browser dropped the lock while the game still wants it captured: almost always
 			// the user pressing Esc, which the browser keeps for itself and never sends to the page.
 			// Hand the game that Esc so it opens the pause menu now, instead of needing a second press.
@@ -1192,7 +1193,11 @@ public final class SDLBrowser {
 	}
 
 	private static void onFullscreenChange() {
-		documentFullscreen = isDocumentFullscreen();
+		boolean next = isDocumentFullscreen();
+		if (next == documentFullscreen && !fullscreenPending) {
+			return;
+		}
+		documentFullscreen = next;
 		fullscreenPending = false;
 		if (!documentFullscreen) {
 			fullscreenWanted = false;
@@ -1279,11 +1284,30 @@ public final class SDLBrowser {
 	@JSBody(params = {"title"}, script = "document.title = title;")
 	public static native void setDocumentTitle(String title);
 
+	@JSBody(script = "var root = typeof document !== 'undefined' ? document.documentElement : null;"
+		+ " if ((typeof window !== 'undefined' && window.__minecraftTouchActive)"
+		+ "  || (root && root.classList && root.classList.contains('tc-touch-on'))) { return true; }"
+		+ " if (typeof window !== 'undefined' && window.matchMedia && typeof navigator !== 'undefined'"
+		+ "  && navigator.maxTouchPoints > 0 && window.matchMedia('(pointer: coarse)').matches"
+		+ "  && !window.matchMedia('(any-pointer: fine)').matches) { return true; }"
+		+ " return false;")
+	public static native boolean isTouchInputActive();
+
+	@JSBody(params = {"event"}, script = "return !event || event.isTrusted !== false;")
+	private static native boolean isTrustedEvent(Event event);
+
+	public static void requestPointerLock(HTMLCanvasElement canvas) {
+		if (isTouchInputActive()) {
+			return;
+		}
+		requestPointerLock0(canvas);
+	}
+
 	@JSBody(params = {"canvas"}, script = "if (canvas && canvas.isConnected && canvas.requestPointerLock) { try {"
 		+ " var plain = function () { try { var q = canvas.requestPointerLock(); if (q && q.catch) { q.catch(function () {}); } } catch (e) {} };"
 		+ " var p = canvas.requestPointerLock({ unadjustedMovement: true });"
 		+ " if (p && p.catch) { p.catch(function (e) { if (e && e.name === 'NotSupportedError') { plain(); } }); } } catch (e) {} }")
-	public static native void requestPointerLock(HTMLCanvasElement canvas);
+	private static native void requestPointerLock0(HTMLCanvasElement canvas);
 
 	@JSBody(script = "if (document.exitPointerLock) { try { document.exitPointerLock(); } catch (e) {} }")
 	public static native void exitPointerLock();
@@ -1291,8 +1315,12 @@ public final class SDLBrowser {
 	@JSBody(params = {"canvas"}, script = "return !!canvas && document.pointerLockElement === canvas;")
 	public static native boolean isPointerLocked(HTMLCanvasElement canvas);
 
-	@JSBody(params = {"canvas", "refused"}, script = "if (!canvas || !canvas.requestFullscreen) return false;"
-		+ " try { var p = canvas.requestFullscreen();"
+	@JSBody(params = {"canvas", "refused"}, script = "if (!canvas) return false;"
+		+ " var root = typeof document !== 'undefined' ? document.documentElement : null;"
+		+ " var target = (root && (root.requestFullscreen || root.webkitRequestFullscreen)) ? root : canvas;"
+		+ " var req = target && (target.requestFullscreen || target.webkitRequestFullscreen);"
+		+ " if (!req) return false;"
+		+ " try { var p = req.call(target);"
 		+ "  if (p && p.then) { p.then(null, function (e) { refused(String(e && e.message || e)); }); } }"
 		+ " catch (e) { refused(String(e && e.message || e)); }"
 		+ " return true;")
@@ -1302,11 +1330,12 @@ public final class SDLBrowser {
 		requestFullscreen(canvas, reason -> { });
 	}
 
-	@JSBody(script = "if (document.fullscreenElement && document.exitFullscreen) { try {"
-		+ " var p = document.exitFullscreen(); if (p && p.catch) { p.catch(function () {}); } } catch (e) {} }")
+	@JSBody(script = "var exit = document.exitFullscreen || document.webkitExitFullscreen;"
+		+ " if ((document.fullscreenElement || document.webkitFullscreenElement) && exit) { try {"
+		+ " var p = exit.call(document); if (p && p.catch) { p.catch(function () {}); } } catch (e) {} }")
 	public static native void exitFullscreen();
 
-	@JSBody(script = "return !!document.fullscreenElement;")
+	@JSBody(script = "return !!(document.fullscreenElement || document.webkitFullscreenElement);")
 	public static native boolean isDocumentFullscreen();
 
 	@JSBody(params = {"w", "h", "oldW", "oldH", "newW", "newH"}, script =

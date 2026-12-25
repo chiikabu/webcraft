@@ -229,6 +229,9 @@
 			inv.style.height = inv.style.width = Math.max(30, 22 * unit) + "px";
 		};
 		window.addEventListener("resize", T.layoutHotbar);
+		window.addEventListener("orientationchange", T.layoutHotbar);
+		document.addEventListener("fullscreenchange", T.layoutHotbar);
+		document.addEventListener("webkitfullscreenchange", T.layoutHotbar);
 		T.layoutHotbar();
 
 		var kb = btn("tc-small-btn tc-kb", "Keyboard", icon("M1 4h14v8H1zM3 6v1h1V6zm2 0v1h1V6zm2 0v1h1V6zm2 0v1h1V6zm2 0v1h1V6zM4 9v1h8V9z"));
@@ -319,6 +322,7 @@
 		detachGameViewWatch();
 		releaseAll();
 		T.touchPlaying = false;
+		window.__minecraftTouchActive = false;
 		document.documentElement.classList.remove("tc-touch-on");
 		if (onMouseHide) {
 			document.removeEventListener("pointerdown", onMouseHide, true);
@@ -333,6 +337,10 @@
 	function show() {
 		if (shown) { return; }
 		shown = true;
+		window.__minecraftTouchActive = true;
+		if (document.pointerLockElement && document.exitPointerLock) {
+			try { document.exitPointerLock(); } catch (e) {}
+		}
 		if (onFirstTouch) {
 			document.removeEventListener("pointerdown", onFirstTouch, true);
 			onFirstTouch = null;

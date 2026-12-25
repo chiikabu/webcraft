@@ -37,6 +37,18 @@ public final class BrowserTouch {
             node.addEventListener(type, fn, {passive:false});
             removers.push(function() { node.removeEventListener(type, fn); });
         }
+        function onDocPointerDown(e) {
+            if (e.pointerType === 'touch') {
+                window.__minecraftTouchActive = true;
+                if (document.pointerLockElement && document.exitPointerLock) {
+                    try { document.exitPointerLock(); } catch (err) {}
+                }
+            } else if (e.pointerType === 'mouse') {
+                window.__minecraftTouchActive = false;
+            }
+        }
+        document.addEventListener('pointerdown', onDocPointerDown, {capture:true, passive:true});
+        removers.push(function() { document.removeEventListener('pointerdown', onDocPointerDown, true); });
         function hold(kind, code, down) {
             var id = kind + ':' + code, count = held.get(id) || 0;
             if (down) { held.set(id, count + 1); if (!count) send(kind, code, 1); }
