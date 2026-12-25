@@ -230,8 +230,11 @@ fn finish_inner(mut module: naga::Module, source: &str, what: &str, compact: boo
 /// binding the source declares.
 pub fn glsl450_to_wgsl(source: &str, stage: ShaderStage) -> Result<Stage, String> {
     let what = if stage == ShaderStage::Vertex { "vertex" } else { "fragment" };
-    let (stage, _) = finish_inner(parse(source, stage, what)?, source, what, false)?;
-    Ok(stage)
+    let (mut translated, _) = finish_inner(parse(source, stage, what)?, source, what, false)?;
+    if stage == ShaderStage::Fragment {
+        translated.wgsl.insert_str(0, DIRECTIVES);
+    }
+    Ok(translated)
 }
 
 pub struct Program {
@@ -718,5 +721,31 @@ void main() {
         let json = program_to_json(vs, &fs);
         assert!(json.starts_with("{\"ok\":false,\"error\":"), "expected sampler limit error, got: {json}");
         assert!(json.contains("maxSamplersPerShaderStage"), "expected descriptive limit message: {json}");
+    }
+
+    #[test]
+    fn glsl450_fragment_emits_derivative_uniformity_directive() {
+        let fs = r#"#version 450
+layout(set = 0, binding = 0) uniform texture2D ShadowMap_texture;
+layout(set = 0, binding = 1) uniform sampler ShadowMap_sampler;
+layout(location = 0) in vec2 uv;
+layout(location = 1) in float ndm;
+layout(location = 0) out vec4 fragColor;
+void main() {
+    float lit = 1.0;
+    if (ndm > 0.0) {
+        lit = texture(sampler2D(ShadowMap_texture, ShadowMap_sampler), uv).r;
+    }
+    fragColor = vec4(lit, lit, lit, 1.0);
+}
+"#;
+        let stage = glsl450_to_wgsl(fs, ShaderStage::Fragment)
+            .expect("GLSL 450 fragment shader with non-uniform texture() should translate");
+        assert!(
+            stage.wgsl.starts_with(DIRECTIVES),
+            "fragment WGSL must start with derivative_uniformity directive:\n{}",
+            stage.wgsl
+        );
+        naga::front::wgsl::parse_str(&stage.wgsl).expect("emitted WGSL must parse cleanly");
     }
 }

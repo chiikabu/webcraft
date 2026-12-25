@@ -402,12 +402,14 @@ for(const [i,name,method,expected] of [
 const assert=require("node:assert/strict");
 global.window=global; global.location={search:''};
 const G=Function(require("fs").readFileSync(0,"utf8")+"\nreturn window.__mcgpu;")();
-let depth=0,error=null;
+let depth=0,error=null,submits=0,guardedSubmits=0;
 const invalid={message:"invalid"};
 G.errors=0;
 G.dev={
  pushErrorScope(k){assert.equal(k,"validation");depth++;},
  popErrorScope(){depth--;const e=error;error=null;return Promise.resolve(e);},
+ createCommandEncoder(){return {finish(){return {};}};},
+ queue:{submit(){submits++;if(depth>0)guardedSubmits++;}},
  createShaderModule({code}){
   assert.equal(depth,1);
   if(code==="throw")throw Error(code);
@@ -431,11 +433,24 @@ G.dev={
  assert.ok(pipeline(bad,"bad").__unavailable);
  assert.ok(pipeline(good,"throw").__unavailable);
  const broken=pipeline(good,"bad"), valid=pipeline(good,"good");
- assert.equal(valid.__unavailable,true);
+ // Valid one-shot mod pipelines must execute immediately on first draw (e.g. skin readback copy),
+ // with submit wrapped in a validation error scope while pipeline validation is pending.
+ assert.equal(valid.__unavailable,false);
+ assert.equal(valid.__modPending,true);
+ G.encoder();
+ const firstCmds=new Int32Array([1,G.put(valid),7,3,1,0,0]);
+ global.__teavmMemory=firstCmds;
+ let firstDraws=0;
+ G.replay({setPipeline(p){assert.equal(p,valid);},draw(){firstDraws++;}},0,firstCmds.length);
+ assert.equal(firstDraws,1);
+ assert.equal(G.encPendingMod,true);
+ G.finishAndSubmit();
+ assert.equal(submits,1);assert.equal(guardedSubmits,1);
  let ready=0;G.pipelineAsync(good,null,{},"{}","bad",()=>ready++);
  await new Promise(r=>setImmediate(r));
  assert.equal(ready,0);assert.equal(depth,0);assert.equal(G.errors,0);
- assert.ok(broken.__unavailable);assert.equal(valid.__unavailable,false);
+ assert.ok(broken.__unavailable);assert.equal(broken.__modPending,false);
+ assert.equal(valid.__unavailable,false);assert.equal(valid.__modPending,false);
  const cmds=new Int32Array([1,G.put(broken),2,0,1,10,6,0,0,0,0,0,7,0,0,0,0,8,0,0,0,9,0,0,10,0,0,0,11,0,0,
                             1,G.put(valid),7,3,1,0,0]);
  global.__teavmMemory=cmds;
@@ -444,3 +459,31 @@ G.dev={
  assert.equal(draws,1);
 })().catch(e=>{console.error(e);process.exitCode=1;});
 """, data=helper)
+
+    def test_glsl450_fragment_emits_derivative_uniformity_directive(self):
+        lib_rs = (ROOT / "tools/wgsl-translator/src/lib.rs").read_text(encoding="utf-8")
+        self.assertIn("stage == ShaderStage::Fragment", lib_rs)
+        self.assertIn("translated.wgsl.insert_str(0, DIRECTIVES);", lib_rs)
+        wgsl_js = (ROOT / "target_teavm_263/wasm-gc/minecraft-web-wgsl.js").read_text(encoding="utf-8")
+        self.assertIn("diagnostic(off, derivative_uniformity);", wgsl_js)
+        wasm = ROOT / "build/wgsl-translator/minecraft_web_wgsl.wasm"
+        if wasm.is_file():
+            frag = (
+                "#version 450\n"
+                "layout(set=0, binding=0) uniform texture2D ShadowMap_texture;\n"
+                "layout(set=0, binding=1) uniform sampler ShadowMap_sampler;\n"
+                "layout(location=0) in vec2 uv;\n"
+                "layout(location=1) in float ndm;\n"
+                "layout(location=0) out vec4 fragColor;\n"
+                "void main() {\n"
+                "    float lit = 1.0;\n"
+                "    if (ndm > 0.0) { lit = texture(sampler2D(ShadowMap_texture, ShadowMap_sampler), uv).r; }\n"
+                "    fragColor = vec4(lit);\n"
+                "}\n"
+            )
+            out = json.loads(run("node", "-e", WGSL, str(wasm), data=json.dumps({"scene.fsh": frag})))
+            self.assertIsInstance(out["scene.fsh"], str, out["scene.fsh"])
+            self.assertTrue(
+                out["scene.fsh"].startswith("diagnostic(off, derivative_uniformity);\n"),
+                out["scene.fsh"][:200],
+            )

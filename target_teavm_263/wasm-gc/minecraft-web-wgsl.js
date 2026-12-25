@@ -323,6 +323,15 @@
 			var len = mainMemDv.getUint32(r, true);
 			var json = decodeUtf8(mainMemU8.subarray(r + 4, r + 4 + len));
 			mainExports.mcw_free_result(r);
+			if (isFragment && json.indexOf("derivative_uniformity") < 0) {
+				try {
+					var parsed = JSON.parse(json);
+					if (parsed && parsed.ok && parsed.stage && typeof parsed.stage.wgsl === "string") {
+						parsed.stage.wgsl = "diagnostic(off, derivative_uniformity);\n" + parsed.stage.wgsl;
+						json = JSON.stringify(parsed);
+					}
+				} catch (eDiag) {}
+			}
 			if (mainExports.memory.buffer.byteLength > MAX_WASM_HEAP_BYTES) {
 				resetMainInstance();
 			}
