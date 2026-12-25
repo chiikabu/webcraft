@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.74",
+  "version": "26.3.3-beta.75",
   "minecraftVersion": "26.3",
   "releaseDate": "2026-12-25",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
@@ -10,6 +10,14 @@
   "otaManifestUrl": "https://chiikabu.moe/dl/ota/manifest.json",
   "githubUrl": "https://github.com/chiikabu/webcraft",
   "releases": [
+    {
+      "version": "26.3.3-beta.75",
+      "date": "2026-12-25",
+      "changes": [
+        "Fixed Create Fly 6.0.9-3 crashing at Blocks.<clinit> by splitting switch instructions in enum constructors.",
+        "Fixed uninitialized enum ordinal caching, StateHolder assertions, and added LinkedTransferQueue."
+      ]
+    },
     {
       "version": "26.3.3-beta.74",
       "date": "2026-12-25",
