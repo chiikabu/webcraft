@@ -165,6 +165,18 @@ final class WebGpuDevice implements GpuDeviceBackend {
 		}
 	}
 
+	void flushBeforeBlit() {
+		if (encoder != null) {
+			encoder.flushPendingEncoder();
+		}
+	}
+
+	void abortFrameForRecovery() {
+		if (encoder != null) {
+			encoder.abortFrameForRecovery();
+		}
+	}
+
 	private static boolean manifestLoaded;
 	@Nullable
 	private static JsonObject cachedManifest;

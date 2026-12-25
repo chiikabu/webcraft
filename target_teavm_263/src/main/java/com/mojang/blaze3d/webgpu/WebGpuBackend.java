@@ -150,11 +150,18 @@ public class WebGpuBackend implements GpuBackend {
 	}
 
 	public static final int STARTUP_FRAMES = 300;
+	public static final int SUSTAINED_ERROR_STREAK = 15;
 	private static int reportedErrors;
 	private static boolean reloading;
 
 	public static boolean deviceLost() {
 		return WebGpuNatives.healthFlags() < 0;
+	}
+
+	public static void recoverAfterFrameFailure() {
+		if (live() && WebGpuDevice.current != null) {
+			WebGpuDevice.current.abortFrameForRecovery();
+		}
 	}
 
 	public static boolean startupHealthy(int frames) {
@@ -169,6 +176,11 @@ public class WebGpuBackend implements GpuBackend {
 				reloadWithWebGl(flags + " WebGPU error(s), last: " + WebGpuNatives.lastError());
 				return false;
 			}
+		}
+		int streak = WebGpuNatives.errorStreak();
+		if (streak >= SUSTAINED_ERROR_STREAK) {
+			reloadWithWebGl("sustained WebGPU errors (" + flags + " total, " + streak + " consecutive frames), last: " + WebGpuNatives.lastError());
+			return false;
 		}
 		return true;
 	}

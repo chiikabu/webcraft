@@ -714,7 +714,105 @@ assert(createdBindGroups.length === bgsBefore, 'frame 2 clearRegion allocated a 
 assert(G.clearSlot === 1, 'frame 2 clearSlot should be 1');
 assert(writeCalls[writeCalls.length - 1].buf === G.clearBuf && writeCalls[writeCalls.length - 1].off === 0, 'frame 2 reused offset 0');
 
-print('HELPER_RUNTIME_PASS replay=7opcodes+grow clearColorAndDepth=combined+fallback clearRegion=16slot+overflow+submit');
+// ---- TEST 4: WebGPU black-screen recovery (encoder isolation, errorStreak, abortFrame, pipeline invalidation, device.lost) ----
+var lostResolve = null;
+var scopeErrors = [];
+var encFinishCount = 0;
+var recDev = {
+  listeners: {},
+  addEventListener: function (ev, fn) { this.listeners[ev] = fn; },
+  lost: { then: function (fn) { lostResolve = fn; } },
+  pushErrorScope: function () {},
+  popErrorScope: function () {
+    var nextErr = scopeErrors.shift() || null;
+    return { then: function (ok) { ok(nextErr); } };
+  },
+  createCommandEncoder: function () {
+    var enc = {
+      id: encFinishCount + 1,
+      beginRenderPass: function (d) { return makeMockPass(d); },
+      finish: function () { encFinishCount++; return { kind: 'cmdbuf', id: enc.id }; }
+    };
+    return enc;
+  },
+  createShaderModule: function (d) { return { kind: 'shader', label: d.label }; },
+  createBindGroupLayout: function (d) { return { kind: 'bgl', entries: d.entries }; },
+  createPipelineLayout: function (d) { return { kind: 'pl', d: d }; },
+  createRenderPipeline: function (d) { return { kind: 'pipeline', label: d.label }; },
+  createSampler: function () { return { kind: 'sampler' }; },
+  createBindGroup: function (d) { return { kind: 'bg', layout: d.layout, entries: d.entries }; },
+  queue: { submit: function (arr) { submittedCmds.push(arr[0]); } }
+};
+var swapTexOk = true;
+var recCtx = {
+  canvas: { width: 800, height: 600, clientWidth: 800, clientHeight: 600 },
+  configure: function () {},
+  getCurrentTexture: function () {
+    if (!swapTexOk) { return null; }
+    return { width: 800, height: 600, createView: function () { return { kind: 'swapView' }; } };
+  }
+};
+submittedCmds.length = 0;
+G.init(recDev, recCtx, 'bgra8unorm');
+
+// 4a. G.blit flushes prior scene encoder into its own submission before opening blit pass
+G.encoder();
+var submitsBeforeBlit = submittedCmds.length;
+var blitView = G.view(makeTex(800, 600, 1, 'rgba8unorm', 'main'), 0, 1, '2d');
+assert(G.blit(blitView) === true, 'G.blit should succeed');
+assert(submittedCmds.length === submitsBeforeBlit + 1, 'G.blit must flush prior encoder before swapchain pass');
+assert(G.enc !== null, 'G.blit should leave its own fresh encoder open for submit()');
+G.submit();
+assert(submittedCmds.length === submitsBeforeBlit + 2, 'G.submit submits isolated blit encoder');
+
+// 4b. uncapturederror invalidates bundles, clears blitState cache, enables pass isolation, and increments errorStreak
+G.bundles.push({ idx: 0, bk: 'k', pipeId: 1, ids: [], tracked: true, objs: [] });
+assert(G.blitState && G.blitState.view === blitView, 'blitState cached');
+recDev.listeners.uncapturederror({ error: { message: 'validation boom' } });
+assert(G.bundles.length === 0, 'uncapturederror must invalidate cached bundles');
+assert(G.blitState.view === null && G.blitState.group === null, 'uncapturederror must reset blitState cache');
+assert(G.isolateUntilFrame >= G.frames + 120, 'uncapturederror must activate pass isolation');
+G.submit();
+assert(G.errorStreak === 1, 'errorStreak should be 1 after failing frame, got ' + G.errorStreak);
+recDev.listeners.uncapturederror({ error: { message: 'validation boom 2' } });
+G.submit();
+assert(G.errorStreak === 2, 'errorStreak should be 2 on consecutive failing frame');
+G.submit();
+assert(G.errorStreak === 0, 'errorStreak must reset to 0 after a clean frame');
+
+// 4c. Non-mod pipeline validation failure marks __unavailable=true and G.replay skips it safely
+scopeErrors.push({ message: 'bad pipeline' });
+var badPipe = G.pipeline({}, {}, { pl: {} }, '{"buffers":[],"topology":"triangle-list","cull":"none","targets":[]}', 'test-bad-pipe');
+assert(badPipe.__unavailable === true, 'failed non-mod pipeline must be marked __unavailable');
+var badPipeId = G.put(badPipe);
+view2[20] = 1; view2[21] = badPipeId;
+view2[22] = 7; view2[23] = 3; view2[24] = 1; view2[25] = 0; view2[26] = 0;
+var skipPass = makeMockPass({ label: 'skip-bad' });
+G.replay(skipPass, 80, 7);
+assert(skipPass.ops.length === 0, 'G.replay must skip draws for __unavailable non-mod pipeline');
+
+// 4d. G.abortFrame closes open pass and drops poisoned encoder without submitting
+var openPass = makeMockPass({ label: 'dangling' });
+G.pass = openPass;
+G.enc = recDev.createCommandEncoder();
+var subsBeforeAbort = submittedCmds.length;
+G.abortFrame();
+assert(openPass.ended === true, 'G.abortFrame must end open pass');
+assert(G.pass === null && G.enc === null, 'G.abortFrame must clear G.pass and G.enc');
+assert(submittedCmds.length === subsBeforeAbort, 'G.abortFrame must NOT submit poisoned encoder');
+
+// 4e. Persistent swapchain failure while visible escalates to G.errors
+swapTexOk = false;
+var errsBeforeSwap = G.errors;
+for (var sf = 0; sf < 10; sf++) { assert(G.blit(blitView) === false, 'blit returns false when swapchain missing'); }
+assert(G.errors === errsBeforeSwap + 1 && G.lastError === 'swapchain texture unavailable', '10 swapchain failures must record error');
+
+// 4f. device.lost sets G.lost=true
+assert(G.lost === false, 'G.lost initially false');
+lostResolve({ reason: 'destroyed', message: 'gpu reset' });
+assert(G.lost === true, 'device.lost must set G.lost = true');
+
+print('HELPER_RUNTIME_PASS replay=7opcodes+grow clearColorAndDepth=combined+fallback clearRegion=16slot+overflow+submit recovery=blit+streak+abort+lost');
 """
     out = run_qjs(harness)
     assert "HELPER_RUNTIME_PASS" in out, f"Unexpected qjs output: {out}"

@@ -301,8 +301,17 @@ public final class WebGpuNatives {
 	@JSBody(params = {}, script = "return window.__mcgpu ? window.__mcgpu.errors : 0;")
 	static native int errorCount();
 
-	@JSBody(params = {}, script = "var s = window.__minecraftWebGpuState || ''; if (s.indexOf('lost') === 0) { return -1; } return window.__mcgpu ? window.__mcgpu.errors : 0;")
+	@JSBody(params = {}, script = "var s = window.__minecraftWebGpuState || ''; if (s.indexOf('lost') === 0 || (window.__mcgpu && window.__mcgpu.lost)) { return -1; } return window.__mcgpu ? window.__mcgpu.errors : 0;")
 	static native int healthFlags();
+
+	@JSBody(params = {}, script = "return window.__mcgpu ? (window.__mcgpu.errorStreak | 0) : 0;")
+	static native int errorStreak();
+
+	@JSBody(params = {}, script = "var G = window.__mcgpu; return !!(G && G.frames < G.isolateUntilFrame);")
+	static native boolean shouldIsolatePasses();
+
+	@JSBody(params = {}, script = "if (window.__mcgpu && window.__mcgpu.abortFrame) { window.__mcgpu.abortFrame(); }")
+	static native void abortFrame();
 
 	@JSBody(params = {}, script = "return window.__mcgpu ? window.__mcgpu.lastError : '';")
 	static native String lastError();
@@ -452,7 +461,7 @@ public final class WebGpuNatives {
 
 	static boolean blit(JSObject view) {
 		if (WebGpuDevice.current != null) {
-			WebGpuDevice.current.flushPendingClears();
+			WebGpuDevice.current.flushBeforeBlit();
 		}
 		return blitNative(view);
 	}
@@ -582,7 +591,7 @@ public final class WebGpuNatives {
 	static final String HELPER = ""
 		+ "var G = window.__mcgpu = {};\n"
 		+ "G.dev = null; G.ctx = null; G.fmt = 'bgra8unorm'; G.enc = null; G.pass = null; G.bg = null;\n"
-		+ "G.u32 = new Uint32Array(64); G.memBuf = null; G.memI8 = null; G.memI32 = null; G.memU32 = null; G.memF32 = null; G.errors = 0; G.lastError = ''; G.draws = 0; G.frames = 0; G.reads = []; G.blitState = null;\n"
+		+ "G.u32 = new Uint32Array(64); G.memBuf = null; G.memI8 = null; G.memI32 = null; G.memU32 = null; G.memF32 = null; G.errors = 0; G.lastError = ''; G.lost = false; G.errorStreak = 0; G.lastSubmittedErrors = 0; G.isolateUntilFrame = 0; G.blitFailStreak = 0; G.draws = 0; G.frames = 0; G.reads = []; G.blitState = null;\n"
 		+ "G.syncMem = function (buf) {\n"
 		+ "  if (G.memBuf !== buf || !G.memI32) {\n"
 		+ "    G.memBuf = buf; G.memI8 = new Int8Array(buf); G.memI32 = new Int32Array(buf); G.memU32 = new Uint32Array(buf); G.memF32 = new Float32Array(buf);\n"
@@ -855,6 +864,7 @@ public final class WebGpuNatives {
 		+ "G.init = function (dev, ctx, fmt) {\n"
 		+ "  G.resetTables();\n"
 		+ "  G.dev = dev; G.ctx = ctx; G.fmt = fmt;\n"
+		+ "  G.lost = false; G.errorStreak = 0; G.lastSubmittedErrors = G.errors; G.isolateUntilFrame = 0; G.blitFailStreak = 0;\n"
 		+ "  G.mdi = !!(dev && dev.features && typeof dev.features.has === 'function' && dev.features.has('chromium-experimental-multi-draw-indirect') && typeof GPURenderPassEncoder !== 'undefined' && typeof GPURenderPassEncoder.prototype.multiDrawIndexedIndirect === 'function');\n"
 		+ "  G.canBundle = !G.bundleOff && !!(dev && typeof dev.createRenderBundleEncoder === 'function');\n"
 		+ "  var lowEnd = G.isLowEnd();\n"
@@ -869,9 +879,12 @@ public final class WebGpuNatives {
 		+ "  G.curPipe = 0; G.curBg = 0; G.curDynN = 0; G.curVbMask = 0; G.curIbId = 0; G.passNeedRestore = false;\n"
 		+ "  dev.addEventListener('uncapturederror', function (e) {\n"
 		+ "    G.errors++; G.lastError = String(e.error && e.error.message || e.error);\n"
+		+ "    G.invalidateBundles();\n"
+		+ "    if (G.blitState) { G.blitState.view = null; G.blitState.group = null; }\n"
+		+ "    if (G.isolateUntilFrame < G.frames + 120) { G.isolateUntilFrame = G.frames + 120; }\n"
 		+ "    if (G.errors <= 20) { console.error('[webgpu] ' + G.lastError); }\n"
 		+ "  });\n"
-		+ "  dev.lost.then(function (info) { G.lastError = 'device lost: ' + info.reason + ' ' + info.message; G.errors++; console.error('[webgpu] ' + G.lastError); });\n"
+		+ "  dev.lost.then(function (info) { G.lost = true; G.lastError = 'device lost: ' + info.reason + ' ' + info.message; G.errors++; console.error('[webgpu] ' + G.lastError); });\n"
 		+ "};\n"
 		+ "G.reg = [null]; G.freeIds = []; G.dropIds = [];\n"
 		+ "G.put = function (o) { var id = G.freeIds.length ? G.freeIds.pop() : G.reg.length; G.reg[id] = o; return id; };\n"
@@ -1107,7 +1120,7 @@ public final class WebGpuNatives {
 		+ "    switch (M[i]) {\n"
 		+ "      case 1:\n"
 		+ "        G.curPipe = M[i + 1];\n"
-		+ "        if (R[G.curPipe].__unavailable) { G.curPipe = -1; }\n"
+		+ "        if (!R[G.curPipe] || R[G.curPipe].__unavailable) { G.curPipe = -1; }\n"
 		+ "        else { if (R[G.curPipe].__modPending) { G.encPendingMod = true; } if (!G.passNeedRestore) { pass.setPipeline(R[G.curPipe]); } }\n"
 		+ "        i += 2; break;\n"
 		+ "      case 2: c = M[i + 2]; G.curBg = M[i + 1]; G.curDynN = c; if (c === 0) { if (!G.passNeedRestore) { pass.setBindGroup(0, R[G.curBg]); } i += 3; } else { if (c > G.curDyn.length) { G.curDyn = G.u32 = new Uint32Array(c); } for (k = 0; k < c; k++) { G.curDyn[k] = M[i + 3 + k]; } if (!G.passNeedRestore) { pass.setBindGroup(0, R[G.curBg], G.curDyn, 0, c); } i += 3 + c; } break;\n"
@@ -1136,9 +1149,19 @@ public final class WebGpuNatives {
 		+ "    if (guard) { G.dev.popErrorScope().then(function (err) { if (err) { G.modFailure('submit', err); } }, function () {}); }\n"
 		+ "  }\n"
 		+ "};\n"
+		+ "G.abortFrame = function () {\n"
+		+ "  if (G.pass) { try { G.pass.end(); } catch (e) {} G.pass = null; }\n"
+		+ "  G.enc = null; G.encPendingMod = false;\n"
+		+ "  G.pcLen = 0; G.pdHas = false;\n"
+		+ "  G.passColorFmts = null; G.passDepthFmt = null; G.passFmtKey = null; G.passFmtId = 0;\n"
+		+ "  G.curPipe = 0; G.curBg = 0; G.curDynN = 0; G.curVbMask = 0; G.curIbId = 0; G.passNeedRestore = false;\n"
+		+ "  if (G.blitState) { G.blitState.view = null; G.blitState.group = null; }\n"
+		+ "};\n"
 		+ "G.submit = function () {\n"
 		+ "  if (G.pass) { G.passEnd(); }\n"
 		+ "  G.finishAndSubmit();\n"
+		+ "  if (G.errors > G.lastSubmittedErrors) { G.errorStreak++; G.lastSubmittedErrors = G.errors; }\n"
+		+ "  else { G.errorStreak = 0; }\n"
 		+ "  G.frames++;\n"
 		+ "  G.clearSlot = 0;\n"
 		+ "  if (G.clearColorPool) { for (var ci = 0; ci < G.clearColorPool.length; ci++) { if (G.clearColorPool[ci]) { G.clearColorPool[ci].colorAttachments[0].view = null; } } }\n"
@@ -1259,9 +1282,12 @@ public final class WebGpuNatives {
 		+ "    G.dev.popErrorScope().then(function (err) {\n"
 		+ "      if (mod) {\n"
 		+ "        if (p) { p.__modPending = false; }\n"
-		+ "        if (err) { if (p) { p.__unavailable = true; } G.modFailure(label, err); }\n"
-		+ "      } else if (err) { G.errors++; G.lastError = label + ': ' + err.message; console.error('[webgpu] pipeline ' + label + ': ' + err.message); }\n"
-		+ "    }, function (err) { if (mod) { if (p) { p.__modPending = false; p.__unavailable = true; } G.modFailure(label, err); } });\n"
+		+ "        if (err) { if (p) { p.__unavailable = true; G.onDestroy(p); } G.modFailure(label, err); }\n"
+		+ "      } else if (err) {\n"
+		+ "        if (p) { p.__unavailable = true; G.onDestroy(p); }\n"
+		+ "        G.errors++; G.lastError = label + ': ' + err.message; console.error('[webgpu] pipeline ' + label + ': ' + err.message);\n"
+		+ "      }\n"
+		+ "    }, function (err) { if (mod) { if (p) { p.__modPending = false; p.__unavailable = true; G.onDestroy(p); } G.modFailure(label, err); } });\n"
 		+ "  }\n"
 		+ "  return p;\n"
 		+ "};\n"
@@ -1490,6 +1516,7 @@ public final class WebGpuNatives {
 		+ "G.blit = function (view) {\n"
 		+ "  if (!G.ctx || (typeof document !== 'undefined' && document.hidden)) { return false; }\n"
 		+ "  if (G.pass) { G.passEnd(); }\n"
+		+ "  if (G.enc && typeof G.enc.finish === 'function' && G.dev && G.dev.queue) { G.finishAndSubmit(); }\n"
 		+ "  var st = G.blitState;\n"
 		+ "  if (!st) {\n"
 		+ "    var m = G.dev.createShaderModule({ code: G.blitCode, label: 'present-blit' });\n"
@@ -1507,9 +1534,13 @@ public final class WebGpuNatives {
 		+ "    try {\n"
 		+ "      G.ctx.configure({ device: G.dev, format: G.fmt, alphaMode: 'opaque' });\n"
 		+ "      curTex = G.ctx.getCurrentTexture();\n"
-		+ "    } catch (e2) { return false; }\n"
+		+ "    } catch (e2) { curTex = null; }\n"
 		+ "  }\n"
-		+ "  if (!curTex || !curTex.width || !curTex.height) { return false; }\n"
+		+ "  if (!curTex || !curTex.width || !curTex.height) {\n"
+		+ "    G.blitFailStreak++;\n"
+		+ "    if (G.blitFailStreak >= 10) { G.errors++; G.lastError = 'swapchain texture unavailable'; }\n"
+		+ "    return false;\n"
+		+ "  }\n"
 		+ "  var src = view.__tex, srcW = src && src.width, srcH = src && src.height;\n"
 		+ "  var dstW = curTex.width, dstH = curTex.height;\n"
 		+ "  var mismatch = (srcW !== dstW || srcH !== dstH) && srcW > 0 && srcH > 0\n"
@@ -1541,7 +1572,7 @@ public final class WebGpuNatives {
 		+ "    var vx = (dstW - vw) / 2, vy = (dstH - vh) / 2;\n"
 		+ "    p.setViewport(vx, vy, vw, vh, 0, 1);\n"
 		+ "  }\n"
-		+ "  p.setPipeline(st.pipeline); p.setBindGroup(0, st.group); p.draw(3, 1, 0, 0); p.end(); G.blits++;\n"
+		+ "  p.setPipeline(st.pipeline); p.setBindGroup(0, st.group); p.draw(3, 1, 0, 0); p.end(); G.blits++; G.blitFailStreak = 0;\n"
 		+ "  return true;\n"
 		+ "};\n"
 		+ "G.debugStats = function () {\n"

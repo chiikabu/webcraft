@@ -2450,7 +2450,7 @@ public final class GlApi {
 	@JSBody(params = {
 		"gl", "tex", "copyW", "copyH", "destY", "needClear",
 		"prevProg", "prevVao", "prevTex0", "prevActiveUnit", "prevSampler0",
-		"prevBlend", "prevCull", "prevDepth", "prevScissor"
+		"prevBlend", "prevCull", "prevDepth", "prevScissor", "prevColorMask"
 	}, script =
 		"var p = gl.__mcPresent;"
 		+ " if (!p) {"
@@ -2472,6 +2472,7 @@ public final class GlApi {
 		+ " }"
 		+ " gl.bindFramebuffer(36160, null);"
 		+ " gl.disable(3042); gl.disable(2884); gl.disable(2929); gl.disable(3089);"
+		+ " if (prevColorMask !== 15) { gl.colorMask(true, true, true, true); }"
 		+ " if (needClear) { gl.clearColor(0, 0, 0, 1); gl.clear(16384); }"
 		+ " gl.viewport(0, destY, copyW, copyH);"
 		+ " gl.useProgram(p.prog);"
@@ -2486,6 +2487,9 @@ public final class GlApi {
 		+ " if (prevActiveUnit !== 0) gl.activeTexture(33984 + prevActiveUnit);"
 		+ " gl.bindVertexArray(prevVao);"
 		+ " gl.useProgram(prevProg);"
+		+ " if (prevColorMask >= 0 && prevColorMask !== 15) {"
+		+ "   gl.colorMask((prevColorMask & 1) !== 0, (prevColorMask & 2) !== 0, (prevColorMask & 4) !== 0, (prevColorMask & 8) !== 0);"
+		+ " }"
 		+ " if (prevBlend) gl.enable(3042);"
 		+ " if (prevCull) gl.enable(2884);"
 		+ " if (prevDepth) gl.enable(2929);"
@@ -2494,7 +2498,7 @@ public final class GlApi {
 	private static native boolean jsPresentColorTexture(
 		WebGL2RenderingContext gl, WebGLTexture tex, int copyW, int copyH, int destY, boolean needClear,
 		WebGLProgram prevProg, WebGLVertexArrayObject prevVao, WebGLTexture prevTex0, int prevActiveUnit, WebGLSampler prevSampler0,
-		boolean prevBlend, boolean prevCull, boolean prevDepth, boolean prevScissor);
+		boolean prevBlend, boolean prevCull, boolean prevDepth, boolean prevScissor, int prevColorMask);
 
 	/**
 	 * Presents an offscreen color texture directly onto the default canvas backbuffer via a
@@ -2521,13 +2525,17 @@ public final class GlApi {
 		boolean prevCull = (capKnownMask & 2) != 0 && (capEnabledMask & 2) != 0;
 		boolean prevDepth = (capKnownMask & 4) != 0 && (capEnabledMask & 4) != 0;
 		boolean prevScissor = (capKnownMask & 8) != 0 && (capEnabledMask & 8) != 0;
+		int prevColorMask = colorMaskShadow;
 		boolean needClear = destY > 0 || copyW < swapW || copyH < swapH;
 		boolean ok = jsPresentColorTexture(
 			gl, tex, copyW, copyH, destY, needClear,
 			prevProg, prevVao, prevTex0, prevAct, prevSamp0,
-			prevBlend, prevCull, prevDepth, prevScissor);
+			prevBlend, prevCull, prevDepth, prevScissor, prevColorMask);
 		if (!ok) {
 			return false;
+		}
+		if (prevColorMask < 0) {
+			colorMaskShadow = 15;
 		}
 		readFramebuffer = 0;
 		drawFramebuffer = 0;

@@ -141,6 +141,22 @@ final class WebGpuCommandEncoder implements CommandEncoderBackend {
 		WebGpuNatives.flushEncoder();
 	}
 
+	void abortFrameForRecovery() {
+		passOpen = false;
+		cmds.reset();
+		if (current != null) {
+			current.release();
+			current = null;
+		}
+		for (int i = 0; i < pendingClears.size(); i++) {
+			pendingClears.get(i).pendingClear = false;
+		}
+		pendingClears.clear();
+		lastStagedBlock = null;
+		transientMemory.rotate();
+		WebGpuNatives.abortFrame();
+	}
+
 	void markDirty(WebGpuBuffer buf, int start, int end) {
 		buf.markDirtyRange(start, end);
 		if (!buf.dirtyQueued) {
@@ -465,6 +481,11 @@ final class WebGpuCommandEncoder implements CommandEncoderBackend {
 		}
 		WebGpuNatives.passEnd();
 		current = null;
+		if (WebGpuNatives.shouldIsolatePasses()) {
+			flushDirtyBuffers();
+			transientMemory.flushPending();
+			WebGpuNatives.flushEncoder();
+		}
 	}
 
 	@Override
@@ -933,6 +954,10 @@ final class CommandStream {
 			WebGpuNatives.replay(pass, (int) base, n);
 			n = 0;
 		}
+	}
+
+	void reset() {
+		n = 0;
 	}
 
 	void close() {

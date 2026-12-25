@@ -493,7 +493,7 @@ public class WebMain {
 
 	private static JSObject guardedPump() {
 		if (guardedPump == null) {
-			guardedPump = wrapFrameCallback(PUMP);
+			guardedPump = wrapFrameCallback(PUMP, WebMain::recoverAfterFrameFailure);
 		}
 		return guardedPump;
 	}
@@ -530,7 +530,7 @@ public class WebMain {
 		void run();
 	}
 
-	@JSBody(params = {"fn"}, script = ""
+	@JSBody(params = {"fn", "onTrap"}, script = ""
 		+ "var traps = 0;"
 		+ "var run = function() {"
 		+ "  try {"
@@ -539,6 +539,7 @@ public class WebMain {
 		+ "  } catch (err) {"
 		+ "    traps++;"
 		+ "    console.error('[26.3-web] frame trap (' + traps + '/5):', err);"
+		+ "    if (onTrap) { try { onTrap(); } catch (e2) {} }"
 		+ "    if (traps <= 5) {"
 		+ "      window.requestAnimationFrame(run);"
 		+ "    } else {"
@@ -547,7 +548,7 @@ public class WebMain {
 		+ "  }"
 		+ "};"
 		+ "return run;")
-	private static native JSObject wrapFrameCallback(FrameCallback fn);
+	private static native JSObject wrapFrameCallback(FrameCallback fn, FrameCallback onTrap);
 
 	@JSBody(params = {"run"}, script = "window.requestAnimationFrame(run);")
 	private static native void requestGuardedFrame(JSObject run);
@@ -827,12 +828,52 @@ public class WebMain {
 	}
 
 	private static void recoverAfterFrameFailure() {
+		boolean webGpu = com.mojang.blaze3d.webgpu.WebGpuBackend.live();
 		try {
-			if (!com.mojang.blaze3d.webgpu.WebGpuBackend.live()) {
+			if (webGpu) {
+				com.mojang.blaze3d.webgpu.WebGpuBackend.recoverAfterFrameFailure();
+			} else {
 				com.mojang.renderpearl.backend.opengl.GlStateManager._glBindFramebuffer(36160, 0);
 				com.mojang.renderpearl.backend.opengl.GlStateManager._disableScissorTest();
+				com.mojang.renderpearl.backend.opengl.GlStateManager._colorMask(15);
+				GlApi.invalidateDrawStateShadow();
 			}
 		} catch (Throwable ignored) {
+		}
+		com.mojang.renderpearl.api.commands.CommandEncoder encoder = null;
+		try {
+			var device = RenderSystem.getDevice();
+			if (device != null) {
+				encoder = device.createCommandEncoder();
+				com.mojang.renderpearl.frontend.Web263FrontendRecovery.closeOpenRenderPass(encoder);
+			}
+		} catch (Throwable ignored) {
+		}
+		if (minecraft != null) {
+			try {
+				var surface = minecraft.windowSurface();
+				if (surface != null && surface.isAcquired()) {
+					try {
+						surface.present();
+					} catch (Throwable second) {
+						try {
+							var colorTex = minecraft.gameRenderer != null && minecraft.gameRenderer.mainRenderTarget() != null
+								? minecraft.gameRenderer.mainRenderTarget().getColorTextureView()
+								: null;
+							if (colorTex != null && encoder != null) {
+								surface.blitFromTexture(encoder, colorTex);
+								surface.present();
+								encoder.submit();
+							}
+						} catch (Throwable ignored2) {
+							if (webGpu) {
+								com.mojang.blaze3d.webgpu.WebGpuBackend.recoverAfterFrameFailure();
+							}
+						}
+					}
+				}
+			} catch (Throwable ignored) {
+			}
 		}
 		if (consecutiveFrameFailures >= 2 && minecraft != null && minecraft.gui != null) {
 			Object scr = minecraft.gui.screen();
@@ -924,14 +965,41 @@ public class WebMain {
 
 	@JSBody(params = { "canvas", "lost", "restored" }, script = "if (!canvas || canvas.__wcGlLossHooked) { return; }"
 		+ " canvas.__wcGlLossHooked = true;"
+		+ " var lossActive = false, recovered = false, fallbackTimer = 0;"
+		+ " function clearFallback() { if (fallbackTimer) { window.clearTimeout(fallbackTimer); fallbackTimer = 0; } }"
+		+ " function triggerRecovery(reason) {"
+		+ "   if (recovered) { return; }"
+		+ "   recovered = true;"
+		+ "   lossActive = false;"
+		+ "   clearFallback();"
+		+ "   console.warn('[26.3-web] WebGL2 context ' + reason + '; reloading to rebuild GPU resources');"
+		+ "   restored();"
+		+ " }"
+		+ " function armFallback(ms) {"
+		+ "   clearFallback();"
+		+ "   if (!lossActive || recovered) { return; }"
+		+ "   if (typeof document !== 'undefined' && document.hidden) { return; }"
+		+ "   fallbackTimer = window.setTimeout(function () {"
+		+ "     fallbackTimer = 0;"
+		+ "     if (lossActive && !recovered && !(typeof document !== 'undefined' && document.hidden)) {"
+		+ "       triggerRecovery('did not restore while visible');"
+		+ "     }"
+		+ "   }, ms);"
+		+ " }"
+		+ " if (typeof document !== 'undefined' && document.addEventListener) {"
+		+ "   document.addEventListener('visibilitychange', function () {"
+		+ "     if (lossActive && !recovered && !document.hidden) { armFallback(3000); }"
+		+ "   }, false);"
+		+ " }"
 		+ " canvas.addEventListener('webglcontextlost', function (e) {"
 		+ "   if (e && e.preventDefault) { e.preventDefault(); }"
+		+ "   lossActive = true;"
 		+ "   lost();"
 		+ "   console.warn('[26.3-web] WebGL2 context lost (background tab / GPU reset); awaiting restore');"
+		+ "   armFallback(5000);"
 		+ " }, false);"
 		+ " canvas.addEventListener('webglcontextrestored', function () {"
-		+ "   console.warn('[26.3-web] WebGL2 context restored; reloading to rebuild GPU resources');"
-		+ "   restored();"
+		+ "   triggerRecovery('restored');"
 		+ " }, false);")
 	private static native void installGlContextLossGuard(HTMLCanvasElement canvas, FrameCallback lost, FrameCallback restored);
 
