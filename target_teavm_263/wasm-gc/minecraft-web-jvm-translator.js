@@ -17994,6 +17994,22 @@ regNew(_JUC+"ConcurrentLinkedDeque",{interfaces:[_JU+"Deque",_JU+"Queue",_COL,_I
 regNew(_JUC+"ArrayBlockingQueue",{interfaces:[_JUC+"BlockingQueue",_JU+"Queue",_COL,_ITB],methods:makeQueueMethods({bounded:true})});
 regNew(_JUC+"PriorityBlockingQueue",{interfaces:[_JUC+"BlockingQueue",_JU+"Queue",_COL,_ITB],methods:makeQueueMethods({sorted:true})});
 regAugment(_JUC+"LinkedBlockingQueue",{interfaces:[_JUC+"BlockingQueue",_JU+"Queue",_COL,_ITB],methods:makeQueueMethods({bounded:true})},true);
+regNew(_JUC+"TransferQueue",{isInterface:true,interfaces:[_JUC+"BlockingQueue",_JU+"Queue",_COL,_ITB]});
+{
+const ltqM=makeQueueMethods({});
+const ltqWaiters=function(q){
+const ts=rt._bgThreads;
+if(!ts)return 0;
+let n=0;
+for(let i=0;i<ts.length;i++){const f=ts[i];if(!f.done&&f.state==="WAITING_QUEUE"&&f.waitQueue===q)n++;}
+return n;};
+ltqM["transfer(Ljava/lang/Object;)V"]=function(e){if(e==null)throw _mEx(_NPE,null);ltqM["put(Ljava/lang/Object;)V"].call(this,e);};
+ltqM["tryTransfer(Ljava/lang/Object;)Z"]=function(e){if(e==null)throw _mEx(_NPE,null);if(!ltqWaiters(this))return 0;ltqM["offer(Ljava/lang/Object;)Z"].call(this,e);return 1;};
+ltqM["tryTransfer(Ljava/lang/Object;JLjava/util/concurrent/TimeUnit;)Z"]=function(e){if(e==null)throw _mEx(_NPE,null);ltqM["offer(Ljava/lang/Object;)Z"].call(this,e);return 1;};
+ltqM["hasWaitingConsumer()Z"]=function(){return ltqWaiters(this)>0?1:0;};
+ltqM["getWaitingConsumerCount()I"]=function(){return ltqWaiters(this)|0;};
+regNew(_JUC+"LinkedTransferQueue",{superName:_JU+"AbstractQueue",interfaces:[_JUC+"TransferQueue",_JUC+"BlockingQueue",_JU+"Queue",_COL,_ITB,_JI+"Serializable"],methods:ltqM});
+}
 /*sync-queue-v1*/
 // SynchronousQueue holds nothing: offer succeeds only when a consumer is already waiting, the queue
 // always reads empty, and put hands its element to the next take/poll (the producer would block).
@@ -78725,7 +78741,7 @@ const g=f;
 f=function(x){const o=new g(x);o.detailMessage=E.x_message(x);o.cause=null;seen.set(x,o);const k=E.x_cause(x);if(k!==null)o.cause=k;return o;};
 }else if((CL[ci][2]&ACC_ENUM)!==0||c.superName&&enumAbove(c)){
 const g=f;
-f=function(x){const o=new g(x);o._ordinal=E.x_ordinal(x);o._enumName=E.x_name(x);return o;};}
+f=function(x){const o=new g(x);const n=E.x_name(x);if(n!==null&&n!==undefined){o._ordinal=E.x_ordinal(x);o._enumName=n;}return o;};}
 const k=classDef(ci);
 if(k._engSample===null)k._engSample=e;
 wraps[ci]=f;}
@@ -79931,6 +79947,17 @@ seen.set(main,rt._mainThreadObj);
 rt._mainThreadObj.__e=main;
 for(const k in KINDS)kindClass(k,ENGINE_NS+k,null);
 jdkInterfaces();
+// TeaVM's Class.desiredAssertionStatus() returns true, enabling StateHolder.<init>'s
+// assert even though desktop JVM disables assertions by default. Mods like Create Fly
+// construct sentinel BlockState(Blocks.AIR, null, null) instances during Blocks.<clinit>.
+const shCi=classNo.get("net/minecraft/world/level/block/state/StateHolder");
+if(shCi!==undefined){
+const fl=CL[shCi][6];
+for(let i=0;i<fl.length;i+=4){
+if(ST[fl[i]]==="$assertionsDisabled"&&ST[fl[i+1]]==="Z"){
+const s=setterOf(fBase[shCi]+(i>>2),"I");
+if(s&&typeof s.f==="function")try{s.f(s.lo,null,1);}catch(_x){}
+break;}}}
 // From here on mods and the game have the same files; before the game starts, so that what it wraps its file
 // system in sits on top of the mod jars' place in it.
 if(typeof E.x_fsMount==="function"){
@@ -80067,6 +80094,58 @@ const pair={start,ordinal:n,call,end};
 pairs.set(start,pair);
 pairs.set(k,pair);}
 return pairs;}
+/** Copies an instruction block into out, re-aligning tableswitch/lookupswitch padding and relocating branch targets and exception ranges. */
+function copyBlock(b,at,block,exceptionTable,out,outTable){
+const from=at[block[0]],to=at[block[1]];
+let hasSwitch=false;
+for(let k=block[0];k<block[1];k++){
+const op=b[at[k]];
+if(op===0xAA||op===0xAB){hasSwitch=true;break;}}
+if(!hasSwitch){
+const by=out.length-from;
+for(let p=from;p<to;p++)out.push(b[p]);
+for(const h of exceptionTable)if(h.startPc>=from&&h.endPc<=to&&h.startPc<h.endPc)
+outTable.push({startPc:h.startPc+by,endPc:h.endPc+by,handlerPc:h.handlerPc+by,catchType:h.catchType});
+return;}
+const map=new Map();
+let cur=out.length;
+for(let k=block[0];k<block[1];k++){
+const p=at[k],op=b[p];
+map.set(p,cur);
+if(op===0xAA){
+const q=(p+4)&~3,cnt=i4At(b,q+8)-i4At(b,q+4)+1;
+cur=((cur+4)&~3)+12+cnt*4;}
+else if(op===0xAB){
+const q=(p+4)&~3,np=i4At(b,q+4);
+cur=((cur+4)&~3)+8+np*8;}
+else cur+=at[k+1]-p;}
+map.set(to,cur);
+const put4=function(v){out.push(v>>>24,v>>>16&255,v>>>8&255,v&255);};
+for(let k=block[0];k<block[1];k++){
+const p=at[k],op=b[p],np=map.get(p);
+if(op===0xAA){
+const q=(p+4)&~3,low=i4At(b,q+4),high=i4At(b,q+8),cnt=high-low+1;
+out.push(0xAA);
+while(out.length&3)out.push(0);
+put4(map.get(p+i4At(b,q))-np);
+put4(low);
+put4(high);
+for(let m=0;m<cnt;m++)put4(map.get(p+i4At(b,q+12+m*4))-np);}
+else if(op===0xAB){
+const q=(p+4)&~3,npairs=i4At(b,q+4);
+out.push(0xAB);
+while(out.length&3)out.push(0);
+put4(map.get(p+i4At(b,q))-np);
+put4(npairs);
+for(let m=0;m<npairs;m++){
+put4(i4At(b,q+8+m*8));
+put4(map.get(p+i4At(b,q+12+m*8))-np);}}
+else if(op>=0x99&&op<=0xA8||op===0xC6||op===0xC7){
+const d=map.get(p+s2At(b,p+1))-np;
+out.push(op,(d>>8)&255,d&255);}
+else for(let r=p,end=at[k+1];r<end;r++)out.push(b[r]);}
+for(const h of exceptionTable)if(h.startPc>=from&&h.endPc<=to&&h.startPc<h.endPc)
+outTable.push({startPc:map.get(h.startPc),endPc:map.get(h.endPc),handlerPc:map.get(h.handlerPc),catchType:h.catchType});}
 /** Execute the inserted bytecode unchanged. Only its input stack and return to the engine are new. */
 function operandMethod(name,desc,args,call,b,at,block,md){
 const creation=call.name==="<init>",out=creation?[0x01,0x59]:[0x19,args],table=[];
@@ -80074,10 +80153,7 @@ let slot=creation?args:args+1;
 for(const p of parseMethodDescriptor(call.descriptor).params){
 out.push(p==="J"?0x16:p==="F"?0x17:p==="D"?0x18:p.length>1?0x19:0x15,slot);
 slot+=p==="J"||p==="D"?2:1;}
-const from=at[block[0]],to=at[block[1]],off=out.length-from;
-for(let p=from;p<to;p++)out.push(b[p]);
-for(const h of md.code.exceptionTable)if(h.startPc>=from&&h.endPc<=to&&h.startPc<h.endPc)
-table.push({startPc:h.startPc+off,endPc:h.endPc+off,handlerPc:h.handlerPc+off,catchType:h.catchType});
+copyBlock(b,at,block,md.code.exceptionTable,out,table);
 out.push(creation?0xB0:0xB1);
 return{name,descriptor:desc,accessFlags:0x1002,annotations:[],code:{bytes:new Uint8Array(out),exceptionTable:table,
 maxStack:Math.max(md.code.maxStack,slot+2),maxLocals:Math.max(md.code.maxLocals,slot)}};}
@@ -80309,13 +80385,46 @@ else if(!skip(block))return null;}}
 if(i!==ox.length-1||j!==at.length-1)return null;
 const inside=function(block){
 const from=at[block[0]],to=at[block[1]];
+let switches=0;
 for(let k=block[0];k<block[1];k++){
 const p=at[k],op=b[p];
-if(op===0xAA||op===0xAB)return false;
-if(op>=0x99&&op<=0xA8||op===0xC6||op===0xC7){const t=p+s2At(b,p+1);if(t<from||t>to)return false;}
+if(op===0xAA){
+switches++;
+const q=(p+4)&~3,low=i4At(b,q+4),high=i4At(b,q+8);
+if(high<low)return false;
+const def=p+i4At(b,q);
+if(def<from||def>to)return false;
+for(let m=0,cnt=high-low+1;m<cnt;m++){const t=p+i4At(b,q+12+m*4);if(t<from||t>to)return false;}}
+else if(op===0xAB){
+switches++;
+const q=(p+4)&~3,np=i4At(b,q+4);
+if(np<0)return false;
+const def=p+i4At(b,q);
+if(def<from||def>to)return false;
+for(let m=0;m<np;m++){const t=p+i4At(b,q+12+m*8);if(t<from||t>to)return false;}}
+else if(op>=0x99&&op<=0xA8||op===0xC6||op===0xC7){const t=p+s2At(b,p+1);if(t<from||t>to)return false;}
 else if(op===0xC8||op===0xC9)return false;}
 for(const h of md.code.exceptionTable)if(h.startPc<h.endPc&&h.startPc<to&&h.endPc>from
 &&(h.startPc<from||h.endPc>to||h.handlerPc<from||h.handlerPc>=to))return false;
+if(switches>0){
+const pcs=new Set();
+for(let k=block[0];k<=block[1];k++)pcs.add(at[k]);
+const slack=switches*3;
+for(let k=block[0];k<block[1];k++){
+const p=at[k],op=b[p];
+if(op===0xAA){
+const q=(p+4)&~3,cnt=i4At(b,q+8)-i4At(b,q+4)+1;
+if(!pcs.has(p+i4At(b,q)))return false;
+for(let m=0;m<cnt;m++)if(!pcs.has(p+i4At(b,q+12+m*4)))return false;}
+else if(op===0xAB){
+const q=(p+4)&~3,np=i4At(b,q+4);
+if(!pcs.has(p+i4At(b,q)))return false;
+for(let m=0;m<np;m++)if(!pcs.has(p+i4At(b,q+12+m*8)))return false;}
+else if(op>=0x99&&op<=0xA8||op===0xC6||op===0xC7){
+const off=s2At(b,p+1);
+if(!pcs.has(p+off)||Math.abs(off)+slack>32767)return false;}}
+for(const h of md.code.exceptionTable)if(h.startPc>=from&&h.endPc<=to&&h.startPc<h.endPc
+&&(!pcs.has(h.startPc)||!pcs.has(h.endPc)||!pcs.has(h.handlerPc)))return false;}
 return true;};
 // Variables the body has for itself are out of reach, and parameters it stores to are not what they were.
 let known=new Set();
@@ -80396,11 +80505,7 @@ for(const u of same)left.push(callsIn(cls,b,at,u));
 same.length=0;}}
 // ---- The new code: pieces, the call, pieces, the returns.
 const out=[],table=[];
-const piece=function(block){
-const from=at[block[0]],to=at[block[1]],by=out.length-from;
-for(let p=from;p<to;p++)out.push(b[p]);
-for(const h of md.code.exceptionTable)if(h.startPc>=from&&h.endPc<=to&&h.startPc<h.endPc)
-table.push({startPc:h.startPc+by,endPc:h.endPc+by,handlerPc:h.handlerPc+by,catchType:h.catchType});};
+const piece=function(block){copyBlock(b,at,block,md.code.exceptionTable,out,table);};
 heads.forEach(piece);
 before.forEach(piece);
 let slot=0;
@@ -80472,9 +80577,24 @@ const n=names.get(l[0]);
 if(n===undefined)names.set(l[0],m[0]);
 else if(n!==m[0])return false;}
 continue;}
-if(s!==t)return false;
-const op=b[p],jump=op>=0x99&&op<=0xA8||op===0xC6||op===0xC7;
+const op=b[p];
 if(op!==c[q])return false;
+if(op===0xAA){
+const pb=(p+4)&~3,qb=(q+4)&~3,lo=i4At(b,pb+4),hi=i4At(b,pb+8);
+if(lo!==i4At(c,qb+4)||hi!==i4At(c,qb+8))return false;
+if(at.indexOf(p+i4At(b,pb))-u[0]!==to.indexOf(q+i4At(c,qb))-v[0])return false;
+for(let m=0,cnt=hi-lo+1;m<cnt;m++)
+if(at.indexOf(p+i4At(b,pb+12+m*4))-u[0]!==to.indexOf(q+i4At(c,qb+12+m*4))-v[0])return false;
+continue;}
+if(op===0xAB){
+const pb=(p+4)&~3,qb=(q+4)&~3,np=i4At(b,pb+4);
+if(np!==i4At(c,qb+4))return false;
+if(at.indexOf(p+i4At(b,pb))-u[0]!==to.indexOf(q+i4At(c,qb))-v[0])return false;
+for(let m=0;m<np;m++)
+if(i4At(b,pb+8+m*8)!==i4At(c,qb+8+m*8)||at.indexOf(p+i4At(b,pb+12+m*8))-u[0]!==to.indexOf(q+i4At(c,qb+12+m*8))-v[0])return false;
+continue;}
+if(s!==t)return false;
+const jump=op>=0x99&&op<=0xA8||op===0xC6||op===0xC7;
 if(jump){
 // Where it goes, counted in instructions.
 if(at.indexOf(p+s2At(b,p+1))-u[0]!==to.indexOf(q+s2At(c,q+1))-v[0])return false;
@@ -80572,10 +80692,7 @@ numbers.forEach(function(n,i){
 put(q+8+i*8,n);
 put(q+12+i*8,out.length-pc);
 for(const u of by.get(n)){
-const from=u.at[u.block[0]],to=u.at[u.block[1]],off=out.length-from;
-for(let p=from;p<to;p++)out.push(u.b[p]);
-for(const h of u.md.code.exceptionTable)if(h.startPc>=from&&h.endPc<=to&&h.startPc<h.endPc)
-table.push({startPc:h.startPc+off,endPc:h.endPc+off,handlerPc:h.handlerPc+off,catchType:h.catchType});
+copyBlock(u.b,u.at,u.block,u.md.code.exceptionTable,out,table);
 stack=Math.max(stack,u.md.code.maxStack);
 locals=Math.max(locals,u.md.code.maxLocals);}
 out.push(0xB1);});
@@ -80587,10 +80704,7 @@ function madeMethod(pieces){
 const out=[],table=[];
 let stack=2,locals=1;
 for(const u of pieces){
-const from=u.at[u.block[0]],to=u.at[u.block[1]],by=out.length-from;
-for(let p=from;p<to;p++)out.push(u.b[p]);
-for(const h of u.md.code.exceptionTable)if(h.startPc>=from&&h.endPc<=to&&h.startPc<h.endPc)
-table.push({startPc:h.startPc+by,endPc:h.endPc+by,handlerPc:h.handlerPc+by,catchType:h.catchType});
+copyBlock(u.b,u.at,u.block,u.md.code.exceptionTable,out,table);
 stack=Math.max(stack,u.md.code.maxStack);
 locals=Math.max(locals,u.md.code.maxLocals);}
 out.push(0xB1);

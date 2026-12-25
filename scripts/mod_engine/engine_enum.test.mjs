@@ -68,3 +68,61 @@ test("unknown, changed or unavailable accessor bodies stay on the ordinary metho
         assert.deepEqual(f.calls,[0]);
     }
 });
+
+test("wrap() does not freeze ordinal=0/name=null on uninitialized engine enum constants",()=>{
+    const name="fixture/Dir";
+    const table={strings:[name,"java/lang/Enum","<init>","(Ljava/lang/String;I)V"],allocs:[],
+        classes:[[0,1,0x4031,0,[],[2,3,2,3],[]]]};
+    const rt=context.EaglerJvmTranslator.createRuntime({engine:{table,keepStandIns:true}});
+    const state=new Map();
+    const rawA={}, rawB={};
+    state.set(rawA,{name:null,ordinal:0});     // uninitialized (entering redirected <init>)
+    state.set(rawB,{name:"UP",ordinal:1});     // already initialized
+    const exports={
+        x_thread:()=>({}),
+        x_name:x=>state.get(x).name,
+        x_ordinal:x=>state.get(x).ordinal,
+        x_js:()=>null
+    };
+    const imports={};
+    rt._engine.install(imports);
+    rt._engine.attach(exports);
+    const wrappedA=imports.webeng.wrap(0,rawA);
+    const wrappedB=imports.webeng.wrap(0,rawB);
+    // Simulate engine web$own$<init> completing Enum.<init>("NORTH", 2) on rawA.
+    state.set(rawA,{name:"NORTH",ordinal:2});
+    assert.equal(wrappedA._ordinal,2);
+    assert.equal(wrappedA._enumName,"NORTH");
+    assert.equal(wrappedB._ordinal,1);
+    assert.equal(wrappedB._enumName,"UP");
+});
+
+test("attach() disables StateHolder.$assertionsDisabled when writable in engine table",()=>{
+    const sh="net/minecraft/world/level/block/state/StateHolder";
+    const table={strings:[sh,"$assertionsDisabled","Z"],allocs:[],
+        classes:[[0,-1,0x421,0,[],[],[1,2,0x1018,3]]]};
+    const rt=context.EaglerJvmTranslator.createRuntime({engine:{table,keepStandIns:true}});
+    let written=null;
+    rt._engine.attach({
+        x_thread:()=>({}),
+        t_I_V_0(slot,self,val){ written={slot,self,val}; }
+    });
+    assert.deepEqual(written,{slot:0,self:null,val:1});
+});
+
+test("LinkedTransferQueue implements TransferQueue/BlockingQueue operations",()=>{
+    const rt=context.EaglerJvmTranslator.getSharedRuntime();
+    const q=rt.newInstance("java/util/concurrent/LinkedTransferQueue");
+    rt.invokeSpecial(q,"java/util/concurrent/LinkedTransferQueue","<init>","()V",[]);
+    assert.equal(rt.isInstanceOf(q,"java/util/concurrent/TransferQueue"),true);
+    assert.equal(rt.isInstanceOf(q,"java/util/concurrent/BlockingQueue"),true);
+    assert.equal(rt.invokeVirtual(q,"hasWaitingConsumer","()Z",[]),0);
+    assert.equal(rt.invokeVirtual(q,"getWaitingConsumerCount","()I",[]),0);
+    assert.equal(rt.invokeVirtual(q,"tryTransfer","(Ljava/lang/Object;)Z",["a"]),0);
+    rt.invokeVirtual(q,"transfer","(Ljava/lang/Object;)V",["a"]);
+    rt.invokeVirtual(q,"offer","(Ljava/lang/Object;)Z",["b"]);
+    assert.equal(rt.invokeVirtual(q,"poll","()Ljava/lang/Object;",[]),"a");
+    assert.equal(rt.invokeVirtual(q,"take","()Ljava/lang/Object;",[]),"b");
+    assert.equal(rt.invokeVirtual(q,"poll","()Ljava/lang/Object;",[]),null);
+    assert.throws(()=>rt.invokeVirtual(q,"transfer","(Ljava/lang/Object;)V",[null]),e=>e.__cls==="java/lang/NullPointerException");
+});
