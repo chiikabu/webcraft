@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.72",
+  "version": "26.3.3-beta.73",
   "minecraftVersion": "26.3",
-  "releaseDate": "2026-12-24",
+  "releaseDate": "2026-12-25",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
   "downloadUrl": "https://chiikabu.moe/minecraft/download",
   "offlineHtmlUrl": "https://chiikabu.moe/minecraft/download",
@@ -10,6 +10,13 @@
   "otaManifestUrl": "https://chiikabu.moe/dl/ota/manifest.json",
   "githubUrl": "https://github.com/chiikabu/webcraft",
   "releases": [
+    {
+      "version": "26.3.3-beta.73",
+      "date": "2026-12-25",
+      "changes": [
+        "Locked Escape during fullscreen on Chromium so tapping Escape pauses without exiting fullscreen."
+      ]
+    },
     {
       "version": "26.3.3-beta.72",
       "date": "2026-12-24",
