@@ -126,3 +126,135 @@ test("LinkedTransferQueue implements TransferQueue/BlockingQueue operations",()=
     assert.equal(rt.invokeVirtual(q,"poll","()Ljava/lang/Object;",[]),null);
     assert.throws(()=>rt.invokeVirtual(q,"transfer","(Ljava/lang/Object;)V",[null]),e=>e.__cls==="java/lang/NullPointerException");
 });
+
+test("attach() overrides TextureUtil.readResource(InputStream) to bypass missing TeaVM Channels",()=>{
+    const tu="com/mojang/blaze3d/platform/TextureUtil";
+    const desc="(Ljava/io/InputStream;)Ljava/nio/ByteBuffer;";
+    const table={strings:[tu,"readResource",desc],allocs:[],
+        classes:[[0,-1,0x21,0,[],[1,2,9,1],[]]]};
+    const rt=context.EaglerJvmTranslator.createRuntime({engine:{table,keepStandIns:true}});
+    let wasmCalled=false;
+    rt._engine.attach({
+        x_thread:()=>({}),
+        t_L_L_0(){ wasmCalled=true; throw new Error("WASM Channels.newChannel should not run"); }
+    });
+    const allocs=[];
+    rt.registerNativeClass("org/lwjgl/system/MemoryUtil",{
+        staticMethods:{
+            "memAlloc(I)Ljava/nio/ByteBuffer;"(cap){
+                const buf={__cls:"java/nio/ByteBuffer",data:new Uint8Array(cap),pos:0,lim:cap};
+                allocs.push(buf);
+                return buf;
+            }
+        }
+    });
+    rt.registerNativeClass("java/nio/ByteBuffer",{
+        methods:{
+            "put([B)Ljava/nio/ByteBuffer;"(arr){
+                for(let i=0;i<arr.length;i++)this.data[this.pos++]=arr[i]&255;
+                return this;
+            },
+            "flip()Ljava/nio/Buffer;"(){ this.lim=this.pos; this.pos=0; return this; }
+        }
+    });
+    const payload=Uint8Array.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a,1,2,3]);
+    let cursor=0;
+    const stream={__cls:"java/io/InputStream"};
+    rt.registerNativeClass("java/io/InputStream",{
+        methods:{
+            "read([BII)I"(dst,off,len){
+                if(cursor>=payload.length)return -1;
+                const take=Math.min(4,len,payload.length-cursor);
+                for(let i=0;i<take;i++)dst[off+i]=(payload[cursor++]<<24)>>24;
+                return take;
+            }
+        }
+    });
+    const c={name:tu,_eng:0};
+    const md={name:"readResource",descriptor:desc,accessFlags:9,code:null};
+    const fn=rt._engine.compile(c,md);
+    assert.ok(fn!==null);
+    const out=fn(rt,[stream]);
+    assert.equal(wasmCalled,false);
+    assert.equal(allocs.length,1);
+    assert.equal(out.pos,0);
+    assert.equal(out.lim,payload.length);
+    assert.deepEqual(Array.from(out.data.slice(0,out.lim)),Array.from(payload));
+    // Empty stream returns a valid flipped 0-limit buffer.
+    const empty=fn(rt,[stream]);
+    assert.equal(empty.pos,0);
+    assert.equal(empty.lim,0);
+    // Null input throws NullPointerException.
+    assert.throws(()=>fn(rt,[null]),e=>e.__cls==="java/lang/NullPointerException");
+});
+
+test("org/lwjgl/stb/STBImage decodes via NativeImage into 1/2/3/4 channels with flip and error handling",()=>{
+    const rt=context.EaglerJvmTranslator.createRuntime();
+    let closed=0,freed=0,nfreed=0;
+    // 2x2 ABGR image: row0=[gray 0x40, red (200,0,0,255)], row1=[gray 0xC0, green (0,100,0,128)]
+    const abgr=Int32Array.from([
+        (255<<24)|(0x40<<16)|(0x40<<8)|0x40,
+        (255<<24)|(0<<16)|(0<<8)|200,
+        (255<<24)|(0xC0<<16)|(0xC0<<8)|0xC0,
+        (128<<24)|(0<<16)|(100<<8)|0
+    ]);
+    abgr.__cls="[I";abgr.__elemType="I";
+    rt.registerNativeClass("com/mojang/blaze3d/platform/NativeImage",{
+        methods:{
+            "getWidth()I"(){return 2;},
+            "getHeight()I"(){return 2;},
+            "getPixelsABGR()[I"(){return abgr;},
+            "close()V"(){closed++;}
+        },
+        staticMethods:{
+            "read(Ljava/nio/ByteBuffer;)Lcom/mojang/blaze3d/platform/NativeImage;"(b){
+                if(b._bad)throw rt.makeException("java/io/IOException","bad png");
+                return {__cls:"com/mojang/blaze3d/platform/NativeImage"};
+            }
+        }
+    });
+    rt.registerNativeClass("org/lwjgl/system/MemoryUtil",{
+        staticMethods:{
+            "memAlloc(I)Ljava/nio/ByteBuffer;"(cap){return{__cls:"java/nio/ByteBuffer",data:new Uint8Array(cap),pos:0,lim:cap};},
+            "memFree(Ljava/nio/ByteBuffer;)V"(){freed++;},
+            "nmemFree(J)V"(){nfreed++;}
+        }
+    });
+    rt.registerNativeClass("java/nio/ByteBuffer",{
+        methods:{
+            "put([B)Ljava/nio/ByteBuffer;"(arr){for(let i=0;i<arr.length;i++)this.data[this.pos++]=arr[i]&255;return this;},
+            "flip()Ljava/nio/Buffer;"(){this.lim=this.pos;this.pos=0;return this;}
+        }
+    });
+    const mkIntBuf=()=>({__cls:"java/nio/IntBuffer",v:new Int32Array(1)});
+    rt.registerNativeClass("java/nio/IntBuffer",{
+        methods:{"put(II)Ljava/nio/IntBuffer;"(idx,val){this.v[idx]=val|0;return this;}}
+    });
+    const stb="org/lwjgl/stb/STBImage";
+    const loadD="(Ljava/nio/ByteBuffer;Ljava/nio/IntBuffer;Ljava/nio/IntBuffer;Ljava/nio/IntBuffer;I)Ljava/nio/ByteBuffer;";
+    const x=mkIntBuf(),y=mkIntBuf(),comp=mkIntBuf();
+    const okBuf={__cls:"java/nio/ByteBuffer"};
+    // 1-channel LUMINANCE (used by Flywheel NoiseTextures.readLuminance)
+    const lum=rt.invokeStatic(stb,"stbi_load_from_memory",loadD,[okBuf,x,y,comp,1]);
+    assert.equal(x.v[0],2);assert.equal(y.v[0],2);assert.equal(comp.v[0],4);
+    assert.equal(lum.lim,4);
+    assert.deepEqual(Array.from(lum.data),[0x40,(200*77)>>8,0xC0,(100*150)>>8]);
+    assert.equal(rt.invokeStatic(stb,"stbi_failure_reason","()Ljava/lang/String;",[]),null);
+    // Vertical flip + 4-channel RGBA
+    rt.invokeStatic(stb,"stbi_set_flip_vertically_on_load","(Z)V",[1]);
+    const rgba=rt.invokeStatic(stb,"stbi_load_from_memory",loadD,[okBuf,x,y,comp,4]);
+    rt.invokeStatic(stb,"stbi_set_flip_vertically_on_load","(Z)V",[0]);
+    assert.equal(rgba.lim,16);
+    assert.deepEqual(Array.from(rgba.data.slice(0,8)),[0xC0,0xC0,0xC0,255,0,100,0,128]);
+    // stbi_info_from_memory
+    const ix=mkIntBuf(),iy=mkIntBuf(),ic=mkIntBuf();
+    assert.equal(rt.invokeStatic(stb,"stbi_info_from_memory","(Ljava/nio/ByteBuffer;Ljava/nio/IntBuffer;Ljava/nio/IntBuffer;Ljava/nio/IntBuffer;)Z",[okBuf,ix,iy,ic]),1);
+    assert.deepEqual([ix.v[0],iy.v[0],ic.v[0]],[2,2,4]);
+    // Error returns null and sets failure reason
+    assert.equal(rt.invokeStatic(stb,"stbi_load_from_memory",loadD,[{__cls:"java/nio/ByteBuffer",_bad:true},x,y,comp,1]),null);
+    assert.ok(String(rt.invokeStatic(stb,"stbi_failure_reason","()Ljava/lang/String;",[])).includes("bad png"));
+    // Free helpers
+    rt.invokeStatic(stb,"stbi_image_free","(Ljava/nio/ByteBuffer;)V",[lum]);
+    rt.invokeStatic(stb,"nstbi_image_free","(J)V",[1234n]);
+    assert.equal(closed,3);assert.equal(freed,1);assert.equal(nfreed,1);
+});
