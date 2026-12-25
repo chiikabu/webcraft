@@ -161,12 +161,17 @@
         "copy": 16363,
         "length": 40
       },
-      ") {\n         case ALL -> 667;\n         case DECREASED -> 334;\n         case MINIMAL -> 167;\n      };\n\n      this.web263AmbientBase = this.environmentAttributes().getDimensionValue",
+      ") {\n         case ALL -> WEB263_LOW_MEM ? 250 : 667;\n         case DECREASED -> WEB263_LOW_MEM ? 167 : 334;\n         case MINIMAL -> WEB263_LOW_MEM ? 120 : 167;\n      };\n\n      this.web263AmbientBase =",
+      {
+        "copy": 27290,
+        "length": 33
+      },
+      "DimensionValue",
       {
         "copy": 27328,
         "length": 40
       },
-      ");\n\n      "
+      ");\n      this.web263TickUniformBiome = null;\n      this.web263TickUniformAmbient = null;\n\n      "
     ]
   },
   {
@@ -177,22 +182,141 @@
   {
     "start": 25406,
     "delete": 0,
-    "insert": "\n      this.web263AmbientBase = null;\n"
+    "insert": "\n      this.web263AmbientBase = null;\n      this.web263TickUniformBiome = null;\n      this.web263TickUniformAmbient = null;\n"
   },
   {
     "start": 26310,
     "delete": 0,
-    "insert": "      if (this.web263SkipAnimateSample(x, y, z, markerParticleTarget)) {\n         return;\n      }\n\n"
+    "insert": [
+      "      if (this.isOutsideBuildHeight(y)) {\n         return;\n      }\n\n      LevelChunk chunk = this.get",
+      {
+        "copy": 19717,
+        "length": 37
+      },
+      "x",
+      {
+        "copy": 19764,
+        "length": 34
+      },
+      "z));\n      if (chunk.isEmpty()) {\n         return;\n      }\n\n      ",
+      {
+        "copy": 5778,
+        "length": 32
+      },
+      "LevelChunkSection section = chunk.getSection(chunk.getSectionIndex(y));\n      boolean onlyAir = section.hasOnlyAir();\n      if (onlyAir && (markerParticleTarget == null || !markerParticleTarget.defaultBlockState().isAir())) {\n         List<AmbientParticle> base = this.web263AmbientBase;\n         if (base == null) {\n            base =",
+      {
+        "copy": 27290,
+        "length": 33
+      },
+      "Dimension",
+      {
+        "copy": 27323,
+        "length": 45
+      },
+      ");\n         }\n         if (base.isEmpty() && !section.getBiomes().maybeHas(WEB263_HAS_AMBIENT_PARTICLES)) {\n            return;\n         }\n         pos.set(x, y, z);",
+      {
+        "copy": 27249,
+        "length": 47
+      },
+      "web263AmbientParticlesFromSection(section",
+      {
+        "copy": 27368,
+        "length": 413
+      },
+      "\n         return;\n      }\n\n"
+    ]
+  },
+  {
+    "start": 26359,
+    "delete": 4,
+    "insert": [
+      "onlyAir ?",
+      {
+        "copy": 5290,
+        "length": 39
+      },
+      ".AIR.defaultBlockState() : section"
+    ]
+  },
+  {
+    "start": 26378,
+    "delete": 3,
+    "insert": "x & 15, y & 15, z & 15"
+  },
+  {
+    "start": 26390,
+    "delete": 0,
+    "insert": "if (!onlyAir) {\n         "
+  },
+  {
+    "start": 26459,
+    "delete": 0,
+    "insert": "   "
+  },
+  {
+    "start": 26483,
+    "delete": 4,
+    "insert": "state"
+  },
+  {
+    "start": 26502,
+    "delete": 3,
+    "insert": ""
+  },
+  {
+    "start": 26514,
+    "delete": 0,
+    "insert": "   "
+  },
+  {
+    "start": 26552,
+    "delete": 0,
+    "insert": "   "
+  },
+  {
+    "start": 26611,
+    "delete": 0,
+    "insert": "   "
+  },
+  {
+    "start": 26681,
+    "delete": 0,
+    "insert": "   "
+  },
+  {
+    "start": 26753,
+    "delete": 0,
+    "insert": "   "
+  },
+  {
+    "start": 26842,
+    "delete": 0,
+    "insert": "   "
+  },
+  {
+    "start": 26884,
+    "delete": 0,
+    "insert": "   "
+  },
+  {
+    "start": 26980,
+    "delete": 0,
+    "insert": "\n            }"
+  },
+  {
+    "start": 27203,
+    "delete": 0,
+    "insert": "onlyAir || "
   },
   {
     "start": 27296,
     "delete": 21,
-    "insert": "web263AmbientParticles"
+    "insert": "web263AmbientParticlesFromSection"
   },
   {
     "start": 27318,
-    "delete": 52,
-    "insert": ""
+    "delete": 50,
+    "insert": "section"
   },
   {
     "start": 27790,
@@ -203,27 +327,32 @@
         "copy": 27328,
         "length": 40
       },
-      ");\n         web263LastAmbientBiome = biome;\n      }\n\n      return web263LastAmbientBiomeHas;\n   };\n\n   public static void web263ResetStaticCaches() {\n      web263LastAmbientBiome = null;\n      web263LastAmbientBiomeHas = false;\n   }\n\n   private @Nullable List<AmbientParticle> web263AmbientBase;\n\n   private boolean web263SkipAnimateSample(final int x, final int y, final int z,",
+      ");\n         web263LastAmbientBiome = biome;\n      }\n\n      return web263LastAmbientBiomeHas;\n   };\n\n   public static void web263ResetStaticCaches() {\n      web263LastAmbientBiome = null;\n      web263LastAmbientBiomeHas = false;\n   }\n\n   private static final boolean WEB263_LOW_MEM = Boolean.getBoolean(\"minecraft.lowmem\") || Boolean.getBoolean(\"web263.lowmemCull\");\n   private @Nullable List<AmbientParticle> web263AmbientBase;\n   private",
       {
-        "copy": 26022,
-        "length": 43
+        "copy": 26028,
+        "length": 11
       },
-      ") {\n      if (this.isOutsideBuildHeight(y)) {\n         return false;\n      }\n\n      LevelChunk chunk = this.get",
+      "Holder<Biome>",
       {
-        "copy": 19717,
-        "length": 37
+        "copy": 26044,
+        "length": 1
       },
-      "x",
-      {
-        "copy": 19764,
-        "length": 34
-      },
-      "z));\n      if (chunk.isEmpty()) {\n         return false;\n      }\n\n      ",
+      "web263TickUniformBiome;\n   private @Nullable List<AmbientParticle> web263TickUniformAmbient;\n\n   private List<AmbientParticle> web263AmbientParticlesFromSection(\n      final ",
       {
         "copy": 5778,
         "length": 32
       },
-      "LevelChunkSection section = chunk.getSection(chunk.getSectionIndex(y));\n      if (!section.hasOnlyAir() || markerParticleTarget != null && markerParticleTarget.defaultBlockState().isAir()) {\n         return false;\n      }\n\n      List<AmbientParticle> base = this.web263AmbientBase;\n      if (base == null) {\n         base =",
+      "LevelChunkSection section, final BlockPos pos\n   ) {\n     ",
+      {
+        "copy": 5777,
+        "length": 33
+      },
+      "PalettedContainerRO<Holder<Biome>> biomes = section.getBiomes();\n      if (biomes instanceof",
+      {
+        "copy": 5777,
+        "length": 33
+      },
+      "PalettedContainer<Holder<Biome>> pc) {\n         Holder<Biome> single = pc.web263SingleValue();\n         if (single != null) {\n            if (single == this.web263TickUniformBiome && this.web263TickUniformAmbient != null) {\n               return this.web263TickUniformAmbient;\n            }\n            List<AmbientParticle> resolved;\n            if (!WEB263_HAS_AMBIENT_PARTICLES.test(single)) {\n               List<AmbientParticle> base = this.web263AmbientBase;\n               resolved = base != null ? base :",
       {
         "copy": 27290,
         "length": 33
@@ -233,12 +362,32 @@
         "copy": 27323,
         "length": 45
       },
-      ");\n      }\n\n      return base.isEmpty() && !section.getBiomes().maybeHas(WEB263_HAS_AMBIENT_PARTICLES);\n   }\n\n   private List<AmbientParticle> web263AmbientParticles(final BlockPos pos) {\n      LevelChunk chunk = this.getChunk",
       {
-        "copy": 19722,
-        "length": 88
+        "copy": 19434,
+        "length": 39
       },
-      ";\n      if (!chunk.isEmpty()) {\n         int y = Mth.clamp(pos.getY(), chunk.getMinY(), chunk.getMaxY());\n         if (!chunk.getSection(chunk.getSectionIndex(y)).getBiomes().maybeHas(WEB263_HAS_AMBIENT_PARTICLES)) {\n            List<AmbientParticle> base = this.web263AmbientBase;\n            return base != null ? base",
+      "resolved = this.environmentAttributes",
+      {
+        "copy": 19762,
+        "length": 2
+      },
+      {
+        "copy": 27319,
+        "length": 49
+      },
+      {
+        "copy": 19765,
+        "length": 2
+      },
+      {
+        "copy": 19798,
+        "length": 3
+      },
+      {
+        "copy": 19809,
+        "length": 1
+      },
+      ";\n            }\n            this.web263TickUniformBiome = single;\n            this.web263TickUniformAmbient = resolved;\n            return resolved;\n         }\n      }\n      if (!biomes.maybeHas(WEB263_HAS_AMBIENT_PARTICLES)) {\n         List<AmbientParticle> base = this.web263AmbientBase;\n         return base != null ? base",
       {
         "copy": 27288,
         "length": 32
@@ -250,7 +399,11 @@
       },
       {
         "copy": 25820,
-        "length": 35
+        "length": 2
+      },
+      {
+        "copy": 25833,
+        "length": 22
       },
       {
         "copy": 27290,

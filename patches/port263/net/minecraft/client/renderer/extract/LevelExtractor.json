@@ -35,7 +35,7 @@
   {
     "start": 4546,
     "delete": 0,
-    "insert": "\n   private static final boolean LOWMEM = Boolean.getBoolean(\"minecraft.lowmem\") || Boolean.getBoolean(\"web263.lowmemCull\");\n   private static final double LOWMEM_ITEM_CULL_DIST_SQR = 32.0 * 32.0;\n   private static final double LOWMEM_DECORATION_CULL_DIST_SQR = 48.0 * 48.0;\n   private static final double LOWMEM_LIVING_CULL_DIST_SQR = 96.0 * 96.0;"
+    "insert": "\n   private static final boolean LOWMEM = Boolean.getBoolean(\"minecraft.lowmem\") || Boolean.getBoolean(\"web263.lowmemCull\");\n   private static final double LOWMEM_ITEM_CULL_DIST_SQR = 32.0 * 32.0;\n   private static final double LOWMEM_DECORATION_CULL_DIST_SQR = 48.0 * 48.0;\n   private static final double LOWMEM_LIVING_CULL_DIST_SQR = 64.0 * 64.0;"
   },
   {
     "start": 5138,
@@ -314,6 +314,32 @@
         "length": 41
       },
       "LOWMEM && this.isCulledByLowMemDistance(entity, camX, camY, camZ)) {"
+    ]
+  },
+  {
+    "start": 15795,
+    "delete": 0,
+    "insert": [
+      {
+        "copy": 15795,
+        "length": 40
+      },
+      "net.minecraft.client.renderer.Web263RenderFlags.FOG_CULLING\n         &&",
+      {
+        "copy": 1876,
+        "length": 32
+      },
+      "og.FogRenderer.isFogEnabled()\n         && this.levelRenderState.cameraRenderState.fogData != null\n         && (entity instanceof LivingEntity || entity instanceof ItemEntity || entity instanceof ExperienceOrb)\n         && !(entity instanceof Player || entity instanceof EnderDragon || entity instanceof WitherBoss)\n         && !entity.isCurrentlyGlowing() && !entity.isCustomNameVisible() && !entity.isPassenger() && !entity.isVehicle()\n         && !(entity instanceof net.minecraft.world.entity.Leashable leashable && leashable.getLeashHolder() != null)\n         && net.minecraft.client.renderer.Web263Culling.beyondFog(\n            entity.getBoundingBox()",
+      {
+        "copy": 11239,
+        "length": 36
+      },
+      "cameraRenderState.pos != null ? this.levelRenderState.cameraRenderState.pos : new Vec3(camX, camY, camZ)",
+      {
+        "copy": 11239,
+        "length": 36
+      },
+      "cameraRenderState.fogData\n         )) {\n         net.minecraft.client.renderer.Web263Culling.hiddenEntities++;\n"
     ]
   },
   {

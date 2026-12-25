@@ -312,10 +312,12 @@ final class WebGpuBuffer extends BaseGpuBuffer {
 		this.shadow = shadow;
 		this.coalesceWrites = coalesceWrites;
 		// The device already mirrors MAP_READ, coalesced writes and non-geometry COPY_SRC.
-		// Geometry copies can also feed a synchronous CPU map. Capture their very first write.
+		// Small geometry buffers can still feed a synchronous CPU map; large multi-MB chunk
+		// terrain uber-buffers only copy GPU-to-GPU on resize and must not double-allocate WASM RAM.
 		if (owned && !coalesceWrites && shadow == null && (usage & GpuBuffer.USAGE_COPY_SRC) != 0
 				&& (usage & (GpuBuffer.USAGE_VERTEX | GpuBuffer.USAGE_INDEX)) != 0
-				&& (usage & GpuBuffer.USAGE_MAP_READ) == 0) {
+				&& (usage & GpuBuffer.USAGE_MAP_READ) == 0
+				&& size <= WebGpuDevice.geometryCopySrcMirrorCap(WebGpuNatives.isLowEnd())) {
 			if (org.lwjgl.system.MemoryUtil.LINEAR) {
 				mirror();
 			} else {

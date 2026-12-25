@@ -483,16 +483,31 @@ public final class WebGenLane implements Web263GenOffload.Handler {
 
 	@Override
 	public void onBlockingWait() {
+		// Drain any already-completed worker results without aborting unrelated in-flight jobs;
+		// BlockableEventLoop.managedBlock calls runOnePendingInline() only if pollTask() runs dry.
+		drain();
+	}
+
+	@Override
+	public boolean runOnePendingInline() {
+		drain();
 		if (pending.isEmpty()) {
-			return;
+			return false;
 		}
-		List<Pending> orphans = new ArrayList<>(pending.values());
-		pending.clear();
-		blockedFailovers += orphans.size();
-		for (Pending p : orphans) {
-			fallbacks++;
-			runInline(p);
+		int bestId = Integer.MIN_VALUE;
+		for (Integer id : pending.keySet()) {
+			if (id > bestId) {
+				bestId = id;
+			}
 		}
+		Pending p = pending.remove(bestId);
+		if (p == null) {
+			return false;
+		}
+		blockedFailovers++;
+		fallbacks++;
+		runInline(p);
+		return true;
 	}
 
 	private void disable() {

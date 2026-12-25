@@ -196,6 +196,7 @@ public class WebMain {
 		int spikeLog = queryInt("spikelog", 0);
 		net.minecraft.client.ClientPhaseProbe.enabled = queryFlag("frameprobe") || spikeLog > 0;
 		WebChunkBuildQueue.setLowEnd(cachedLowEnd || !com.mojang.blaze3d.webgpu.WebGpuBackend.live());
+		net.minecraft.client.renderer.chunk.SectionRenderDispatcher.web263CoalescePump = true;
 		WebAudio.setLowEnd(cachedLowEnd);
 		WebChunkBuildQueue.setBudgetMs(queryInt("chunkbudget", 0));
 		WebMeshWorker.install(queryFlag("nomeshworker"));

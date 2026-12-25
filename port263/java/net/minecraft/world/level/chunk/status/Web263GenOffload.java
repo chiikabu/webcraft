@@ -13,6 +13,10 @@ public final class Web263GenOffload {
       default void onBlockingWait() {
       }
 
+      default boolean runOnePendingInline() {
+         return false;
+      }
+
       CompletableFuture<ChunkAccess> offload(
          ChunkStatus stage,
          WorldGenContext context,
@@ -46,6 +50,11 @@ public final class Web263GenOffload {
 
    public static void exitBlocking() {
       blockingDepth--;
+   }
+
+   public static boolean runOnePendingInline() {
+      Handler h = handler;
+      return h != null && h.runOnePendingInline();
    }
 
    static CompletableFuture<ChunkAccess> tryOffload(

@@ -249,6 +249,10 @@ final class WebGpuDevice implements GpuDeviceBackend {
 		return bytes <= cap;
 	}
 
+	static int geometryCopySrcMirrorCap(boolean lowEnd) {
+		return lowEnd ? (64 << 10) : (256 << 10);
+	}
+
 	@Override
 	public GpuBuffer createBuffer(@Nullable Supplier<String> label, int usage, long size) {
 		int bytes = (int) Math.min(Math.max(4, size), Integer.MAX_VALUE);

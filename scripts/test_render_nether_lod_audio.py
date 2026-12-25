@@ -560,5 +560,77 @@ class CrispTerrainCrosshairGlintTests(unittest.TestCase):
         self.assertIn("entity.isCurrentlyGlowing()", ext_patch)
 
 
+class NetherPerfAndMemoryTests(unittest.TestCase):
+    def test_webgpu_copy_src_geometry_mirror_capped_for_chunk_uber_buffers(self):
+        dev = (ROOT / "target_teavm_263/src/main/java/com/mojang/blaze3d/webgpu/WebGpuDevice.java").read_text(encoding="utf-8")
+        res = (ROOT / "target_teavm_263/src/main/java/com/mojang/blaze3d/webgpu/WebGpuResources.java").read_text(encoding="utf-8")
+        self.assertIn("static int geometryCopySrcMirrorCap(boolean lowEnd)", dev)
+        self.assertIn("size <= WebGpuDevice.geometryCopySrcMirrorCap(WebGpuNatives.isLowEnd())", res)
+
+        java = find_java()
+        if not java:
+            self.skipTest("JDK required")
+        m = re.search(r"static int geometryCopySrcMirrorCap\(.*?\n\t\}", dev, re.S)
+        self.assertIsNotNone(m)
+        fixture = f"""
+class TestGeomMirrorCap {{
+    {m.group(0)}
+    public static void main(String[] args) {{
+        int low = geometryCopySrcMirrorCap(true);
+        int hi = geometryCopySrcMirrorCap(false);
+        assert low > 0 && low <= 65536 : "lowEnd cap too large: " + low;
+        assert hi >= low && hi <= 262144 : "desktop cap too large: " + hi;
+        assert (4 * 1024 * 1024) > hi : "4MB chunk uber buffer must stay unmirrored";
+        assert (8 * 1024 * 1024) > hi : "8MB chunk uber buffer must stay unmirrored";
+    }}
+}}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "TestGeomMirrorCap.java"
+            p.write_text(fixture, encoding="utf-8")
+            subprocess.run([java, "-ea", str(p)], check=True)
+
+    def test_nether_ambient_particle_cache_and_lowmem_particle_caps(self):
+        cl_patch = patch_inserted_text("patches/port263/net/minecraft/client/multiplayer/ClientLevel.json")
+        pg_patch = patch_inserted_text("patches/port263/net/minecraft/client/particle/ParticleGroup.json")
+        qpg_patch = patch_inserted_text("patches/port263/net/minecraft/client/particle/QuadParticleGroup.json")
+
+        self.assertIn("web263AmbientParticlesFromSection", cl_patch)
+        self.assertIn("pc.web263SingleValue()", cl_patch)
+        self.assertIn("this.web263TickUniformBiome", cl_patch)
+        self.assertIn("WEB263_LOW_MEM ? 250 : 667", cl_patch)
+
+        self.assertIn("WEB263_MAX_PARTICLES = WEB263_LOW_MEM ? 1024 : MAX_PARTICLES", pg_patch)
+        self.assertIn("WEB263_LOW_MEM_DIST_SQR = 32.0 * 32.0", qpg_patch)
+
+    def test_section_render_dispatcher_coalesces_single_threaded_pump_and_skips_cancelled(self):
+        srd_patch = patch_inserted_text("patches/port263/net/minecraft/client/renderer/chunk/SectionRenderDispatcher.json")
+        web_main = (ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web/WebMain.java").read_text(encoding="utf-8")
+
+        self.assertIn("public static boolean web263CoalescePump;", srd_patch)
+        self.assertIn("private void web263EnqueuePump()", srd_patch)
+        self.assertIn("this.web263PumpQueued = false;", srd_patch)
+        self.assertIn("SectionRenderDispatcher.web263CoalescePump = true;", web_main)
+
+    def test_level_extractor_fog_culls_entities_in_port263_and_twin(self):
+        for rel in (
+            "patches/port263/net/minecraft/client/renderer/extract/LevelExtractor.json",
+            "patches/twins/net/minecraft/client/renderer/extract/LevelExtractor.json",
+        ):
+            patch = patch_inserted_text(rel)
+            with self.subTest(patch=rel):
+                self.assertIn("LOWMEM_LIVING_CULL_DIST_SQR = 64.0 * 64.0", patch)
+                self.assertIn("Web263Culling.beyondFog(", patch)
+
+    def test_gen_lane_blocking_wait_is_lazy_one_job_at_a_time(self):
+        offload = (ROOT / "port263/java/net/minecraft/world/level/chunk/status/Web263GenOffload.java").read_text(encoding="utf-8")
+        lane = (ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web/WebGenLane.java").read_text(encoding="utf-8")
+        bel_patch = patch_inserted_text("patches/port263/net/minecraft/util/thread/BlockableEventLoop.json")
+
+        self.assertIn("public static boolean runOnePendingInline()", offload)
+        self.assertIn("public boolean runOnePendingInline()", lane)
+        self.assertIn("Web263GenOffload.runOnePendingInline()", bel_patch)
+
+
 if __name__ == "__main__":
     unittest.main()

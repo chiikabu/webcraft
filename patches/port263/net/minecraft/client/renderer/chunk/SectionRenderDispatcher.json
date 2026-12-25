@@ -28,7 +28,7 @@
   {
     "start": 2660,
     "delete": 0,
-    "insert": "   /**\n    * Tune switch \"terrainAbsTranslucent\": translucent index buffers go up as 32-bit indices with the section's\n    * base vertex already added, so their draws need no base vertex (WebGL has none: GlApi emulates it by\n    * re-pointing every vertex attribute per draw) and runs of them can be multi-drawn in sorted order. The\n    * base vertex is known only once the section's vertex data has been uploaded, so these index buffers wait\n    * here and are converted between the translucent vertex and index uploads. GlApi.init turns it on (WebGL only:\n    * WebGPU has a native base vertex): costs up to twice the translucent index memory (about 1 MB at render distance\n    * 8), saves about 8% of frame CPU with terrainMultiDraw.\n    */\n   public static volatile boolean web263AbsoluteTranslucent;\n   private final java.util.IdentityHashMap<CompiledSectionMesh, SectionRenderDispatcher.Web263PendingIndices> web263PendingIndices = new java.util.IdentityHashMap<>();\n   private @Nullable ByteBuffer web263AbsIndexScratch;\n   private final int[] web263LayerVertexSizes = new int[CompiledSectionMesh.WEB263_LAYER_COUNT];\n   private final int web263HeapTier;\n   private boolean web263HasStagedUploads;\n   private static volatile int web263ResetSeq;\n\n   public int web263MeshStateSeq() {\n      return CompiledSectionMesh.web263GlobalMeshSeq();\n   }\n\n   public static int web263ResetSeq() {\n      return web263ResetSeq;\n   }\n\n   private static boolean web263IsConstrainedMemory() {\n      return Web263RenderFlags.VERTEX_HEAP_SIZE <= 16 * 1024 * 1024 || Boolean.getBoolean(\"web263.constrainedMemory\");\n   }\n\n   private static int web263ReadRenderDistance() {\n      Minecraft mc = Minecraft.getInstance();\n      return mc != null && mc.options != null ? mc.options.getEffectiveRenderDistance() : 8;\n   }\n\n   private static boolean web263ReadCutoutLeaves() {\n      Minecraft mc = Minecraft.getInstance();\n      return mc != null && mc.options != null && Boolean.TRUE.equals(mc.options.cutoutLeaves().get());\n   }\n\n   private static net.minecraft.client.@Nullable GraphicsPreset web263ReadGraphicsPreset() {\n      Minecraft mc = Minecraft.getInstance();\n      return mc != null && mc.options != null ? mc.options.graphicsPreset().get() : null;\n   }\n\n   private static int web263ComputeHeapTier(\n      final boolean constrainedMemory,\n      final int renderDistance,\n      final boolean cutoutLeaves,\n      final net.minecraft.client.@Nullable GraphicsPreset graphicsPreset\n   ) {\n      if (constrainedMemory) {\n         return 0;\n      }\n      boolean fancy = cutoutLeaves\n         || graphicsPreset == net.minecraft.client.GraphicsPreset.FANCY\n         || graphicsPreset == net.minecraft.client.GraphicsPreset.FABULOUS;\n      if (renderDistance >= 12 || (fancy && renderDistance >= 10)) {\n         return cutoutLeaves ? 5 : 4;\n      }\n      if (renderDistance >= 9 || fancy) {\n         return cutoutLeaves ? 3 : 2;\n      }\n      return 1;\n   }\n\n   public boolean web263NeedsHeapResize(\n      final int renderDistance, final boolean cutoutLeaves, final net.minecraft.client.@Nullable GraphicsPreset graphicsPreset\n   ) {\n      return web263ComputeHeapTier(web263IsConstrainedMemory(), renderDistance, cutoutLeaves, graphicsPreset) != this.web263HeapTier;\n   }\n"
+    "insert": "   /**\n    * Tune switch \"terrainAbsTranslucent\": translucent index buffers go up as 32-bit indices with the section's\n    * base vertex already added, so their draws need no base vertex (WebGL has none: GlApi emulates it by\n    * re-pointing every vertex attribute per draw) and runs of them can be multi-drawn in sorted order. The\n    * base vertex is known only once the section's vertex data has been uploaded, so these index buffers wait\n    * here and are converted between the translucent vertex and index uploads. GlApi.init turns it on (WebGL only:\n    * WebGPU has a native base vertex): costs up to twice the translucent index memory (about 1 MB at render distance\n    * 8), saves about 8% of frame CPU with terrainMultiDraw.\n    */\n   public static volatile boolean web263AbsoluteTranslucent;\n   public static boolean web263CoalescePump;\n   private boolean web263PumpQueued;\n   private final Runnable web263RunTask = this::runTask;\n   private final java.util.IdentityHashMap<CompiledSectionMesh, SectionRenderDispatcher.Web263PendingIndices> web263PendingIndices = new java.util.IdentityHashMap<>();\n   private @Nullable ByteBuffer web263AbsIndexScratch;\n   private final int[] web263LayerVertexSizes = new int[CompiledSectionMesh.WEB263_LAYER_COUNT];\n   private final int web263HeapTier;\n   private boolean web263HasStagedUploads;\n   private static volatile int web263ResetSeq;\n\n   public int web263MeshStateSeq() {\n      return CompiledSectionMesh.web263GlobalMeshSeq();\n   }\n\n   public static int web263ResetSeq() {\n      return web263ResetSeq;\n   }\n\n   private static boolean web263IsConstrainedMemory() {\n      return Web263RenderFlags.VERTEX_HEAP_SIZE <= 16 * 1024 * 1024 || Boolean.getBoolean(\"web263.constrainedMemory\");\n   }\n\n   private static int web263ReadRenderDistance() {\n      Minecraft mc = Minecraft.getInstance();\n      return mc != null && mc.options != null ? mc.options.getEffectiveRenderDistance() : 8;\n   }\n\n   private static boolean web263ReadCutoutLeaves() {\n      Minecraft mc = Minecraft.getInstance();\n      return mc != null && mc.options != null && Boolean.TRUE.equals(mc.options.cutoutLeaves().get());\n   }\n\n   private static net.minecraft.client.@Nullable GraphicsPreset web263ReadGraphicsPreset() {\n      Minecraft mc = Minecraft.getInstance();\n      return mc != null && mc.options != null ? mc.options.graphicsPreset().get() : null;\n   }\n\n   private static int web263ComputeHeapTier(\n      final boolean constrainedMemory,\n      final int renderDistance,\n      final boolean cutoutLeaves,\n      final net.minecraft.client.@Nullable GraphicsPreset graphicsPreset\n   ) {\n      if (constrainedMemory) {\n         return 0;\n      }\n      boolean fancy = cutoutLeaves\n         || graphicsPreset == net.minecraft.client.GraphicsPreset.FANCY\n         || graphicsPreset == net.minecraft.client.GraphicsPreset.FABULOUS;\n      if (renderDistance >= 12 || (fancy && renderDistance >= 10)) {\n         return cutoutLeaves ? 5 : 4;\n      }\n      if (renderDistance >= 9 || fancy) {\n         return cutoutLeaves ? 3 : 2;\n      }\n      return 1;\n   }\n\n   public boolean web263NeedsHeapResize(\n      final int renderDistance, final boolean cutoutLeaves, final net.minecraft.client.@Nullable GraphicsPreset graphicsPreset\n   ) {\n      return web263ComputeHeapTier(web263IsConstrainedMemory(), renderDistance, cutoutLeaves, graphicsPreset) != this.web263HeapTier;\n   }\n"
   },
   {
     "start": 2708,
@@ -111,18 +111,73 @@
     "start": 4105,
     "delete": 0,
     "insert": [
-      "   private void web263Rearm() {\n      ",
+      "   private void web263EnqueuePump() {\n      if (!this.closed && (!web263CoalescePump || !this.web263PumpQueued)) {\n         if (web263CoalescePump) {\n            this.web263PumpQueued = true;\n         }",
+      {
+        "copy": 7235,
+        "length": 36
+      },
+      ".web263RunTask);\n      }\n   }\n\n   private void web263Rearm() {\n      if (!",
       {
         "copy": 4918,
-        "length": 37
+        "length": 5
       },
-      "\n   }\n\n"
+      "closed && !this",
+      {
+        "copy": 4931,
+        "length": 1
+      },
+      "isQueueEmpty",
+      {
+        "copy": 4939,
+        "length": 1
+      },
+      ")) {\n         ",
+      {
+        "copy": 4940,
+        "length": 4
+      },
+      ".web263EnqueuePump(",
+      {
+        "copy": 4953,
+        "length": 2
+      },
+      "\n      }\n   }\n\n"
     ]
+  },
+  {
+    "start": 4133,
+    "delete": 0,
+    "insert": "      this.web263PumpQueued = false;\n"
   },
   {
     "start": 4159,
     "delete": 0,
     "insert": "         if (Web263MeshOffload.saturated()) {\n            Web263MeshOffload.park(this::web263Rearm);\n            return;\n         }\n\n"
+  },
+  {
+    "start": 4218,
+    "delete": 0,
+    "insert": "task;\n         while (("
+  },
+  {
+    "start": 4267,
+    "delete": 1,
+    "insert": ") != null\n            && (task.isCompleted.get() || task.isCancelled.get())) {\n         }"
+  },
+  {
+    "start": 4294,
+    "delete": 54,
+    "insert": ""
+  },
+  {
+    "start": 4903,
+    "delete": 53,
+    "insert": ""
+  },
+  {
+    "start": 5186,
+    "delete": 0,
+    "insert": "            }\n            if (!this.closed && !this.isQueueEmpty()) {\n               this.web263EnqueuePump();\n"
   },
   {
     "start": 6590,
@@ -187,6 +242,21 @@
       },
       "absoluteIndices = layer == ChunkSectionLayer.TRANSLUCENT && mesh.web263AbsoluteIndices;\n         indexType = absoluteIndices ? com.mojang.renderpearl.api.pipeline.IndexType.INT : draw.indexType();\n         firstIndex = (int)(indexSlice.getOffsetFromHeap() / indexType.bytes);\n      }\n      int vertexSize = this.web263LayerVertexSizes[li];\n      int baseVertex = absoluteIndices ? 0 : (int)(vertexBufferOffset / vertexSize);\n      if (Web263RenderFlags.SODIUM_CHUNKS && indexBuffer == null && Web263RenderFlags.canRebaseQuads(baseVertex)) {\n         firstIndex = Web263RenderFlags.quadFirstIndex(baseVertex);\n         baseVertex = 0;\n      }\n      int combinedHash = 173;\n      combinedHash = 31 * combinedHash + li;\n      combinedHash = 31 * combinedHash + vertexBuffer.hashCode();\n      if (indexBuffer != null) {\n         combinedHash = 31 * combinedHash + indexBuffer.hashCode();\n         combinedHash = 31 * combinedHash + indexType.hashCode();\n      }\n      mesh.web263SetLayerCache(li, vertexBuffer, baseVertex, indexBuffer, firstIndex, indexType, draw.indexCount(), combinedHash);\n   }\n\n   /** Converts the waiting translucent index buffers whose vertex data is uploaded, and stages them. */\n   private void web263StagePendingIndices(final SectionRenderDispatcher.SectionUberBuffers buffers) {\n      int vertexSize = this.web263LayerVertexSizes[ChunkSectionLayer.TRANSLUCENT.ordinal()];\n      java.util.Iterator<Entry<CompiledSectionMesh, SectionRenderDispatcher.Web263PendingIndices>> iterator = this.web263PendingIndices.entrySet().iterator();\n\n      while (iterator.hasNext()) {\n         Entry<CompiledSectionMesh, SectionRenderDispatcher.Web263PendingIndices> entry = iterator.next();\n         Allocation vertexSlice = buffers.vertexBuffer.getAllocation(entry.getKey());\n         if (vertexSlice == null) {\n            continue;\n         }\n\n         SectionRenderDispatcher.Web263PendingIndices pending = entry.getValue();\n         int base = (int)(vertexSlice.getOffsetFromHeap() / vertexSize);\n         ByteBuffer relative = pending.relative();\n         int count = relative.remaining() / pending.indexType().bytes;\n         int neededBytes = count * 4;\n         ByteBuffer absolute = this.web263AbsIndexScratch;\n         if (absolute == null || absolute.capacity() < neededBytes) {\n            if (absolute != null) {\n               org.lwjgl.system.MemoryUtil.memFree(absolute);\n            }\n            int cap = Math.max(16384, Integer.highestOneBit(Math.max(1, neededBytes - 1)) << 1);\n            absolute = org.lwjgl.system.MemoryUtil.memAlloc(cap).order(java.nio.ByteOrder.LITTLE_ENDIAN);\n            this.web263AbsIndexScratch = absolute;\n         }\n         absolute.clear().limit(neededBytes);\n         if (pending.indexType() == com.mojang.renderpearl.api.pipeline.IndexType.SHORT) {\n            for (int i = 0; i < count; i++) {\n               absolute.putInt(i * 4, (relative.getShort(i * 2) & 0xFFFF) + base);\n            }\n         } else {\n            for (int i = 0; i < count; i++) {\n               absolute.putInt(i * 4, relative.getInt(i * 4) + base);\n            }\n         }\n\n         UploadCallback<CompiledSectionMesh> callback = pending.callback();\n         boolean staged = buffers.indexBuffer.addAllocation(entry.getKey(), mesh -> {\n            mesh.web263AbsoluteIndices = true;\n            callback.bufferHasBeenUploaded(mesh);\n         }, absolute);\n         if (!staged) {\n            break;\n         }\n\n         this.web263HasStagedUploads = true;\n         org.lwjgl.system.MemoryUtil.memFree(relative);\n         iterator.remove();\n"
     ]
+  },
+  {
+    "start": 7250,
+    "delete": 16,
+    "insert": "web263EnqueuePump"
+  },
+  {
+    "start": 7267,
+    "delete": 13,
+    "insert": ""
+  },
+  {
+    "start": 7497,
+    "delete": 0,
+    "insert": "      this.web263PumpQueued = false;\n"
   },
   {
     "start": 7775,
