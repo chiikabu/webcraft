@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.78",
+  "version": "26.3.3-beta.79",
   "minecraftVersion": "26.3",
   "releaseDate": "2026-12-25",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
@@ -10,6 +10,16 @@
   "otaManifestUrl": "https://chiikabu.moe/dl/ota/manifest.json",
   "githubUrl": "https://github.com/chiikabu/webcraft",
   "releases": [
+    {
+      "version": "26.3.3-beta.79",
+      "date": "2026-12-25",
+      "changes": [
+        "Fixed Create Fly 6.0.9-3 tooltip loop hangs by implementing BreakIterator.",
+        "Fixed Create Fly OBJ item icons not rendering in the creative tab.",
+        "Fixed Create Fly kinetic block-entity placement crash from enum mixin field initializers.",
+        "Fixed mobile touch controls triggering pointer lock and hiding in fullscreen."
+      ]
+    },
     {
       "version": "26.3.3-beta.78",
       "date": "2026-12-25",
