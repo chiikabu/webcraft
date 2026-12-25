@@ -355,11 +355,12 @@ test("Alt+Enter uses the original key gesture, requires play and ignores repeats
     assert.equal(s.requests(), 1);
 });
 
-test("fullscreen locks Escape so pause stays fullscreen and adds gameplay keys only with pointer lock", () => {
+test("fullscreen locks Escape across menus and pause so single-tap Escape stays fullscreen", () => {
     const s = surface();
-    s.enter();
+    // Title screen / Video Settings fullscreen before gameplay starts still locks Escape.
     s.fullscreen();
     assert.deepEqual(s.locks, [["Escape"]]);
+    s.enter();
     s.pointer();
     s.pointer();
     assert.equal(s.locks.length, 2);
@@ -378,8 +379,18 @@ test("fullscreen locks Escape so pause stays fullscreen and adds gameplay keys o
     s.pointer();
     s.fullscreen(null);
     s.fullscreen(s.canvas);
+    // Opening pause/menus calls setGameInput(canvas, false) BEFORE Escape keyup:
+    // must downgrade seamlessly to ["Escape"] without calling unlock().
     s.leave();
-    assert.deepEqual(s.locks, [["Escape"], keys, null, keys, null, keys, ["Escape"], keys, null, keys, null]);
+    // Focusing a text field (e.g. chat/search) while fullscreen keeps ["Escape"] locked.
+    s.document.activeElement = { tagName: "TEXTAREA" };
+    s.document.dispatchEvent(new Event("focusin"));
+    s.document.activeElement = s.document.body;
+    // Alt+Enter still exits fullscreen while paused.
+    assert.ok(s.key("Enter", { altKey: true, ctrlKey: false }));
+    assert.equal(s.exits(), 1);
+    s.fullscreen(null);
+    assert.deepEqual(s.locks, [["Escape"], keys, null, keys, null, keys, ["Escape"], keys, null, keys, ["Escape"], null]);
 });
 
 test("missing and rejected Keyboard Lock give a useful fallback, stale requests stay silent", async () => {

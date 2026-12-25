@@ -1007,7 +1007,7 @@
 	// single tap toggles the pause menu/screens instead of exiting fullscreen
 	// (holding Escape, F11, or Alt+Enter still exits fullscreen).
 	(function () {
-		var canvas = null, request = null, lockMode = null, hinted = false;
+		var canvas = null, knownCanvas = null, request = null, lockMode = null, hinted = false;
 		var wakeSentinel = null, wakePending = false, wakeGen = 0;
 		var lockCodes = [
 			"KeyW", "KeyA", "KeyS", "KeyD", "KeyQ", "KeyE", "KeyF", "KeyT",
@@ -1021,6 +1021,18 @@
 		var ctrlCodes = lockCodes.concat(["KeyK", "NumpadAdd", "NumpadSubtract", "Numpad0", "Space"], fnCodes);
 		// Block Ctrl+J (Downloads) without blocking Ctrl+Shift+J (DevTools Console).
 		var ctrlOnlyCodes = ["KeyJ"];
+
+		function gameCanvas() {
+			if (canvas && canvas.isConnected) { return canvas; }
+			if (knownCanvas && knownCanvas.isConnected) { return knownCanvas; }
+			return typeof document.getElementById === "function" ? document.getElementById("game_frame") : null;
+		}
+
+		function isGameFullscreen() {
+			var full = document.fullscreenElement;
+			if (!full) { return false; }
+			return full === document.documentElement || full === gameCanvas();
+		}
 
 		function playing() {
 			return canvas && canvas.isConnected && !document.hidden && document.hasFocus()
@@ -1114,11 +1126,8 @@
 
 		function sync() {
 			syncWakeLock();
-			if (!playing()) {
-				releaseKeyboard();
-				return;
-			}
-			var pointerLocked = document.pointerLockElement === canvas;
+			var activePlay = playing();
+			var pointerLocked = activePlay && document.pointerLockElement === canvas;
 			if (pointerLocked && document.activeElement !== canvas) {
 				if (!canvas.hasAttribute("tabindex")) { canvas.tabIndex = -1; }
 				canvas.focus({ preventScroll: true });
@@ -1126,8 +1135,9 @@
 			var keyboard = navigator.keyboard;
 			var available = keyboard && typeof keyboard.lock === "function";
 			var full = document.fullscreenElement;
-			var inFull = full === canvas || full === document.documentElement;
-			if (!available || !inFull) {
+			var inFull = isGameFullscreen();
+			var tabActive = !document.hidden && document.hasFocus();
+			if (!available || !inFull || !tabActive) {
 				releaseKeyboard();
 				if (pointerLocked && !hinted && !full) {
 					hinted = true;
@@ -1150,13 +1160,16 @@
 		}
 
 		T.setGameInput = function (target, active) {
+			if (target) { knownCanvas = target; }
 			canvas = active ? target : null;
 			sync();
 		};
 		function shortcut(e) {
-			if (e.metaKey || e.isComposing || !playing()
-				|| (e.target !== canvas && e.target !== document.body)) { return; }
-			if (e.altKey && !e.ctrlKey && e.code === "Enter" && document.fullscreenEnabled) {
+			if (e.metaKey || e.isComposing) { return; }
+			var surface = gameCanvas();
+			if (e.target !== surface && e.target !== document.body) { return; }
+			if (e.altKey && !e.ctrlKey && e.code === "Enter" && document.fullscreenEnabled
+				&& (playing() || isGameFullscreen())) {
 				// Use the original gesture. A queued game frame can miss its activation.
 				e.preventDefault();
 				if (e.type !== "keydown" || e.repeat) { return; }
@@ -1164,7 +1177,10 @@
 					var p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
 					if (p && p.catch) { p.catch(warn); }
 				} catch (err) { warn(); }
-			} else if (e.ctrlKey && !e.altKey && (ctrlCodes.indexOf(e.code) >= 0 || (!e.shiftKey && ctrlOnlyCodes.indexOf(e.code) >= 0))) {
+				return;
+			}
+			if (!playing()) { return; }
+			if (e.ctrlKey && !e.altKey && (ctrlCodes.indexOf(e.code) >= 0 || (!e.shiftKey && ctrlOnlyCodes.indexOf(e.code) >= 0))) {
 				// Never stop propagation. SDL/GLFW needs both transitions and repeats.
 				e.preventDefault();
 			} else if (e.altKey && !e.ctrlKey && (e.code === "ArrowLeft" || e.code === "ArrowRight" || e.code === "Home")) {
