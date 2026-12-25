@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.79",
+  "version": "26.3.3-beta.80",
   "minecraftVersion": "26.3",
   "releaseDate": "2026-12-25",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
@@ -10,6 +10,17 @@
   "otaManifestUrl": "https://chiikabu.moe/dl/ota/manifest.json",
   "githubUrl": "https://github.com/chiikabu/webcraft",
   "releases": [
+    {
+      "version": "26.3.3-beta.80",
+      "date": "2026-12-25",
+      "changes": [
+        "Fixed Nether lag on low-end devices by coalescing duplicate chunk builds and caching biome lookups.",
+        "Cut WebGPU terrain buffer WASM memory usage by capping eager COPY_SRC mirrors.",
+        "Added fog culling for entities and lowered particle caps on low-memory devices.",
+        "Stopped eager server gen-worker flushes when entering the Nether.",
+        "Fixed permanent black screens by isolating the WebGPU swapchain blit and recovering from frame traps and WebGL2 context loss."
+      ]
+    },
     {
       "version": "26.3.3-beta.79",
       "date": "2026-12-25",
