@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.76",
+  "version": "26.3.3-beta.77",
   "minecraftVersion": "26.3",
   "releaseDate": "2026-12-25",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
@@ -10,6 +10,15 @@
   "otaManifestUrl": "https://chiikabu.moe/dl/ota/manifest.json",
   "githubUrl": "https://github.com/chiikabu/webcraft",
   "releases": [
+    {
+      "version": "26.3.3-beta.77",
+      "date": "2026-12-25",
+      "changes": [
+        "Fixed Dreams Menu 3D diorama and player skin rendering on WebGPU.",
+        "Fixed GLSL ES 3.00 implicit int-to-float casts in mod shaders such as simulated:post/diagram.",
+        "Replayed Fabric SERVER_STARTING and SERVER_STARTED hooks when mods override MinecraftServer.runServer."
+      ]
+    },
     {
       "version": "26.3.3-beta.76",
       "date": "2026-12-25",
