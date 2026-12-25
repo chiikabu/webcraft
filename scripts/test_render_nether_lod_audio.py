@@ -123,6 +123,43 @@ class ShaderHandLightTests(unittest.TestCase):
         self.assertLess(save, apply)
         self.assertLess(apply, restore)
 
+    def test_shader_and_level_renderer_web_hooks_exported_in_engine_txt(self):
+        only_map = {}
+        keep_set = set()
+        for raw in (ROOT / "scripts/mod_engine/engine.txt").read_text(encoding="utf-8").splitlines():
+            line = raw.strip()
+            if line.startswith("only "):
+                parts = line.split()
+                only_map.setdefault(parts[1], set()).update(parts[2:])
+            elif line.startswith("keep "):
+                keep_set.add(line.split()[1])
+
+        sp_cls = "net/minecraft/client/web/shaderpack/ShaderPacks"
+        self.assertIn(sp_cls, keep_set)
+        sp_allowed = only_map.get(sp_cls, set())
+        self.assertIn("handLightCoords", sp_allowed)
+        # Every ShaderPacks.<method>() call injected into a non-backend Mojang patch must be
+        # callable when a Fabric mod mixes into that Mojang method (otherwise translated bytecode
+        # throws SecurityException: ShaderPacks.<method> is not for mods on the first world frame).
+        call_re = re.compile(r"ShaderPacks\.([A-Za-z0-9_]+)\s*\(")
+        for sub in ("twins", "port263"):
+            for patch_file in sorted((ROOT / "patches" / sub).rglob("*.json")):
+                rel = patch_file.relative_to(ROOT).as_posix()
+                if "backend/opengl" in rel or "webgpu" in rel:
+                    continue
+                inserted = patch_inserted_text(rel)
+                for method in call_re.findall(inserted):
+                    self.assertIn(
+                        method,
+                        sp_allowed,
+                        f"{rel} calls ShaderPacks.{method}() but scripts/mod_engine/engine.txt omits it from only {sp_cls}",
+                    )
+
+        # LevelRenderer.compileSections also calls WebMods.engineMode() and WebMeshWorker.isActive().
+        self.assertIn("net/minecraft/client/web/WebMeshWorker", keep_set)
+        self.assertIn("isActive", only_map.get("net/minecraft/client/web/WebMeshWorker", set()))
+        self.assertIn("engineMode", only_map.get("net/minecraft/client/web/mods/WebMods", set()))
+
     def test_dynamic_hand_light_java(self):
         java = find_java()
         if not java:

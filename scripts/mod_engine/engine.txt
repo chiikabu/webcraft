@@ -164,7 +164,7 @@ only com/mojang/renderpearl/backend/opengl/GlPipelineRecompiler abortParallelBat
 keep com/mojang/blaze3d/webgpu/WebGpuBackend
 only com/mojang/blaze3d/webgpu/WebGpuBackend live
 keep net/minecraft/client/web/shaderpack/ShaderPacks
-only net/minecraft/client/web/shaderpack/ShaderPacks afterLevel beforeLevel beforeTranslucent beginCloudDraw beginDepthPrepass beginShadow cloudsSetting endCloudDraw endDepthPrepass endOpaqueTerrain endShadow endWorldPass hasShadowPass isActive isCloudsDisabled isCurrentWorldProgramMultiDrawReady isLowEndGpu isSectionInShadowFrustum isShadowPass notifyShadowGeometryChanged onNoLevel shadowBackgroundCompileBudget shadowFrustumSectionBounds shadowFrustumVersion willRenderShadowThisFrame
+only net/minecraft/client/web/shaderpack/ShaderPacks afterLevel beforeLevel beforeTranslucent beginCloudDraw beginDepthPrepass beginShadow cloudsSetting endCloudDraw endDepthPrepass endOpaqueTerrain endShadow endWorldPass handLightCoords hasShadowPass isActive isCloudsDisabled isCurrentWorldProgramMultiDrawReady isLowEndGpu isSectionInShadowFrustum isShadowPass notifyShadowGeometryChanged onNoLevel shadowBackgroundCompileBudget shadowFrustumSectionBounds shadowFrustumVersion willRenderShadowThisFrame
 keep net/minecraft/client/web/shaderpack/ShaderCloudRenderer
 only net/minecraft/client/web/shaderpack/ShaderCloudRenderer <init> close markForRebuild prepare render
 keep net/minecraft/client/web/shaderpack/ShaderBlockIds
@@ -176,6 +176,8 @@ keep net/minecraft/client/web/WebOcclusionProbe
 only net/minecraft/client/web/WebOcclusionProbe budgetMicros recordSlice
 keep net/minecraft/client/web/WebChunkBuildQueue
 only net/minecraft/client/web/WebChunkBuildQueue clear
+keep net/minecraft/client/web/WebMeshWorker
+only net/minecraft/client/web/WebMeshWorker isActive
 only net/minecraft/client/web/WebOptionsList <init>
 only net/minecraft/client/web/CreditsScreen <init> authorButton button guard line
 keep net/minecraft/client/web/WebUpdater
@@ -187,7 +189,7 @@ only net/minecraft/client/web/WebInflate gzip zlib
 keep net/minecraft/client/web/LanClientWall
 only net/minecraft/client/web/LanClientWall active
 keep net/minecraft/client/web/mods/WebMods
-only net/minecraft/client/web/mods/WebMods applyGammaModifier
+only net/minecraft/client/web/mods/WebMods applyGammaModifier engineMode
 
 # The port's LWJGL: the window, keys and mouse, and memory.
 table org/lwjgl/sdl/
