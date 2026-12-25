@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -122,6 +123,98 @@ def stages(archive, mc):
                     coeffs = (f"#define OIT_COEFF_COUNT {count}\n#define OIT_COEFF_ATTACHMENT_COUNT {count // 4}\n"
                               f"#define OIT_WAVELET_RANK {rank}\n")
                     yield f"{stage}_{count}_" + name, defs + coeffs + src
+
+
+class GlslEsImplicitCastTests(unittest.TestCase):
+    def test_glsl_es_implicit_int_to_float_casts(self):
+        jdk_home = os.getenv("JDK25_HOME") or os.getenv("JAVA_HOME") or ""
+        jdk_bin = str(Path(jdk_home) / "bin") if jdk_home else None
+        javac = (shutil.which("javac", path=jdk_bin) if jdk_bin else None) or shutil.which("javac")
+        java = (shutil.which("java", path=jdk_bin) if jdk_bin else None) or shutil.which("java")
+        if not javac or not java:
+            self.skipTest("JDK needed for GlslEs unit test")
+        glsl_es = ROOT / "game263-teavm/src/main/java/com/mojang/blaze3d/webgl/GlslEs.java"
+        probe = r"""
+package com.mojang.blaze3d.webgl;
+
+public class GlslEsCastProbe {
+    private static void check(boolean ok, String msg) {
+        if (!ok) throw new AssertionError(msg);
+    }
+    public static void main(String[] args) {
+        String shader =
+            "#version 330\n"
+            + "#define HALF 2\n"
+            + "#if HALF / 2 == 1\n"
+            + "uniform sampler2D DiffuseSampler0;\n"
+            + "uniform sampler3D VolumeSampler;\n"
+            + "layout(std140) uniform DiagramConfig {\n"
+            + "    vec2 InSize;\n"
+            + "    float FadeScale;\n"
+            + "} _uniform_instance_00_00;\n"
+            + "in vec2 texCoord;\n"
+            + "out vec4 fragColor;\n"
+            + "const float offset = 2;\n"
+            + "int keepInt(int size) {\n"
+            + "    int halfInt = size / 2;\n"
+            + "    return halfInt + (gl_VertexID & 1);\n"
+            + "}\n"
+            + "float sdScene(vec2 pos, vec2 size) {\n"
+            + "    int n = 4;\n"
+            + "    // size / 2 comment stays untouched\n"
+            + "    vec2 a = pos - (size / 2);\n"
+            + "    vec2 b = 2 * size + size / n;\n"
+            + "    vec2 c = size + 1 / 2;\n"
+            + "    vec2 d = _uniform_instance_00_00.InSize / 2;\n"
+            + "    float e = 1 - _uniform_instance_00_00.FadeScale;\n"
+            + "    a /= 2;\n"
+            + "    return a.x + b.y + c.x + d.x + e;\n"
+            + "}\n"
+            + "void main() {\n"
+            + "    vec2 already = vec2(textureSize(DiffuseSampler0, 0));\n"
+            + "    ivec2 rawInt = textureSize(DiffuseSampler0, 0);\n"
+            + "    vec2 size = textureSize(DiffuseSampler0, 0);\n"
+            + "    vec2 halfSize = textureSize(DiffuseSampler0, 0) / 2;\n"
+            + "    vec3 vol = textureSize(VolumeSampler, 0);\n"
+            + "    size = textureSize(DiffuseSampler0, 0);\n"
+            + "    float arr[4];\n"
+            + "    int idx = keepInt(4);\n"
+            + "    float v = arr[idx + 1] + sdScene(texCoord * size, size);\n"
+            + "    fragColor = vec4(already + halfSize + vol.xy, v + offset + float(rawInt.x), 1.0);\n"
+            + "}\n"
+            + "#endif\n";
+
+        String once = GlslEs.addExplicitIntToFloatCasts(shader);
+        String twice = GlslEs.addExplicitIntToFloatCasts(once);
+        check(once.equals(twice), "Not idempotent:\n" + once + "\n---\n" + twice);
+
+        check(once.contains("#define HALF 2"), "Preprocessor define modified");
+        check(once.contains("#if HALF / 2 == 1"), "Preprocessor #if modified");
+        check(once.contains("const float offset = 2.0;"), "Bare float init not cast:\n" + once);
+        check(once.contains("int halfInt = size / 2;"), "Shadowed int division corrupted:\n" + once);
+        check(once.contains("(gl_VertexID & 1)"), "Bitwise op corrupted");
+        check(once.contains("// size / 2 comment stays untouched"), "Comment corrupted");
+        check(once.contains("vec2 a = pos - (size / 2.0);"), "vec2 / int literal not cast:\n" + once);
+        check(once.contains("vec2 b = 2.0 * size + size / float(n);"), "int*vec2 or vec2/intVar not cast:\n" + once);
+        check(once.contains("vec2 c = size + 1 / 2;"), "Precedence violated for size + 1 / 2:\n" + once);
+        check(once.contains("vec2 d = _uniform_instance_00_00.InSize / 2.0;"), "UBO member / int not cast:\n" + once);
+        check(once.contains("float e = 1.0 - _uniform_instance_00_00.FadeScale;"), "int - UBO float not cast:\n" + once);
+        check(once.contains("a /= 2.0;"), "Compound /= int not cast:\n" + once);
+        check(once.contains("vec2 already = vec2(textureSize(DiffuseSampler0, 0));"), "Already-cast textureSize double-wrapped:\n" + once);
+        check(once.contains("ivec2 rawInt = textureSize(DiffuseSampler0, 0);"), "ivec2 textureSize corrupted:\n" + once);
+        check(once.contains("vec2 size = vec2(textureSize(DiffuseSampler0, 0));"), "vec2 textureSize init not cast:\n" + once);
+        check(once.contains("vec2 halfSize = vec2(textureSize(DiffuseSampler0, 0)) / 2.0;"), "Chained textureSize / 2 not cast:\n" + once);
+        check(once.contains("vec3 vol = vec3(textureSize(VolumeSampler, 0));"), "vec3 textureSize init not cast:\n" + once);
+        check(once.contains("size = vec2(textureSize(DiffuseSampler0, 0));"), "vec2 textureSize reassign not cast:\n" + once);
+        check(once.contains("arr[idx + 1]"), "Array subscript index corrupted:\n" + once);
+    }
+}
+"""
+        with tempfile.TemporaryDirectory() as td:
+            driver = Path(td) / "GlslEsCastProbe.java"
+            driver.write_text(probe, encoding="utf-8", newline="\n")
+            run(javac, "-encoding", "UTF-8", "-d", td, str(glsl_es), str(driver), cwd=td)
+            run(java, "-cp", td, "com.mojang.blaze3d.webgl.GlslEsCastProbe", cwd=td)
 
 
 class RealShaders(unittest.TestCase):

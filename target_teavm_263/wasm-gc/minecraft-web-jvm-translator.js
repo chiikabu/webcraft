@@ -83904,6 +83904,92 @@ if(!rt._engine.restored(cls,key))return;
 try{rt.putStatic(cls,field,"Z",1);}catch(x){}};
 skip(_MC+"client/Minecraft","run()V","web263SkipRun");
 skip(_MC+"server/MinecraftServer","runServer()V","web263SkipRunServer");}
+/** When Mojang's MinecraftServer.runServer() had to be restored for a mod mixin, ownLoops() sets
+    web263SkipRunServer so the blocking while-loop never runs. Replay startup/shutdown mixin injections
+    woven into runServer() (such as Fabric API's SERVER_STARTING/SERVER_STARTED and mod shutdown hooks)
+    around Webcraft's startServerLoop() and exitServerLoop(). Returns how many handlers were wired. */
+function serverLoopHooks(rt,warn){
+const S=_MC+"server/MinecraftServer",K="runServer()V";
+if(!rt._engine.restored(S,K))return 0;
+const CI="org/spongepowered/asm/mixin/injection/callback/CallbackInfo",HD="(L"+CI+";)V";
+const c=rt._resolveClassNoInit(S),md=c&&c.methodDefs?c.methodDefs[K]:null,b=md&&md.code?md.code.bytes:null,at=b?insnStarts(b):null;
+if(!at||!c.cp)return 0;
+const beforeInit=[],afterInit=[],beforeStop=[],afterStop=[];
+const seen=new Set();
+let phase="beforeInit";
+for(let k=0;k+1<at.length;k++){
+const op=b[at[k]];
+if(op===0xB4){
+const r=c.cp[u2At(b,at[k]+1)];
+if(r&&r.name==="running"&&phase==="afterInit")phase="loop";
+continue;}
+if(op===0xB5){
+const r=c.cp[u2At(b,at[k]+1)];
+if(r&&r.name==="stopped")phase="beforeStop";
+continue;}
+if(op!==0xB6&&op!==0xB7&&op!==0xB8)continue;
+const r=c.cp[u2At(b,at[k]+1)];
+if(!r||typeof r.name!=="string")continue;
+if(r.name==="initServer"){if(phase==="beforeInit")phase="afterInit";continue;}
+if(r.name==="isPaused"||r.name==="processPacketsAndTick"||r.name==="tickServer"){
+if(phase==="afterInit")phase="loop";continue;}
+if(r.name==="stopServer"){if(phase==="beforeStop")phase="afterStop";continue;}
+if(r.name==="constructOrExtractCrashReport"||r.name==="onServerCrash"||r.name==="fillSystemReport"){
+phase="skip";continue;}
+if(r.owner!==S||!r.name.startsWith("handler$"))continue;
+if(phase==="loop"||phase==="skip"){
+const key=S+"."+r.name+r.descriptor;
+if(!seen.has(key)){seen.add(key);rt._engine.mixins.unhooked.push(key);warn("A mod's hook into the server loop did not run here: "+key);}
+continue;}
+if(seen.has(r.name))continue;
+seen.add(r.name);
+if(r.descriptor!==HD){
+const key=S+"."+r.name+r.descriptor;
+rt._engine.mixins.unhooked.push(key);
+warn("A mod's hook into the server lifecycle did not run here: "+key);
+continue;}
+const entry={name:r.name,isStatic:op===0xB8};
+if(phase==="beforeInit")beforeInit.push(entry);
+else if(phase==="afterInit")afterInit.push(entry);
+else if(phase==="beforeStop")beforeStop.push(entry);
+else afterStop.push(entry);}
+const total=beforeInit.length+afterInit.length+beforeStop.length+afterStop.length;
+if(total===0)return 0;
+const call=function(r,self,h){
+const ci=r.newInstance(CI);
+r.invokeSpecial(ci,CI,"<init>","(Ljava/lang/String;Z)V",["runServer",1]);
+if(h.isStatic)r.invokeStatic(S,h.name,HD,[ci]);
+else r.invokeSpecial(self,S,h.name,HD,[ci]);
+return ci;};
+if(beforeInit.length||afterInit.length){
+const startKey="startServerLoop()Z",ownStart=rt._engine.own(S,startKey);
+if(ownStart){
+const wrapStart=function(r,self){
+for(const h of beforeInit){
+try{
+const ci=call(r,self,h);
+if(r.invokeVirtual(ci,"isCancelled","()Z",_EA))return 0;
+}catch(x){warn("A mod's hook into server startup did not run here: "+h.name,x);}}
+const ok=ownStart(r,self)?1:0;
+if(ok){
+for(const h of afterInit){
+try{call(r,self,h);}catch(x){warn("A mod's hook into server startup did not run here: "+h.name,x);}}}
+return ok;};
+rt._engine.replace(S,startKey,wrapStart);
+rt._engine.answer(S,startKey,wrapStart);}}
+if(beforeStop.length||afterStop.length){
+const exitKey="exitServerLoop()V",ownExit=rt._engine.own(S,exitKey);
+if(ownExit){
+const wrapExit=function(r,self){
+for(const h of beforeStop){
+try{call(r,self,h);}catch(x){warn("A mod's hook into server shutdown did not run here: "+h.name,x);}}
+try{ownExit(r,self);}
+finally{
+for(const h of afterStop){
+try{call(r,self,h);}catch(x){warn("A mod's hook into server shutdown did not run here: "+h.name,x);}}}};
+rt._engine.replace(S,exitKey,wrapExit);
+rt._engine.answer(S,exitKey,wrapExit);}}
+return total;}
 /** In its worker the server is one that mods reach over a connection only, with no client beside it: to them it is
     a dedicated server. The game's own code keeps its own answer. */
 function serverAlone(rt){
@@ -85808,6 +85894,7 @@ records=loadEngineMods(rt,jars,{side,onError:parts.onError,mixinCache:parts.mixi
 if(rt._modLoader&&rt._modLoader.byId.size>0)try{modJarStreams(rt);}catch(x){warn("Files in mod jars cannot be opened by the game",x);}
 try{ownLoops(rt);if(side==="server")serverAlone(rt);}catch(x){warn("The start of the game's loops is not prepared for mods",x);}
 if(side==="server"&&rt._modLoader&&rt._modLoader.byId.size>0)try{const n=serverStart(rt,warn);if(n>0&&parts.log)parts.log("server start hooks of mods: "+n);}catch(x){warn("Hooks of mods into the start of the server are not in place",x);}
+if(side==="server"&&rt._modLoader&&rt._modLoader.byId.size>0)try{const n=serverLoopHooks(rt,warn);if(n>0&&parts.log)parts.log("server loop lifecycle hooks of mods: "+n);}catch(x){warn("Hooks of mods into the server loop lifecycle are not in place",x);}
 // Pump mod background fibers (e.g. ScheduledThreadPoolExecutor / SecondOrderDynamics) on client & server ticks.
 if(rt._engine&&typeof rt._engine.replace==="function"&&rt._modLoader&&rt._modLoader.byId.size>0){
 try{
