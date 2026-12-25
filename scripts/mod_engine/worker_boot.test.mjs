@@ -255,6 +255,10 @@ test("dormant hook regexes reject third-party ModifyConstant, ModifyArgs, and un
     assert.equal(handlerRe.exec("args$zba000$thirdparty$tweakArgs")?.[1],"thirdparty");
     assert.equal(anyMixinRe.test("futureInjector$zba000$thirdparty$hook"),true);
     assert.equal(anyMixinRe.test("lambda$tick$0"),false);
+    assert.ok(source.includes("DORMANT_WAKE_ON_MOD_MIXIN"),"DORMANT_WAKE_ON_MOD_MIXIN missing");
+    assert.ok(source.includes('"net/minecraft/client/resources/model/cuboid/CuboidModel.<clinit>()V"'),"CuboidModel.<clinit> wake rule missing");
+    assert.ok(source.includes("function solelyFabricMixin("),"solelyFabricMixin helper missing");
+    assert.ok(source.includes('c.methodDefs["web$enumMade()V"]=d.enumMade;'),"enumMade post-clinit enum constructor initializer hook missing");
 });
 
 test("bridge Window singleton supplies getGuiScaledWidth even in _engine mode",()=>{

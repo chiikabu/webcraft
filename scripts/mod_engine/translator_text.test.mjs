@@ -71,3 +71,57 @@ test("Tiny class mappings affect following members even with a cached owner",()=
     assert.equal(r.resolveClassName("sample/Before"),"sample/Last");
     assert.equal(r.canonicalizeDescriptor("([[I)V"),"([[I)V");
 });
+
+test("java.text.BreakIterator line/word/character/sentence iteration terminates at DONE",()=>{
+    const BI="java/text/BreakIterator",SCI="java/text/StringCharacterIterator";
+    const loc=r.invokeStatic("java/util/Locale","forLanguageTag","(Ljava/lang/String;)Ljava/util/Locale;",["en-US"]);
+    const splitAll=(bi,text)=>{
+        r.invokeVirtual(bi,"setText","(Ljava/lang/String;)V",[text]);
+        const out=[];
+        let start=r.invokeVirtual(bi,"first","()I",[]);
+        let guard=0;
+        for(let end=r.invokeVirtual(bi,"next","()I",[]);end!==-1;start=end,end=r.invokeVirtual(bi,"next","()I",[])){
+            assert.ok(++guard<=text.length+2,"BreakIterator.next() must terminate");
+            out.push(text.slice(start,end));
+        }
+        return out;
+    };
+    const lineBi=r.invokeStatic(BI,"getLineInstance","(Ljava/util/Locale;)Ljava/text/BreakIterator;",[loc]);
+    assert.equal(r.getStatic(BI,"DONE","I"),-1);
+    assert.deepEqual(splitAll(lineBi,""),[]);
+    assert.equal(r.invokeVirtual(lineBi,"current","()I",[]),0);
+    assert.equal(r.invokeVirtual(lineBi,"previous","()I",[]),-1);
+
+    const tip="Transfers _Rotational Force_ between adjacent _Cogwheels_ and _Shafts_.";
+    assert.deepEqual(splitAll(lineBi,tip),["Transfers ","_Rotational ","Force_ ","between ","adjacent ","_Cogwheels_ ","and ","_Shafts_."]);
+    assert.equal(r.invokeVirtual(lineBi,"current","()I",[]),tip.length);
+    assert.equal(r.invokeVirtual(lineBi,"previous","()I",[]),tip.indexOf("_Shafts_."));
+    assert.equal(r.invokeVirtual(lineBi,"following","(I)I",[0]),10);
+    assert.equal(r.invokeVirtual(lineBi,"preceding","(I)I",[10]),0);
+    assert.equal(r.invokeVirtual(lineBi,"isBoundary","(I)Z",[10]),1);
+    assert.equal(r.invokeVirtual(lineBi,"isBoundary","(I)Z",[5]),0);
+    assert.equal(r.invokeVirtual(lineBi,"current","()I",[]),10);
+
+    assert.deepEqual(splitAll(lineBi,"high-speed auto-crafter"),["high-","speed ","auto-","crafter"]);
+    assert.deepEqual(splitAll(lineBi,"line1\nline2\r\nline3"),["line1\n","line2\r\n","line3"]);
+    const ja=r.invokeStatic("java/util/Locale","forLanguageTag","(Ljava/lang/String;)Ljava/util/Locale;",["ja-JP"]);
+    const cjkBi=r.invokeStatic(BI,"getLineInstance","(Ljava/util/Locale;)Ljava/text/BreakIterator;",[ja]);
+    const cjkParts=splitAll(cjkBi,"歯車を回転。");
+    assert.equal(cjkParts.join(""),"歯車を回転。");
+    assert.ok(cjkParts.length>=4 && cjkParts[cjkParts.length-1].endsWith("。"));
+
+    const sci=r.newInstance(SCI,[]);
+    r.invokeSpecial(sci,SCI,"<init>","(Ljava/lang/String;III)V",["xxHello worldyy",2,13,2]);
+    r.invokeVirtual(lineBi,"setText","(Ljava/text/CharacterIterator;)V",[sci]);
+    assert.equal(r.invokeVirtual(lineBi,"first","()I",[]),2);
+    assert.equal(r.invokeVirtual(lineBi,"next","()I",[]),8);
+    assert.equal(r.invokeVirtual(lineBi,"next","()I",[]),13);
+    assert.equal(r.invokeVirtual(lineBi,"next","()I",[]),-1);
+
+    const wordBi=r.invokeStatic(BI,"getWordInstance","(Ljava/util/Locale;)Ljava/text/BreakIterator;",[loc]);
+    assert.equal(splitAll(wordBi,"Hello, world!").join(""),"Hello, world!");
+    const charBi=r.invokeStatic(BI,"getCharacterInstance","(Ljava/util/Locale;)Ljava/text/BreakIterator;",[loc]);
+    assert.equal(splitAll(charBi,"a😀b").length,3);
+    const sentBi=r.invokeStatic(BI,"getSentenceInstance","(Ljava/util/Locale;)Ljava/text/BreakIterator;",[loc]);
+    assert.equal(splitAll(sentBi,"One. Two!").join(""),"One. Two!");
+});

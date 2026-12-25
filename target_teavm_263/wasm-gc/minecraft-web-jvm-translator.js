@@ -43296,6 +43296,209 @@ nfSbApp(sb,s);return sb;};
 const mfIterator="java/text/MessageFormat$ArgumentIterator";
 _reg("java/text/CharacterIterator",{isInterface:true,interfaces:[_JL+"Cloneable"],staticFields:{DONE:65535}});
 _reg("java/text/AttributedCharacterIterator",{isInterface:true,interfaces:["java/text/CharacterIterator"]});
+// ---- java.text.StringCharacterIterator & java.text.BreakIterator ----
+const _SCIC="java/text/StringCharacterIterator",_BRKI="java/text/BreakIterator";
+function sciInit(self,text,begin,end,pos){
+if(text==null)throw _mEx(_NPE,null);
+const s=_js(text),b=begin|0,e=end|0,p=pos|0;
+if(b<0||b>e||e>s.length)throw nfIAE("Invalid substring range");
+if(p<b||p>e)throw nfIAE("Invalid position");
+self._text=s;self._begin=b;self._end=e;self._pos=p;}
+_reg(_SCIC,{interfaces:["java/text/CharacterIterator"],methods:{
+"<init>(Ljava/lang/String;)V"(t){const s=t==null?null:_js(t);sciInit(this,s,0,s?s.length:0,0);},
+"<init>(Ljava/lang/String;I)V"(t,p){const s=t==null?null:_js(t);sciInit(this,s,0,s?s.length:0,p);},
+"<init>(Ljava/lang/String;III)V"(t,b,e,p){sciInit(this,t,b,e,p);},
+"setText(Ljava/lang/String;)V"(t){const s=t==null?null:_js(t);sciInit(this,s,0,s?s.length:0,0);},
+"first()C"(){this._pos=this._begin;return this._pos<this._end?this._text.charCodeAt(this._pos):65535;},
+"last()C"(){this._pos=this._end!==this._begin?this._end-1:this._end;return this._pos<this._end?this._text.charCodeAt(this._pos):65535;},
+"setIndex(I)C"(p){const i=p|0;if(i<this._begin||i>this._end)throw nfIAE("Invalid index");this._pos=i;return i<this._end?this._text.charCodeAt(i):65535;},
+"current()C"(){return this._pos>=this._begin&&this._pos<this._end?this._text.charCodeAt(this._pos):65535;},
+"next()C"(){if(this._pos<this._end-1){this._pos++;return this._text.charCodeAt(this._pos);}this._pos=this._end;return 65535;},
+"previous()C"(){if(this._pos>this._begin){this._pos--;return this._text.charCodeAt(this._pos);}return 65535;},
+"getBeginIndex()I"(){return this._begin|0;},
+"getEndIndex()I"(){return this._end|0;},
+"getIndex()I"(){return this._pos|0;},
+"equals(Ljava/lang/Object;)Z"(o){
+if(this===o)return 1;
+if(!o||o.__cls!==_SCIC)return 0;
+return(this._text===o._text&&this._begin===o._begin&&this._end===o._end&&this._pos===o._pos)?1:0;},
+"hashCode()I"(){
+let h=0;const s=this._text||"";
+for(let i=0;i<s.length;i++)h=(Math.imul(31,h)+s.charCodeAt(i))|0;
+return(h^this._pos^this._begin^this._end)|0;},
+"clone()Ljava/lang/Object;"(){return{__cls:_SCIC,_text:this._text,_begin:this._begin,_end:this._end,_pos:this._pos};}}});
+function biIsCjk(c){
+return(c>=0x3040&&c<=0x30FF)||(c>=0x3400&&c<=0x4DBF)||(c>=0x4E00&&c<=0x9FFF)||
+(c>=0xAC00&&c<=0xD7AF)||(c>=0xF900&&c<=0xFAFF)||(c>=0xFF01&&c<=0xFF60)||(c>=0xFFE0&&c<=0xFFE6);}
+function biNoLineStart(c){
+return c===0x2E||c===0x2C||c===0x21||c===0x3F||c===0x3B||c===0x3A||c===0x29||c===0x5D||c===0x7D||
+c===0x3001||c===0x3002||c===0xFF01||c===0xFF0C||c===0xFF0E||c===0xFF1A||c===0xFF1B||c===0xFF1F||
+c===0xFF09||c===0x3011||c===0x300D||c===0x300F||c===0x3009||c===0x300B||c===0x3015||c===0x30FC||
+(c>=0x3041&&c<=0x308F&&(c===0x3041||c===0x3043||c===0x3045||c===0x3047||c===0x3049||c===0x3063||c===0x3083||c===0x3085||c===0x3087||c===0x308E))||
+(c>=0x30A1&&c<=0x30EE&&(c===0x30A1||c===0x30A3||c===0x30A5||c===0x30A7||c===0x30A9||c===0x30C3||c===0x30E3||c===0x30E5||c===0x30E7||c===0x30EE));}
+function biNoLineEnd(c){
+return c===0x28||c===0x5B||c===0x7B||c===0xFF08||c===0x3010||c===0x300C||c===0x300E||c===0x3008||c===0x300A||c===0x3014;}
+function biIsSpace(c){return c===0x20||c===0x09||c===0x0B||c===0x0C||c===0x3000||(c>=0x2000&&c<=0x200A);}
+function biIsNewline(c){return c===0x0A||c===0x0D||c===0x85||c===0x2028||c===0x2029;}
+function biIsHyphen(c){return c===0x2D||c===0xAD||c===0x2010||c===0x2012||c===0x2013||c===0x2014;}
+function biLineBounds(text){
+const n=text.length;
+if(n===0)return[0];
+const out=[0];
+let i=0;
+while(i<n){
+const c=text.charCodeAt(i);
+if(c===0x0D){
+i+=(i+1<n&&text.charCodeAt(i+1)===0x0A)?2:1;
+out.push(i);continue;}
+if(biIsNewline(c)){i++;out.push(i);continue;}
+if(biIsSpace(c)){
+while(i<n&&biIsSpace(text.charCodeAt(i)))i++;
+if(i<n&&biIsNewline(text.charCodeAt(i))){
+const nl=text.charCodeAt(i);
+i+=(nl===0x0D&&i+1<n&&text.charCodeAt(i+1)===0x0A)?2:1;}
+out.push(i);continue;}
+if(biIsHyphen(c)){
+i++;
+if(i<n){
+const nxt=text.charCodeAt(i);
+if(!biIsSpace(nxt)&&!biIsNewline(nxt)&&!biIsHyphen(nxt)&&!biNoLineStart(nxt))out.push(i);}
+continue;}
+const step=(c>=0xD800&&c<=0xDBFF&&i+1<n&&text.charCodeAt(i+1)>=0xDC00&&text.charCodeAt(i+1)<=0xDFFF)?2:1;
+if(biIsCjk(c)){
+if(i>out[out.length-1]&&!biNoLineStart(c)&&!biNoLineEnd(text.charCodeAt(i-1)))out.push(i);
+i+=step;
+if(i<n){
+const nxt=text.charCodeAt(i);
+if(!biNoLineEnd(c)&&!biIsSpace(nxt)&&!biIsNewline(nxt)&&!biNoLineStart(nxt))out.push(i);}
+continue;}
+i+=step;}
+if(out[out.length-1]!==n)out.push(n);
+return out;}
+function biBounds(text,kind,loc){
+const n=text.length;
+if(n===0)return[0];
+if(kind==="line")return biLineBounds(text);
+const gran=kind==="character"?"grapheme":(kind==="sentence"?"sentence":"word");
+if(typeof Intl!=="undefined"&&typeof Intl.Segmenter==="function"){
+let seg=null;
+try{seg=new Intl.Segmenter(nfTag(loc),{granularity:gran});}catch(_e){try{seg=new Intl.Segmenter("en",{granularity:gran});}catch(_e2){}}
+if(seg){
+const out=[];
+for(const part of seg.segment(text)){
+if(out.length===0||part.index>out[out.length-1])out.push(part.index);}
+if(out.length===0||out[0]!==0)out.unshift(0);
+if(out[out.length-1]!==n)out.push(n);
+return out;}}
+const out=[0];
+if(gran==="grapheme"){
+for(let i=0;i<n;){
+const c=text.charCodeAt(i);
+i+=(c>=0xD800&&c<=0xDBFF&&i+1<n&&text.charCodeAt(i+1)>=0xDC00&&text.charCodeAt(i+1)<=0xDFFF)?2:1;
+out.push(i);}
+return out;}
+if(gran==="sentence"){
+for(let i=0;i<n;i++){
+const c=text.charCodeAt(i);
+if(c===0x0A||(c===0x2E||c===0x21||c===0x3F)&&(i+1>=n||biIsSpace(text.charCodeAt(i+1))||biIsNewline(text.charCodeAt(i+1)))){
+while(i+1<n&&biIsSpace(text.charCodeAt(i+1)))i++;
+if(i+1<n)out.push(i+1);}}
+if(out[out.length-1]!==n)out.push(n);
+return out;}
+const wCls=function(c){return biIsSpace(c)||biIsNewline(c)?0:((c>=48&&c<=57)||(c>=65&&c<=90)||(c>=97&&c<=122)||c===95||c>=0xC0)?1:2;};
+let prev=wCls(text.charCodeAt(0));
+for(let i=1;i<n;i++){
+const cur=wCls(text.charCodeAt(i));
+if(cur!==prev||cur===2)out.push(i);
+prev=cur;}
+if(out[out.length-1]!==n)out.push(n);
+return out;}
+function biMake(kind,loc){
+const ci={__cls:_SCIC,_text:"",_begin:0,_end:0,_pos:0};
+return{__cls:_BRKI,_kind:kind,_loc:loc||nfDefLoc(),_ci:ci,_begin:0,_end:0,_bounds:[0],_pos:0};}
+function biSetStr(self,s){
+if(s==null)throw _mEx(_NPE,null);
+const str=_js(s);
+self._ci={__cls:_SCIC,_text:str,_begin:0,_end:str.length,_pos:0};
+self._begin=0;self._end=str.length;
+self._bounds=biBounds(str,self._kind,self._loc);
+self._pos=0;}
+function biSetCi(self,ci){
+if(ci==null)throw _mEx(_NPE,null);
+const b=_ii(ci,"java/text/CharacterIterator","getBeginIndex","()I",_EA)|0;
+const e=_ii(ci,"java/text/CharacterIterator","getEndIndex","()I",_EA)|0;
+let str="";
+if(ci.__cls===_SCIC&&typeof ci._text==="string"){
+str=ci._text.slice(b,e);
+}else{
+let ch=_ii(ci,"java/text/CharacterIterator","first","()C",_EA);
+const parts=[];
+let count=0,limit=Math.max(0,e-b)+1;
+while(ch!==65535&&count<limit){parts.push(_FCC(ch));count++;ch=_ii(ci,"java/text/CharacterIterator","next","()C",_EA);}
+str=parts.join("");}
+self._ci=ci;self._begin=b;self._end=e;
+const raw=biBounds(str,self._kind,self._loc);
+if(b!==0){for(let i=0;i<raw.length;i++)raw[i]+=b;}
+self._bounds=raw;self._pos=0;
+_ii(ci,"java/text/CharacterIterator","first","()C",_EA);}
+function biSyncCi(self){
+const ci=self._ci;
+if(!ci)return;
+const idx=self._bounds[self._pos];
+if(ci.__cls===_SCIC)ci._pos=idx;
+else{try{_ii(ci,"java/text/CharacterIterator","setIndex","(I)C",[idx]);}catch(_e){}}}
+function biCheckOffset(self,off){
+const o=off|0;
+if(o<self._begin||o>self._end)throw nfIAE("offset out of bounds: "+o);
+return o;}
+_reg(_BRKI,{interfaces:[_JL+"Cloneable"],staticFields:{DONE:-1},staticMethods:{
+"getLineInstance()Ljava/text/BreakIterator;"(){return biMake("line",nfDefLoc());},
+"getLineInstance(Ljava/util/Locale;)Ljava/text/BreakIterator;"(l){if(l==null)throw _mEx(_NPE,null);return biMake("line",l);},
+"getWordInstance()Ljava/text/BreakIterator;"(){return biMake("word",nfDefLoc());},
+"getWordInstance(Ljava/util/Locale;)Ljava/text/BreakIterator;"(l){if(l==null)throw _mEx(_NPE,null);return biMake("word",l);},
+"getCharacterInstance()Ljava/text/BreakIterator;"(){return biMake("character",nfDefLoc());},
+"getCharacterInstance(Ljava/util/Locale;)Ljava/text/BreakIterator;"(l){if(l==null)throw _mEx(_NPE,null);return biMake("character",l);},
+"getSentenceInstance()Ljava/text/BreakIterator;"(){return biMake("sentence",nfDefLoc());},
+"getSentenceInstance(Ljava/util/Locale;)Ljava/text/BreakIterator;"(l){if(l==null)throw _mEx(_NPE,null);return biMake("sentence",l);},
+"getAvailableLocales()[Ljava/util/Locale;"(){const a=_oa(_JU+"Locale",1);a[0]=nfDefLoc();return a;}},methods:{
+"<init>()V"(){this._kind="line";this._loc=nfDefLoc();this._ci={__cls:_SCIC,_text:"",_begin:0,_end:0,_pos:0};this._begin=0;this._end=0;this._bounds=[0];this._pos=0;},
+"setText(Ljava/lang/String;)V"(s){biSetStr(this,s);},
+"setText(Ljava/text/CharacterIterator;)V"(ci){biSetCi(this,ci);},
+"getText()Ljava/text/CharacterIterator;"(){biSyncCi(this);return this._ci;},
+"first()I"(){this._pos=0;return this._bounds[0]|0;},
+"last()I"(){this._pos=this._bounds.length-1;return this._bounds[this._pos]|0;},
+"current()I"(){return this._bounds[this._pos]|0;},
+"next()I"(){if(this._pos+1>=this._bounds.length){this._pos=this._bounds.length-1;return -1;}return this._bounds[++this._pos]|0;},
+"previous()I"(){if(this._pos<=0){this._pos=0;return -1;}return this._bounds[--this._pos]|0;},
+"next(I)I"(n){
+const d=n|0;
+if(d===0)return this._bounds[this._pos]|0;
+const p=this._pos+d;
+if(p<0){this._pos=0;return -1;}
+if(p>=this._bounds.length){this._pos=this._bounds.length-1;return -1;}
+this._pos=p;return this._bounds[p]|0;},
+"following(I)I"(off){
+const o=biCheckOffset(this,off),bs=this._bounds;
+let lo=0,hi=bs.length;
+while(lo<hi){const mid=(lo+hi)>>1;if(bs[mid]<=o)lo=mid+1;else hi=mid;}
+if(lo>=bs.length){this._pos=bs.length-1;return -1;}
+this._pos=lo;return bs[lo]|0;},
+"preceding(I)I"(off){
+const o=biCheckOffset(this,off),bs=this._bounds;
+let lo=0,hi=bs.length;
+while(lo<hi){const mid=(lo+hi)>>1;if(bs[mid]<o)lo=mid+1;else hi=mid;}
+if(lo<=0){this._pos=0;return -1;}
+this._pos=lo-1;return bs[lo-1]|0;},
+"isBoundary(I)Z"(off){
+const o=biCheckOffset(this,off),bs=this._bounds;
+if(o===this._begin){this._pos=0;return 1;}
+let lo=0,hi=bs.length;
+while(lo<hi){const mid=(lo+hi)>>1;if(bs[mid]<o)lo=mid+1;else hi=mid;}
+if(lo<bs.length&&bs[lo]===o){this._pos=lo;return 1;}
+this._pos=lo<bs.length?lo:bs.length-1;return 0;},
+"clone()Ljava/lang/Object;"(){
+const ci=this._ci&&this._ci.__cls===_SCIC?{__cls:_SCIC,_text:this._ci._text,_begin:this._ci._begin,_end:this._ci._end,_pos:this._ci._pos}:this._ci;
+return{__cls:_BRKI,_kind:this._kind,_loc:this._loc,_ci:ci,_begin:this._begin,_end:this._end,_bounds:this._bounds.slice(),_pos:this._pos};}}});
 // The cursor points to the first argument ending after index, or past
 // the last argument. Gaps between arguments are un-attributed literal text.
 function mfSeek(it,index){
@@ -76345,8 +76548,11 @@ return mine!==null&&mine[4]!==undefined&&mine[4].includes(k);}
 function aboutMethod(ci,k){
 const name=ST[CL[ci][0]],p=counterpart(ci,k),made=keysOf(ci).get("web$made()V");
 const bits=p===null?0:methodOf(p.id).bits,back=backOf.get(ci);
+const hasMade=made!==undefined&&(methodOf(made).bits&2)!==0;
+const initId=!hasMade&&(CL[ci][2]&ACC_ENUM)!==0&&k.startsWith("<init>(")&&p!==null&&(bits&2)===0?keysOf(ci).get("web$init()V"):undefined;
+const enumMade=initId!==undefined&&(methodOf(initId).bits&2)!==0&&keysOf(ci).has("values()[L"+name+";");
 return{returns:bits>>4,other:back!==undefined&&back.has(k),maker:back!==undefined&&back.get(k)||null,partial:name==="net/minecraft/client/Minecraft"&&k.startsWith("<init>")||opts.notHere!==undefined&&opts.notHere(name,k),
-made:made!==undefined&&(methodOf(made).bits&2)!==0,blocked:(bits&11)===2,never:(bits&8)!==0||p===null&&originalOnly(name,k),
+made:hasMade||enumMade,enumMade,blocked:(bits&11)===2,never:(bits&8)!==0||p===null&&originalOnly(name,k),
 sites:sitesOf(ci,name,k),captures:capturesOf(ci,name,k)};}
 function capturesOf(ci,name,k){
 const entries=table.captures&&table.captures[name+"."+k];
@@ -76394,6 +76600,22 @@ mixins.methods+=d.changed.length;
 mixins.added+=d.added.length;
 if(d.changed.length)redirect(c.name,d.changed);
 if(d.changed.indexOf("<clinit>()V")>=0)watch(c);
+if(d.enumMade){
+c.methodDefs["web$enumMade()V"]=d.enumMade;
+let enumRan=false;
+const runEnumMade=function(r){
+if(enumRan)return;
+enumRan=true;
+const fn=compileJvmMethod(r,c,d.enumMade);
+const vals=r.invokeStatic(c.name,"values","()[L"+c.name+";",_EA);
+if(vals){for(let ei=0;ei<vals.length;ei++){if(vals[ei]!=null)fn(r,[vals[ei]]);}}};
+if(c._engReady===true){runEnumMade(rt);}
+else if(d.changed.indexOf("<clinit>()V")>=0){postWatch(c.name,"<clinit>()V",runEnumMade);}
+else{
+const initId=keysOf(c._eng).get("web$init()V"),ownInit=initId===undefined?null:stub(initId);
+if(ownInit!==null){
+replaceMethod(c._eng,initId,function(r){ownInit(r,_EA);runEnumMade(r);});
+watch(c);}}}
 for(let i=0;i<d.added.length;i++){
 if(d.added[i].name!=="<clinit>"){override(c,d.added[i]);continue;}
 // The class had no initializer, so the engine has none to ask about: it runs before JavaScript's first use.
@@ -79628,16 +79850,18 @@ const DORMANT_SITE_RULES=new Map([
 ]);
 const dormantDisabled=typeof globalScope!=="undefined"&&/[?&]nodormant=1(?:[&]|$)/.test(String(globalScope.__minecraftQuery||(globalScope.location&&globalScope.location.search)||""));
 const dormantByGroup=new Map(),dormantById=new Map(),dormantMethods=new Set(),awakeGroups=new Set();
-/** Returns the dormant group name(s) if c.k was modified SOLELY by that rule's Fabric API mixin(s), else null. */
-function dormantGroupFor(c,k,md){
-if(dormantDisabled||!md||!md.code||!md.code.bytes||!c.cp)return null;
-let rule=DORMANT_RULES.get(c.name+"."+k);
-if(rule===undefined&&k.startsWith("web$site$"))rule=DORMANT_SITE_RULES.get(c.name);
-if(rule===undefined)return null;
-const gs=_IA(rule.g)?rule.g:[rule.g];
-for(let i=0;i<gs.length;i++){if(awakeGroups.has(gs[i]))return null;}
+// Mods that customize CuboidModel.GSON via mixin (e.g. Create Fly's OBJ loader)
+// expect fabric-model-loading-api-v1's ModelManager deserialization hook to query
+// CuboidModel.GSON with UnbakedModel.class instead of vanilla's CuboidModel.fromStream.
+const DORMANT_WAKE_ON_MOD_MIXIN=new Map([
+["net/minecraft/client/resources/model/cuboid/CuboidModel.<clinit>()V",{g:"model_loading",m:["fabric-model-loading-api-v1"]}],
+["net/minecraft/client/resources/model/cuboid/CuboidModel.fromStream(Ljava/io/Reader;)Lnet/minecraft/client/resources/model/cuboid/CuboidModel;",{g:"model_loading",m:["fabric-model-loading-api-v1"]}],
+["net/minecraft/client/resources/model/cuboid/CuboidModel",{g:"model_loading",m:["fabric-model-loading-api-v1"]}]
+]);
+function scanFabricBytecode(c,md,allowedMods){
+if(!md||!md.code||!md.code.bytes||!c.cp)return -1;
 const b=md.code.bytes,at=insnStarts(b);
-if(!at)return null;
+if(!at)return -1;
 let found=0;
 for(let i=0;i+1<at.length;i++){
 const op=b[at[i]];
@@ -79646,12 +79870,31 @@ const ref=c.cp[u2At(b,at[i]+1)];
 if(!ref||typeof ref.name!=="string")continue;
 const m=DORMANT_HANDLER_RE.exec(ref.name);
 if(m!==null){
-if(rule.m.indexOf(m[1])<0)return null;
+if(allowedMods.indexOf(m[1])<0)return -1;
 found++;
 continue;}
-if(DORMANT_ANY_MIXIN_RE.test(ref.name))return null;
-if(typeof ref.owner==="string"&&ref.owner!==c.name&&!DORMANT_SAFE_OWNER_RE.test(ref.owner))return null;}
-return found>0?gs:null;}
+if(DORMANT_ANY_MIXIN_RE.test(ref.name))return -1;
+if(typeof ref.owner==="string"&&ref.owner!==c.name&&!DORMANT_SAFE_OWNER_RE.test(ref.owner))return -1;}
+return found;}
+function solelyFabricMixin(c,md,allowedMods){
+let total=scanFabricBytecode(c,md,allowedMods);
+if(total<0)return false;
+if(md._callSites){
+for(const w of md._callSites.values()){
+if(!w||!w.method)return false;
+const sub=scanFabricBytecode(c,w.method,allowedMods);
+if(sub<0)return false;
+total+=sub;}}
+return total>0;}
+/** Returns the dormant group name(s) if c.k was modified SOLELY by that rule's Fabric API mixin(s), else null. */
+function dormantGroupFor(c,k,md){
+if(dormantDisabled||!md||!md.code||!md.code.bytes||!c.cp)return null;
+let rule=DORMANT_RULES.get(c.name+"."+k);
+if(rule===undefined&&k.startsWith("web$site$"))rule=DORMANT_SITE_RULES.get(c.name);
+if(rule===undefined)return null;
+const gs=_IA(rule.g)?rule.g:[rule.g];
+for(let i=0;i<gs.length;i++){if(awakeGroups.has(gs[i]))return null;}
+return solelyFabricMixin(c,md,rule.m)?gs:null;}
 function parkDormant(groups,ci,id,c,k,run){
 replaced.set(id,run);
 E.x_replace(id,0);
@@ -79756,6 +79999,12 @@ const was=at.given;
 at.given=a;
 try{return direct(r,self,...at.pos.map(function(i){return a[i];}));}finally{at.given=was;}};
 const o=overrides.get(id);
+const wakeRule=DORMANT_WAKE_ON_MOD_MIXIN.get(name+"."+k)||(k.startsWith("web$site$")?DORMANT_WAKE_ON_MOD_MIXIN.get(name):undefined);
+if(wakeRule!==undefined){
+const wmd=k==="<clinit>()V"?c._engInit:c.methodDefs[k];
+if(!solelyFabricMixin(c,wmd,wakeRule.m)){
+const wgs=_IA(wakeRule.g)?wakeRule.g:[wakeRule.g];
+for(let wi=0;wi<wgs.length;wi++)wakeDormant(wgs[wi]);}}
 if(o!==undefined){o.own=run;o.by.clear();}
 else{
 const grp=k==="<clinit>()V"?null:dormantGroupFor(c,k,c.methodDefs[k]);
@@ -80616,7 +80865,8 @@ piece(block);
 out.push(back);}
 cases.forEach(function(g,n){put(q+12+n*4,start[g+1]);});}
 return{bytes:new Uint8Array(out),exceptionTable:table,maxStack:Math.max(md.code.maxStack,slot+2)+1,maxLocals:Math.max(md.code.maxLocals,slot),
-left,sites,factories,apart:apart.map(function(block){return{b,at,block,md,oldMax};})};}
+left,sites,factories,trivial:heads.length===0&&before.length===0&&later.length===0&&same.length===0,
+apart:apart.map(function(block){return{b,at,block,md,oldMax};})};}
 /** The number of a method reference among the constants of a class, a new one if need be. */
 function methodRef(cls,name,desc){
 let n=cls.cp.findIndex(function(c){return c!==null&&c!==undefined&&c.tag===10&&c.name===name&&c.descriptor===desc;});
@@ -80722,6 +80972,7 @@ const all=ctors.map(function(t){return run(t,true);}),one=all[0]===null?null:all
 apart=one!==null&&one.length!==0&&all.every(function(r){return r!==null&&r.apart.length===one.length
 &&r.apart.every(function(u,i){return sameBlock(one[i].b,one[i].at,one[i].block,u.b,u.at,u.block,1);});});
 if(apart)made.push(...one);}
+const isEnumMade=apart&&ctors[0].info.enumMade===true;
 for(const t of tries){
 const r=run(t,apart&&ctors.includes(t));
 if(r===null){whole.push(t.k);continue;}
@@ -80732,13 +80983,19 @@ const a=sites.get(t.info.sites.hook);
 if(a===undefined)sites.set(t.info.sites.hook,[u]);
 else a.push(u);
 placed.push([t.k,u.calls]);}
+if(isEnumMade&&ctors.includes(t)&&r.trivial&&r.sites.length===0&&r.factories.length===0){
+const ciIdx=changed.indexOf(t.k);
+if(ciIdx>=0)changed.splice(ciIdx,1);
+split++;
+continue;}
 // Resolve parameter classes only when compiling, outside the transformer.
 const first=t.md.descriptor.indexOf("L");
 if(first>=0&&first<t.md.descriptor.indexOf(")"))t.md._unsplit=t.md.code;
 t.md.code=r;
 own.add(t.from);
 split++;}
-return{changed,added,own,split,whole,left,made:made.length===0?null:madeMethod(made),
+return{changed,added,own,split,whole,left,made:(made.length===0||isEnumMade)?null:madeMethod(made),
+enumMade:(made.length===0||!isEnumMade)?null:madeMethod(made),
 site:Array.from(sites,function(u){return siteMethod(u[0],u[1]);}).concat(factories),placed};}
 /**
  * What mixins put inside a body that only the engine can run, as the method the engine calls at each place: hook is
