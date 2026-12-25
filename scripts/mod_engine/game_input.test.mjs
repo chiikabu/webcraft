@@ -355,17 +355,17 @@ test("Alt+Enter uses the original key gesture, requires play and ignores repeats
     assert.equal(s.requests(), 1);
 });
 
-test("fullscreen locks only gameplay keys and releases them on focus or mode changes", () => {
+test("fullscreen locks Escape so pause stays fullscreen and adds gameplay keys only with pointer lock", () => {
     const s = surface();
     s.enter();
     s.fullscreen();
-    assert.deepEqual(s.locks, []);
+    assert.deepEqual(s.locks, [["Escape"]]);
     s.pointer();
     s.pointer();
-    assert.equal(s.locks.length, 1);
-    const keys = s.locks[0];
-    for (const code of ["KeyW", "KeyD", "KeyR", "Digit1"]) assert.ok(keys.includes(code));
-    for (const code of ["Escape", "Tab", "F11", "F12", "ControlLeft", "KeyC", "KeyV", "KeyI", "KeyJ"]) assert.ok(!keys.includes(code));
+    assert.equal(s.locks.length, 2);
+    const keys = s.locks[1];
+    for (const code of ["KeyW", "KeyD", "KeyR", "Digit1", "Escape"]) assert.ok(keys.includes(code));
+    for (const code of ["Tab", "F11", "F12", "ControlLeft", "KeyC", "KeyV", "KeyI", "KeyJ"]) assert.ok(!keys.includes(code));
     s.focus(false);
     assert.equal(s.key("KeyW"), false);
     s.focus(true);
@@ -379,7 +379,7 @@ test("fullscreen locks only gameplay keys and releases them on focus or mode cha
     s.fullscreen(null);
     s.fullscreen(s.canvas);
     s.leave();
-    assert.deepEqual(s.locks, [keys, null, keys, null, keys, null, keys, null, keys, null]);
+    assert.deepEqual(s.locks, [["Escape"], keys, null, keys, null, keys, ["Escape"], keys, null, keys, null]);
 });
 
 test("missing and rejected Keyboard Lock give a useful fallback, stale requests stay silent", async () => {

@@ -1003,9 +1003,11 @@
 	})();
 
 	// Browsers reserve Ctrl+W before dispatching a key event in a tab. Keyboard
-	// Lock can deliver it in page fullscreen. Restrict both to actual gameplay.
+	// Lock can deliver it in page fullscreen. Lock Escape during fullscreen so a
+	// single tap toggles the pause menu/screens instead of exiting fullscreen
+	// (holding Escape, F11, or Alt+Enter still exits fullscreen).
 	(function () {
-		var canvas = null, request = null, hinted = false;
+		var canvas = null, request = null, lockMode = null, hinted = false;
 		var wakeSentinel = null, wakePending = false, wakeGen = 0;
 		var lockCodes = [
 			"KeyW", "KeyA", "KeyS", "KeyD", "KeyQ", "KeyE", "KeyF", "KeyT",
@@ -1013,6 +1015,8 @@
 			"Digit0", "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9",
 			"Minus", "Equal"
 		];
+		var escapeOnlyCodes = ["Escape"];
+		var fullLockCodes = lockCodes.concat(escapeOnlyCodes);
 		var fnCodes = ["F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10"];
 		var ctrlCodes = lockCodes.concat(["KeyK", "NumpadAdd", "NumpadSubtract", "Numpad0", "Space"], fnCodes);
 		// Block Ctrl+J (Downloads) without blocking Ctrl+Shift+J (DevTools Console).
@@ -1079,6 +1083,7 @@
 		function releaseKeyboard() {
 			if (!request) { return; }
 			request = null;
+			lockMode = null;
 			try { navigator.keyboard.unlock(); } catch (e) {}
 		}
 
@@ -1091,22 +1096,40 @@
 			T.toast("Sprint controls", "Ctrl+W can close this tab. Double-tap W or rebind Sprint in Controls.");
 		}
 
+		function applyKeyboardLock(keyboard, mode, codes) {
+			if (request && lockMode === mode) { return; }
+			var attempt = request = {};
+			lockMode = mode;
+			function refused() {
+				if (request !== attempt) { return; }
+				request = null;
+				lockMode = null;
+				if (mode === "full") { warn(); }
+			}
+			try {
+				var p = keyboard.lock(codes);
+				if (p && p.catch) { p.catch(refused); }
+			} catch (e) { refused(); }
+		}
+
 		function sync() {
 			syncWakeLock();
-			if (!playing() || document.pointerLockElement !== canvas) {
+			if (!playing()) {
 				releaseKeyboard();
 				return;
 			}
-			if (document.activeElement !== canvas) {
+			var pointerLocked = document.pointerLockElement === canvas;
+			if (pointerLocked && document.activeElement !== canvas) {
 				if (!canvas.hasAttribute("tabindex")) { canvas.tabIndex = -1; }
 				canvas.focus({ preventScroll: true });
 			}
 			var keyboard = navigator.keyboard;
 			var available = keyboard && typeof keyboard.lock === "function";
 			var full = document.fullscreenElement;
-			if (!available || (full !== canvas && full !== document.documentElement)) {
+			var inFull = full === canvas || full === document.documentElement;
+			if (!available || !inFull) {
 				releaseKeyboard();
-				if (!hinted && !full) {
+				if (pointerLocked && !hinted && !full) {
 					hinted = true;
 					setTimeout(function showSprintHint() {
 						if (!playing() || document.pointerLockElement !== canvas || document.fullscreenElement) { return; }
@@ -1119,17 +1142,11 @@
 				}
 				return;
 			}
-			if (request) { return; }
-			var attempt = request = {};
-			function refused() {
-				if (request !== attempt) { return; }
-				request = null;
-				warn();
+			if (pointerLocked) {
+				applyKeyboardLock(keyboard, "full", fullLockCodes);
+			} else {
+				applyKeyboardLock(keyboard, "escape", escapeOnlyCodes);
 			}
-			try {
-				var p = keyboard.lock(lockCodes);
-				if (p && p.catch) { p.catch(refused); }
-			} catch (e) { refused(); }
 		}
 
 		T.setGameInput = function (target, active) {
