@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.73",
+  "version": "26.3.3-beta.74",
   "minecraftVersion": "26.3",
   "releaseDate": "2026-12-25",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
@@ -10,6 +10,13 @@
   "otaManifestUrl": "https://chiikabu.moe/dl/ota/manifest.json",
   "githubUrl": "https://github.com/chiikabu/webcraft",
   "releases": [
+    {
+      "version": "26.3.3-beta.74",
+      "date": "2026-12-25",
+      "changes": [
+        "Kept Escape locked across pause, menus, and text fields in fullscreen so tapping Escape never exits fullscreen."
+      ]
+    },
     {
       "version": "26.3.3-beta.73",
       "date": "2026-12-25",
