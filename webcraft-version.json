@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.77",
+  "version": "26.3.3-beta.78",
   "minecraftVersion": "26.3",
   "releaseDate": "2026-12-25",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
@@ -10,6 +10,14 @@
   "otaManifestUrl": "https://chiikabu.moe/dl/ota/manifest.json",
   "githubUrl": "https://github.com/chiikabu/webcraft",
   "releases": [
+    {
+      "version": "26.3.3-beta.78",
+      "date": "2026-12-25",
+      "changes": [
+        "Fixed Punchy and Punchy Moves crashing on world entry by exporting ShaderPacks.handLightCoords to the mod engine.",
+        "Exported WebMeshWorker.isActive and WebMods.engineMode for mods mixing into LevelRenderer."
+      ]
+    },
     {
       "version": "26.3.3-beta.77",
       "date": "2026-12-25",
