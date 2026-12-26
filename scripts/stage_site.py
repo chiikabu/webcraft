@@ -1065,7 +1065,10 @@ def stage_page(args, jar, out, work):
     for needle in ("id=\"boot\"", "__minecraftInstallWebStore"):
         if needle not in html:
             raise StageError("index.html is not the shard launcher (%s missing)" % needle)
-    for ref in re.findall(r'(?:src|href)="([^":?#]+)(?:\?[^"]*)?"', html):
+    # Strip inline <script> bodies so minified JS assignments like src="onmessage=..."
+    # are not mistaken for HTML src/href attributes while keeping <script src="..."> tags.
+    html_attrs = re.sub(r"(<script\b[^>]*>).*?(</script>)", r"\1\2", html, flags=re.S | re.I)
+    for ref in re.findall(r'\b(?:src|href)="([^":?#]+)(?:\?[^"]*)?"', html_attrs):
         if not (out / ref).is_file():
             raise StageError("index.html loads %s, which was not staged" % ref)
     return relay_info
