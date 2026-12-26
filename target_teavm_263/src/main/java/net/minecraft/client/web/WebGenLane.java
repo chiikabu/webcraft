@@ -680,7 +680,7 @@ public final class WebGenLane implements Web263GenOffload.Handler {
 		+ "  self.__minecraftGenSliced = true;"
 		+ "}"
 		+ "w.postMessage({__minecraftGenInit: true, index: self.__minecraftGenIndex || null, assets: self.__minecraftGenAssets || null,"
-		+ "  workerIndex: index, module: mod, runtime: rt, moduleUrl: url});"
+		+ "  workerIndex: index, module: mod, runtime: rt, moduleUrl: url, assetUrls: self.__minecraftAssetUrls || null});"
 		+ "return true;")
 	private static native boolean sendInit(JSObject w, int index);
 

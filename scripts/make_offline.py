@@ -1876,6 +1876,29 @@ BOOT_SHELL = r""""use strict";
 			var engineTag = engineMetaObj && engineMetaObj.cacheTag;
 			var engineCacheKey = cacheKey && engineTag ? (cacheKey + ":engine2:" + engineTag) : null;
 			var skipCache = /[?&]nocache=1(?:[&]|$)/.test(location.search || "");
+			try {
+				var curVerMeta = document.querySelector('meta[name="webcraft-version"]');
+				var curVerStr = String(window.__webcraftVersion || (curVerMeta && curVerMeta.getAttribute("content")) || "").trim();
+				var curOfflineStamp = [curVerStr, cacheKey || "", engineTag || ""].join("|");
+				if (typeof localStorage !== "undefined" && localStorage && curOfflineStamp.replace(/\|/g, "")) {
+					var prevOfflineStamp = localStorage.getItem("webcraft.offline.build.stamp") || "";
+					if (prevOfflineStamp && prevOfflineStamp !== curOfflineStamp) {
+						try {
+							if (typeof sessionStorage !== "undefined" && sessionStorage) {
+								sessionStorage.removeItem("minecraft-web.webgpuFailed");
+							}
+						} catch (eSs) {}
+						if (typeof indexedDB !== "undefined" && indexedDB && typeof indexedDB.deleteDatabase === "function") {
+							["minecraft-web-shader-cache", "minecraft_web263_mxcache"].forEach(function (dbName) {
+								try { indexedDB.deleteDatabase(dbName); } catch (eDb) {}
+							});
+						}
+					}
+					if (prevOfflineStamp !== curOfflineStamp) {
+						localStorage.setItem("webcraft.offline.build.stamp", curOfflineStamp);
+					}
+				}
+			} catch (eSt) {}
 			if (wasmEl && restEl) {
 				offlineCache = (!skipCache && cacheKey && window.__minecraftInstallOfflineCache)
 					? window.__minecraftInstallOfflineCache() : null;
@@ -4577,6 +4600,24 @@ window.__minecraftBootMain = async function (__ctx) {
 							else if (window.__minecraftAddCacheHint) {
 								for (var ei = 0; ei < eKeys.length; ei++) { window.__minecraftAddCacheHint(offlineCache, eKeys[ei]); }
 							}
+							if (typeof offlineCache.keys === "function" && typeof offlineCache.delMany === "function") {
+								var keepEng = Object.create(null);
+								for (var eki = 0; eki < eKeys.length; eki++) { keepEng[eKeys[eki]] = true; }
+								return Promise.resolve(offlineCache.keys()).then(function (allKs) {
+									var staleEng = [];
+									for (var aki = 0; aki < allKs.length; aki++) {
+										var ak = allKs[aki];
+										if (typeof ak === "string" && ak.indexOf(":engine2:") >= 0 && !keepEng[ak]) {
+											staleEng.push(ak);
+										}
+									}
+									if (!staleEng.length) { return; }
+									if (window.__minecraftRemoveCacheHint) {
+										for (var sri = 0; sri < staleEng.length; sri++) { window.__minecraftRemoveCacheHint(offlineCache, staleEng[sri]); }
+									}
+									return offlineCache.delMany(staleEng);
+								}).catch(function () {});
+							}
 						}, function () {});
 					}, function () {});
 				};
@@ -5641,11 +5682,12 @@ def build_archive(sounds_mode, xz_preset, xz_extreme, zig, shaderpacks_dir=None,
             if os.path.isfile(script_path):
                 if entry_key == "js_mesh":
                     mesh_src = text(script_path)
-                    mesh_src, mesh_subs = MESH_WORKER_RE.subn(
-                        'new Worker(window.__minecraftWebMeshWorkerUrl || new URL("minecraft-web-mesh-worker.js", location.href))',
-                        mesh_src)
-                    if mesh_subs != 1:
-                        raise ValueError("minecraft-web-mesh.js no longer spawns its worker the expected way")
+                    if "__minecraftWebMeshWorkerUrl" not in mesh_src:
+                        mesh_src, mesh_subs = MESH_WORKER_RE.subn(
+                            'new Worker(window.__minecraftWebMeshWorkerUrl || new URL("minecraft-web-mesh-worker.js", location.href))',
+                            mesh_src)
+                        if mesh_subs != 1:
+                            raise ValueError("minecraft-web-mesh.js no longer spawns its worker the expected way")
                     rest_entries[entry_key] = _maybe_minify_js_bytes(mesh_src.encode("utf-8"))
                 else:
                     # Keep hoisted inline WASMs intact (zero WSC05/btoa boot round-trip in fast mode)
@@ -5876,11 +5918,12 @@ def build_archive(sounds_mode, xz_preset, xz_extreme, zig, shaderpacks_dir=None,
         if os.path.isfile(script_path):
             if entry_key == "js_mesh":
                 mesh_src = text(script_path)
-                mesh_src, mesh_subs = MESH_WORKER_RE.subn(
-                    'new Worker(window.__minecraftWebMeshWorkerUrl || new URL("minecraft-web-mesh-worker.js", location.href))',
-                    mesh_src)
-                if mesh_subs != 1:
-                    raise ValueError("minecraft-web-mesh.js no longer spawns its worker the expected way")
+                if "__minecraftWebMeshWorkerUrl" not in mesh_src:
+                    mesh_src, mesh_subs = MESH_WORKER_RE.subn(
+                        'new Worker(window.__minecraftWebMeshWorkerUrl || new URL("minecraft-web-mesh-worker.js", location.href))',
+                        mesh_src)
+                    if mesh_subs != 1:
+                        raise ValueError("minecraft-web-mesh.js no longer spawns its worker the expected way")
                 js_entries[entry_key] = _maybe_minify_js_bytes(mesh_src.encode("utf-8"))
             else:
                 js_bytes = _maybe_minify_js_bytes(read(script_path))
@@ -6232,15 +6275,22 @@ def _collect_mod_engine(site):
     root = Path(site)
     index = (root / "index.html").read_text(encoding="utf-8")
     parts = offline_engine._descriptor(index)
-    runtime = "wasm-gc/classes263.wasm-runtime.js"
-    if not parts or parts.get("runtime") == runtime:
+    if not parts:
         return offline_engine.collect(root)
-    if parts.get("runtime") != runtime + "?v=" + io_utils.file_sha256(root / runtime)[:12]:
-        raise ValueError("Stale or mismatched mod engine runtime")
-
-    # The legacy collector accepts only the literal runtime path. Give it a
-    # private view with that one verified tag removed, retaining all its checks.
-    parts["runtime"] = runtime
+    runtime = "wasm-gc/classes263.wasm-runtime.js"
+    simd = "minecraft-web-simd-kernels.js"
+    needs_view = False
+    for key, filename in (("runtime", runtime), ("simd", simd)):
+        actual = parts.get(key)
+        if actual == filename:
+            continue
+        target = root / filename
+        if not target.is_file() or actual != filename + "?v=" + io_utils.file_sha256(target)[:12]:
+            raise ValueError("Stale or mismatched mod engine " + key)
+        parts[key] = filename
+        needs_view = True
+    if not needs_view:
+        return offline_engine.collect(root)
     with tempfile.TemporaryDirectory(prefix="offline-engine-") as tmp:
         view = Path(tmp)
         (view / "index.html").write_text("window.__minecraftEngineParts=" + json.dumps(parts), encoding="utf-8")

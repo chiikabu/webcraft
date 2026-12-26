@@ -598,6 +598,14 @@
 			try {
 				localStorage.removeItem(LS_PENDING);
 				localStorage.removeItem("minecraft-offline-cache.shards_v1");
+				if (typeof root.__minecraftClearCacheHints === "function") {
+					root.__minecraftClearCacheHints("minecraft-offline-cache.shards_v1");
+				}
+			} catch (e) {}
+			try {
+				if (typeof sessionStorage !== "undefined" && sessionStorage) {
+					sessionStorage.removeItem("minecraft-web.webgpuFailed");
+				}
 			} catch (e) {}
 			await clearCacheStore("minecraft-offline-cache");
 			statusNote = "Updated to v" + parsed.version + "! Reloading...";
@@ -630,6 +638,15 @@
 			localStorage.removeItem("minecraft-web.shards_v1");
 			localStorage.removeItem("minecraft-offline-cache.shards_v1");
 			localStorage.removeItem(LS_IGNORED);
+			if (typeof root.__minecraftClearCacheHints === "function") {
+				root.__minecraftClearCacheHints("minecraft-web.shards_v1");
+				root.__minecraftClearCacheHints("minecraft-offline-cache.shards_v1");
+			}
+		} catch (e) {}
+		try {
+			if (typeof sessionStorage !== "undefined" && sessionStorage) {
+				sessionStorage.removeItem("minecraft-web.webgpuFailed");
+			}
 		} catch (e) {}
 		return Promise.all([
 			clearCacheStore("minecraft-web"),

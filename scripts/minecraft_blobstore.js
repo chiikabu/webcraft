@@ -25,6 +25,7 @@
     root.__minecraftAddCacheHint = api.addHint;
     root.__minecraftAddCacheHints = api.addHints;
     root.__minecraftRemoveCacheHint = api.removeHint;
+    root.__minecraftClearCacheHints = api.clearHints;
     root.__minecraftSetCacheWritesDeferred = api.setWritesDeferred;
     root.__minecraftFlushCacheWrites = api.flushDeferredWrites;
     root.__minecraftHasPendingCacheWrites = api.hasPendingDeferredWrites;
@@ -287,6 +288,14 @@
     writeHints(hintKey, h);
   }
 
+  function clearHints(hintKey) {
+    if (!hintKey) { return; }
+    delete hintCache[hintKey];
+    if (typeof localStorage !== "undefined" && localStorage) {
+      try { localStorage.removeItem(hintKey); } catch (e) {}
+    }
+  }
+
   function pruneHints(hintKey, keepSet) {
     var h = readHints(hintKey);
     if (h === null) { return; }
@@ -424,12 +433,69 @@
     return deferredPutQueue.length > 0 || deferredDraining;
   }
 
+  var SHA256_RE = /^[0-9a-f]{64}$/i;
+
+  function digestSha256Hex(bytes) {
+    try {
+      var g = typeof globalThis !== "undefined" ? globalThis : (typeof self !== "undefined" ? self : null);
+      var subtle = g && g.crypto && g.crypto.subtle;
+      if (!subtle || typeof subtle.digest !== "function" || !bytes) { return Promise.resolve(null); }
+      var view = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+      var buf = (view.byteOffset === 0 && view.byteLength === view.buffer.byteLength)
+        ? view.buffer
+        : view.buffer.slice(view.byteOffset, view.byteOffset + view.byteLength);
+      return subtle.digest("SHA-256", buf).then(function (hashBuf) {
+        var arr = new Uint8Array(hashBuf);
+        var hex = "";
+        for (var i = 0; i < arr.length; i++) {
+          hex += (arr[i] < 16 ? "0" : "") + arr[i].toString(16);
+        }
+        return hex;
+      }, function () { return null; });
+    } catch (e) {
+      return Promise.resolve(null);
+    }
+  }
+
+  function bustUrls(urls) {
+    var stamp = String(Date.now());
+    var out = new Array(urls.length);
+    for (var i = 0; i < urls.length; i++) {
+      var u = String(urls[i]);
+      out[i] = u + (u.indexOf("?") >= 0 ? "&_cb=" : "?_cb=") + stamp;
+    }
+    return out;
+  }
+
+  function fetchVerified(urls, decompress, cacheMode, expectedSha) {
+    return fetchFirst(urls, 0, decompress, cacheMode).then(function (bytes) {
+      if (!expectedSha) { return bytes; }
+      return digestSha256Hex(bytes).then(function (actual) {
+        if (!actual || actual === expectedSha) { return bytes; }
+        if (typeof console !== "undefined" && console.warn) {
+          console.warn("[minecraft-web] shard SHA-256 mismatch (got " + actual.slice(0, 12) + ", expected " + expectedSha.slice(0, 12) + "); retrying with cache bypass");
+        }
+        return fetchFirst(bustUrls(urls), 0, decompress, "reload").then(function (freshBytes) {
+          return digestSha256Hex(freshBytes).then(function (freshActual) {
+            if (freshActual && freshActual !== expectedSha) {
+              throw new Error("Shard SHA-256 mismatch for " + expectedSha.slice(0, 12));
+            }
+            return freshBytes;
+          });
+        });
+      });
+    });
+  }
+
   function fetchThenCache(store, key, urls, opts) {
     opts = opts || {};
     var hintKey = (store && store._hintKey) ? store._hintKey : null;
     var hints = hintKey ? readHints(hintKey) : null;
+    var expectedSha = (typeof opts.expectedSha256 === "string" && SHA256_RE.test(opts.expectedSha256))
+      ? opts.expectedSha256.toLowerCase()
+      : null;
     function downloadAndStore() {
-      return fetchFirst(urls, 0, !!opts.decompress).then(function (bytes) {
+      return fetchVerified(urls, !!opts.decompress, opts.cache, expectedSha).then(function (bytes) {
         if (store) {
           var toStore = (opts.snapshot && bytes && typeof bytes.slice === "function") ? bytes.slice() : bytes;
           if (writesDeferred) {
@@ -464,18 +530,24 @@
 
   var GATEWAY_TIMEOUT_MS = 12000;
 
-  function fetchFirst(urls, i, decompress) {
+  function fetchFirst(urls, i, decompress, cacheMode) {
     if (!urls || i >= urls.length) { return Promise.reject(new Error("no gateway succeeded")); }
-    return fetchOne(urls[i], decompress).catch(function (e) {
+    return fetchOne(urls[i], decompress, cacheMode).catch(function (e) {
       if (i + 1 >= urls.length) { throw e; }
-      return fetchFirst(urls, i + 1, decompress);
+      return fetchFirst(urls, i + 1, decompress, cacheMode);
     });
   }
 
-  function fetchOne(url, decompress) {
+  function fetchOne(url, decompress, cacheMode) {
     var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
     var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, GATEWAY_TIMEOUT_MS) : null;
-    return fetch(url, ctrl ? { signal: ctrl.signal } : undefined).then(function (res) {
+    var fetchOpts = undefined;
+    if (ctrl || cacheMode) {
+      fetchOpts = {};
+      if (ctrl) { fetchOpts.signal = ctrl.signal; }
+      if (cacheMode) { fetchOpts.cache = cacheMode; }
+    }
+    return fetch(url, fetchOpts).then(function (res) {
       if (timer) { clearTimeout(timer); timer = null; }
       if (!res.ok) { throw new Error("HTTP " + res.status + " for " + url); }
       if (!decompress) {
@@ -534,6 +606,11 @@
     if (store && store._hintKey) { removeHint(store._hintKey, key); }
   }
 
+  function storeClearHints(storeOrKey) {
+    var hintKey = typeof storeOrKey === "string" ? storeOrKey : (storeOrKey && storeOrKey._hintKey);
+    if (hintKey) { clearHints(hintKey); }
+  }
+
   return {
     idbBackendMulti: idbBackendMulti,
     fetchThenCache: fetchThenCache,
@@ -542,6 +619,7 @@
     addHint: storeAddHint,
     addHints: storeAddHints,
     removeHint: storeRemoveHint,
+    clearHints: storeClearHints,
     setWritesDeferred: setWritesDeferred,
     flushDeferredWrites: flushDeferredWrites,
     hasPendingDeferredWrites: hasPendingDeferredWrites

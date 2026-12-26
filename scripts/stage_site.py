@@ -98,6 +98,7 @@ MOD_ENGINE_FABRIC = "fabric-api.jar"
 MOD_ENGINE_INTERMEDIARY = "intermediary-121.pack"
 MOD_ENGINE_PIN = REPO / "scripts" / "mod_engine" / "fabric_api.json"
 ENGINE_PARTS_MARK = "/*ENGINE_PARTS*/null/*ENGINE_PARTS_END*/"
+ASSET_URLS_MARK = "/*ASSET_URLS*/null/*ASSET_URLS_END*/"
 WGSL_TRANSLATOR_WASM = "minecraft_web_wgsl.wasm"
 
 ENGINE_DEBUG_FILES = ("classes263.wasm-deobfuscator.wasm", "classes263.wasm.teadbg")
@@ -976,11 +977,37 @@ def stage_page(args, jar, out, work):
     # Hash the actual runtime after staging and optional minification.
     engine_parts = stage_mod_engine(args, out)
     if engine_parts:
-        # Both the client and server need the decoder matching this build.
-        for key in ("translator", "bridge"):
+        # Both the client and server need the decoder and SIMD kernels matching this build.
+        for key in ("simd", "translator", "bridge"):
             file = engine_parts[key]
-            engine_parts[key] = file + "?v=" + bytes_sha256((out / file).read_bytes())[:12]
+            if (out / file).is_file():
+                engine_parts[key] = file + "?v=" + bytes_sha256((out / file).read_bytes())[:12]
     html = html.replace(ENGINE_PARTS_MARK, compact_json(engine_parts).decode("utf-8") if engine_parts else "null")
+    # Content-hash every static and lazily fetched page asset so hosted updates never mix
+    # old cached JS/CSS/WASM/workers with a new index.html or shard_meta.json.
+    versioned_candidates = [name for name in PAGE_FILES if name != "index.html"] + [
+        "minecraft_blobstore.js", "boot-logo.png", "favicon.png",
+        "wasm-gc/classes263.wasm", "wasm-gc/classes263.wasm-runtime.js",
+        "wasm-gc/" + WGSL_TRANSLATOR_WASM,
+        "wasm-gc/limg04_decoder.wasm", "wasm-gc/limg06_decoder.wasm",
+        "wasm-gc/uhex03_decoder.wasm", "wasm-gc/xz_loader.wasm",
+        "asset_pack.js", "wsc05_loader.js", "mc-classes.zip.gz",
+        "lang_index.json", "sounds_index.json", "lazy_assets.json", "shader-warm.json",
+    ]
+    asset_urls = {}
+    for rel in versioned_candidates:
+        target = out / rel
+        if target.is_file():
+            asset_urls[rel] = "%s?v=%s" % (rel, io_utils.file_sha256(target)[:12])
+    if asset_urls:
+        html = re.sub(
+            r'(\b(?:src|href)=")([^":?#]+)(")',
+            lambda m: (m.group(1) + asset_urls[m.group(2)] + m.group(3)) if m.group(2) in asset_urls else m.group(0),
+            html,
+        )
+    had_asset_urls_mark = ASSET_URLS_MARK in html
+    if had_asset_urls_mark:
+        html = html.replace(ASSET_URLS_MARK, compact_json(asset_urls).decode("utf-8") if asset_urls else "null")
     experiments = getattr(args, "experiments", ()) or ()
     exp_content = ",".join(experiments)
     if 'name="webcraft-experiments"' in html:
@@ -1029,13 +1056,16 @@ def stage_page(args, jar, out, work):
                     return "<script>" + txt + "</script>"
             return m.group(0)
         cand_html = re.sub(r"<script>(.*?)</script>", _min_inline, html, flags=re.S)
-        if all(n in cand_html for n in ("floatfloat(", "_frag_output_00", "WEAK_GPU_PIXEL_BUDGET", "__minecraftInstallWebStore")):
+        min_needles = ["floatfloat(", "_frag_output_00", "WEAK_GPU_PIXEL_BUDGET", "__minecraftInstallWebStore"]
+        if had_asset_urls_mark:
+            min_needles.append("__minecraftAssetUrls")
+        if all(n in cand_html for n in min_needles):
             html = cand_html
     (out / "index.html").write_text(html, encoding="utf-8")
     for needle in ("id=\"boot\"", "__minecraftInstallWebStore"):
         if needle not in html:
             raise StageError("index.html is not the shard launcher (%s missing)" % needle)
-    for ref in re.findall(r'(?:src|href)="([^":?#]+)"', html):
+    for ref in re.findall(r'(?:src|href)="([^":?#]+)(?:\?[^"]*)?"', html):
         if not (out / ref).is_file():
             raise StageError("index.html loads %s, which was not staged" % ref)
     return relay_info
@@ -1389,10 +1419,11 @@ def build(args, out, work):
         loose_bytes += lazy_inline_bytes + exp_audio_bytes
         if gone:
             raise StageError("objects disappeared from the launcher store while staging: %s" % some(gone))
-        relay_count, relay_source = stage_page(args, jar, out, work)
         if not getattr(args, "mod_engine", None):
             # With the mod engine its own class pack takes this one's place.
+            # Stage before stage_page so index.html can content-hash mc-classes.zip.gz.
             stage_class_pack(args, out, work)
+        relay_count, relay_source = stage_page(args, jar, out, work)
 
         # Raw shards are not necessarily written to the site. Compress their
         # independent representations together, then publish in fixed order.

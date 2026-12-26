@@ -69,8 +69,14 @@ def collect(site):
     sizes = parts.get("sizes")
     if not isinstance(sizes, dict) or sizes.keys() != {"classes", "mixins", "table"}:
         raise ValueError("Missing or invalid mod engine part sizes")
-    if parts.get("runtime") != "wasm-gc/classes263.wasm-runtime.js" or parts.get("simd") != "minecraft-web-simd-kernels.js":
-        raise ValueError("Unexpected mod engine runtime or SIMD script")
+    for key, filename in (("runtime", "wasm-gc/classes263.wasm-runtime.js"),
+                          ("simd", "minecraft-web-simd-kernels.js")):
+        actual = parts.get(key)
+        if actual == filename:
+            continue
+        target = root / filename
+        if not target.is_file() or actual != filename + "?v=" + _tag(target.read_bytes()):
+            raise ValueError("Unexpected mod engine runtime or SIMD script")
     content = {}
     for key, filename in _FILES.items():
         if key in ("fabric", "intermediary") and key not in parts:

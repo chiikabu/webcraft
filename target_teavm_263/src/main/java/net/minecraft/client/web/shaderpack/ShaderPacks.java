@@ -34,6 +34,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.state.GameRenderState;
 import net.minecraft.client.web.WebSaves;
+import net.minecraft.client.web.WebUpdater;
 import net.minecraft.client.web.WebZipPack;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
@@ -1848,7 +1849,9 @@ public final class ShaderPacks {
 		StringBuilder sb = new StringBuilder(192);
 		boolean webgpu = WebGpuBackend.live();
 		String backend = webgpu ? "webgpu" : "webgl2";
+		String appVer = WebUpdater.currentVersion();
 		sb.append(TRANSLATOR_SCHEMA_VERSION).append('|')
+			.append(appVer != null ? appVer : "").append('|')
 			.append(backend).append('|')
 			.append(name).append('|')
 			.append(zip.length).append(':').append(hashBytes128(zip)).append('|')

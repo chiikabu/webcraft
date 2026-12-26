@@ -964,3 +964,307 @@ test("touch HUD exits active pointer lock on touch, clears touch state on mouse,
 	assert.equal(ctx.__minecraftTouchActive, false);
 	assert.equal(rootClasses.has("tc-touch-on"), false);
 });
+
+test("blobstore verifies expectedSha256, retries stale HTTP cache with reload, and never poisons IDB", async () => {
+	const blobstoreSrc = readFileSync(new URL("minecraft_blobstore.js", import.meta.url), "utf8");
+	const staleBytes = new Uint8Array([1, 2, 3, 4]);
+	const freshBytes = new Uint8Array([9, 8, 7, 6]);
+	const freshSha = createHash("sha256").update(freshBytes).digest("hex");
+
+	function makeEnv(handler) {
+		const idb = new Map();
+		const ls = new Map();
+		const calls = [];
+		const ctx = browser({
+			Uint8Array, ArrayBuffer,
+			crypto: {
+				subtle: {
+					async digest(alg, buf) {
+						assert.equal(alg, "SHA-256");
+						const h = createHash("sha256").update(Buffer.from(buf)).digest();
+						return h.buffer.slice(h.byteOffset, h.byteOffset + h.byteLength);
+					}
+				}
+			},
+			localStorage: {
+				getItem: k => ls.has(k) ? ls.get(k) : null,
+				setItem: (k, v) => ls.set(k, String(v)),
+				removeItem: k => ls.delete(k)
+			},
+			setTimeout: fn => { fn(); return 1; },
+			fetch: async (url, opts) => {
+				calls.push({ url, cache: opts && opts.cache });
+				return handler(url, opts, calls.length);
+			}
+		});
+		vm.runInContext(blobstoreSrc, ctx, { filename: "minecraft_blobstore.js" });
+		const store = {
+			_hintKey: "minecraft-web.shards_v1",
+			async get(k) { return idb.get(k) || null; },
+			async put(k, v) { idb.set(k, v); }
+		};
+		return { ctx, store, idb, ls, calls };
+	}
+
+	// Case 1: first HTTP response returns stale bytes, retry with reload + _cb returns valid bytes.
+	const recovered = makeEnv((_url, _opts, n) => ({
+		ok: true,
+		async arrayBuffer() { return (n === 1 ? staleBytes : freshBytes).buffer.slice(0); }
+	}));
+	const got = await recovered.ctx.__minecraftFetchThenCache(
+		recovered.store, freshSha, ["assets.bin.gz?v=" + freshSha.slice(0, 12)],
+		{ decompress: false, expectedSha256: freshSha }
+	);
+	assert.deepEqual([...got], [...freshBytes]);
+	assert.equal(recovered.calls.length, 2);
+	assert.equal(recovered.calls[1].cache, "reload");
+	assert.match(recovered.calls[1].url, /&_cb=\d+/);
+	assert.deepEqual([...new Uint8Array(recovered.idb.get(freshSha))], [...freshBytes]);
+
+	// clearHints clears both in-memory hint cache and localStorage.
+	recovered.ctx.__minecraftClearCacheHints("minecraft-web.shards_v1");
+	assert.equal(recovered.ls.has("minecraft-web.shards_v1"), false);
+
+	// Case 2: persistent mismatch rejects and NEVER writes stale bytes into IDB or hints.
+	const poisoned = makeEnv(() => ({
+		ok: true,
+		async arrayBuffer() { return staleBytes.buffer.slice(0); }
+	}));
+	await assert.rejects(
+		poisoned.ctx.__minecraftFetchThenCache(
+			poisoned.store, freshSha, ["assets.bin.gz?v=" + freshSha.slice(0, 12)],
+			{ decompress: false, expectedSha256: freshSha }
+		),
+		/SHA-256 mismatch/
+	);
+	assert.equal(poisoned.idb.size, 0);
+	assert.equal(poisoned.ls.size, 0);
+});
+
+test("hosted index.html build transition v1->v2 invalidates only derived caches and preserves user saves", () => {
+	const ls = new Map();
+	ls.set("minecraft.shaderpack.selected", "Complementary.zip");
+	ls.set("minecraft_web:relay.selected", "wss://relay.example/");
+	const ss = new Map([["minecraft-web.webgpuFailed", "old-driver-bug"]]);
+	const html = read("index.html");
+	const headStart = html.indexOf("window.__minecraftAssetUrls =");
+	const headEnd = html.indexOf("var earlyGpuWanted = true;", headStart);
+	assert.ok(headStart > 0 && headEnd > headStart);
+	const headSnippet = html.slice(headStart, headEnd);
+
+	function runHead(ver, wasmHash) {
+		const ctx = browser({
+			document: {
+				querySelector: sel => sel.includes("webcraft-version") ? { content: ver } : null
+			},
+			localStorage: {
+				getItem: k => ls.has(k) ? ls.get(k) : null,
+				setItem: (k, v) => ls.set(k, String(v)),
+				removeItem: k => ls.delete(k)
+			},
+			sessionStorage: {
+				getItem: k => ss.has(k) ? ss.get(k) : null,
+				removeItem: k => ss.delete(k)
+			}
+		});
+		const stamped = headSnippet
+			.replace("/*ASSET_URLS*/null/*ASSET_URLS_END*/", JSON.stringify({ "wasm-gc/classes263.wasm": "wasm-gc/classes263.wasm?v=" + wasmHash }))
+			.replace("/*ENGINE_PARTS*/null/*ENGINE_PARTS_END*/", "null");
+		vm.runInContext(stamped, ctx, { filename: "index.html" });
+		return ctx;
+	}
+
+	// First boot (v1): records stamp, does not mark build changed.
+	const b1 = runHead("26.3.1", "aaaaaaaaaaaa");
+	assert.equal(b1.__minecraftBuildChanged, false);
+	assert.equal(ss.get("minecraft-web.webgpuFailed"), "old-driver-bug");
+
+	// Same build warm boot (v1): still unchanged.
+	const b1Warm = runHead("26.3.1", "aaaaaaaaaaaa");
+	assert.equal(b1Warm.__minecraftBuildChanged, false);
+
+	// Update transition (v1 -> v2): flags build change, clears webgpuFailed, preserves user settings.
+	const b2 = runHead("26.3.2", "bbbbbbbbbbbb");
+	assert.equal(b2.__minecraftBuildChanged, true);
+	assert.equal(ss.has("minecraft-web.webgpuFailed"), false);
+	assert.equal(ls.get("minecraft.shaderpack.selected"), "Complementary.zip");
+	assert.equal(ls.get("minecraft_web:relay.selected"), "wss://relay.example/");
+
+	// Verify the boot() invalidation block deletes only shader + mixin caches (never minecraft_web263 or auth vault).
+	const delMatch = html.match(/if \(window\.__minecraftBuildChanged[\s\S]*?Promise\.all\(\[([^\]]+)\]/);
+	assert.ok(delMatch, "missing __minecraftBuildChanged cache cleanup block");
+	assert.equal(delMatch[1], '"minecraft-web-shader-cache", "minecraft_web263_mxcache"');
+});
+
+test("hosted index.html get() appends ?v=<sha12> and expectedSha256 for both gz and br shards", () => {
+	const sha = "0123456789abcdef".repeat(4);
+	const calls = [];
+	const ctx = browser({
+		__minecraftFetchThenCache(_store, key, urls, opts) {
+			calls.push({ key, urls: [...urls], opts: { ...opts } });
+			return Promise.resolve(new Uint8Array(1));
+		}
+	});
+	inlineSection(ctx, "var __useBrShards = false;", "function startShaderWarm()");
+	ctx.get({}, sha, "assets.bin.gz", true, true, false);
+	ctx.__useBrShards = true;
+	ctx.get({}, sha, "assets.bin.gz", true, true, true);
+	assert.deepEqual(calls[0], {
+		key: sha,
+		urls: ["assets.bin.gz?v=0123456789ab"],
+		opts: { decompress: true, snapshot: false, expectedSha256: sha }
+	});
+	assert.deepEqual(calls[1], {
+		key: sha,
+		urls: ["assets.bin?v=0123456789ab"],
+		opts: { decompress: false, snapshot: true, expectedSha256: sha }
+	});
+});
+
+test("mesh worker uses versioned asset URL on hosted builds and only revokes blob URLs", () => {
+	const spawned = [];
+	const revoked = [];
+	class Worker {
+		constructor(url) { spawned.push(String(url)); }
+		postMessage() {}
+	}
+	const ctx = browser({
+		Worker,
+		location: new URL("https://chiikabu.moe/minecraft/"),
+		__minecraftAssetUrl: p => p === "minecraft-web-mesh-worker.js" ? "minecraft-web-mesh-worker.js?v=deadbeef1234" : p
+	});
+	ctx.URL.revokeObjectURL = u => revoked.push(u);
+	run(ctx, "mesh");
+	ctx.__twitMesh.ensureWorkers();
+	assert.ok(spawned.length >= 1);
+	assert.ok(spawned.every(u => u === "https://chiikabu.moe/minecraft/minecraft-web-mesh-worker.js?v=deadbeef1234"));
+	assert.deepEqual(revoked, []);
+});
+
+test("translator Mixin cache invalidates on translator/bridge version change and prunes pre-v15 keys", async () => {
+	const translatorSrc = read("minecraft-web-jvm-translator.js");
+	const rows = new Map([["v10:client:ancient", {}], ["v12:server:ancient", {}], ["v13:client:old", {}]]);
+	const request = result => {
+		const req = { result };
+		queueMicrotask(() => req.onsuccess());
+		return req;
+	};
+	const store = {
+		get: k => request(rows.get(k)),
+		put: (v, k) => rows.set(k, v),
+		delete: k => rows.delete(k),
+		getAllKeys: () => request([...rows.keys()]),
+		getAll: () => request([...rows.values()])
+	};
+	const db = { transaction: () => ({ objectStore: () => store }), close() {} };
+	const ctx = vm.createContext({
+		TextEncoder, TextDecoder, Uint8Array, performance, setTimeout, clearTimeout,
+		crypto: {
+			subtle: {
+				async digest(_alg, buf) {
+					const h = createHash("sha256").update(Buffer.from(buf)).digest();
+					return h.buffer.slice(h.byteOffset, h.byteOffset + h.byteLength);
+				}
+			}
+		},
+		IDBKeyRange: { bound: (low, high) => ({ low, high }) },
+		indexedDB: { open: () => request(db) }
+	});
+	ctx.self = ctx.window = ctx;
+	vm.runInContext(
+		translatorSrc.replace(
+			"async function prepareMixinCache(",
+			"globalThis._prepMx=prepareMixinCache;globalThis._writeMx=writeMixinCache;async function prepareMixinCache("
+		),
+		ctx,
+		{ filename: "minecraft-web-jvm-translator.js" }
+	);
+	const t = new Uint8Array([1]), c = new Uint8Array([2]), m = new Uint8Array([3]);
+	const jars = [{ filename: "mod.jar", bytes: new Uint8Array([4]) }];
+
+	ctx.__webcraftVersion = "26.3.1";
+	ctx.__minecraftEngineParts = { translator: "minecraft-web-jvm-translator.js?v=111111111111", bridge: "minecraft-web-jvm-bridge.js?v=aaaaaaaaaaaa" };
+	const r1 = await ctx._prepMx(ctx, "client", t, c, m, jars, null);
+	r1.cache.save(r1.cache.key, { ts: 1 });
+	r1.cache.save(r1.cache.incKey, { ts: 1, targets: { A: 1 } });
+	await new Promise(resolve => setImmediate(resolve));
+
+	// Legacy pre-v15 entries were pruned.
+	assert.equal(rows.has("v10:client:ancient"), false);
+	assert.equal(rows.has("v12:server:ancient"), false);
+	assert.equal(rows.has("v13:client:old"), false);
+
+	// Same runtime hits both full (v15) and incremental (v16).
+	const r1Hit = await ctx._prepMx(ctx, "client", t, c, m, jars, null);
+	assert.equal(r1Hit.cache.key, r1.cache.key);
+	assert.ok(r1Hit.cache.hit);
+	assert.ok(r1Hit.cache.incHit);
+
+	// Updating translator JS invalidates both full v15 key and v16 incremental hit!
+	ctx.__minecraftEngineParts = { translator: "minecraft-web-jvm-translator.js?v=222222222222", bridge: "minecraft-web-jvm-bridge.js?v=aaaaaaaaaaaa" };
+	const r2 = await ctx._prepMx(ctx, "client", t, c, m, jars, null);
+	assert.notEqual(r2.cache.key, r1.cache.key);
+	assert.equal(r2.cache.hit, null);
+	assert.equal(r2.cache.incHit, null);
+});
+
+test("offline boot build transition clears derived caches without touching saves and prunes stale engine2 keys", async () => {
+	const deletedDbs = [];
+	const ls = new Map([["webcraft.offline.build.stamp", "26.3.1|oldcache|oldeng"]]);
+	const ss = new Map([["minecraft-web.webgpuFailed", "1"]]);
+	const shell = packager.match(/BOOT_SHELL = r?"""([\s\S]*?)"""/)[1];
+	const stampStart = shell.indexOf("var skipCache =");
+	const stampEnd = shell.indexOf("if (wasmEl && restEl)", stampStart);
+	assert.ok(stampStart > 0 && stampEnd > stampStart);
+
+	const ctx = browser({
+		location: { search: "" },
+		__webcraftVersion: "26.3.2",
+		cacheKey: "newcache",
+		engineTag: "neweng",
+		localStorage: {
+			getItem: k => ls.has(k) ? ls.get(k) : null,
+			setItem: (k, v) => ls.set(k, String(v))
+		},
+		sessionStorage: { removeItem: k => ss.delete(k) },
+		indexedDB: { deleteDatabase: name => deletedDbs.push(name) }
+	});
+	vm.runInContext(shell.slice(stampStart, stampEnd), ctx);
+	assert.equal(ss.has("minecraft-web.webgpuFailed"), false);
+	assert.deepEqual(deletedDbs, ["minecraft-web-shader-cache", "minecraft_web263_mxcache"]);
+	assert.equal(ls.get("webcraft.offline.build.stamp"), "26.3.2|newcache|neweng");
+
+	// Verify warm-boot flushEngineToCache prunes obsolete *:engine2:* entries while keeping current engine & assets.
+	const mainSrc = packager.match(/BOOT_MAIN = r?"""([\s\S]*?)"""/)[1];
+	const flushStart = mainSrc.indexOf("var flushEngineToCache =");
+	const flushEnd = mainSrc.indexOf("if (!job || !job.cache)", flushStart);
+	assert.ok(flushStart > 0 && flushEnd > flushStart);
+	const storeData = new Map([
+		["newcache:wasm", new Uint8Array([1])],
+		["newcache:assets", new Uint8Array([2])],
+		["newcache:engine2:oldtag:w", new Uint8Array([3])],
+		["newcache:engine2:oldtag:c", new Uint8Array([4])]
+	]);
+	const removedHints = [];
+	const flushCtx = browser({
+		pendingEngineCacheEntry: {
+			wasmCapture: { promise: Promise.resolve(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])) },
+			table: new Uint8Array([1]), classes: new Uint8Array([2]), mixins: new Uint8Array([3])
+		},
+		engineCacheKey: "newcache:engine2:newtag",
+		isWasmMagic: b => b && b[0] === 0 && b[1] === 97,
+		__minecraftRemoveCacheHint: (_s, k) => removedHints.push(k),
+		offlineCache: {
+			putMany: entries => entries.forEach(([k, v]) => storeData.set(k, v)),
+			keys: () => [...storeData.keys()],
+			delMany: ks => ks.forEach(k => storeData.delete(k))
+		}
+	});
+	await vm.runInContext(mainSrc.slice(flushStart, flushEnd) + "\nflushEngineToCache();", flushCtx);
+	assert.equal(storeData.has("newcache:wasm"), true);
+	assert.equal(storeData.has("newcache:assets"), true);
+	assert.equal(storeData.has("newcache:engine2:newtag:w"), true);
+	assert.equal(storeData.has("newcache:engine2:oldtag:w"), false);
+	assert.equal(storeData.has("newcache:engine2:oldtag:c"), false);
+	assert.deepEqual(removedHints.sort(), ["newcache:engine2:oldtag:c", "newcache:engine2:oldtag:w"]);
+});

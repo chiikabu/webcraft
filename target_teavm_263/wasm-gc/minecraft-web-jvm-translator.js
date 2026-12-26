@@ -1375,7 +1375,10 @@ let source=bytes?"bytes":"";
 const urls=[];
 if(!bytes&&typeof g.__minecraftMcClassPackUrl==="string"&&g.__minecraftMcClassPackUrl)urls.push(g.__minecraftMcClassPackUrl);
 if(!bytes&&typeof g.__minecraftBase==="string"&&/^https?:/i.test(g.__minecraftBase)&&typeof g.importScripts==="function"){
-try{urls.push(new URL("mc-classes.zip.gz",g.__minecraftBase).href);}catch(_eU){}}
+try{
+const cpPath=(g.__minecraftAssetUrls&&typeof g.__minecraftAssetUrls["mc-classes.zip.gz"]==="string")
+?g.__minecraftAssetUrls["mc-classes.zip.gz"]:"mc-classes.zip.gz";
+urls.push(new URL(cpPath,g.__minecraftBase).href);}catch(_eU){}}
 // Nothing offered yet: stay unresolved so a pack the page sets after this script loads is still used.
 if(!bytes&&!urls.length){MC_CLASS_PACK=undefined;return null;}
 let lastErr=null;
@@ -87574,7 +87577,7 @@ ks.onsuccess=function(){
 // buckets' class bytes or evict a server entry to make room for a client.
 const prefix=(key.match(/^v\d+:(?:client|server):/)||[""])[0];
 const keys=ks.result.filter(function(k){
-if(typeof k==="string"&&/^v1[34]:/.test(k)){os.delete(k);return false;}
+if(typeof k==="string"&&/^v(?:[0-9]|1[0-4]):/.test(k)){os.delete(k);return false;}
 return true;});
 const bucket=keys.filter(function(k){return typeof k==="string"&&k.startsWith(prefix);});
 if(bucket.length<=MIXIN_CACHE_PER_BUCKET)return;
@@ -87598,15 +87601,25 @@ if(!pd||!pd[0]||!pd[1]||!pd[2])return{cache:null,digests:null};
 const sorted=jars.slice().sort(function(a,b){return a.filename<b.filename?-1:a.filename>b.filename?1:0;});
 const jarHashes=await Promise.all(sorted.map(function(j){return sha256Hex(toUint8Array(j.bytes));}));
 if(jarHashes.some(function(h){return!h;}))return{cache:null,digests:pd};
-const spec="mcweb-mxcache-v1|"+side+"|"+pd[0]+"|"+pd[1]+"|"+pd[2]+"|"+sorted.map(function(j,i){return j.filename+":"+j.bytes.length+":"+jarHashes[i];}).join(",");
+const rtParts=g.__minecraftEngineParts;
+const runtimeStampParts=[
+rtParts&&typeof rtParts.translator==="string"?rtParts.translator:"",
+rtParts&&typeof rtParts.bridge==="string"?rtParts.bridge:"",
+typeof g.__webcraftVersion==="string"?g.__webcraftVersion:""];
+const runtimeStamp=runtimeStampParts.some(Boolean)?runtimeStampParts.join("|"):"";
+const spec="mcweb-mxcache-v1|"+side+"|"+pd[0]+"|"+pd[1]+"|"+pd[2]+(runtimeStamp?"|rt="+runtimeStamp:"")+"|"+sorted.map(function(j,i){return j.filename+":"+j.bytes.length+":"+jarHashes[i];}).join(",");
 const keyHex=await sha256Hex(new TextEncoder().encode(spec));
 if(!keyHex)return{cache:null,digests:pd};
 const key="v15:"+side+":"+keyHex;
 const incKey="v16:"+side+":"+pd[0]+":"+pd[1]+":"+pd[2];
 const both=await Promise.all([readMixinCache(key),readMixinCache(incKey)]);
+const incHit=both[1]&&(!runtimeStamp||both[1].runtimeStamp===runtimeStamp)?both[1]:null;
+const saveCache=runtimeStamp?function(k,entry){
+if(k===incKey&&entry&&typeof entry==="object"){return writeMixinCache(k,_OA({},entry,{runtimeStamp}));}
+return writeMixinCache(k,entry);}:writeMixinCache;
 const jarMap=Object.create(null);
 for(let i=0;i<sorted.length;i++)jarMap[sorted[i].filename]=jarHashes[i];
-return{cache:{key,hit:both[0],incKey,incHit:both[1],jarHashes:jarMap,save:writeMixinCache},digests:pd};
+return{cache:{key,hit:both[0],incKey,incHit,jarHashes:jarMap,save:saveCache},digests:pd};
 }catch(_e){return{cache:null,digests:null};}}
 function engineTries(v){
 try{

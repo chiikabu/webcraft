@@ -730,8 +730,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 self.send_header("Cache-Control", "no-cache")
             elif status in (200, 304) and (req_path.startswith("/objects/") or has_version_q):
                 self.send_header("Cache-Control", "public, max-age=31536000, immutable")
-            elif status in (200, 304):
-                self.send_header("Cache-Control", "public, max-age=60, stale-while-revalidate=300")
             else:
                 self.send_header("Cache-Control", "no-cache")
         if self.coop_coep:

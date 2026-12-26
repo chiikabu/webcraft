@@ -147,14 +147,19 @@
 		if (ready + dead >= workerCount && typeof window !== "undefined" && window.__minecraftWebMeshWorkerUrl) {
 			var u = window.__minecraftWebMeshWorkerUrl;
 			window.__minecraftWebMeshWorkerUrl = null;
-			try { URL.revokeObjectURL(u); } catch (e) {}
+			if (typeof u === "string" && u.indexOf("blob:") === 0) {
+				try { URL.revokeObjectURL(u); } catch (e) {}
+			}
 		}
 	}
 
 	function start(index) {
 		var slot = { w: null, inflight: 0, outCredit: 0, ready: false, dead: false, sendNames: verify && index === 0 };
 		try {
-			slot.w = new Worker(new URL("minecraft-web-mesh-worker.js", location.href));
+			var meshWorkerPath = (typeof window !== "undefined" && typeof window.__minecraftAssetUrl === "function")
+				? window.__minecraftAssetUrl("minecraft-web-mesh-worker.js")
+				: "minecraft-web-mesh-worker.js";
+			slot.w = new Worker((typeof window !== "undefined" && window.__minecraftWebMeshWorkerUrl) || new URL(meshWorkerPath, location.href));
 		} catch (e) {
 			console.warn("[minecraft-web] mesh worker failed to start:", e);
 			slot.dead = true; dead++;
