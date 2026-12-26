@@ -2667,7 +2667,7 @@ if(nArgs<=18&&fn.__direct)return fn.__direct;
 if(nArgs>18&&fn.__arrayDirect)return fn.__arrayDirect;
 let sc=fn.__compStaticInv;
 if(!sc){sc=Object.create(null);fn.__compStaticInv=sc;}
-const cacheKey=nArgs<=4?nArgs:(nArgs<=18?50:99);
+const cacheKey=nArgs<=12?nArgs:(nArgs<=18?50:99);
 if(sc[cacheKey])return sc[cacheKey];
 let inv;
 switch(nArgs){
@@ -2676,13 +2676,21 @@ case 1:inv=function(r,a0){return fn(r,[a0]);};break;
 case 2:inv=function(r,a0,a1){return fn(r,[a0,a1]);};break;
 case 3:inv=function(r,a0,a1,a2){return fn(r,[a0,a1,a2]);};break;
 case 4:inv=function(r,a0,a1,a2,a3){return fn(r,[a0,a1,a2,a3]);};break;
+case 5:inv=function(r,a0,a1,a2,a3,a4){return fn(r,[a0,a1,a2,a3,a4]);};break;
+case 6:inv=function(r,a0,a1,a2,a3,a4,a5){return fn(r,[a0,a1,a2,a3,a4,a5]);};break;
+case 7:inv=function(r,a0,a1,a2,a3,a4,a5,a6){return fn(r,[a0,a1,a2,a3,a4,a5,a6]);};break;
+case 8:inv=function(r,a0,a1,a2,a3,a4,a5,a6,a7){return fn(r,[a0,a1,a2,a3,a4,a5,a6,a7]);};break;
+case 9:inv=function(r,a0,a1,a2,a3,a4,a5,a6,a7,a8){return fn(r,[a0,a1,a2,a3,a4,a5,a6,a7,a8]);};break;
+case 10:inv=function(r,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9){return fn(r,[a0,a1,a2,a3,a4,a5,a6,a7,a8,a9]);};break;
+case 11:inv=function(r,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10){return fn(r,[a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10]);};break;
+case 12:inv=function(r,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10,a11){return fn(r,[a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10,a11]);};break;
 default:inv=nArgs<=18?function(r,...a){return fn(r,a);}:function(r,arr){return fn(r,arr||_EA);};break;}
 sc[cacheKey]=inv;
 return inv;}
 const owner=found.owner;
 const rc=typeof retDesc==="string"?methodRetCode(retDesc):(retDesc?3:0);
 const coercer=(rc===0||(rc===3&&fn._jvmBool)||fn._jvmRetCode===rc)?null:_RET_COERCERS[rc];
-const cacheKey=(nArgs<=4?nArgs:(nArgs<=18?50:99))+(coercer?rc*100:0);
+const cacheKey=(nArgs<=12?nArgs:(nArgs<=18?50:99))+(coercer?rc*100:0);
 let nc=fn.__natStaticInv;
 if(nc&&nc.owner===owner&&nc[cacheKey])return nc[cacheKey];
 let inv;
@@ -2693,6 +2701,14 @@ case 1:inv=function(_r,a0){return coercer(fn.call(owner,a0));};break;
 case 2:inv=function(_r,a0,a1){return coercer(fn.call(owner,a0,a1));};break;
 case 3:inv=function(_r,a0,a1,a2){return coercer(fn.call(owner,a0,a1,a2));};break;
 case 4:inv=function(_r,a0,a1,a2,a3){return coercer(fn.call(owner,a0,a1,a2,a3));};break;
+case 5:inv=function(_r,a0,a1,a2,a3,a4){return coercer(fn.call(owner,a0,a1,a2,a3,a4));};break;
+case 6:inv=function(_r,a0,a1,a2,a3,a4,a5){return coercer(fn.call(owner,a0,a1,a2,a3,a4,a5));};break;
+case 7:inv=function(_r,a0,a1,a2,a3,a4,a5,a6){return coercer(fn.call(owner,a0,a1,a2,a3,a4,a5,a6));};break;
+case 8:inv=function(_r,a0,a1,a2,a3,a4,a5,a6,a7){return coercer(fn.call(owner,a0,a1,a2,a3,a4,a5,a6,a7));};break;
+case 9:inv=function(_r,a0,a1,a2,a3,a4,a5,a6,a7,a8){return coercer(fn.call(owner,a0,a1,a2,a3,a4,a5,a6,a7,a8));};break;
+case 10:inv=function(_r,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9){return coercer(fn.call(owner,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9));};break;
+case 11:inv=function(_r,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10){return coercer(fn.call(owner,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10));};break;
+case 12:inv=function(_r,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10,a11){return coercer(fn.call(owner,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10,a11));};break;
 default:inv=nArgs<=18?function(_r,...a){return coercer(fn.apply(owner,a));}:function(_r,arr){return coercer(fn.apply(owner,arr));};break;}
 }else{
 switch(nArgs){
@@ -2701,6 +2717,14 @@ case 1:inv=function(_r,a0){return fn.call(owner,a0);};break;
 case 2:inv=function(_r,a0,a1){return fn.call(owner,a0,a1);};break;
 case 3:inv=function(_r,a0,a1,a2){return fn.call(owner,a0,a1,a2);};break;
 case 4:inv=function(_r,a0,a1,a2,a3){return fn.call(owner,a0,a1,a2,a3);};break;
+case 5:inv=function(_r,a0,a1,a2,a3,a4){return fn.call(owner,a0,a1,a2,a3,a4);};break;
+case 6:inv=function(_r,a0,a1,a2,a3,a4,a5){return fn.call(owner,a0,a1,a2,a3,a4,a5);};break;
+case 7:inv=function(_r,a0,a1,a2,a3,a4,a5,a6){return fn.call(owner,a0,a1,a2,a3,a4,a5,a6);};break;
+case 8:inv=function(_r,a0,a1,a2,a3,a4,a5,a6,a7){return fn.call(owner,a0,a1,a2,a3,a4,a5,a6,a7);};break;
+case 9:inv=function(_r,a0,a1,a2,a3,a4,a5,a6,a7,a8){return fn.call(owner,a0,a1,a2,a3,a4,a5,a6,a7,a8);};break;
+case 10:inv=function(_r,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9){return fn.call(owner,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9);};break;
+case 11:inv=function(_r,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10){return fn.call(owner,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10);};break;
+case 12:inv=function(_r,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10,a11){return fn.call(owner,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10,a11);};break;
 default:inv=nArgs<=18?function(_r,...a){return fn.apply(owner,a);}:function(_r,arr){return fn.apply(owner,arr);};break;}}
 if(!nc||nc.owner!==owner){
 nc={owner};
@@ -2712,7 +2736,7 @@ const fn=found.fn;
 if(fn.__isCompiled){
 if(nArgs<=17&&fn.__direct)return fn.__direct;
 if(nArgs>17&&fn.__arrayDirect)return fn.__arrayDirect;
-const compKey=nArgs<=4?nArgs:(nArgs<=17?50:99);
+const compKey=nArgs<=12?nArgs:(nArgs<=17?50:99);
 let cc=fn.__compInstInv;
 if(!cc){cc=Object.create(null);fn.__compInstInv=cc;}
 if(cc[compKey])return cc[compKey];
@@ -2723,12 +2747,20 @@ case 1:inv=function(r,obj,a0){return fn(r,[obj,a0]);};break;
 case 2:inv=function(r,obj,a0,a1){return fn(r,[obj,a0,a1]);};break;
 case 3:inv=function(r,obj,a0,a1,a2){return fn(r,[obj,a0,a1,a2]);};break;
 case 4:inv=function(r,obj,a0,a1,a2,a3){return fn(r,[obj,a0,a1,a2,a3]);};break;
+case 5:inv=function(r,obj,a0,a1,a2,a3,a4){return fn(r,[obj,a0,a1,a2,a3,a4]);};break;
+case 6:inv=function(r,obj,a0,a1,a2,a3,a4,a5){return fn(r,[obj,a0,a1,a2,a3,a4,a5]);};break;
+case 7:inv=function(r,obj,a0,a1,a2,a3,a4,a5,a6){return fn(r,[obj,a0,a1,a2,a3,a4,a5,a6]);};break;
+case 8:inv=function(r,obj,a0,a1,a2,a3,a4,a5,a6,a7){return fn(r,[obj,a0,a1,a2,a3,a4,a5,a6,a7]);};break;
+case 9:inv=function(r,obj,a0,a1,a2,a3,a4,a5,a6,a7,a8){return fn(r,[obj,a0,a1,a2,a3,a4,a5,a6,a7,a8]);};break;
+case 10:inv=function(r,obj,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9){return fn(r,[obj,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9]);};break;
+case 11:inv=function(r,obj,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10){return fn(r,[obj,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10]);};break;
+case 12:inv=function(r,obj,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10,a11){return fn(r,[obj,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10,a11]);};break;
 default:inv=nArgs<=17?function(r,obj,...a){return fn(r,[obj,...a]);}:function(r,ca){return fn(r,ca);};break;}
 cc[compKey]=inv;
 return inv;}
 const rc=typeof retDesc==="string"?methodRetCode(retDesc):(retDesc?3:0);
 const coercer=(rc===0||(rc===3&&fn._jvmBool)||fn._jvmRetCode===rc)?null:_RET_COERCERS[rc];
-const cacheKey=(nArgs<=4?nArgs:(nArgs<=17?50:99))+(coercer?rc*100:0);
+const cacheKey=(nArgs<=12?nArgs:(nArgs<=17?50:99))+(coercer?rc*100:0);
 let ic=fn.__natInstInv;
 if(!ic){ic=Object.create(null);fn.__natInstInv=ic;}
 if(ic[cacheKey])return ic[cacheKey];
@@ -2740,6 +2772,14 @@ case 1:inv=function(_r,o,a0){return coercer(fn.call(o,a0));};break;
 case 2:inv=function(_r,o,a0,a1){return coercer(fn.call(o,a0,a1));};break;
 case 3:inv=function(_r,o,a0,a1,a2){return coercer(fn.call(o,a0,a1,a2));};break;
 case 4:inv=function(_r,o,a0,a1,a2,a3){return coercer(fn.call(o,a0,a1,a2,a3));};break;
+case 5:inv=function(_r,o,a0,a1,a2,a3,a4){return coercer(fn.call(o,a0,a1,a2,a3,a4));};break;
+case 6:inv=function(_r,o,a0,a1,a2,a3,a4,a5){return coercer(fn.call(o,a0,a1,a2,a3,a4,a5));};break;
+case 7:inv=function(_r,o,a0,a1,a2,a3,a4,a5,a6){return coercer(fn.call(o,a0,a1,a2,a3,a4,a5,a6));};break;
+case 8:inv=function(_r,o,a0,a1,a2,a3,a4,a5,a6,a7){return coercer(fn.call(o,a0,a1,a2,a3,a4,a5,a6,a7));};break;
+case 9:inv=function(_r,o,a0,a1,a2,a3,a4,a5,a6,a7,a8){return coercer(fn.call(o,a0,a1,a2,a3,a4,a5,a6,a7,a8));};break;
+case 10:inv=function(_r,o,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9){return coercer(fn.call(o,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9));};break;
+case 11:inv=function(_r,o,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10){return coercer(fn.call(o,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10));};break;
+case 12:inv=function(_r,o,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10,a11){return coercer(fn.call(o,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10,a11));};break;
 default:inv=nArgs<=17?function(_r,o,...a){return coercer(fn.apply(o,a));}:function(_r,ca){return coercer(fn.apply(ca[0],ca.slice(1)));};break;}
 }else{
 switch(nArgs){
@@ -2748,6 +2788,14 @@ case 1:inv=function(_r,o,a0){return fn.call(o,a0);};break;
 case 2:inv=function(_r,o,a0,a1){return fn.call(o,a0,a1);};break;
 case 3:inv=function(_r,o,a0,a1,a2){return fn.call(o,a0,a1,a2);};break;
 case 4:inv=function(_r,o,a0,a1,a2,a3){return fn.call(o,a0,a1,a2,a3);};break;
+case 5:inv=function(_r,o,a0,a1,a2,a3,a4){return fn.call(o,a0,a1,a2,a3,a4);};break;
+case 6:inv=function(_r,o,a0,a1,a2,a3,a4,a5){return fn.call(o,a0,a1,a2,a3,a4,a5);};break;
+case 7:inv=function(_r,o,a0,a1,a2,a3,a4,a5,a6){return fn.call(o,a0,a1,a2,a3,a4,a5,a6);};break;
+case 8:inv=function(_r,o,a0,a1,a2,a3,a4,a5,a6,a7){return fn.call(o,a0,a1,a2,a3,a4,a5,a6,a7);};break;
+case 9:inv=function(_r,o,a0,a1,a2,a3,a4,a5,a6,a7,a8){return fn.call(o,a0,a1,a2,a3,a4,a5,a6,a7,a8);};break;
+case 10:inv=function(_r,o,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9){return fn.call(o,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9);};break;
+case 11:inv=function(_r,o,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10){return fn.call(o,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10);};break;
+case 12:inv=function(_r,o,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10,a11){return fn.call(o,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10,a11);};break;
 default:inv=nArgs<=17?function(_r,o,...a){return fn.apply(o,a);}:function(_r,ca){return fn.apply(ca[0],ca.slice(1));};break;}}
 ic[cacheKey]=inv;
 return inv;}
@@ -3394,9 +3442,11 @@ function recordComponent(rt,g,v){
 return !g?null:g.t===4?_CH.icGetField(rt,g,v):rt._invokeMethodHandle(g,[v],null,null);}
 function makeSimpleGetFieldDirect(ic){
 return function simpleGetFieldDirect(rt,a0){
-if(a0!=null&&a0.__cls===ic.cls){
+if(a0!=null){
+if(ic.any===1){const v=a0[ic.n];if(v!==undefined)return v;}
+if(a0.__cls===ic.cls){
 if(ic.mode===1||ic.mode===3){const v=a0[ic.fn];return v!==undefined?v:ic.def;}
-if(ic.mode===2)return ic.get.call(a0,rt);}
+if(ic.mode===2)return ic.get.call(a0,rt);}}
 return _CH.icGetField(rt,ic,a0);};}
 function coerceJvmArgVal(a,ch){
 if(ch===73)return _toI(a);
@@ -3418,8 +3468,10 @@ c3:null,fn3:"",m3:0,s3:null,
 any:VALID_JS_IDENT_RE.test(ref.name)&&!isReservedFieldKey(ref.name)?0:-1,
 _inList:false};}
 function writeFieldViaIc(rt,ic,obj,v){
-if(obj!=null&&obj.__cls===ic.cls&&(ic.mode===1||ic.mode===3))obj[ic.fn]=v;
-else _CH.icPutField(rt,ic,obj,v);}
+if(obj!=null){
+if(ic.any===1){obj[ic.n]=v;return;}
+if(obj.__cls===ic.cls&&(ic.mode===1||ic.mode===3)){obj[ic.fn]=v;return;}}
+_CH.icPutField(rt,ic,obj,v);}
 function makeSimplePutFieldDirect(ic,paramCharCode,returnThis){
 return function simplePutFieldDirect(rt,a0,a1){
 const v=coerceJvmArgVal(a1,paramCharCode);
@@ -7951,6 +8003,25 @@ return hard<first?hard:first;},
 stepTrip(rt,steps,t0,meta,sd){
 const hard=rt.stepLimit||DEFAULT_STEP_LIMIT;
 if(steps>hard){if(sd!==undefined)_CH.sd=sd;throw _CH.stepLimitError();}
+let bgStepped=0;
+if(!rt._bgActiveFiber&&!rt._bgSteppingFromMain&&!rt._bgSteppingInSpin&&rt.hasBackgroundWork()){
+const now0=_CH.nowMs();
+const el0=now0-t0;
+rt._bgSteppingInSpin=true;
+try{
+bgStepped=rt.stepBackgroundThreads(4);
+if(bgStepped===0&&el0>15&&rt._bgThreads&&rt._bgThreads.length>0){
+let soon=0;
+const vNow=rt._bgVirtualNowMs||0;
+for(let bi=0;bi<rt._bgThreads.length;bi++){
+const f=rt._bgThreads[bi];
+if(f&&!f.done&&f.wakeAtMs>vNow&&(soon===0||f.wakeAtMs<soon))soon=f.wakeAtMs;}
+if(soon>vNow&&soon-vNow<=500){
+const adv=Math.min(soon-vNow,250);
+rt._bgVirtualNowMs=vNow+adv;
+rt._sleepOffsetMs=(rt._sleepOffsetMs||0)+Math.ceil(adv);
+bgStepped=rt.stepBackgroundThreads(4);}}
+}finally{rt._bgSteppingInSpin=false;}}
 const el=_CH.nowMs()-t0;
 const poisoned=!!(meta&&meta.poison);
 const budget=poisoned?LOOP_POISON_MS:((rt.loopBudgetMs>0)?rt.loopBudgetMs:LOOP_BUDGET_MS);
@@ -7962,7 +8033,9 @@ throw _CH.loopBudgetError(rt,meta,el,steps);}
 // sample of a fast loop can jump over its reduced step cap.
 if(poisoned)return Math.min(steps+LOOP_POISON_CHUNK,LOOP_POISON_STEPS,hard);
 let chunk=4096;
-if(el>0.5){
+if(bgStepped>0){
+chunk=4096;
+}else if(el>0.5){
 const ran=steps>STEP_FIRST_CHUNK?(steps-STEP_FIRST_CHUNK):1;
 chunk=Math.floor(ran*(LOOP_CHECK_MS/el));
 if(chunk<64)chunk=64;else if(chunk>1048576)chunk=1048576;}
@@ -8184,6 +8257,118 @@ const r=resolveIcVirt(rt,ic,obj);
 if(r.kind===1)return r.invoker(rt,obj,a0,a1,a2,a3);
 if(r.kind===2)return coerceRetDesc(r.jsFn.call(obj,a0,a1,a2,a3),ic.d,r.jsFn);
 return rt._stubReturn(obj,r.clsName,r.rName,ic.d,[a0,a1,a2,a3]);},
+icVirt5(rt,ic,obj,a0,a1,a2,a3,a4){
+if(obj!=null){
+if(obj.__proxyHandler&&!isNonProxyObjectMethod(ic.n)){
+return rt._invokeReflectProxy(obj,ic.o,ic.n,ic.d,[a0,a1,a2,a3,a4]);}
+if(obj.__samMethodMap){
+const lfn=lookupLambdaFn(rt,ic,obj);
+if(lfn)return coerceRetDesc(lfn.call(obj,a0,a1,a2,a3,a4),ic.d,lfn);
+}else{
+const pfn=lookupPicFn(ic,obj);
+if(pfn)return pfn(rt,obj,a0,a1,a2,a3,a4);}}
+const r=resolveIcVirt(rt,ic,obj);
+if(r.kind===1)return r.invoker(rt,obj,a0,a1,a2,a3,a4);
+if(r.kind===2)return coerceRetDesc(r.jsFn.call(obj,a0,a1,a2,a3,a4),ic.d,r.jsFn);
+return rt._stubReturn(obj,r.clsName,r.rName,ic.d,[a0,a1,a2,a3,a4]);},
+icVirt6(rt,ic,obj,a0,a1,a2,a3,a4,a5){
+if(obj!=null){
+if(obj.__proxyHandler&&!isNonProxyObjectMethod(ic.n)){
+return rt._invokeReflectProxy(obj,ic.o,ic.n,ic.d,[a0,a1,a2,a3,a4,a5]);}
+if(obj.__samMethodMap){
+const lfn=lookupLambdaFn(rt,ic,obj);
+if(lfn)return coerceRetDesc(lfn.call(obj,a0,a1,a2,a3,a4,a5),ic.d,lfn);
+}else{
+const pfn=lookupPicFn(ic,obj);
+if(pfn)return pfn(rt,obj,a0,a1,a2,a3,a4,a5);}}
+const r=resolveIcVirt(rt,ic,obj);
+if(r.kind===1)return r.invoker(rt,obj,a0,a1,a2,a3,a4,a5);
+if(r.kind===2)return coerceRetDesc(r.jsFn.call(obj,a0,a1,a2,a3,a4,a5),ic.d,r.jsFn);
+return rt._stubReturn(obj,r.clsName,r.rName,ic.d,[a0,a1,a2,a3,a4,a5]);},
+icVirt7(rt,ic,obj,a0,a1,a2,a3,a4,a5,a6){
+if(obj!=null){
+if(obj.__proxyHandler&&!isNonProxyObjectMethod(ic.n)){
+return rt._invokeReflectProxy(obj,ic.o,ic.n,ic.d,[a0,a1,a2,a3,a4,a5,a6]);}
+if(obj.__samMethodMap){
+const lfn=lookupLambdaFn(rt,ic,obj);
+if(lfn)return coerceRetDesc(lfn.call(obj,a0,a1,a2,a3,a4,a5,a6),ic.d,lfn);
+}else{
+const pfn=lookupPicFn(ic,obj);
+if(pfn)return pfn(rt,obj,a0,a1,a2,a3,a4,a5,a6);}}
+const r=resolveIcVirt(rt,ic,obj);
+if(r.kind===1)return r.invoker(rt,obj,a0,a1,a2,a3,a4,a5,a6);
+if(r.kind===2)return coerceRetDesc(r.jsFn.call(obj,a0,a1,a2,a3,a4,a5,a6),ic.d,r.jsFn);
+return rt._stubReturn(obj,r.clsName,r.rName,ic.d,[a0,a1,a2,a3,a4,a5,a6]);},
+icVirt8(rt,ic,obj,a0,a1,a2,a3,a4,a5,a6,a7){
+if(obj!=null){
+if(obj.__proxyHandler&&!isNonProxyObjectMethod(ic.n)){
+return rt._invokeReflectProxy(obj,ic.o,ic.n,ic.d,[a0,a1,a2,a3,a4,a5,a6,a7]);}
+if(obj.__samMethodMap){
+const lfn=lookupLambdaFn(rt,ic,obj);
+if(lfn)return coerceRetDesc(lfn.call(obj,a0,a1,a2,a3,a4,a5,a6,a7),ic.d,lfn);
+}else{
+const pfn=lookupPicFn(ic,obj);
+if(pfn)return pfn(rt,obj,a0,a1,a2,a3,a4,a5,a6,a7);}}
+const r=resolveIcVirt(rt,ic,obj);
+if(r.kind===1)return r.invoker(rt,obj,a0,a1,a2,a3,a4,a5,a6,a7);
+if(r.kind===2)return coerceRetDesc(r.jsFn.call(obj,a0,a1,a2,a3,a4,a5,a6,a7),ic.d,r.jsFn);
+return rt._stubReturn(obj,r.clsName,r.rName,ic.d,[a0,a1,a2,a3,a4,a5,a6,a7]);},
+icVirt9(rt,ic,obj,a0,a1,a2,a3,a4,a5,a6,a7,a8){
+if(obj!=null){
+if(obj.__proxyHandler&&!isNonProxyObjectMethod(ic.n)){
+return rt._invokeReflectProxy(obj,ic.o,ic.n,ic.d,[a0,a1,a2,a3,a4,a5,a6,a7,a8]);}
+if(obj.__samMethodMap){
+const lfn=lookupLambdaFn(rt,ic,obj);
+if(lfn)return coerceRetDesc(lfn.call(obj,a0,a1,a2,a3,a4,a5,a6,a7,a8),ic.d,lfn);
+}else{
+const pfn=lookupPicFn(ic,obj);
+if(pfn)return pfn(rt,obj,a0,a1,a2,a3,a4,a5,a6,a7,a8);}}
+const r=resolveIcVirt(rt,ic,obj);
+if(r.kind===1)return r.invoker(rt,obj,a0,a1,a2,a3,a4,a5,a6,a7,a8);
+if(r.kind===2)return coerceRetDesc(r.jsFn.call(obj,a0,a1,a2,a3,a4,a5,a6,a7,a8),ic.d,r.jsFn);
+return rt._stubReturn(obj,r.clsName,r.rName,ic.d,[a0,a1,a2,a3,a4,a5,a6,a7,a8]);},
+icVirt10(rt,ic,obj,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9){
+if(obj!=null){
+if(obj.__proxyHandler&&!isNonProxyObjectMethod(ic.n)){
+return rt._invokeReflectProxy(obj,ic.o,ic.n,ic.d,[a0,a1,a2,a3,a4,a5,a6,a7,a8,a9]);}
+if(obj.__samMethodMap){
+const lfn=lookupLambdaFn(rt,ic,obj);
+if(lfn)return coerceRetDesc(lfn.call(obj,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9),ic.d,lfn);
+}else{
+const pfn=lookupPicFn(ic,obj);
+if(pfn)return pfn(rt,obj,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9);}}
+const r=resolveIcVirt(rt,ic,obj);
+if(r.kind===1)return r.invoker(rt,obj,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9);
+if(r.kind===2)return coerceRetDesc(r.jsFn.call(obj,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9),ic.d,r.jsFn);
+return rt._stubReturn(obj,r.clsName,r.rName,ic.d,[a0,a1,a2,a3,a4,a5,a6,a7,a8,a9]);},
+icVirt11(rt,ic,obj,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10){
+if(obj!=null){
+if(obj.__proxyHandler&&!isNonProxyObjectMethod(ic.n)){
+return rt._invokeReflectProxy(obj,ic.o,ic.n,ic.d,[a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10]);}
+if(obj.__samMethodMap){
+const lfn=lookupLambdaFn(rt,ic,obj);
+if(lfn)return coerceRetDesc(lfn.call(obj,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10),ic.d,lfn);
+}else{
+const pfn=lookupPicFn(ic,obj);
+if(pfn)return pfn(rt,obj,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10);}}
+const r=resolveIcVirt(rt,ic,obj);
+if(r.kind===1)return r.invoker(rt,obj,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10);
+if(r.kind===2)return coerceRetDesc(r.jsFn.call(obj,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10),ic.d,r.jsFn);
+return rt._stubReturn(obj,r.clsName,r.rName,ic.d,[a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10]);},
+icVirt12(rt,ic,obj,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10,a11){
+if(obj!=null){
+if(obj.__proxyHandler&&!isNonProxyObjectMethod(ic.n)){
+return rt._invokeReflectProxy(obj,ic.o,ic.n,ic.d,[a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10,a11]);}
+if(obj.__samMethodMap){
+const lfn=lookupLambdaFn(rt,ic,obj);
+if(lfn)return coerceRetDesc(lfn.call(obj,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10,a11),ic.d,lfn);
+}else{
+const pfn=lookupPicFn(ic,obj);
+if(pfn)return pfn(rt,obj,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10,a11);}}
+const r=resolveIcVirt(rt,ic,obj);
+if(r.kind===1)return r.invoker(rt,obj,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10,a11);
+if(r.kind===2)return coerceRetDesc(r.jsFn.call(obj,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10,a11),ic.d,r.jsFn);
+return rt._stubReturn(obj,r.clsName,r.rName,ic.d,[a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10,a11]);},
 icVirtN(rt,ic,ca){
 const obj=ca[0];
 if(obj!=null){
@@ -8543,7 +8728,7 @@ for(let _ia=5;_ia<=18;_ia++){
 _CH["icStatic"+_ia]=icStaticRest;
 if(_ia<=17){
 _CH["icSpecial"+_ia]=icSpecialRest;
-_CH["icVirt"+_ia]=icVirtRest;}}
+if(_ia>12)_CH["icVirt"+_ia]=icVirtRest;}}
 const PRIMITIVE_BOX_CLASS={
 Z:_JL+"Boolean",
 B:_JL+"Byte",
@@ -12687,31 +12872,80 @@ if(!isUserPublicClassName(norm,rt))return true;
 if(!mem)return false;
 const rMem=(rt&&typeof rt.resolveMemberAlias==="function")?rt.resolveMemberAlias(norm,mem):mem;
 return AUTH_SENSITIVE_MEMBERS.has(mem)||AUTH_SENSITIVE_MEMBERS.has(rMem);}
-function isAuthProtectedMemberInHierarchy(cn,memberName,rt){
-const start=normalizeAuthClassName(cn,rt);
-if(!start)return false;
-if(isAuthProtectedMemberName(start,memberName,rt))return true;
-if(!rt||typeof rt._resolveClassNoInit!=="function")return false;
+function getAuthHierarchy(start,rt){
+const ep=rt._cacheEpoch|0;
+let cache=rt._authHierCache;
+if(!cache||rt._authHierEpoch!==ep){
+cache=new Map();
+rt._authHierCache=cache;
+rt._authHierEpoch=ep;}
+let entry=cache.get(start);
+if(entry!==undefined)return entry;
 const first=rt._resolveClassNoInit(start);
-// A plain Object subclass has just one remaining check. Keep it live on every access.
+let names;
 if(first&&first.superName===_OBJ&&(!first.interfaces||first.interfaces.length===0)){
-return start!==_OBJ&&isAuthProtectedMemberName(_OBJ,memberName,rt);}
+names=start===_OBJ?[start]:[start,_OBJ];
+}else{
 const visited=new Set([start]);
+names=[start];
 const queue=[first];
-while(queue.length>0){
-const cur=queue.shift();
+let qi=0;
+while(qi<queue.length){
+const cur=queue[qi++];
 if(!cur)continue;
 if(cur.superName&&!visited.has(cur.superName)){
+const sn=resolveAuthName(slashAuthName(cur.superName),rt);
 visited.add(cur.superName);
-if(isAuthProtectedMemberName(cur.superName,memberName,rt))return true;
+if(sn&&sn!==cur.superName)visited.add(sn);
+names.push(sn||cur.superName);
 if(cur.superName!==_OBJ)queue.push(rt._resolveClassNoInit(cur.superName));}
 if(cur.interfaces){
 for(let i=0;i<cur.interfaces.length;i++){
 const inf=cur.interfaces[i];
 if(inf&&!visited.has(inf)){
+const ni=resolveAuthName(slashAuthName(inf),rt);
 visited.add(inf);
-if(isAuthProtectedMemberName(inf,memberName,rt))return true;
-queue.push(rt._resolveClassNoInit(inf));}}}}
+if(ni&&ni!==inf)visited.add(ni);
+names.push(ni||inf);
+queue.push(rt._resolveClassNoInit(inf));}}}}}
+let hasBuiltin=false;
+for(let i=0;i<names.length;i++){
+if(matchesAuthClass(names[i])){hasBuiltin=true;break;}}
+entry={names,hasBuiltin};
+if(cache.size>=4096)cache.clear();
+cache.set(start,entry);
+return entry;}
+function isAuthProtectedMemberInHierarchy(cn,memberName,rt){
+if(!cn)return false;
+if(!rt||typeof rt._resolveClassNoInit!=="function"){
+const start0=normalizeAuthClassName(cn,rt);
+return start0?isAuthProtectedMemberName(start0,memberName,rt):false;}
+let entry;
+const ep=rt._cacheEpoch|0;
+if(typeof cn==="string"&&rt._authHierCache&&rt._authHierEpoch===ep){
+entry=rt._authHierCache.get(cn);}
+if(entry===undefined){
+const start=normalizeAuthClassName(cn,rt);
+if(!start)return false;
+entry=getAuthHierarchy(start,rt);}
+const g=getExternalAuthGuard();
+if(g===null&&!entry.hasBuiltin)return false;
+const mem=String(memberName||"");
+const gPm=(g&&typeof g.isProtectedMember==="function")?g.isProtectedMember:null;
+const gPc=(g&&typeof g.isProtectedClass==="function")?g.isProtectedClass:null;
+const names=entry.names;
+const checkBuiltin=entry.hasBuiltin;
+for(let i=0;i<names.length;i++){
+const c=names[i];
+if(gPm!==null){try{if(gPm.call(g,c,mem))return true;}catch(_e){}}
+let prot=false;
+if(gPc!==null){try{if(gPc.call(g,c))prot=true;}catch(_e){}}
+if(!prot&&checkBuiltin&&matchesAuthClass(c))prot=true;
+if(prot){
+if(c!==_MC+"client/User"&&c!==_MC+"class_320")return true;
+if(mem){
+const rMem=(typeof rt.resolveMemberAlias==="function")?rt.resolveMemberAlias(c,mem):mem;
+if(AUTH_SENSITIVE_MEMBERS.has(mem)||AUTH_SENSITIVE_MEMBERS.has(rMem))return true;}}}
 return false;}
 function isAuthProtectedReceiverMember(obj,declaredOwner,memberName,rt){
 if(isAuthProtectedMemberInHierarchy(declaredOwner,memberName,rt))return true;
@@ -15739,7 +15973,7 @@ const ms=dur?(dur._millis!==undefined?Number(dur._millis):Number(dur._ms||1)):1;
 rt._advanceSleepClock(ms);},
 "holdsLock(Ljava/lang/Object;)Z"(obj){
 if(obj==null)throw _mEx(_NPE,null);
-return((typeof obj==="object"||typeof obj==="function")&&(rt._monitorLocks.get(obj)|0)>0)?1:0;},
+return((typeof obj==="object"||typeof obj==="function")&&rt._monCount(obj)>0)?1:0;},
 "onSpinWait()V":_NOOP,
 "yield()V":_NOOP}});
 function runWithScopedBindings(bindings,fn){
@@ -25483,10 +25717,16 @@ return;}
 const m=Number(ms);
 if(m>0)rt._advanceSleepClock(m);
 const ml=rt._monitorLocks;
+const prevTop=(obj!=null&&rt._monObj0===obj)?rt._monCnt0:0;
 const prevLock=(obj!=null&&ml)?(ml.get(obj)|0):0;
+if(prevTop>0){rt._monObj0=null;rt._monCnt0=0;}
 if(prevLock>0)ml.delete(obj);
 try{_pumpBgFromMain(m>0?Math.min(m,5):5);}
-finally{if(prevLock>0)ml.set(obj,prevLock);}};
+finally{
+if(prevTop>0){
+if(rt._monCnt0===0){rt._monObj0=obj;rt._monCnt0=prevTop;}
+else ml.set(obj,(ml.get(obj)|0)+prevTop);}
+if(prevLock>0)ml.set(obj,(ml.get(obj)|0)+prevLock);}};
 const coopPark=function(ms,hasTimeout){
 if(rt._bgActiveFiber&&rt._bgNativeDepth===0){
 rt._bgYieldPark(ms,hasTimeout);
@@ -51650,13 +51890,22 @@ _fieldLayoutEpoch:1,
 _boolTrue:null,
 _boolFalse:null,
 _monitorLocks:new WeakMap(),
+_monObj0:null,
+_monCnt0:0,
+_monCount(obj){
+return(this._monObj0===obj?this._monCnt0:0)+(this._monitorLocks.get(obj)|0);},
 _monEnter(obj){
 if(obj==null)throw this.makeException(_NPE,"monitor on null");
 if(typeof obj==="object"||typeof obj==="function"){
+if(this._monCnt0===0){this._monObj0=obj;this._monCnt0=1;return;}
+if(this._monObj0===obj){this._monCnt0++;return;}
 this._monitorLocks.set(obj,(this._monitorLocks.get(obj)|0)+1);}},
 _monExit(obj){
 if(obj==null)throw this.makeException(_NPE,"monitor on null");
 if(typeof obj==="object"||typeof obj==="function"){
+if(this._monObj0===obj){
+if(--this._monCnt0<=0){this._monCnt0=0;this._monObj0=null;}
+return;}
 const c=this._monitorLocks.get(obj)|0;
 if(c<=1)this._monitorLocks.delete(obj);
 else this._monitorLocks.set(obj,c-1);}},
@@ -53602,6 +53851,30 @@ try{return fn(rtArg,args);}
 finally{rtArg._monExit(lockObj);}};
 wrapped.__isCompiled=true;
 if(fn.__jvmRetCode!==undefined)wrapped.__jvmRetCode=fn.__jvmRetCode;
+const dFn=fn.__direct;
+if(dFn){
+const ar=fn.__directArity|0;
+wrapped.__directArity=ar;
+if(isSt){
+switch(ar){
+case 0:wrapped.__direct=function(r){const lo=r.getClassObject(cName);r._monEnter(lo);try{return dFn(r);}finally{r._monExit(lo);}};break;
+case 1:wrapped.__direct=function(r,a0){const lo=r.getClassObject(cName);r._monEnter(lo);try{return dFn(r,a0);}finally{r._monExit(lo);}};break;
+case 2:wrapped.__direct=function(r,a0,a1){const lo=r.getClassObject(cName);r._monEnter(lo);try{return dFn(r,a0,a1);}finally{r._monExit(lo);}};break;
+case 3:wrapped.__direct=function(r,a0,a1,a2){const lo=r.getClassObject(cName);r._monEnter(lo);try{return dFn(r,a0,a1,a2);}finally{r._monExit(lo);}};break;
+case 4:wrapped.__direct=function(r,a0,a1,a2,a3){const lo=r.getClassObject(cName);r._monEnter(lo);try{return dFn(r,a0,a1,a2,a3);}finally{r._monExit(lo);}};break;
+case 5:wrapped.__direct=function(r,a0,a1,a2,a3,a4){const lo=r.getClassObject(cName);r._monEnter(lo);try{return dFn(r,a0,a1,a2,a3,a4);}finally{r._monExit(lo);}};break;
+case 6:wrapped.__direct=function(r,a0,a1,a2,a3,a4,a5){const lo=r.getClassObject(cName);r._monEnter(lo);try{return dFn(r,a0,a1,a2,a3,a4,a5);}finally{r._monExit(lo);}};break;
+default:break;}
+}else{
+switch(ar){
+case 1:wrapped.__direct=function(r,o){r._monEnter(o);try{return dFn(r,o);}finally{r._monExit(o);}};break;
+case 2:wrapped.__direct=function(r,o,a0){r._monEnter(o);try{return dFn(r,o,a0);}finally{r._monExit(o);}};break;
+case 3:wrapped.__direct=function(r,o,a0,a1){r._monEnter(o);try{return dFn(r,o,a0,a1);}finally{r._monExit(o);}};break;
+case 4:wrapped.__direct=function(r,o,a0,a1,a2){r._monEnter(o);try{return dFn(r,o,a0,a1,a2);}finally{r._monExit(o);}};break;
+case 5:wrapped.__direct=function(r,o,a0,a1,a2,a3){r._monEnter(o);try{return dFn(r,o,a0,a1,a2,a3);}finally{r._monExit(o);}};break;
+case 6:wrapped.__direct=function(r,o,a0,a1,a2,a3,a4){r._monEnter(o);try{return dFn(r,o,a0,a1,a2,a3,a4);}finally{r._monExit(o);}};break;
+case 7:wrapped.__direct=function(r,o,a0,a1,a2,a3,a4,a5){r._monEnter(o);try{return dFn(r,o,a0,a1,a2,a3,a4,a5);}finally{r._monExit(o);}};break;
+default:break;}}}
 return wrapped;}
 return fn;},
 _getCompiledOrNativeMethod(cls,name,desc,canonDesc,preKey,skipAbstract){
@@ -55683,6 +55956,60 @@ plan.vInv=inv;
 plan.vEpoch=cacheEpoch;}
 return inv;};
 bind(getVirtInv);}}
+if(!plan.make&&samIface!==_JL+"Runnable"&&(kind===6||kind===7)&&implN<=4&&samNPlan<=4&&allCallDescs.length===startIdx+implN&&samParsed.params.length===instParsed.params.length){
+const implDescStr=implMh.descriptor;
+const special=kind===7;
+const needRetAdapt=samParsed.ret&&samParsed.ret!=="V"&&needsAdapt(implDesc.ret,samParsed.ret);
+const samRet=samParsed.ret;
+const implRet=implDesc.ret;
+const pNeed=[];
+for(let pi=0;pi<samNPlan;pi++)pNeed.push(needsAdapt(samParsed.params[pi],instParsed.params[pi]));
+const iNeed=[];
+for(let ii=0;ii<implN;ii++)iNeed.push(needsAdapt(allCallDescs[startIdx+ii],implDesc.params[ii]));
+const getDirInv=function(){
+if(plan.invEpoch===cacheEpoch&&plan.inv)return plan.inv;
+const tCls=special?self._resolveClassNoInit(implMh.owner):self.loadClass(implMh.owner);
+const found=lookupDirectHandle(self,tCls,implMh);
+if(!found)return null;
+const inv=special?makeInstanceInvoker(found,implN,implDescStr):makeStaticInvoker(found,implN,implDescStr);
+if(special||tCls.initState===2){plan.inv=inv;plan.invEpoch=cacheEpoch;}
+return inv;};
+plan.make=function(...caps){
+return makeProxy(function lambdaCachedAdapt(){
+const inv=getDirInv();
+const a0=samNPlan>0?(pNeed[0]?self._adaptValue(arguments[0],samParsed.params[0],instParsed.params[0]):arguments[0]):undefined;
+const a1=samNPlan>1?(pNeed[1]?self._adaptValue(arguments[1],samParsed.params[1],instParsed.params[1]):arguments[1]):undefined;
+const a2=samNPlan>2?(pNeed[2]?self._adaptValue(arguments[2],samParsed.params[2],instParsed.params[2]):arguments[2]):undefined;
+const a3=samNPlan>3?(pNeed[3]?self._adaptValue(arguments[3],samParsed.params[3],instParsed.params[3]):arguments[3]):undefined;
+const getV=function(idx){
+const v=idx<capNPlan?caps[idx]:(idx===capNPlan?a0:(idx===capNPlan+1?a1:(idx===capNPlan+2?a2:a3)));
+const ii=idx-startIdx;
+return(ii>=0&&iNeed[ii])?self._adaptValue(v,allCallDescs[idx],implDesc.params[ii]):v;};
+if(!inv||(special&&getV(0)==null)){
+const callArgs=new Array(capNPlan+arguments.length);
+for(let i=0;i<capNPlan;i++)callArgs[i]=caps[i];
+for(let i=0;i<arguments.length;i++){
+callArgs[capNPlan+i]=pNeed[i]?self._adaptValue(arguments[i],samParsed.params[i],instParsed.params[i]):arguments[i];}
+return self._invokeMethodHandle(implMh,callArgs,allCallDescs,samRet);}
+let res;
+const sd=_CH.sd;
+try{
+if(special){
+const recv=getV(0);
+if(implN===0)res=inv(self,recv);
+else if(implN===1)res=inv(self,recv,getV(1));
+else if(implN===2)res=inv(self,recv,getV(1),getV(2));
+else if(implN===3)res=inv(self,recv,getV(1),getV(2),getV(3));
+else res=inv(self,recv,getV(1),getV(2),getV(3),getV(4));
+}else{
+if(implN===0)res=inv(self);
+else if(implN===1)res=inv(self,getV(0));
+else if(implN===2)res=inv(self,getV(0),getV(1));
+else if(implN===3)res=inv(self,getV(0),getV(1),getV(2));
+else res=inv(self,getV(0),getV(1),getV(2),getV(3));}
+}finally{_CH.sd=sd;}
+if(samRet==="V")return undefined;
+return needRetAdapt?self._adaptValue(res,implRet,samRet):res;});};}
 if(samIface!==_JL+"Runnable"&&capNPlan>=1&&capNPlan<=18&&!plan.make){
 plan.make=function(...caps){
 return makeProxy(function lambdaAdapt(){
@@ -66986,12 +67313,14 @@ function bump(l){l._mc=(l._mc|0)+1;}
 // ---- equals, hashCode and toString as the JDK calls them
 let seenEpoch=-1;
 const identEq=new Map();
+const identKey=new Map();
+let lastIkEp=-1,lastIkCls="",lastIkVal=false;
 // whether a.equals(b) for an object of this class is a == b: its equals is Object's
 function isIdentEq(o){
 const k=o.__cls;
 if(typeof k!=="string")return false;
 const ep=rt._cacheEpoch|0;
-if(ep!==seenEpoch){identEq.clear();seenEpoch=ep;}
+if(ep!==seenEpoch){identEq.clear();identKey.clear();lastIkEp=-1;lastIkCls="";seenEpoch=ep;}
 let r=identEq.get(k);
 if(r===undefined){
 r=false;
@@ -67001,6 +67330,36 @@ const hit=c?rt._lookupMethodHierarchy(c,"equals",DOZ,true):null;
 r=!!(hit&&hit.owner&&hit.owner.name===OBJ);}
 catch(e){r=false;}
 identEq.set(k,r);}
+return r;}
+// whether an object key has both Object/Enum identity equals AND immutable identity hashCode
+function isIdentKey(o){
+if(o===null||o===undefined||typeof o!=="object")return false;
+if(o.__proxyHandler||o.__samMethodMap)return false;
+const k=o.__cls;
+if(typeof k!=="string"||k===STR||k.charCodeAt(0)===91)return false;
+const ep=rt._cacheEpoch|0;
+if(k===lastIkCls&&ep===lastIkEp)return lastIkVal;
+if(ep!==seenEpoch){identEq.clear();identKey.clear();lastIkEp=-1;lastIkCls="";seenEpoch=ep;}
+let r=identKey.get(k);
+if(r===undefined){
+r=false;
+try{
+let cur=rt._resolveClassNoInit(k),depth=0,ok=true;
+while(cur&&depth++<24){
+const cn=cur.name;
+if(cn===OBJ||cn===JL+"Enum"){break;}
+if(cn===JL+"Record"||cur.isStub||cur._engMade||cur._engSample!==undefined){ok=false;break;}
+const md=cur.methodDefs;
+if(md&&(md[("equals"+DOZ)]||md["hashCode()I"])){ok=false;break;}
+const ms=cur.methods;
+if(ms&&(_HOP.call(ms,"equals"+DOZ)||_HOP.call(ms,"hashCode()I")||(cur.isNative&&(_HOP.call(ms,"equals")||_HOP.call(ms,"hashCode"))))){ok=false;break;}
+const sn=cur.superName;
+if(!sn){ok=false;break;}
+cur=rt._resolveClassNoInit(sn);}
+r=!!(ok&&cur&&(cur.name===OBJ||cur.name===JL+"Enum"));}
+catch(e){r=false;}
+identKey.set(k,r);}
+lastIkEp=ep;lastIkCls=k;lastIkVal=r;
 return r;}
 // o.equals(e) for an o that is not null
 function eqOf(o,e){
@@ -67288,11 +67647,13 @@ const it=rt.newInstance(cls);
 it._l=l;it._c=cursor;it._r=-1;it._e=l._mc|0;
 return it;}
 const alItrM={
-"hasNext()Z"(){return B(this._c!==A(this._l).length);},
+"hasNext()Z"(){
+const l=this._l,a=l._items;
+return this._c!==((a===l._arr&&a!==undefined&&a!==null)?a:A(l)).length?1:0;},
 "next()Ljava/lang/Object;"(){
 const l=this._l;
 if((l._mc|0)!==this._e)throw cme();
-const a=A(l),i=this._c;
+const a0=l._items,a=(a0===l._arr&&a0!==undefined&&a0!==null)?a0:A(l),i=this._c;
 if(i>=a.length)throw nsee();
 this._c=i+1;
 return a[this._r=i];},
@@ -67345,6 +67706,9 @@ this._c=i+1;
 this._r=-1;
 this._e=l._mc|0;}
 catch(x){if(isA(x,IOOBE))throw cme();throw x;}}});
+alItrM["hasNext()Z"]._jvmBool=true;
+alListItrM["hasNext()Z"]._jvmBool=true;
+alListItrM["hasPrevious()Z"]._jvmBool=true;
 reg(AL_ITR,{interfaces:[ITER],methods:withBare(alItrM)});
 reg(AL_LITR,{superName:AL_ITR,interfaces:[LITER,ITER],methods:withBare(alListItrM)});
 
@@ -67942,7 +68306,7 @@ reg(LL,{replace:true,superName:ASL,interfaces:[LIST,DEQ,QUE,JL+"Cloneable","java
 reg(ABL_SUB,{superName:JU+"SubList",interfaces:[LIST],methods:Object.assign({},subM,{
 "subList(II)Ljava/util/List;"(f,t){f|=0;t|=0;ckSub(f,t,this._subLen);return mkSub(this._root,this,f,t,ABL_SUB);}})});
 
-const K={A,setA,bump,eqOf,oeq,hashOf,keyEquals,sOf,natCmp,cmpFn,sortArr,elems,each,has,sizeOf,objArr,intoArr,viaGen,idxOf,lastIdxOf,hashRange,showRange,cceOf,cbk,cloneObj,isIdentEq,defined,ckSub,mkSub,
+const K={A,setA,bump,eqOf,oeq,hashOf,keyEquals,isIdentKey,sOf,natCmp,cmpFn,sortArr,elems,each,has,sizeOf,objArr,intoArr,viaGen,idxOf,lastIdxOf,hashRange,showRange,cceOf,cbk,cloneObj,isIdentEq,defined,ckSub,mkSub,
 oob,posOob,cme,nsee,ise,uoe,ii,tb,B,reg,looseOf,colToString,subM,ABL_SUB,AL_SUB,alM,llM,VALUES,cmpNpe};
 rt.__ju=K;
 installJdkUtil2(rt,K);
@@ -70059,7 +70423,7 @@ function installJdkUtil4(rt,K){
 const J=rt._jio,BC=rt.__bridgeCtx,U=BC&&BC._ju;
 if(!J||!U||typeof U.setAdd!=="function")return;
 const ex=J.ex,iv=J.iv,isA=J.isA,npe=J.npe,str=J.str;
-const{eqOf,oeq,hashOf,keyEquals,sOf,each,sizeOf,objArr,intoArr,viaGen,cbk,cloneObj,cme,nsee,ise,uoe,ii,tb,B,reg,showRange}=K;
+const{eqOf,oeq,hashOf,keyEquals,isIdentKey,sOf,each,sizeOf,objArr,intoArr,viaGen,cbk,cloneObj,cme,nsee,ise,uoe,ii,tb,B,reg,showRange}=K;
 const JU="java/util/",JL="java/lang/",JUF="java/util/function/",LO="Ljava/lang/Object;";
 const HM=JU+"HashMap",LHM=JU+"LinkedHashMap",HS=JU+"HashSet",LHS=JU+"LinkedHashSet",AL=JU+"ArrayList";
 const MAP=JU+"Map",ENT=JU+"Map$Entry",SET=JU+"Set",COL=JU+"Collection",ITER=JU+"Iterator",ITB=JL+"Iterable";
@@ -70108,7 +70472,13 @@ if(typeof k==="string")return javaStringHashCode(k);
 if(typeof k==="object"){
 const c=k.__cls;
 if(c===INT){const v=k._numValue;if(typeof v==="number")return v|0;}
-else if(c===STR)return javaStringHashCode(str(k));}
+else if(c===STR)return javaStringHashCode(str(k));
+else if(isIdentKey(k)){
+const ih=k.__idHash;
+if(ih!==undefined)return ih;
+const hv=hashOf(k)|0;
+if(Object.isExtensible(k))k.__idHash=hv;
+return hv;}}
 return hashOf(k)|0;}
 // the hash a table files a key under
 function spreadOf(k){const h=hcode(k);return(h^(h>>>16))|0;}
@@ -70121,7 +70491,7 @@ function initState(c,thr,lf,arr,isSet){
 const kind=kindOfCls(c.__cls);
 c._jk=kind>0?kind:0;
 c._jc=0;c._jr=thr;c._jl=lf;c._mc=0;c._jh=c._jk>0?[]:null;c._ja=arr;c._jb=undefined;c._jm=isSet;
-c._js=null;c._jn=0;c._jw=0;c._jz=0;c._jy=null;c._jd=false;}
+c._js=null;c._jn=0;c._jw=0;c._jz=0;c._jy=null;c._jd=false;c._idMap=null;}
 // the first place of bucket b in the hashes, which lie in the order of their buckets
 function lowerB(hh,mask,b){
 let lo=0,hi=hh.length;
@@ -70206,7 +70576,7 @@ c._js=out;c._jw=nw;c._jz=S2*SEG_AVG;}
 // back to one pair of arrays, empty
 function toSingle(c){
 const a=[];
-c._js=null;c._jn=0;c._jy=null;c._jd=false;c._ja=a;c._jh=c._jk>0?[]:null;c._je=a;c._jb=undefined;}
+c._js=null;c._jn=0;c._jy=null;c._jd=false;c._ja=a;c._jh=c._jk>0?[]:null;c._je=a;c._jb=undefined;c._idMap=null;}
 
 // ---- a bucket that holds many keys is kept as a red-black tree by the JDK, and the tree decides where a new key
 // goes in the bucket's order: after its parent in the tree, with the root of the tree first. The tree here is the
@@ -70460,7 +70830,11 @@ if(mode===0&&c._jn>c._jr)resize(c);
 if(c._jn>c._jz)splitSegs(c);}
 else{
 if(mode===0&&a.length>c._jr)resize(c);
-if(a.length>SEG_GO)goMulti(c);}}
+if(a.length>SEG_GO)goMulti(c);}
+const im=c._idMap;
+if(im!==null&&im!==undefined){
+if(c._jm)im.add(item);
+else im.set(k,item);}}
 // the place of an item in its arrays (WA, WH; WG: their segment), by its identity
 function locate(c,item,s){
 const mask=c._jc-1,b=s&mask;
@@ -70487,6 +70861,10 @@ function unplace(c,a,hh,i,movable){
 const trees=c._jb,multi=c._js!==null;
 if(multi){c._jn--;c._jy=null;}
 const item=a[i],b=hh[i]&(c._jc-1);
+const im=c._idMap;
+if(im!==null&&im!==undefined){
+if(c._jm)im.delete(item);
+else im.delete(ek(item));}
 for(let p=i+1;p<a.length;p++){a[p-1]=a[p];hh[p-1]=hh[p];}
 a.pop();hh.pop();
 if(trees===undefined){
@@ -70529,6 +70907,7 @@ c._mc=mc;
 const x0=KX[c._jk];
 if(x0&&x0.fresh)x0.fresh(c);}
 if(c._jk===0){c._ja=a;if(a.length>SEG_GO)lGo(c);return;}
+c._idMap=null;
 let hh=c._jh,known=0;
 if(c._ja===a&&hh!==null&&hh.length<=a.length)known=hh.length;
 else{hh=c._jh=[];c._jb=undefined;}
@@ -70543,6 +70922,7 @@ x.ins(c,it,k,s,0);}}}
 // the same for a large collection, whose array the bridge got as a copy: what it appended there is placed; an array
 // it cut or replaced is placed anew, item by item
 function adoptMulti(c,isSet){
+c._idMap=null;
 const f=c._jy,n=c._jn,x=KX[c._jk];
 let from=n;
 c._jy=null;
@@ -70724,6 +71104,23 @@ lGo(c);
 return true;}
 KX[0]={hash:()=>0,ins:lIns,del:lDel,find:lFind,findEq:(c,e,s,loc)=>lFindEq(c,e,loc),lower:null,ranks:null,fresh:null};
 KX[1]={hash:spreadOf,ins:place,del:unplace,find:locate,findEq:locateEq,lower:(c,hh,r)=>lowerB(hh,c._jc-1,r),ranks:c=>c._jc,fresh:null};
+function ensureIdMap(c){
+let im=c._idMap;
+if(im!==null&&im!==undefined)return im;
+const isSet=c._jm;
+im=isSet?new Set():new Map();
+const js=c._js;
+if(js===null){
+const a=c._ja;
+if(isSet){for(let i=0,n=a.length;i<n;i++)im.add(a[i]);}
+else{for(let i=0,n=a.length;i<n;i++){const it=a[i];im.set(ek(it),it);}}
+}else{
+for(let g=0,S=js.length;g<S;g++){
+const a=js[g];
+if(isSet){for(let i=0,n=a.length;i<n;i++)im.add(a[i]);}
+else{for(let i=0,n=a.length;i<n;i++){const it=a[i];im.set(ek(it),it);}}}}
+c._idMap=im;
+return im;}
 // ---- what the bridge asks when its own code adds to or takes from a map or a set
 BC._hx={
 // whether the module keeps the order of this map
@@ -70758,9 +71155,22 @@ SS(s);
 return true;},
 // The same hash table orders map entries. Search the matching
 // segment directly instead of building a second object index.
+// Identity-keyed objects (Object/Enum equals & hashCode) use a lazy O(1)
+// JS Map/Set mirror kept in sync by place/unplace so lookups skip hashCode().
 tableFind(m,k,hash){
 MS(m);
 if(m._jc===0)return null;
+if(isIdentKey(k)){
+const im=m._idMap;
+if(im!==null&&im!==undefined){
+const hit=im.get(k);
+return hit===undefined?null:hit;}
+if(m._js===null&&m._ja.length<=4){
+const a=m._ja;
+for(let i=0,n=a.length;i<n;i++){if(ek(a[i])===k)return a[i];}
+return null;}
+const hit=ensureIdMap(m).get(k);
+return hit===undefined?null:hit;}
 const i=locateEq(m,k,hash===undefined?spreadOf(k):hash^(hash>>>16));
 return i<0?null:WA[i];},
 // The table already stores the full spread hash of each element. Looking
@@ -70768,6 +71178,26 @@ return i<0?null:WA[i];},
 // rehashing a cursor that has moved since its first insertion.
 tableSet(s,e,add){
 SS(s);
+if(isIdentKey(e)){
+const im=s._idMap;
+if(im!==null&&im!==undefined){
+if(im.has(e))return !add;
+if(!add)return false;
+place(s,e,e,spreadOf(e),0);
+s._mc++;
+return true;}
+if(s._js===null&&s._ja.length<=4){
+const a=s._ja;
+for(let i=0,n=a.length;i<n;i++){if(a[i]===e)return !add;}
+if(!add)return false;
+place(s,e,e,spreadOf(e),0);
+s._mc++;
+return true;}
+if(ensureIdMap(s).has(e))return !add;
+if(!add)return false;
+place(s,e,e,spreadOf(e),0);
+s._mc++;
+return true;}
 const h=spreadOf(e);
 if(locateEq(s,e,h)>=0)return !add;
 if(!add)return false;
@@ -70776,6 +71206,9 @@ s._mc++;
 return true;},
 sadd(s,e){const x=KX[s._jk];AT=0;x.ins(s,e,e,x.hash(e),0);this.at=AT;s._mc++;return live(s);},
 sdel(s,e,fixed,loc){
+if(s._jk===1&&isIdentKey(e)){
+const im=s._idMap;
+if(im!==null&&im!==undefined&&!im.has(e))return -1;}
 const x=KX[s._jk],i=x.findEq(s,e,x.hash(e),typeof loc==="number"?loc:-1);
 if(i<0)return -1;
 x.del(s,WA,WH,i,!fixed);
@@ -70857,7 +71290,7 @@ const first=lFirst(m);
 if(tb(iv(m,"removeEldestEntry","(Ljava/util/Map$Entry;)Z",[nodeOf(m,first)])))removeKey(m,nul(ek(first)),false);}
 // Keep a lookup hash in the call frame. A callback may reenter this
 // map or move its key before insertion. Primitive keys use the fast index.
-function putHash(k){return k!==null&&typeof k==="object"&&k.__cls!==STR?hcode(k):undefined;}
+function putHash(k){return k!==null&&typeof k==="object"&&k.__cls!==STR&&!isIdentKey(k)?hcode(k):undefined;}
 function mPut(m,k,v,onlyIfAbsent,evict){
 const hash=putHash(k),e=U.mapFindEntry(m,k,hash);
 if(e!==null){
@@ -70938,16 +71371,28 @@ mInit(this,tsf(n),f);},
 "size()I"(){return mCnt(this);},
 "isEmpty()Z"(){return mCnt(this)>0?0:1;},
 "get(Ljava/lang/Object;)Ljava/lang/Object;"(k){
+const im=this._idMap;
+if(im!==null&&im!==undefined&&this._jk===1&&this._js===null&&this._ja===this._entries&&this._jh.length===this._ja.length&&isIdentKey(k)){
+const hit=im.get(k);
+return hit===undefined?null:(hit._key===undefined?nul(hit[1]):nul(hit._val));}
 const e=U.mapFindEntry(this,k);
 if(e===null)return null;
 if(this._accessOrder)access(this,e);
 return nul(ev(e));},
 "getOrDefault(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"(k,d){
+const im=this._idMap;
+if(im!==null&&im!==undefined&&this._jk===1&&this._js===null&&this._ja===this._entries&&this._jh.length===this._ja.length&&isIdentKey(k)){
+const hit=im.get(k);
+return hit===undefined?nul(d):(hit._key===undefined?nul(hit[1]):nul(hit._val));}
 const e=U.mapFindEntry(this,k);
 if(e===null)return nul(d);
 if(this._accessOrder)access(this,e);
 return nul(ev(e));},
-"containsKey(Ljava/lang/Object;)Z"(k){return U.mapFindEntry(this,k)!==null?1:0;},
+"containsKey(Ljava/lang/Object;)Z"(k){
+const im=this._idMap;
+if(im!==null&&im!==undefined&&this._jk===1&&this._js===null&&this._ja===this._entries&&this._jh.length===this._ja.length&&isIdentKey(k)){
+return im.has(k)?1:0;}
+return U.mapFindEntry(this,k)!==null?1:0;},
 "containsValue(Ljava/lang/Object;)Z"(v){
 const es=ME(this);
 for(let i=0;i<es.length;i++)if(sameVal(ev(es[i]),v))return 1;
@@ -70988,6 +71433,7 @@ if(live(this)===0)return;
 if(this._js!==null)toSingle(this);
 else{this._ja.length=0;if(this._jh!==null)this._jh.length=0;}
 this._jb=undefined;
+this._idMap=null;
 U.mapResetIdx(this);},
 "computeIfAbsent(Ljava/lang/Object;Ljava/util/function/Function;)Ljava/lang/Object;"(k,f){
 if(isNull(f))throw npe();
@@ -71161,6 +71607,7 @@ this._x=m._mc;},
 if(isNull(f))throw npe();
 const g=cbk(f,"accept",DOV,1),nx=itM["next()Ljava/lang/Object;"];
 while(this._n!==NONE)g(nx.call(this));}};
+itM["hasNext()Z"]._jvmBool=true;
 for(const row of MITR)for(const n of row)reg(n,{superName:OBJ,interfaces:[ITER],methods:bare(itM)});
 const vSize=function(){return mCnt(this._m);};
 const viewCommon={
@@ -71243,6 +71690,7 @@ this._x=s._mc;},
 if(isNull(f))throw npe();
 const g=cbk(f,"accept",DOV,1),nx=sitM["next()Ljava/lang/Object;"];
 while(this._n!==NONE)g(nx.call(this));}};
+sitM["hasNext()Z"]._jvmBool=true;
 for(const n of SITR)reg(n,{superName:OBJ,interfaces:[ITER],methods:bare(sitM)});
 function capOf(n,f){
 n|=0;
@@ -71261,7 +71709,11 @@ sInit(this,tsf(Math.ceil(Math.max(n,12)/0.75)),0.75);
 hsM["addAll(Ljava/util/Collection;)Z"].call(this,c);},
 "add(Ljava/lang/Object;)Z"(e){return U.setAdd(this,e)?1:0;},
 "remove(Ljava/lang/Object;)Z"(o){return U.setRemove(this,o,false)?1:0;},
-"contains(Ljava/lang/Object;)Z"(o){return U.setHasEl(this,o)?1:0;},
+"contains(Ljava/lang/Object;)Z"(o){
+const im=this._idMap;
+if(im!==null&&im!==undefined&&this._jk===1&&this._js===null&&this._ja===this._items&&this._ja===this._arr&&this._jh.length===this._ja.length&&isIdentKey(o)){
+return im.has(o)?1:0;}
+return U.setHasEl(this,o)?1:0;},
 "size()I"(){SS(this);return live(this);},
 "isEmpty()Z"(){SS(this);return live(this)===0?1:0;},
 "clear()V"(){
@@ -71271,6 +71723,7 @@ if(live(this)===0)return;
 if(this._js!==null)toSingle(this);
 else{this._ja.length=0;if(this._jh!==null)this._jh.length=0;}
 this._jb=undefined;
+this._idMap=null;
 U.setResetIdx(this);},
 "iterator()Ljava/util/Iterator;"(){return mkSIt(this);},
 "addAll(Ljava/util/Collection;)Z"(c){
@@ -71353,6 +71806,14 @@ if(c.superName===HM&&n!==LHM)c.superName=LM;
 else if(c.superName===LHM)c.superName=LLM;
 else if(c.superName===HS&&n!==LHS)c.superName=LS;
 else if(c.superName===LHS)c.superName=LLS;});
+hmM["isEmpty()Z"]._jvmBool=true;
+hmM["containsKey(Ljava/lang/Object;)Z"]._jvmBool=true;
+lhmM["isEmpty()Z"]._jvmBool=true;
+lhmM["containsKey(Ljava/lang/Object;)Z"]._jvmBool=true;
+hsM["add(Ljava/lang/Object;)Z"]._jvmBool=true;
+hsM["remove(Ljava/lang/Object;)Z"]._jvmBool=true;
+hsM["contains(Ljava/lang/Object;)Z"]._jvmBool=true;
+hsM["isEmpty()Z"]._jvmBool=true;
 reg(HM,{methods:hmM});
 reg(LHM,{methods:lhmM});
 oHS.superName=AST;
@@ -76620,6 +77081,7 @@ rt.currentModId=null;
 let c;
 try{c=authNarrow?int.defineNarrowAuth(parsed):rt.defineClass(parsed,true);}finally{rt.currentModId=modId;}
 if(!c)return null;
+if(!raw)c._engMade=true;
 adopt(c,ci,authNarrow?null:(!raw||mine!==null&&mine[3]===2?null:mine!==null?parseClass(officialBytes(name)):before||parsed));
 if(plan!==null)mixed(c,plan);
 return c;}
@@ -79508,6 +79970,8 @@ case"J":out="const v=f("+["rt","self"].concat(a).join(",")+");return typeof v===
 default:out="return f("+["rt","self"].concat(a).join(",")+");";}
 return new Function("rt","C","O","Z","J","T","return function("+["id","self"].concat(a).join(",")+"){try{const f=C(id,self);"+out+"}catch(x){throw T(x);}};")(rt,callOf,hookResult,str,big,toThrow);}
 const guard=function(f){return function(...a){try{return f(...a);}catch(x){throw toThrow(x);}};};
+const guard1=function(f){return function(a){try{return f(a);}catch(x){throw toThrow(x);}};};
+const guard2=function(f){return function(a,b){try{return f(a,b);}catch(x){throw toThrow(x);}};};
 // ---- Files. The game's file system is the one place for files: what a mod opens ends there (FileExports), and the
 // game finds the files inside mod jars through the four imports below, which know nothing but those.
 function jarPath(p){
@@ -79545,17 +80009,17 @@ owned(p){return E.x_fsOwned(p)===1;},
 fail(p){throw rt.makeException("java/io/IOException",p+" belongs to the other side of the game here, which keeps it");}};
 const objectCall=function(v,name,desc,args){return rt.invokeVirtual(v,name,desc,args);};
 const host={
-equal:guard(function(a,b){return a===b||objectCall(a,"equals",_DOZ,[b])?1:0;}),
-hash:guard(function(a){return objectCall(a,"hashCode","()I",_EA);}),
-text:guard(function(a){return str(objectCall(a,"toString","()Ljava/lang/String;",_EA));}),
-wrap:guard(wrap),
-other:guard(other),
-own:guard(other),
-box:guard(boxIn),
-boxJ:guard(function(v){return _CH.boxLong(v);}),
-classOf:guard(function(v){return classRef(rt._getClassName(v),null);}),
-assignable:guard(function(to,from){return rt._isAssignableFrom(from._internalName,to._internalName)?1:0;}),
-constants:guard(function(c){
+equal:guard2(function(a,b){return a===b||objectCall(a,"equals",_DOZ,[b])?1:0;}),
+hash:guard1(function(a){return objectCall(a,"hashCode","()I",_EA);}),
+text:guard1(function(a){return str(objectCall(a,"toString","()Ljava/lang/String;",_EA));}),
+wrap:guard2(wrap),
+other:guard2(other),
+own:guard2(other),
+box:guard2(boxIn),
+boxJ:guard1(function(v){return _CH.boxLong(v);}),
+classOf:guard1(function(v){return classRef(rt._getClassName(v),null);}),
+assignable:guard2(function(to,from){return rt._isAssignableFrom(from._internalName,to._internalName)?1:0;}),
+constants:guard1(function(c){
 const a=rt.invokeVirtual(c,"getEnumConstants","()[Ljava/lang/Object;",_EA);
 const e=E.x_newObjects(jdkRef("Lnet/minecraft/client/web/engine/WebAny;"),a.length);
 for(let i=0;i<a.length;i++)E.x_setL(e,i,ref(a[i]));
@@ -80085,19 +80549,19 @@ mixins.unhooked.push(name+"."+k);
 log("no hook for "+name+"."+k);
 continue;}
 const id=at.id,isStatic=(methodOf(id).access&ACC_STATIC)!==0;
+const fullK=name+"."+k;
 let f=null;
-if(counts!==null)counts.set(name+"."+k,0);
+if(counts!==null)counts.set(fullK,0);
 const direct=function(r,self,...a){
 // A native active use bypasses the translated invokestatic instruction.
 if(isStatic&&c._restoredInit&&c.initState!==2)r._ensureInitialized(c);
-if(counts!==null)counts.set(name+"."+k,counts.get(name+"."+k)+1);
+if(counts!==null)counts.set(fullK,counts.get(fullK)+1);
 if(f===null){
 const md=k==="<clinit>()V"?c._engInit:c.methodDefs[k];
 const h={fn:compileJvmMethod(rt,md._source||c,md),owner:c,accessFlags:md.accessFlags};
 const size=parseMethodDescriptor(md.descriptor).params.length;
 f=isStatic?makeStaticInvoker(h,size,md.descriptor):makeInstanceInvoker(h,size,md.descriptor);
 if(md._callSites)f=wrapCallSites(c,md._callSites,f);}
-const fullK=name+"."+k;
 const pws=preWatched.size>0?preWatched.get(fullK):undefined;
 const pews=postWatched.size>0?postWatched.get(fullK):undefined;
 if(pws){const aa=isStatic?a:[self].concat(a);for(let pi=0;pi<pws.length;pi++)pws[pi](r,aa);}

@@ -8325,6 +8325,7 @@ while(cur&&cur!==_JL+"Object"&&depth++<24){
 if(cur===_JL+"Record"||cur===_JL+"Enum"){ok=false;break;}
 var dc=defMap?defMap.get(cur):null;
 if(dc&&!dc.isNative&&!dc.isStub){
+if(dc._engSample!==undefined){ok=false;break;}
 var md=dc.methodDefs;
 if(md&&(md["equals(Ljava/lang/Object;)Z"]||md["hashCode()I"])){ok=false;break;}
 cur=dc.superName||_JL+"Object";
@@ -8504,7 +8505,8 @@ function mapResetIdx(self){
 self._idx=null;
 self._buckets=null;
 self._idxCount=-1;
-self._idxEpoch=-1;}
+self._idxEpoch=-1;
+if(self._idMap!==undefined)self._idMap=null;}
 ctx._mapFindEntry=mapFindEntry;
 ctx._ju={arrOf:arrOf,readListElements:readListElements,extractIterableItems:extractIterableItems,makeIteratorObj:makeIteratorObj,makeListObj:makeListObj,mapFindEntry:mapFindEntry,mapInsertEntry:mapInsertEntry,mapDeleteEntry:mapDeleteEntry,mapEnsureIdx:mapEnsureIdx,mapResetIdx:mapResetIdx,isOrderedMapObj:isOrderedMapObj,isIdentityMapObj:isIdentityMapObj,isIdentityEqKey:isIdentityEqKey,normMapKey:normMapKey,mapEntries:mapEntries,entryKey:entryKey,entryVal:entryVal,setEntryVal:setEntryVal,javaEquals:javaEquals,javaHashCode:javaHashCode,javaToString:javaToString,javaCompare:javaCompare,cb:compileFastCallbackInvoker,makeObjectArray:makeObjectArray,unwrapArray:unwrapArray,toInt:toInt,toBool:toBool,collectIterable:collectIterable,isForeign:isForeignBytecodeColl,get listMethods(){return listMethods;},get subListMethods(){return subListMethods;},get vectorMethods(){return vectorMethods;},get dequeExtras(){return dequeExtras;},get mapMethods(){return mapMethods;},get setMethods(){return setMethods;},get pqMethods(){return pqMethods;},get bitSetMethods(){return bitSetMethods;},get colStatics(){return colStatics;},get arraysStatics(){return arraysStatics;},get propsMethods(){return propsMethods;},setEnsureIdx:function(s){return setEnsureIdx(s);},setHasEl:function(s,e){return setHasEl(s,e);},setAdd:function(s,e){return setMethods["add(Ljava/lang/Object;)Z"].call(s,e);},setRemove:function(s,e,f){return setMethods["remove(Ljava/lang/Object;)Z"].call(s,e,f);},setResetIdx:function(s){setResetIdx(s);},normSetKey:function(e){return normSetKey(e);}};
 ctx._mapDeleteEntry=mapDeleteEntry;
@@ -8922,7 +8924,7 @@ var b=self._setBuckets.get(hash===undefined?javaHashCode(rt,ne):hash);
 if(!b){return false;}
 for(var j=0;j<b.length;j++){if(javaEquals(rt,ne,b[j][0])){return true;}}
 return false;}
-function setResetIdx(self){self._setIdx=null;self._setBuckets=null;self._setIdxCount=-1;}
+function setResetIdx(self){self._setIdx=null;self._setBuckets=null;self._setIdxCount=-1;if(self._idMap!==undefined)self._idMap=null;}
 var setMethods=Object.assign({},listMethods);
 setMethods["<init>()V"]=function(){this._arr=[];this._items=this._arr;setResetIdx(this);};
 setMethods["<init>(I)V"]=function(){this._arr=[];this._items=this._arr;setResetIdx(this);};
