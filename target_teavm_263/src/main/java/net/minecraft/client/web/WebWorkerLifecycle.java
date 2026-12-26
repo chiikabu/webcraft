@@ -317,16 +317,26 @@ public final class WebWorkerLifecycle {
 		}
 	}
 
+	static String formatWorkerUnavailableMessage(final String detail) {
+		String clean = WebWorkerBoot.sanitizeDetail(detail);
+		if (clean.isEmpty()) {
+			return "The integrated server worker failed to start. Check the browser console for details, or reload the page.";
+		}
+		if (clean.startsWith("The integrated server worker ")) {
+			return clean;
+		}
+		char last = clean.charAt(clean.length() - 1);
+		String sep = (last == '.' || last == '!' || last == '?') ? " " : ". ";
+		return "The integrated server worker failed to start: " + clean + sep + "Reload the page to retry.";
+	}
+
 	private static void showWorkerUnavailable(final String detail) {
 		Minecraft minecraft = Minecraft.getInstance();
 		if (minecraft != null && minecraft.gui != null) {
-			String body = (detail == null || detail.isEmpty())
-				? "The integrated server worker failed to start. Check the browser console for details, or reload the page."
-				: "The integrated server worker failed to start: " + detail;
 			minecraft.gui.setScreen(new AlertScreen(
 				() -> minecraft.gui.setScreen(new TitleScreen()),
 				Component.literal("Singleplayer Unavailable"),
-				Component.literal(body)
+				Component.literal(formatWorkerUnavailableMessage(detail))
 			));
 		}
 	}

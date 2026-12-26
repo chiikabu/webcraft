@@ -89,6 +89,92 @@ class SourceTests(unittest.TestCase):
         self.assertLess(stopped.index("pendingAfterStop = null"), stopped.index("requestOpen(next)"))
         self.assertLess(stopped.index("isReloading()"), stopped.index("requestOpen(next)"))
 
+    def test_worker_boot_diagnostics_sources(self):
+        boot = read(WEB / "WebWorkerBoot.java")
+        for token in ("private static final byte STAGE = 6;", "public static byte[] stage(",
+                      "public static byte[] timeout(final String lastStage)",
+                      "public static String timeoutDetail(", "public static String sanitizeDetail("):
+            self.assertIn(token, boot)
+        transport = read(WEB / "WebWorkerTransport.java")
+        for token in ("self.onmessageerror", "worker.onmessageerror", "consumeStartError",
+                      "Worker constructor failed", "DataCloneError", "WebAssembly compilation failed",
+                      "WebAssembly instantiation failed", "Worker message deserialization failed"):
+            self.assertIn(token, transport)
+        srv_main = read(WEB / "WebServerMain.java")
+        for stage in ("bootstrapping registries", "initializing storage", "starting server channels"):
+            self.assertIn(stage, srv_main)
+        saves = read(WEB / "WebSaves.java")
+        self.assertIn('WebWorkerNet.announceWorkerFailed("initializing storage", e)', saves)
+        life = read(WEB / "WebWorkerLifecycle.java")
+        self.assertIn("static String formatWorkerUnavailableMessage(", life)
+
+    @unittest.skipUnless(shutil.which("javac") and shutil.which("java"), "requires javac/java")
+    def test_worker_boot_stage_timeout_and_sanitization_jvm(self):
+        harness = r"""
+package net.minecraft.client.web;
+
+public final class WorkerBootDiagnosticsCheck {
+    static void check(boolean ok, String why) {
+        if (!ok) throw new AssertionError(why);
+    }
+    public static void main(String[] args) {
+        var boot = new WebWorkerBoot();
+        long ms = 1_000_000L;
+        boot.begin(0L);
+        check(boot.lastStage().isEmpty(), "initial stage must be empty");
+
+        // Stage updates never extend the boot deadline.
+        check(boot.receive(WebWorkerBoot.stage("loading worker runtime"), 50_000L * ms, 50_000L) == WebWorkerBoot.IGNORE, "stage must return IGNORE");
+        check("loading worker runtime".equals(boot.lastStage()), "stage not recorded");
+        check(boot.remainingMillis(50_000L * ms) == 130_000, "stage must not extend deadline");
+
+        check(boot.receive(WebWorkerBoot.stage("instantiating WebAssembly"), 100_000L * ms, 100_000L) == WebWorkerBoot.IGNORE, "second stage must return IGNORE");
+        check("instantiating WebAssembly".equals(boot.lastStage()), "latest stage not updated");
+        check(boot.remainingMillis(180_000L * ms) == 0, "deadline should still expire at 180s");
+
+        byte[] timedOut = WebWorkerBoot.timeout(boot.lastStage());
+        check(WebWorkerBoot.isTimeout(timedOut), "expected timeout op");
+        check(boot.receive(timedOut, 180_000L * ms, 180_000L) == WebWorkerBoot.ACCEPT_FAILED, "timeout must fail boot");
+        check("Worker READY timeout (last stage: instantiating WebAssembly).".equals(WebWorkerBoot.failureDetail(timedOut)),
+            "unexpected timeout detail: " + WebWorkerBoot.failureDetail(timedOut));
+
+        byte[] bareTimeout = WebWorkerBoot.timeout();
+        check("Worker READY timeout (no startup stage reported).".equals(WebWorkerBoot.failureDetail(bareTimeout)),
+            "unexpected bare timeout detail: " + WebWorkerBoot.failureDetail(bareTimeout));
+
+        // Secret/URL/control sanitization.
+        String scrubbed = WebWorkerBoot.sanitizeDetail(
+            "Worker script error:\nFailed https://host.test/app/rt.js?token=secret123#frag\tBearer eyJhbGci.sig access_token=xyz999 (blob:https://host.test/uuid-1) file:///Users/alice/mc.html");
+        check(!scrubbed.contains("secret123"), "query token leaked: " + scrubbed);
+        check(!scrubbed.contains("eyJhbGci"), "bearer token leaked: " + scrubbed);
+        check(!scrubbed.contains("xyz999"), "access_token leaked: " + scrubbed);
+        check(!scrubbed.contains("uuid-1"), "blob uuid leaked: " + scrubbed);
+        check(!scrubbed.contains("Users/alice"), "local path leaked: " + scrubbed);
+        check(scrubbed.contains("https://host.test/app/rt.js"), "base url stripped too much: " + scrubbed);
+        check(scrubbed.contains("Bearer [redacted]"), "bearer not redacted: " + scrubbed);
+        check(scrubbed.contains("access_token=[redacted]"), "access_token not redacted: " + scrubbed);
+        check(scrubbed.contains("(blob:worker)"), "blob not normalized: " + scrubbed);
+        check(scrubbed.contains("mc.html"), "file basename missing: " + scrubbed);
+
+        String longInput = "X".repeat(400);
+        String capped = WebWorkerBoot.sanitizeDetail(longInput);
+        check(capped.length() == 240 && capped.endsWith("..."), "long detail not capped: " + capped.length());
+        System.out.println("PASS WorkerBootDiagnosticsCheck");
+    }
+}
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            out_dir = Path(directory) / "classes"
+            out_dir.mkdir()
+            probe = Path(directory) / "WorkerBootDiagnosticsCheck.java"
+            probe.write_text(harness, encoding="utf-8")
+            run(["javac", "-d", str(out_dir),
+                 str(WEB / "WebWorkerBoot.java"),
+                 str(ROOT / "scripts/mod_engine/probe/WorkerBootCheck.java"),
+                 str(probe)])
+            run(["java", "-cp", str(out_dir), "net.minecraft.client.web.WorkerBootCheck"])
+            run(["java", "-cp", str(out_dir), "net.minecraft.client.web.WorkerBootDiagnosticsCheck"])
+
     def test_structure_timeout_and_list_watchdog(self):
         server = read(WEB / "WebWorkerServer.java")
         self.assertIn("OPEN_STRUCTURES_TIMEOUT_MS = 15000", server)
@@ -534,6 +620,20 @@ public class WorldServerCheck {
         WebWorkerNet.markStartupFailed("no workers");
         check(WebWorkerNet.hasFailed() && !WebWorkerNet.savesOwnedByWorker(), "unavailable worker owns saves");
         check(WebWorkerNet.failureReason().equals("no workers"), "startup failure reason lost");
+        check(WebWorkerNet.formatWorkerThrowable("initializing storage", new IllegalStateException("idb failed"))
+            .equals("Storage initialization failed: java.lang.IllegalStateException: idb failed"), "storage error prefix");
+        check(WebWorkerLifecycle.formatWorkerUnavailableMessage("")
+            .equals("The integrated server worker failed to start. Check the browser console for details, or reload the page."),
+            "empty fallback message");
+        check(WebWorkerLifecycle.formatWorkerUnavailableMessage("Worker constructor failed (SecurityError: blocked)")
+            .equals("The integrated server worker failed to start: Worker constructor failed (SecurityError: blocked). Reload the page to retry."),
+            "constructor failure formatting");
+        check(WebWorkerLifecycle.formatWorkerUnavailableMessage("Worker READY timeout (last stage: initializing storage).")
+            .equals("The integrated server worker failed to start: Worker READY timeout (last stage: initializing storage). Reload the page to retry."),
+            "timeout formatting punctuation");
+        check(WebWorkerLifecycle.formatWorkerUnavailableMessage("The integrated server worker crashed. Reload the page to retry.")
+            .equals("The integrated server worker crashed. Reload the page to retry."),
+            "runtime crash should not double prefix");
         var pending = WebWorkerLifecycle.class.getDeclaredField("pending");
         pending.setAccessible(true);
         check(!WebWorkerLifecycle.hasPendingOpen(),"no request");

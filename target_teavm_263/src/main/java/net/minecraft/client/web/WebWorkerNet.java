@@ -24,6 +24,7 @@ public final class WebWorkerNet {
 	private static boolean pageReady;
 	private static boolean failed;
 	private static String failureReason = "";
+	private static String lastRuntimeError = "";
 	private static final TimeoutCallback BOOT_TIMEOUT_LAST_CHANCE = () -> finishBootTimeout();
 	private static final TimeoutCallback BOOT_TIMEOUT = () -> {
 		if (!stillWaitingForBoot()) {
@@ -109,7 +110,7 @@ public final class WebWorkerNet {
 		if (remaining > 0) {
 			setTimeout(BOOT_TIMEOUT, remaining);
 		} else {
-			INBOUND.offer(WebWorkerBoot.CHANNEL, WebWorkerBoot.timeout());
+			INBOUND.offer(WebWorkerBoot.CHANNEL, WebWorkerBoot.timeout(BOOT.lastStage()));
 		}
 	}
 
@@ -155,12 +156,25 @@ public final class WebWorkerNet {
 			worker = spawned;
 			bootInbound = WebWorkerNet::onPageBoot;
 			WebWorkerTransport.receive(spawned, INBOUND);
-			WebWorkerTransport.onError(spawned,
-				() -> INBOUND.offer(WebWorkerBoot.CHANNEL, WebWorkerBoot.failed()));
+			WebWorkerTransport.onError(spawned, (kind, detail) -> {
+				String clean = WebWorkerBoot.sanitizeDetail(detail);
+				if (clean.isEmpty()) {
+					clean = "onmessageerror".equals(kind)
+						? "Worker message deserialization failed"
+						: "Worker script error";
+				}
+				INBOUND.offer(WebWorkerBoot.CHANNEL, WebWorkerBoot.failed(clean));
+			});
 			setTimeout(BOOT_TIMEOUT, WebWorkerBoot.TIMEOUT_MS);
 		} catch (Throwable e) {
-			System.out.println("[26.3-web] worker could not start: " + e);
-			failureReason = String.valueOf(e);
+			String jsDetail = WebWorkerTransport.consumeStartError();
+			String reason = WebWorkerBoot.sanitizeDetail(
+				(jsDetail != null && !jsDetail.isEmpty()) ? jsDetail : String.valueOf(e));
+			if (reason.isEmpty()) {
+				reason = "Worker constructor failed";
+			}
+			System.out.println("[26.3-web] worker could not start: " + reason);
+			failureReason = reason;
 			disableWorker();
 		}
 	}
@@ -259,27 +273,38 @@ public final class WebWorkerNet {
 			}
 		} else if (result == WebWorkerBoot.ACCEPT_FAILED) {
 			String detail = WebWorkerBoot.failureDetail(message);
-			failureReason = detail;
+			if (detail.isEmpty() && WebWorkerBoot.isTimeout(message)) {
+				detail = WebWorkerBoot.timeoutDetail(BOOT.lastStage());
+			}
+			failureReason = WebWorkerBoot.sanitizeDetail(detail);
 			System.out.println("[26.3-web] worker did not reach READY"
-				+ (detail.isEmpty() ? "" : ": " + detail) + "; singleplayer is unavailable");
+				+ (failureReason.isEmpty() ? "" : ": " + failureReason) + "; singleplayer is unavailable");
 			disableWorker();
 		} else if (pageReady && WebWorkerBoot.isFailed(message)) {
+			lastRuntimeError = WebWorkerBoot.sanitizeDetail(WebWorkerBoot.failureDetail(message));
 			onWorkerError();
 		}
 	}
 
 	private static void onWorkerError() {
+		String detail = lastRuntimeError;
+		lastRuntimeError = "";
 		if (WebWorkerLifecycle.hasPendingOpen()) {
-			failureReason = "The integrated server worker crashed while preparing the world.";
+			failureReason = detail.isEmpty()
+				? "The integrated server worker crashed while preparing the world."
+				: "The integrated server worker crashed while preparing the world: " + detail;
 			disableWorker();
 			WebWorkerLifecycle.onWorkerCrashed(failureReason);
 			return;
 		}
 		if (WebWorkerLifecycle.active()) {
-			System.out.println("[26.3-web] worker crashed with a world open; cannot recover on the page thread");
+			System.out.println("[26.3-web] worker crashed with a world open; cannot recover on the page thread"
+				+ (detail.isEmpty() ? "" : " (" + detail + ")"));
 			return;
 		}
-		failureReason = "The integrated server worker crashed. Reload the page to retry.";
+		failureReason = detail.isEmpty()
+			? "The integrated server worker crashed. Reload the page to retry."
+			: "The integrated server worker crashed (" + detail + "). Reload the page to retry.";
 		disableWorker();
 	}
 
@@ -362,16 +387,38 @@ public final class WebWorkerNet {
 		WebWorkerTransport.selfReceive(INBOUND);
 	}
 
+	static void announceWorkerStage(final String stage) {
+		WebWorkerTransport.selfSend(WebWorkerBoot.CHANNEL, WebWorkerBoot.stage(stage));
+	}
+
 	static void announceWorkerReady() {
 		WebWorkerTransport.selfSend(WebWorkerBoot.CHANNEL, WebWorkerBoot.ready());
 	}
 
 	static void announceWorkerFailed(final Throwable error) {
-		System.out.println("[26.3-server] worker boot failed: " + error);
-		for (Throwable cause = error.getCause(); cause != null && cause != cause.getCause(); cause = cause.getCause()) {
-			System.out.println("[26.3-server]   caused by: " + cause);
+		announceWorkerFailed("", error);
+	}
+
+	static void announceWorkerFailed(final String stage, final Throwable error) {
+		String formatted = formatWorkerThrowable(stage, error);
+		System.out.println("[26.3-server] worker boot failed: " + formatted);
+		if (error != null) {
+			for (Throwable cause = error.getCause(); cause != null && cause != cause.getCause(); cause = cause.getCause()) {
+				System.out.println("[26.3-server]   caused by: " + cause);
+			}
 		}
-		WebWorkerTransport.selfSend(WebWorkerBoot.CHANNEL, WebWorkerBoot.failed(String.valueOf(error)));
+		WebWorkerTransport.selfSend(WebWorkerBoot.CHANNEL, WebWorkerBoot.failed(formatted));
+	}
+
+	static String formatWorkerThrowable(final String stage, final Throwable error) {
+		String errText = error == null ? "" : String.valueOf(error);
+		if (stage != null && !stage.isEmpty()) {
+			String prefix = "initializing storage".equals(stage)
+				? "Storage initialization failed"
+				: "Worker initialization failed (" + stage + ")";
+			return WebWorkerBoot.sanitizeDetail(errText.isEmpty() ? prefix : (prefix + ": " + errText));
+		}
+		return WebWorkerBoot.sanitizeDetail(errText.isEmpty() ? "Worker initialization failed" : errText);
 	}
 
 	private static final long PAGE_DRAIN_BUDGET_NANOS = 4_000_000L;

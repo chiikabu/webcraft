@@ -19,6 +19,7 @@ public final class WebWorkerTransport {
 	}
 
 	public static JSObject startServer(final String moduleUrl, final boolean embedded) {
+		clearStartError();
 		if (packagedWorkers()) {
 			return startPackagedServer(baseHref(), pageChunkTransportDebugRequested(),
 				pageGenWorkersRequested(), pageFixedSeed());
@@ -27,6 +28,57 @@ public final class WebWorkerTransport {
 			return spawnWithSharedModule(sharedModuleBootstrap());
 		}
 		return embedded ? spawnWithEmbeddedAssets(embeddedBootstrapFor(moduleUrl)) : spawn(bootstrapFor(moduleUrl));
+	}
+
+	@JSBody(script = "globalThis.__minecraftWorkerStartError = '';")
+	private static native void clearStartError();
+
+	@JSBody(script = "var s = typeof globalThis.__minecraftWorkerStartError === 'string' ? globalThis.__minecraftWorkerStartError : '';"
+		+ "globalThis.__minecraftWorkerStartError = '';"
+		+ "return s;")
+	public static native String consumeStartError();
+
+	private static String workerBootHelpers() {
+		return "var __bootStage = 'initializing worker';\n"
+			+ "var __bootFailed = false;\n"
+			+ "var __bootSend = function(op, text) {\n"
+			+ "  try {\n"
+			+ "    var s = String(text || '').replace(/[\\r\\n\\t]+/g, ' ').replace(/\\s+/g, ' ').trim();\n"
+			+ "    var b;\n"
+			+ "    if (typeof TextEncoder === 'function') {\n"
+			+ "      var enc = new TextEncoder().encode(s);\n"
+			+ "      var n = enc.length > 240 ? 240 : enc.length;\n"
+			+ "      b = new Uint8Array(n + 1); b[0] = op; b.set(enc.subarray(0, n), 1);\n"
+			+ "    } else {\n"
+			+ "      var n2 = s.length > 240 ? 240 : s.length;\n"
+			+ "      b = new Uint8Array(n2 + 1); b[0] = op;\n"
+			+ "      for (var i = 0; i < n2; i++) { var c = s.charCodeAt(i); b[i + 1] = (c >= 32 && c < 127) ? c : 63; }\n"
+			+ "    }\n"
+			+ "    self.postMessage({ch: 'BOOT', dat: b.buffer}, [b.buffer]);\n"
+			+ "  } catch (ignored) {}\n"
+			+ "};\n"
+			+ "var __bootMark = function(stage) {\n"
+			+ "  __bootStage = stage;\n"
+			+ "  __bootSend(6, stage);\n"
+			+ "};\n"
+			+ "var __bootErrText = function(err) {\n"
+			+ "  if (!err) { return 'unknown error'; }\n"
+			+ "  if (typeof err === 'string') { return err; }\n"
+			+ "  var name = err.name ? String(err.name) : '';\n"
+			+ "  var msg = err.message ? String(err.message) : '';\n"
+			+ "  if (name && msg) { return msg.indexOf(name) === 0 ? msg : (name + ': ' + msg); }\n"
+			+ "  return msg || name || String(err);\n"
+			+ "};\n"
+			+ "var __bootFail = function(kind, err) {\n"
+			+ "  if (__bootFailed) { return; }\n"
+			+ "  __bootFailed = true;\n"
+			+ "  var detail = kind + (err ? ': ' + __bootErrText(err) : '');\n"
+			+ "  try { if (typeof console !== 'undefined' && console.error) { console.error('[26.3-server] ' + detail, err); } } catch (ignored) {}\n"
+			+ "  __bootSend(2, detail);\n"
+			+ "};\n"
+			+ "self.onmessageerror = function() {\n"
+			+ "  __bootFail('Message deserialization failed in server worker', null);\n"
+			+ "};\n";
 	}
 
 	@JSBody(params = {"embedded"}, script =
@@ -42,10 +94,13 @@ public final class WebWorkerTransport {
 			+ "self.__minecraftEmbeddedWorker = true;\n"
 			+ "self.__minecraftChunkTransportDebug = " + pageChunkTransportDebugRequested() + ";\n"
 			+ pageFlagsForWorker()
+			+ workerBootHelpers()
+			+ "__bootMark('waiting for boot payload');\n"
 			+ "self.onmessage = function(e) {\n"
 			+ "  var d = e.data;\n"
 			+ "  if (!d || !d.__minecraftWebSharedBoot) return;\n"
 			+ "  self.onmessage = null;\n"
+			+ "  try {\n"
 			+ "  self.__minecraftDeobf = !!d.deobf;\n"
 			+ "  if (d.engineData) { self.__minecraftWorkerEngineData = d.engineData; }\n"
 			+ "  if (d.assets && d.index) { self.__minecraftAssetsIndex = d.index; self.__minecraftAssetsBinRaw = d.assets; if (self.__minecraftGenWorkers !== 0) { self.__minecraftGenAssets = d.assets; self.__minecraftGenIndex = d.index; } }\n"
@@ -79,15 +134,18 @@ public final class WebWorkerTransport {
 			+ "    self.addEventListener('message', onStruct);\n"
 			+ "  }\n"
 			+ "  var loadOpts;\n"
+			+ "  __bootMark('loading worker runtime');\n"
 			+ "  if (d.serverRuntime) {\n"
 			+ "    self.__minecraftServerRuntimeSource = d.serverRuntime;\n"
 			+ "    self.__minecraftGenRuntimeSource = d.genRuntime || null;\n"
-			+ "    (0, eval)(d.serverRuntime);\n"
+			+ "    try { (0, eval)(d.serverRuntime); }\n"
+			+ "    catch (errRt) { __bootFail('Worker script initialization failed', errRt); return; }\n"
 			+ "    loadOpts = { stackDeobfuscator: { enabled: false } };\n"
 			+ "  } else {\n"
 			+ "    var base = new URL('wasm-gc/', self.__minecraftBase).href;\n"
 			+ "    try { importScripts(new URL('minecraft-web-simd-kernels.js', self.__minecraftBase).href); } catch (err) {}\n"
-			+ "    importScripts(base + 'classes263.wasm-runtime.js');\n"
+			+ "    try { importScripts(base + 'classes263.wasm-runtime.js'); }\n"
+			+ "    catch (errImp) { __bootFail('Worker script load failed (classes263.wasm-runtime.js)', errImp); return; }\n"
 			+ "    loadOpts = {\n"
 			+ "      stackDeobfuscator: {\n"
 			+ "        enabled: self.__minecraftDeobf === true,\n"
@@ -97,17 +155,43 @@ public final class WebWorkerTransport {
 			+ "      }\n"
 			+ "    };\n"
 			+ "  }\n"
-			+ "  var fail = function(error) { setTimeout(function() { throw error; }, 0); };\n"
+			+ "  if (!self.TeaVM || !self.TeaVM.wasmGC) { __bootFail('Worker script initialization failed', 'TeaVM WASM-GC runtime did not load'); return; }\n"
 			+ compilePassthroughShim()
 			+ webengNoopHelper()
-			+ "  try {\n"
-			+ "    self.__minecraftServerModule = d.module;\n"
-			+ "    Promise.resolve(self.TeaVM.wasmGC.load(d.module, installNoopWebeng(d.module, loadOpts))).then(function(teavm) {\n"
+			+ "  var modulePromise;\n"
+			+ "  if (d.module) {\n"
+			+ "    modulePromise = Promise.resolve(d.module);\n"
+			+ "  } else if (d.wasmUrl) {\n"
+			+ "    __bootMark('compiling WebAssembly');\n"
+			+ "    var compileFromBytes = function() {\n"
+			+ "      return fetch(d.wasmUrl).then(function(r) {\n"
+			+ "        if (!r.ok) { throw new Error('HTTP ' + r.status); }\n"
+			+ "        return r.arrayBuffer();\n"
+			+ "      }).then(function(buf) { return WebAssembly.compile(buf, {builtins: ['js-string']}); });\n"
+			+ "    };\n"
+			+ "    modulePromise = (typeof WebAssembly.compileStreaming === 'function'\n"
+			+ "      ? WebAssembly.compileStreaming(fetch(d.wasmUrl), {builtins: ['js-string']}).catch(compileFromBytes)\n"
+			+ "      : compileFromBytes()\n"
+			+ "    ).catch(function(err) { __bootFail('WebAssembly compilation failed', err); return null; });\n"
+			+ "  } else {\n"
+			+ "    __bootFail('WebAssembly compilation failed', 'missing WebAssembly module'); return;\n"
+			+ "  }\n"
+			+ "  modulePromise.then(function(mod) {\n"
+			+ "    if (!mod) { return; }\n"
+			+ "    __bootMark('instantiating WebAssembly');\n"
+			+ "    self.__minecraftServerModule = mod;\n"
+			+ "    return Promise.resolve(self.TeaVM.wasmGC.load(mod, installNoopWebeng(mod, loadOpts))).then(function(teavm) {\n"
 			+ "      try { var s = self.__mcWebSimd || self.__twitSimd; var m = self.__teavmMemory || (teavm && teavm.exports && teavm.exports['teavm.memory']); if (s && m) { s.bind(m); } } catch (err2) {}\n"
-			+ "      if (d.genWasm && d.genRuntime) { WebAssembly.compile(d.genWasm, {builtins: ['js-string']}).then(function(gm) { self.__minecraftGenModule = gm; d.genWasm = null; }).catch(fail); }\n"
-			+ "      return teavm.exports.main([]);\n"
-			+ "    }).catch(fail);\n"
-			+ "  } catch (error) { fail(error); }\n"
+			+ "      if (d.genWasm && d.genRuntime) { WebAssembly.compile(d.genWasm, {builtins: ['js-string']}).then(function(gm) { self.__minecraftGenModule = gm; d.genWasm = null; }).catch(function(errG) { __bootFail('WebAssembly compilation failed', errG); }); }\n"
+			+ "      if (!teavm || !teavm.exports || typeof teavm.exports.main !== 'function') { __bootFail('WebAssembly instantiation failed', 'TeaVM WASM-GC module did not export main'); return; }\n"
+			+ "      __bootMark('starting server main');\n"
+			+ "      return Promise.resolve(teavm.exports.main([])).catch(function(errM) { __bootFail('Worker initialization failed', errM); });\n"
+			+ "    }, function(errL) {\n"
+			+ "      var kind = (errL && errL.name === 'CompileError') ? 'WebAssembly compilation failed' : 'WebAssembly instantiation failed';\n"
+			+ "      __bootFail(kind, errL);\n"
+			+ "    });\n"
+			+ "  });\n"
+			+ "  } catch (error) { __bootFail('Worker initialization failed', error); }\n"
 			+ "};\n";
 	}
 
@@ -220,15 +304,43 @@ public final class WebWorkerTransport {
 		+ "var needStructAsync = !readyStruct && structBytes === 0 && typeof globalThis.__minecraftEnsureStructures === 'function';"
 		+ "var blob = new Blob([source], {type: 'text/javascript'});"
 		+ "var url = URL.createObjectURL(blob);"
-		+ "var w; try { w = new Worker(url); } catch(e) { URL.revokeObjectURL(url); throw e; }"
+		+ "var fmtErr = function(err) {"
+		+ "  if (!err) { return 'unknown error'; }"
+		+ "  var n = err.name ? String(err.name) : '', m = err.message ? String(err.message) : '';"
+		+ "  return (n && m) ? (m.indexOf(n) === 0 ? m : (n + ': ' + m)) : (m || n || String(err));"
+		+ "};"
+		+ "var w; try { w = new Worker(url); } catch(e) { URL.revokeObjectURL(url); globalThis.__minecraftWorkerStartError = 'Worker constructor failed (' + fmtErr(e) + ')'; throw e; }"
 		+ "w.__minecraftSourceUrl = url;"
 		+ "var deobf = /[?&]deobf=1(?:[&]|$)/.test(location.search || '');"
-		+ "try { w.postMessage({__minecraftWebSharedBoot: true, module: mod, index: serverIndex, assets: serverAssets,"
+		+ "var bootMsg = {__minecraftWebSharedBoot: true, module: mod, index: serverIndex, assets: serverAssets,"
 		+ "  extraIndex: serverExtraIndex, extraAssets: serverExtraAssets,"
 		+ "  structIndex: readyStruct ? readyStruct.index : null, structAssets: readyStructBin,"
 		+ "  expectStructures: needStructAsync,"
-		+ "  serverRuntime: serverRuntime, engineData: engineData, genRuntime: genRuntime, genWasm: genWasm, deobf: deobf}, transfer); }"
-		+ "catch(e) { w.terminate(); URL.revokeObjectURL(url); throw e; }"
+		+ "  serverRuntime: serverRuntime, engineData: engineData, genRuntime: genRuntime, genWasm: genWasm, deobf: deobf};"
+		+ "try { w.postMessage(bootMsg, transfer); }"
+		+ "catch(e) {"
+		+ "  var isCloneErr = !!(e && (e.name === 'DataCloneError' || /clone/i.test(String(e.message || e))));"
+		+ "  var canUrlFallback = isCloneErr && !serverRuntime && (!serverAssets || !serverAssets.buffer || serverAssets.buffer.byteLength > 0);"
+		+ "  if (canUrlFallback) {"
+		+ "    var fbPath = (globalThis.__minecraftEngineChosen && globalThis.__minecraftEngineParts && typeof globalThis.__minecraftEngineParts.wasm === 'string' && globalThis.__minecraftEngineParts.wasm)"
+		+ "      ? globalThis.__minecraftEngineParts.wasm : 'wasm-gc/classes263.wasm';"
+		+ "    var fbUrl = fbPath;"
+		+ "    try { fbUrl = new URL(fbPath, (globalThis.location && globalThis.location.href) ? globalThis.location.href : undefined).href; } catch (uErr) {}"
+		+ "    try {"
+		+ "      if (typeof console !== 'undefined' && console.warn) { console.warn('[26.3-web] WebAssembly.Module postMessage rejected (' + fmtErr(e) + '); falling back to worker-side WASM compile'); }"
+		+ "      bootMsg.module = null; bootMsg.wasmUrl = fbUrl;"
+		+ "      w.postMessage(bootMsg, transfer);"
+		+ "    } catch (eFb) {"
+		+ "      w.terminate(); URL.revokeObjectURL(url);"
+		+ "      globalThis.__minecraftWorkerStartError = 'Worker message serialization failed (' + fmtErr(eFb) + ')';"
+		+ "      throw eFb;"
+		+ "    }"
+		+ "  } else {"
+		+ "    w.terminate(); URL.revokeObjectURL(url);"
+		+ "    globalThis.__minecraftWorkerStartError = (isCloneErr ? 'Worker message serialization failed (' : 'Worker boot message failed (') + fmtErr(e) + ')';"
+		+ "    throw e;"
+		+ "  }"
+		+ "}"
 		+ "if (readyStruct && typeof globalThis.__minecraftReleaseStructures === 'function') {"
 		+ "  globalThis.__minecraftReleaseStructures();"
 		+ "}"
@@ -331,9 +443,16 @@ public final class WebWorkerTransport {
 		return "self.__minecraftBase = " + quote(baseHref()) + ";\n"
 			+ "self.__minecraftChunkTransportDebug = " + pageChunkTransportDebugRequested() + ";\n"
 			+ pageFlagsForWorker()
+			+ workerBootHelpers()
 			+ "self.__minecraftServerModuleUrl = " + quote(moduleUrl) + ";\n"
-			+ "importScripts(" + quote(moduleUrl) + ");\n"
-			+ invokeMain();
+			+ "__bootMark('loading worker script');\n"
+			+ "try {\n"
+			+ "  importScripts(" + quote(moduleUrl) + ");\n"
+			+ "  __bootMark('starting server main');\n"
+			+ "  Promise.resolve(main([])).catch(function(err) { __bootFail('Worker initialization failed', err); });\n"
+			+ "} catch (error) {\n"
+			+ "  __bootFail(__bootStage === 'loading worker script' ? 'Worker script load failed' : 'Worker initialization failed', error);\n"
+			+ "}\n";
 	}
 
 	public static String embeddedBootstrapFor(final String moduleUrl) {
@@ -341,10 +460,13 @@ public final class WebWorkerTransport {
 			+ "self.__minecraftEmbeddedWorker = true;\n"
 			+ "self.__minecraftChunkTransportDebug = " + pageChunkTransportDebugRequested() + ";\n"
 			+ pageFlagsForWorker()
+			+ workerBootHelpers()
+			+ "__bootMark('waiting for boot payload');\n"
 			+ "self.onmessage = function(e) {\n"
 			+ "  var d = e.data;\n"
 			+ "  if (!d || !d.__minecraftWorkerAssets) return;\n"
 			+ "  self.onmessage = null;\n"
+			+ "  try {\n"
 			+ "  self.__minecraftAssetsIndex = d.index;\n"
 			+ "  self.__minecraftAssetsBinRaw = d.assets;\n"
 			+ "  if (self.__minecraftGenWorkers !== 0) { self.__minecraftGenAssets = d.assets; self.__minecraftGenIndex = d.index; }\n"
@@ -352,20 +474,28 @@ public final class WebWorkerTransport {
 			+ "  self.__minecraftServerRuntimeSource = d.serverRuntime;\n"
 			+ "  self.__minecraftGenRuntimeSource = d.genRuntime || null;\n"
 			+ "  if (d.engineData) { self.__minecraftWorkerEngineData = d.engineData; }\n"
-			+ "  (0, eval)(d.serverRuntime);\n"
-			+ "  if (!self.TeaVM || !self.TeaVM.wasmGC) throw new Error('TeaVM server WASM-GC runtime did not load');\n"
-			+ "  var fail = function(error) { setTimeout(function() { throw error; }, 0); };\n"
+			+ "  __bootMark('loading worker runtime');\n"
+			+ "  try { (0, eval)(d.serverRuntime); }\n"
+			+ "  catch (errRt) { __bootFail('Worker script initialization failed', errRt); return; }\n"
+			+ "  if (!self.TeaVM || !self.TeaVM.wasmGC) { __bootFail('Worker script initialization failed', 'TeaVM server WASM-GC runtime did not load'); return; }\n"
 			+ compilePassthroughShim()
 			+ webengNoopHelper()
-			+ "  try { Promise.resolve(WebAssembly.compile(d.serverWasm, {builtins: ['js-string']}).then(function(module) {\n"
+			+ "  __bootMark('compiling WebAssembly');\n"
+			+ "  Promise.resolve(WebAssembly.compile(d.serverWasm, {builtins: ['js-string']})).then(function(module) {\n"
 			+ "    self.__minecraftServerModule = module;\n"
 			+ "    d.serverWasm = null;\n"
-			+ "    return self.TeaVM.wasmGC.load(module, installNoopWebeng(module, {stackDeobfuscator: {enabled: false}}));\n"
-			+ "  }).then(function(teavm) {\n"
-			+ "    if (typeof teavm.exports.main !== 'function') throw new Error('TeaVM server WASM-GC module did not export main');\n"
-			+ "    if (d.genWasm && d.genRuntime) { WebAssembly.compile(d.genWasm, {builtins: ['js-string']}).then(function(m) { self.__minecraftGenModule = m; d.genWasm = null; }).catch(fail); }\n"
-			+ "    return teavm.exports.main([]);\n"
-			+ "  })).catch(fail); } catch (error) { fail(error); }\n"
+			+ "    __bootMark('instantiating WebAssembly');\n"
+			+ "    return Promise.resolve(self.TeaVM.wasmGC.load(module, installNoopWebeng(module, {stackDeobfuscator: {enabled: false}}))).then(function(teavm) {\n"
+			+ "      if (!teavm || !teavm.exports || typeof teavm.exports.main !== 'function') { __bootFail('WebAssembly instantiation failed', 'TeaVM server WASM-GC module did not export main'); return; }\n"
+			+ "      if (d.genWasm && d.genRuntime) { WebAssembly.compile(d.genWasm, {builtins: ['js-string']}).then(function(m) { self.__minecraftGenModule = m; d.genWasm = null; }).catch(function(errG) { __bootFail('WebAssembly compilation failed', errG); }); }\n"
+			+ "      __bootMark('starting server main');\n"
+			+ "      return Promise.resolve(teavm.exports.main([])).catch(function(errM) { __bootFail('Worker initialization failed', errM); });\n"
+			+ "    }, function(errL) {\n"
+			+ "      var kind = (errL && errL.name === 'CompileError') ? 'WebAssembly compilation failed' : 'WebAssembly instantiation failed';\n"
+			+ "      __bootFail(kind, errL);\n"
+			+ "    });\n"
+			+ "  }, function(errC) { __bootFail('WebAssembly compilation failed', errC); });\n"
+			+ "  } catch (error) { __bootFail('Worker initialization failed', error); }\n"
 			+ "};\n";
 	}
 
@@ -485,12 +615,7 @@ public final class WebWorkerTransport {
 		+ "try { var m = /[?&]seed=(-?\\d+)/.exec(location.search); return m ? m[1] : ''; } catch (e) { return ''; }")
 	public static native String pageFixedSeed();
 
-	private static String invokeMain() {
-		return "  var fail = function(error) { setTimeout(function() { throw error; }, 0); };\n"
-			+ "  try { Promise.resolve(main([])).catch(fail); } catch (error) { fail(error); }\n";
-	}
-
-	@JSBody(script = "return new URL('.', location.href).href;")
+	@JSBody(script = "var b = (typeof document !== 'undefined' && document && document.baseURI) ? document.baseURI : location.href; return new URL('.', b).href;")
 	private static native String baseHref();
 
 	@JSBody(script = "return /(?:^|[?&])chunknetdebug(?:[=&]|$)/.test(location.search || '');")
@@ -513,7 +638,13 @@ public final class WebWorkerTransport {
 	@JSBody(params = {"source"}, script =
 		"var blob = new Blob([source], {type: 'text/javascript'});"
 		+ "var url = URL.createObjectURL(blob);"
-		+ "var w; try { w = new Worker(url); } catch(e) { URL.revokeObjectURL(url); throw e; }"
+		+ "var w; try { w = new Worker(url); } catch(e) {"
+		+ "  URL.revokeObjectURL(url);"
+		+ "  var n = e && e.name ? String(e.name) : '', m = e && e.message ? String(e.message) : '';"
+		+ "  var txt = (n && m) ? (m.indexOf(n) === 0 ? m : (n + ': ' + m)) : (m || n || String(e));"
+		+ "  globalThis.__minecraftWorkerStartError = 'Worker constructor failed (' + txt + ')';"
+		+ "  throw e;"
+		+ "}"
 		+ "w.__minecraftSourceUrl = url;"
 		+ "return w;")
 	public static native JSObject spawn(String source);
@@ -529,6 +660,7 @@ public final class WebWorkerTransport {
 		+ "if (!raw || !raw.buffer || typeof raw.byteOffset !== 'number'"
 		+ "    || typeof raw.byteLength !== 'number' || typeof index === 'undefined'"
 		+ "    || typeof serverRuntime !== 'string' || !serverWasm || !serverWasm.buffer) {"
+		+ "  globalThis.__minecraftWorkerStartError = 'Worker initialization failed (embedded worker assets are not ready)';"
 		+ "  throw new Error('embedded worker assets are not ready');"
 		+ "}"
 		+ "var genRuntime = globalThis.__minecraftWorkerGenRuntime, genWasm = globalThis.__minecraftWorkerGenWasm;"
@@ -611,13 +743,23 @@ public final class WebWorkerTransport {
 		+ "}"
 		+ "var blob = new Blob([source], {type: 'text/javascript'});"
 		+ "var url = URL.createObjectURL(blob);"
-		+ "var w; try { w = new Worker(url); } catch(e) { URL.revokeObjectURL(url); throw e; }"
+		+ "var fmtErr = function(err) {"
+		+ "  if (!err) { return 'unknown error'; }"
+		+ "  var n = err.name ? String(err.name) : '', m = err.message ? String(err.message) : '';"
+		+ "  return (n && m) ? (m.indexOf(n) === 0 ? m : (n + ': ' + m)) : (m || n || String(err));"
+		+ "};"
+		+ "var w; try { w = new Worker(url); } catch(e) { URL.revokeObjectURL(url); globalThis.__minecraftWorkerStartError = 'Worker constructor failed (' + fmtErr(e) + ')'; throw e; }"
 		+ "w.__minecraftSourceUrl = url;"
 		+ "try { w.postMessage({__minecraftWorkerAssets: true, index: serverIndex, assets: serverAssets,"
 		+ "  extraIndex: serverExtraIndex, extraAssets: serverExtraAssets,"
 		+ "  serverRuntime: serverRuntime, engineData: engineData, serverWasm: serverWasm,"
 		+ "  genRuntime: genRuntime || null, genWasm: genWasm || null}, transfer);"
-		+ "} catch(e) { w.terminate(); URL.revokeObjectURL(url); throw e; }"
+		+ "} catch(e) {"
+		+ "  w.terminate(); URL.revokeObjectURL(url);"
+		+ "  var isClone = !!(e && (e.name === 'DataCloneError' || /clone/i.test(String(e.message || e))));"
+		+ "  globalThis.__minecraftWorkerStartError = (isClone ? 'Worker message serialization failed (' : 'Worker boot message failed (') + fmtErr(e) + ')';"
+		+ "  throw e;"
+		+ "}"
 		+ "globalThis.__minecraftWorkerGenRuntime = undefined;"
 		+ "globalThis.__minecraftWorkerGenWasm = undefined;"
 		+ "globalThis.__minecraftWorkerAssetsRaw = undefined;"
@@ -808,18 +950,50 @@ public final class WebWorkerTransport {
 		+ "if (worker.__minecraftSourceUrl) { URL.revokeObjectURL(worker.__minecraftSourceUrl); delete worker.__minecraftSourceUrl; }")
 	public static native void terminate(JSObject worker);
 
-	public static void onError(final JSObject worker, final Runnable onError) {
-		attachError(worker, onError::run);
+	public static void onError(final JSObject worker, final java.util.function.BiConsumer<String, String> onError) {
+		attachError(worker, onError::accept);
 	}
 
 	@JSBody(params = {"worker", "handler"}, script =
-		"worker.onerror = function(e) { if (e && e.preventDefault) { e.preventDefault(); } handler(); };"
-		+ "worker.onmessageerror = function() { handler(); };")
+		"worker.onerror = function(e) {"
+		+ "  if (e && e.preventDefault) { e.preventDefault(); }"
+		+ "  var msg = (e && typeof e.message === 'string') ? e.message.trim() : '';"
+		+ "  if (!msg && e && e.error) {"
+		+ "    var en = e.error.name ? String(e.error.name) : '';"
+		+ "    var em = e.error.message ? String(e.error.message) : '';"
+		+ "    msg = (en && em) ? (em.indexOf(en) === 0 ? em : (en + ': ' + em)) : (em || en || String(e.error));"
+		+ "  }"
+		+ "  var file = (e && typeof e.filename === 'string') ? e.filename : '';"
+		+ "  if (file) {"
+		+ "    var q = file.indexOf('?'); if (q >= 0) { file = file.slice(0, q); }"
+		+ "    var h = file.indexOf('#'); if (h >= 0) { file = file.slice(0, h); }"
+		+ "    if (file.indexOf('blob:') === 0) { file = 'worker-blob'; }"
+		+ "    else { var slash = file.lastIndexOf('/'); if (slash >= 0) { file = file.slice(slash + 1); } }"
+		+ "  }"
+		+ "  var line = (e && typeof e.lineno === 'number' && e.lineno > 0) ? (e.lineno | 0) : 0;"
+		+ "  var loc = file ? (line > 0 ? file + ':' + line : file) : (line > 0 ? 'line ' + line : '');"
+		+ "  var detail = 'Worker script error';"
+		+ "  if (msg && msg !== 'Script error.' && msg !== 'Script error') {"
+		+ "    detail += ': ' + msg;"
+		+ "    if (loc) { detail += ' (' + loc + ')'; }"
+		+ "  } else if (loc) {"
+		+ "    detail += ' (' + loc + ')';"
+		+ "  } else if (msg) {"
+		+ "    detail += ': ' + msg;"
+		+ "  }"
+		+ "  try { if (typeof console !== 'undefined' && console.error) { console.error('[26.3-web] server worker error:', detail, e && e.error ? e.error : e); } } catch (ignored) {}"
+		+ "  handler('onerror', detail);"
+		+ "};"
+		+ "worker.onmessageerror = function(e) {"
+		+ "  var detail = 'Worker message deserialization failed';"
+		+ "  try { if (typeof console !== 'undefined' && console.error) { console.error('[26.3-web] server worker messageerror:', e); } } catch (ignored) {}"
+		+ "  handler('onmessageerror', detail);"
+		+ "};")
 	private static native void attachError(JSObject worker, ErrorHandler handler);
 
 	@JSFunctor
 	private interface ErrorHandler extends JSObject {
-		void run();
+		void run(String kind, String detail);
 	}
 
 	public static void selfSend(final String channel, final byte[] data) {
@@ -843,6 +1017,15 @@ public final class WebWorkerTransport {
 		+ "  var d = e.data;"
 		+ "  if (!d || !d.ch) { return; }"
 		+ "  handler(d.ch, d.dat);"
+		+ "};"
+		+ "self.onmessageerror = function(e) {"
+		+ "  try { if (typeof console !== 'undefined' && console.error) { console.error('[26.3-server] worker messageerror:', e); } } catch (ignored) {}"
+		+ "  try {"
+		+ "    var msg = 'Message deserialization failed in server worker';"
+		+ "    var b = new Uint8Array(msg.length + 1); b[0] = 2;"
+		+ "    for (var i = 0; i < msg.length; i++) { b[i + 1] = msg.charCodeAt(i); }"
+		+ "    self.postMessage({ch: 'BOOT', dat: b.buffer}, [b.buffer]);"
+		+ "  } catch (ignored2) {}"
 		+ "};")
 	private static native void selfAttach(Handler handler);
 

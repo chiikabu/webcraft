@@ -29,8 +29,14 @@ public final class WebServerMain {
 	private static final long GEN_CREDIT_MAX_NANOS = 50L * 1_000_000L;
 	private static final long GEN_CREDIT_MIN_NANOS = -500L * 1_000_000L;
 	private static final Callback LOOP = WebServerMain::loop;
+	private static String bootStage = "starting server main";
 
 	private WebServerMain() {
+	}
+
+	private static void markStage(final String stage) {
+		bootStage = stage;
+		WebWorkerNet.announceWorkerStage(stage);
 	}
 
 	public static void main(final String[] args) {
@@ -52,11 +58,12 @@ public final class WebServerMain {
 		try {
 			boot();
 		} catch (Throwable e) {
-			WebWorkerNet.announceWorkerFailed(e);
+			WebWorkerNet.announceWorkerFailed(bootStage, e);
 		}
 	}
 
 	private static void boot() {
+		markStage("bootstrapping registries");
 		System.setProperty(Credits.open(16150, 30252, 50378, 23864, 65121, 56953, 20163, 9233, 4513, 32803, 63638, 55468, 13928, 63354, 22928, 47281, 34039, 2192, 25633, 23918, 62245, 16541), "true");
 		System.setProperty("java.awt.headless", "true");
 		System.setProperty("web263.playerSpawnRadius", "1");
@@ -78,7 +85,9 @@ public final class WebServerMain {
 		MinecraftServer.maxPrepareLevelsSteps = 200;
 		MinecraftServer.worldScreenshotsSupported = false;
 
+		bootStage = "initializing storage";
 		WebSaves.prefetchRestore();
+		bootStage = "bootstrapping registries";
 		// Mod initializers can read vanilla data during bootstrap.
 		WebPackResources.preload();
 		long t = System.currentTimeMillis();
@@ -88,11 +97,13 @@ public final class WebServerMain {
 		WebSimdKernels.install();
 		WebWorkerServer.installBenchHooks();
 
+		markStage("initializing storage");
 		WebSaves.restore(WebServerMain::ready);
 	}
 
 	private static void ready() {
 		try {
+			markStage("starting server channels");
 			WebWorkerNet.startWorker();
 			loop();
 			WebWorkerNet.announceWorkerReady();
@@ -101,7 +112,7 @@ public final class WebServerMain {
 			WebWorkerServer.scheduleFallbackPrewarm(4000);
 			wake();
 		} catch (Throwable e) {
-			WebWorkerNet.announceWorkerFailed(e);
+			WebWorkerNet.announceWorkerFailed(bootStage, e);
 		}
 	}
 

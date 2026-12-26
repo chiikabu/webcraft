@@ -204,16 +204,28 @@ public final class WebSaves {
 				System.out.println("[26.3-web] could not restore " + key + ": " + e);
 			}
 		}, ok -> {
-			enabled = ok;
-			if (ok) {
-				System.out.println("[26.3-web] restored " + files[0] + " persisted entries in "
-					+ (System.currentTimeMillis() - start) + "ms");
-				takeSnapshot();
-			} else {
-				System.out.println("[26.3-web] IndexedDB unavailable; worlds will not survive a reload");
+			try {
+				enabled = ok;
+				if (ok) {
+					System.out.println("[26.3-web] restored " + files[0] + " persisted entries in "
+						+ (System.currentTimeMillis() - start) + "ms");
+					takeSnapshot();
+				} else {
+					System.out.println("[26.3-web] IndexedDB unavailable; worlds will not survive a reload");
+				}
+				installFsTracker();
+				restoreState = 2;
+			} catch (Throwable e) {
+				enabled = false;
+				restoreState = 2;
+				System.out.println("[26.3-web] storage initialization failed: " + e);
+				if (WebWorkerTransport.inWorker()) {
+					booted[0] = true;
+					pendingRestoreNext = null;
+					WebWorkerNet.announceWorkerFailed("initializing storage", e);
+					return;
+				}
 			}
-			installFsTracker();
-			restoreState = 2;
 			if (!booted[0]) {
 				booted[0] = true;
 				Runnable cont = pendingRestoreNext;
@@ -1373,11 +1385,11 @@ public final class WebSaves {
 		+ "  var open = function(retry) {"
 		+ "  if (settled) { return; }"
 		+ "  try { rq = retry ? globalThis.indexedDB.open(name) : globalThis.indexedDB.open(name, schema); }"
-		+ "  catch (err) { fail(); return; }"
+		+ "  catch (err) { if (typeof console !== 'undefined' && console.warn) { console.warn('[26.3-web] IndexedDB open threw:', err); } fail(); return; }"
 		+ "  rq.onerror = function() {"
-		+ "    if (!retry && rq.error && rq.error.name === 'VersionError') { open(true); } else { fail(); }"
+		+ "    if (!retry && rq.error && rq.error.name === 'VersionError') { open(true); } else { if (typeof console !== 'undefined' && console.warn) { console.warn('[26.3-web] IndexedDB open failed:', rq.error && rq.error.name, rq.error && rq.error.message); } fail(); }"
 		+ "  };"
-		+ "  rq.onblocked = fail;"
+		+ "  rq.onblocked = function() { if (typeof console !== 'undefined' && console.warn) { console.warn('[26.3-web] IndexedDB open blocked'); } fail(); };"
 		+ "  rq.onupgradeneeded = function() {"
 		+ "    if (retry) { rq.transaction.abort(); return; }"
 		+ "    var db = rq.result;"
