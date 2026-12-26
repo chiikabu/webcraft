@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.82",
+  "version": "26.3.3-beta.83",
   "minecraftVersion": "26.3",
   "releaseDate": "2026-12-26",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
@@ -10,6 +10,15 @@
   "otaManifestUrl": "https://chiikabu.moe/dl/ota/manifest.json",
   "githubUrl": "https://github.com/chiikabu/webcraft",
   "releases": [
+    {
+      "version": "26.3.3-beta.83",
+      "date": "2026-12-26",
+      "changes": [
+        "Reduced chunk-loading stutter on low-end devices by pacing packet drains, client lighting, tick catch-up, and mesh uploads.",
+        "Added 3D biome trees to distant LOD terrain and stopped tree crown sides from turning grey.",
+        "Restored low-latency hardware custom cursors with trimmed sprite bounds and flicker-free edge handoff."
+      ]
+    },
     {
       "version": "26.3.3-beta.82",
       "date": "2026-12-26",
