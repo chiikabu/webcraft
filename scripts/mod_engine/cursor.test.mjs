@@ -819,19 +819,23 @@ test("standalone engine mods without fabric-resource-loader expose their assets 
     assert.equal(rt.invokeInterface(capturedPacks, "java/util/List", "size", "()I", []), 2);
 });
 
-test("custom cursors switch to a pointer-events:none overlay near viewport edges so Chromium never reverts to the OS arrow", () => {
-    const {env, canvas, events, timers, call, invoke, mouse, from, color, free, set, css} = runtime();
+test("custom cursors render on a single DOM overlay plane across interior, edges, and body/html without duplicating the OS cursor", () => {
+    const {ctx, env, canvas, events, timers, call, invoke, mouse, from, color, free, set, css} = runtime();
     const docEvents = new EventTarget();
     const docElEvents = new EventTarget();
     const bodyChildren = [];
+    const overlayCanvas = {style: {}, isConnected: true};
+    ctx.overlayCanvas = overlayCanvas;
     env.visualViewport = {width: 800, height: 600, offsetLeft: 0, offsetTop: 0, addEventListener() {}};
     env.document = {
-        getElementById: id => id === "game_frame" ? canvas : null,
+        getElementById: id => id === "game_frame" ? canvas : (bodyChildren.find(n => n.id === id) || null),
         documentElement: {
             clientWidth: 800, clientHeight: 600,
+            style: {cursor: ""},
             addEventListener: docElEvents.addEventListener.bind(docElEvents)
         },
         body: {
+            style: {cursor: ""},
             appendChild(node) { node.isConnected = true; bodyChildren.push(node); return node; }
         },
         createElement(tag) {
@@ -843,14 +847,16 @@ test("custom cursors switch to a pointer-events:none overlay near viewport edges
         addEventListener: docEvents.addEventListener.bind(docEvents),
         pointerLockElement: null
     };
-    const move = (x, y, target = canvas, pointerType = "mouse") => {
-        const ev = new Event("pointermove");
+    const move = (x, y, target = canvas, pointerType = "mouse", type = "pointermove") => {
+        const ev = new Event(type);
         Object.defineProperty(ev, "target", {value: target});
         ev.clientX = x;
         ev.clientY = y;
-        ev.pointerType = pointerType;
+        if (pointerType != null) ev.pointerType = pointerType;
         events.dispatchEvent(ev);
     };
+    const bodyCss = () => env.document.body.style.cursor;
+    const htmlCss = () => env.document.documentElement.style.cursor;
 
     const s1 = from(32, 32, rgba, new Uint8Array(32 * 32 * 4).fill(200), 32 * 4);
     const id1 = color(s1, 4, 2);
@@ -859,17 +865,20 @@ test("custom cursors switch to a pointer-events:none overlay near viewport edges
     const id2 = color(s2, 10, 0);
     free(s2);
     set(id1);
-    const css1 = css();
-    assert.match(css1, /^url\("data:image\/png;base64,/);
-
-    // Safe interior keeps the native hardware CSS cursor and does not create the overlay yet.
-    move(400, 300);
-    assert.equal(css(), css1);
-    assert.equal(bodyChildren.length, 0);
-
-    // Moving into the bottom strip (y=580 -> bottom=580-2+32=610 > 598) activates the overlay + cursor:none.
-    move(400, 580);
+    // Single-plane mode hides the native cursor on game canvases immediately so entering the
+    // canvas never flashes a dual-plane OS url() cursor before pointermove runs.
     assert.equal(css(), "none");
+    assert.equal(overlayCanvas.style.cursor, "none");
+    assert.equal(bodyCss(), "");
+    assert.equal(htmlCss(), "");
+
+    // Interior, bottom edge, right/top/left edges all use the exact same single DOM overlay
+    // plane with cursor:none on canvas, overlay, body, and documentElement (zero plane switch).
+    move(400, 300);
+    assert.equal(css(), "none");
+    assert.equal(overlayCanvas.style.cursor, "none");
+    assert.equal(bodyCss(), "none");
+    assert.equal(htmlCss(), "none");
     assert.equal(bodyChildren.length, 1);
     const img = bodyChildren[0];
     assert.equal(img.id, "eagler-edge-cursor");
@@ -877,71 +886,163 @@ test("custom cursors switch to a pointer-events:none overlay near viewport edges
     assert.equal(img.style.display, "block");
     assert.equal(img.style.width, "32px");
     assert.equal(img.style.height, "32px");
-    assert.equal(img.style.transform, "translate3d(396px,578px,0)");
+    assert.equal(img.style.transform, "translate3d(396px,298px,0)");
     assert.match(img.src, /^data:image\/png;base64,/);
 
-    // Moving right/top/left edges also keep the overlay active.
-    move(780, 300);
-    assert.equal(css(), "none");
-    assert.equal(img.style.display, "block");
-    move(400, 1);
-    assert.equal(css(), "none");
-    assert.equal(img.style.display, "block");
-    move(2, 300);
-    assert.equal(css(), "none");
-    assert.equal(img.style.display, "block");
+    // Sweeping into and across the bottom edge threshold never changes canvas/body/html cursor.
+    for (const [x, y] of [[400, 560], [400, 570], [400, 580], [400, 599], [400, 565], [400, 598]]) {
+        move(x, y);
+        assert.equal(css(), "none");
+        assert.equal(bodyCss(), "none");
+        assert.equal(htmlCss(), "none");
+        assert.equal(img.style.display, "block");
+        assert.equal(img.style.transform, `translate3d(${x - 4}px,${y - 2}px,0)`);
+    }
+    assert.equal(bodyChildren.length, 1);
 
-    // Moving back to the interior restores the native CSS cursor and hides the overlay.
-    move(400, 300);
-    assert.equal(css(), css1);
-    assert.equal(img.style.display, "none");
+    // Hovering document.body or document.documentElement (e.g., fractional DPR sub-pixel strip at
+    // the bottom of the screen) MUST keep body & html at cursor:none so the OS arrow never duplicates.
+    move(400, 599, env.document.body);
+    assert.equal(img.style.display, "block");
+    assert.equal(css(), "none");
+    assert.equal(bodyCss(), "none");
+    assert.equal(htmlCss(), "none");
+    move(400, 599, env.document.documentElement);
+    assert.equal(img.style.display, "block");
+    assert.equal(css(), "none");
+    assert.equal(bodyCss(), "none");
+    assert.equal(htmlCss(), "none");
 
-    // Switching custom cursors while already at the bottom edge updates src, size, and hotspot immediately.
+    // Fractional visualViewport bottom edge (e.g. 1366x623.2 at DPR 1.25) with rounded clientY=623.5
+    // stays active instead of flickering off at the bottom pixel.
+    env.visualViewport.height = 599.6;
+    move(400, 600, canvas);
+    assert.equal(img.style.display, "block");
+    assert.equal(bodyCss(), "none");
+    env.visualViewport.height = 600;
+
+    // Right, top, and left edges also stay on the same single overlay plane.
+    for (const [x, y] of [[780, 300], [400, 1], [2, 300], [400, 300]]) {
+        move(x, y);
+        assert.equal(css(), "none");
+        assert.equal(bodyCss(), "none");
+        assert.equal(htmlCss(), "none");
+        assert.equal(img.style.display, "block");
+    }
+
+    // Switching custom cursors while at the bottom edge updates src, size, and hotspot immediately.
     move(400, 585);
     assert.equal(img.style.display, "block");
     const src1 = img.src;
     set(id2);
     assert.equal(css(), "none");
+    assert.equal(bodyCss(), "none");
+    assert.equal(htmlCss(), "none");
     assert.equal(img.style.display, "block");
     assert.notEqual(img.src, src1);
     assert.equal(img.style.width, "48px");
     assert.equal(img.style.height, "48px");
     assert.equal(img.style.transform, "translate3d(390px,585px,0)");
 
-    // Hovering a non-game DOM element, leaving viewport, touch input, dragging outside bounds,
-    // pointer lock, hideCursor, and system cursor all hide the overlay cleanly.
+    // Hovering a non-game DOM element (or pointerout onto one) hides the overlay and restores
+    // body/documentElement cursor cleanly so native UI controls keep their cursor.
     const uiButton = {tagName: "BUTTON"};
+    const outToButton = new Event("pointerout");
+    outToButton.relatedTarget = uiButton;
+    docEvents.dispatchEvent(outToButton);
+    assert.equal(img.style.display, "none");
+    assert.equal(bodyCss(), "");
+    assert.equal(htmlCss(), "");
+    assert.equal(css(), "none");
+
+    // Re-entering canvas via pointerover immediately shows the overlay with zero OS cursor flash.
+    move(400, 585, canvas, "mouse", "pointerover");
+    assert.equal(img.style.display, "block");
+    assert.equal(bodyCss(), "none");
+    assert.equal(htmlCss(), "none");
+    assert.equal(css(), "none");
+
+    // Moving onto uiButton via pointermove also hides overlay and restores body/html.
     move(400, 585, uiButton);
     assert.equal(img.style.display, "none");
-    assert.match(css(), /^url\(/);
+    assert.equal(bodyCss(), "");
+    assert.equal(htmlCss(), "");
     move(400, 585, canvas);
     assert.equal(img.style.display, "block");
+
+    // Dragging outside viewport bounds, leaving viewport, blur, visibilitychange, touch input
+    // (including synthetic follow-up mousemove), pointer lock, and HideCursor all hide cleanly
+    // and restore body/html cursor.
     move(400, 605, canvas);
     assert.equal(img.style.display, "none");
+    assert.equal(bodyCss(), "");
+    assert.equal(htmlCss(), "");
     move(400, 585, canvas);
     assert.equal(img.style.display, "block");
+
     docElEvents.dispatchEvent(new Event("mouseleave"));
     assert.equal(img.style.display, "none");
+    assert.equal(bodyCss(), "");
+    assert.equal(htmlCss(), "");
     move(400, 585, canvas);
     assert.equal(img.style.display, "block");
+
+    events.dispatchEvent(new Event("blur"));
+    assert.equal(img.style.display, "none");
+    assert.equal(bodyCss(), "");
+    assert.equal(htmlCss(), "");
+    move(400, 585, canvas);
+    assert.equal(img.style.display, "block");
+
+    docEvents.dispatchEvent(new Event("visibilitychange"));
+    assert.equal(img.style.display, "none");
+    assert.equal(bodyCss(), "");
+    assert.equal(htmlCss(), "");
+    move(400, 585, canvas);
+    assert.equal(img.style.display, "block");
+
     move(400, 585, canvas, "touch");
     assert.equal(img.style.display, "none");
+    assert.equal(bodyCss(), "");
+    assert.equal(htmlCss(), "");
+    // Synthetic compatibility mousemove right after touch must not resurrect the overlay.
+    move(401, 585, canvas, null, "mousemove");
+    assert.equal(img.style.display, "none");
+    // Real mouse pointermove restores the overlay immediately.
     move(400, 585, canvas, "mouse");
     assert.equal(img.style.display, "block");
+
     env.document.pointerLockElement = canvas;
     docEvents.dispatchEvent(new Event("pointerlockchange"));
     assert.equal(img.style.display, "none");
+    assert.equal(bodyCss(), "");
+    assert.equal(htmlCss(), "");
     env.document.pointerLockElement = null;
     docEvents.dispatchEvent(new Event("pointerlockchange"));
     assert.equal(img.style.display, "block");
+    assert.equal(bodyCss(), "none");
+    assert.equal(htmlCss(), "none");
+
     mouse("HideCursor", "()Z");
     assert.equal(img.style.display, "none");
     assert.equal(css(), "none");
+    assert.equal(bodyCss(), "");
+    assert.equal(htmlCss(), "");
     mouse("ShowCursor", "()Z");
     assert.equal(img.style.display, "block");
     assert.equal(css(), "none");
+    assert.equal(bodyCss(), "none");
+    assert.equal(htmlCss(), "none");
 
-    // Animated cursors keep ticking and swap overlay frames while near the edge.
+    // Switching to a native system cursor hides the overlay and restores system CSS + body/html.
+    set(12n);
+    assert.equal(img.style.display, "none");
+    assert.equal(css(), "pointer");
+    assert.equal(overlayCanvas.style.cursor, "pointer");
+    assert.equal(bodyCss(), "");
+    assert.equal(htmlCss(), "");
+
+    // Animated cursors keep ticking and swap overlay frames on the single plane.
     const buf = call(info, "malloc", "(I)" + frames, 2);
     const animSurfaces = [];
     for (const i of [0, 1]) {
@@ -956,6 +1057,8 @@ test("custom cursors switch to a pointer-events:none overlay near viewport edges
     invoke(buf, "free", "()V");
     set(animId);
     assert.equal(css(), "none");
+    assert.equal(bodyCss(), "none");
+    assert.equal(htmlCss(), "none");
     assert.equal(img.style.display, "block");
     const animSrc0 = img.src;
     assert.equal(timers.size, 1);
@@ -964,11 +1067,16 @@ test("custom cursors switch to a pointer-events:none overlay near viewport edges
     tickTimer.fn();
     assert.notEqual(img.src, animSrc0);
     assert.equal(css(), "none");
+    assert.equal(bodyCss(), "none");
+    assert.equal(htmlCss(), "none");
 
-    // Destroying the active custom cursor hides the overlay and restores the default cursor.
+    // Destroying the active custom cursor hides the overlay and restores default cursor everywhere.
     mouse("DestroyCursor", "(J)V", animId);
     assert.equal(img.style.display, "none");
     assert.equal(css(), "default");
+    assert.equal(overlayCanvas.style.cursor, "default");
+    assert.equal(bodyCss(), "");
+    assert.equal(htmlCss(), "");
     mouse("DestroyCursor", "(J)V", id1);
     mouse("DestroyCursor", "(J)V", id2);
 });
