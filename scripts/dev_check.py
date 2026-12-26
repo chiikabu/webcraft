@@ -42,7 +42,7 @@ settings_trial shader_pacing shaping shared_save signals slabs smithing spawn_co
 starter station_activity station_evidence station_heat station_hotbar station_service
 stations statue stonecutting storage storage_evidence superflat surface_frame
 template_evidence terminal throwable_trace translation_scan translator_data
-translator_text travel uses vein virtual_paths workbench worker_boot worker_entry
+translator_text travel unsupported_mods uses vein virtual_paths workbench worker_boot worker_entry
 worker_threads workshop world_evidence worldedit
 """.split()
 

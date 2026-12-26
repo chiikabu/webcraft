@@ -83,8 +83,8 @@ class ModInvariants(unittest.TestCase):
         mods = normalized(array(self.engine["ENGINE_IMPOSSIBLE_MODS"]))
         self.assertEqual(mods, normalized(self.slugs.items()))
         supported = {"distanthorizons", "bobby", "vivecraft", "continuity", "particlerain",
-                     "entitymodelfeatures", "entitytexturefeatures", "simplevoicechat",
-                     "plasmovoice", "replaymod", "flashback"}
+                     "entitymodelfeatures", "entitytexturefeatures", "replaymod", "flashback",
+                     "createfly", "lithium", "ferritecore", "entityculling", "immediatelyfast", "c2me"}
         self.assertFalse(supported & {slug.replace("-", "") for slug in mods})
 
     def test_modrinth_project_ids(self):
@@ -101,6 +101,10 @@ class ModInvariants(unittest.TestCase):
             "reflex": "reflex-antilag", "bsvsb": "better-sodium-video-settings-button",
             "iris_search": "irissearch", "c2me-opts-accel-opencl": "c2me-ocl",
             "resolutionscaler": "ggtu", "glfw_x11_fix": "glfw-x11-fix",
+            "voicechat": "simple-voice-chat", "plasmovoice": "plasmo-voice",
+            "essential-mod": "essential", "essential-container": "essential", "essential-loader": "essential",
+            "sable-rapier": "sable", "valkyrienskies": "valkyrien-skies",
+            "e4mc-minecraft": "e4mc", "craft-presence": "craftpresence", "simplerpc": "simple-discord-rpc",
         }
         for alias, slug in aliases.items():
             self.assertEqual(self.slugs[alias], self.slugs[slug], alias)

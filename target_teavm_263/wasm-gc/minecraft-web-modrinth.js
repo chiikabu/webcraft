@@ -3549,8 +3549,30 @@
 		"physicsmod": "Physics Mod requires native desktop C++ physics binaries (JNI) that cannot run in a browser",
 		"physics-mod": "Physics Mod requires native desktop C++ physics binaries (JNI) that cannot run in a browser",
 		"axiom": "Axiom requires native desktop C++ ImGui binaries (JNI) that cannot run in a browser",
-		"nochatreports": "No Chat Reports hooks Mojang's online chat-signing service (MinecraftServicesUserApiService), which is not present in Webcraft's browser runtime",
-		"no-chat-reports": "No Chat Reports hooks Mojang's online chat-signing service (MinecraftServicesUserApiService), which is not present in Webcraft's browser runtime"
+		"nochatreports": "No Chat Reports hooks Mojang's desktop chat-signing service, which Webcraft's browser runtime does not use",
+		"no-chat-reports": "No Chat Reports hooks Mojang's desktop chat-signing service, which Webcraft's browser runtime does not use",
+		"simple-voice-chat": "Simple Voice Chat needs raw UDP networking and desktop audio libraries that browsers block",
+		"voicechat": "Simple Voice Chat needs raw UDP networking and desktop audio libraries that browsers block",
+		"plasmo-voice": "Plasmo Voice needs raw UDP networking and desktop audio libraries that browsers block",
+		"plasmovoice": "Plasmo Voice needs raw UDP networking and desktop audio libraries that browsers block",
+		"essential": "Essential downloads a PC-only app inside Minecraft and needs direct P2P networking that browsers block",
+		"essential-mod": "Essential downloads a PC-only app inside Minecraft and needs direct P2P networking that browsers block",
+		"essential-container": "Essential downloads a PC-only app inside Minecraft and needs direct P2P networking that browsers block",
+		"essential-loader": "Essential downloads a PC-only app inside Minecraft and needs direct P2P networking that browsers block",
+		"sable": "Sable runs its physics engine in native desktop Rust binaries (sable_rapier) that browsers block",
+		"sable-rapier": "Sable runs its physics engine in native desktop Rust binaries (sable_rapier) that browsers block",
+		"auto-sable-physics": "Auto Sable Physics requires Sable's native desktop Rust physics binaries that browsers block",
+		"create-aeronautics": "Create Aeronautics requires native desktop physics binaries (Sable) that browsers block",
+		"valkyrien-skies": "Valkyrien Skies runs physics in native desktop binaries (Krunch) that browsers cannot load",
+		"valkyrienskies": "Valkyrien Skies runs physics in native desktop binaries (Krunch) that browsers cannot load",
+		"e4mc": "e4mc needs desktop QUIC/UDP networking that browsers block; use Webcraft's built-in multiplayer hosting instead",
+		"e4mc-minecraft": "e4mc needs desktop QUIC/UDP networking that browsers block; use Webcraft's built-in multiplayer hosting instead",
+		"craftpresence": "CraftPresence talks to the local Discord desktop app over native OS pipes that browsers block",
+		"craft-presence": "CraftPresence talks to the local Discord desktop app over native OS pipes that browsers block",
+		"simple-discord-rpc": "Simple Discord RPC talks to the local Discord desktop app over native OS pipes that browsers block",
+		"simplerpc": "Simple Discord RPC talks to the local Discord desktop app over native OS pipes that browsers block",
+		"discord-rich-presence": "Discord Rich Presence talks to the local Discord desktop app over native OS pipes that browsers block",
+		"vulkanmod-extra": "VulkanMod Extra requires VulkanMod's desktop Vulkan renderer, which cannot run in a browser"
 	};
 	var IMPOSSIBLE_MODS_BY_ID = {
 		"AANobbMI": IMPOSSIBLE_MODS_BY_SLUG["sodium"],
@@ -3598,8 +3620,77 @@
 		"bRa1UAVZ": IMPOSSIBLE_MODS_BY_SLUG["webdisplays"],
 		"Xy8aRQKS": IMPOSSIBLE_MODS_BY_SLUG["physicsmod"],
 		"N6n5dqoA": IMPOSSIBLE_MODS_BY_SLUG["axiom"],
-		"qQyHxfxd": IMPOSSIBLE_MODS_BY_SLUG["no-chat-reports"]
+		"qQyHxfxd": IMPOSSIBLE_MODS_BY_SLUG["no-chat-reports"],
+		"9eGKb6K1": IMPOSSIBLE_MODS_BY_SLUG["simple-voice-chat"],
+		"1bZhdhsH": IMPOSSIBLE_MODS_BY_SLUG["plasmo-voice"],
+		"k2ZPuTBm": IMPOSSIBLE_MODS_BY_SLUG["essential"],
+		"T9PomCSv": IMPOSSIBLE_MODS_BY_SLUG["sable"],
+		"ectCH3sk": IMPOSSIBLE_MODS_BY_SLUG["auto-sable-physics"],
+		"oWaK0Q19": IMPOSSIBLE_MODS_BY_SLUG["create-aeronautics"],
+		"V5ujR2yw": IMPOSSIBLE_MODS_BY_SLUG["valkyrien-skies"],
+		"qANg5Jrr": IMPOSSIBLE_MODS_BY_SLUG["e4mc"],
+		"DFqQfIBR": IMPOSSIBLE_MODS_BY_SLUG["craftpresence"],
+		"ObXSoyrn": IMPOSSIBLE_MODS_BY_SLUG["simple-discord-rpc"],
+		"lR1OCEJP": IMPOSSIBLE_MODS_BY_SLUG["discord-rich-presence"],
+		"gglzOxJ8": IMPOSSIBLE_MODS_BY_SLUG["vulkanmod-extra"]
 	};
+
+	var NATIVE_SAFE_MOD_SLUGS = {
+		"distanthorizons": true, "distant-horizons": true, "bobby": true, "vivecraft": true,
+		"sound-physics-remastered": true, "replaymod": true, "flashback": true,
+		"create-fly": true, "create": true, "flywheel": true,
+		"lithium": true, "ferritecore": true, "c2me": true,
+		"entityculling": true, "immediatelyfast": true, "scalablelux": true, "noisium": true,
+		"fabric-api": true, "fabric": true, "cloth-config": true, "cloth-config2": true,
+		"architectury": true, "yet-another-config-lib-v3": true, "yacl": true, "malilib": true
+	};
+	var NATIVE_BINARY_RE = /\.(?:dll|so|dylib|jnilib|exe)(?:\.\d+)*$/;
+	var NATIVE_OPTIONAL_PATH_RE = /(?:^|\/)(?:org\/sqlite\/native\/|com\/sun\/jna\/|org\/fusesource\/jansi\/|org\/lwjgl\/|io\/netty\/|meta-inf\/native\/libnetty_(?!quiche)|win32-x86|linux-x86|darwin\/libjnidispatch)/;
+	var NATIVE_OPTIONAL_BASE_RE = /^(?:lib)?(?:jnidispatch|sqlitejdbc|jansi|zstd-jni|libzstd|lz4-java|snappyjava|brotli|openal|soft_oal|openvr_api|lwjgl)/;
+	var NATIVE_NAMED_RULES = [
+		[/(?:^|\/)(?:natives\/)?(?:lib)?sable[_-]?rapier(?:\.|\/|$)|(?:^|\/)natives\/sable(?:\/|$)/, "Bundles native desktop Rust physics binaries (sable_rapier) that browsers block"],
+		[/(?:^|\/)(?:essential-container|gg\/essential\/loader\/stage\d|essential[_-]loader[^/]*\.jar)/, "Downloads the PC-only Essential desktop app, which cannot run in a browser"],
+		[/(?:^|\/)(?:libcef|jcef|chrome_elf)\.(?:dll|so|dylib|jnilib)(?:\.\d+)*$/, "Bundles a native desktop Chromium browser engine (CEF) that cannot run in a browser"],
+		[/(?:^|\/)(?:lib)?vlc(?:core)?\.(?:dll|so|dylib|jnilib)(?:\.\d+)*$/, "Bundles native desktop VLC media binaries that cannot run in a browser"],
+		[/(?:^|\/)(?:ffmpeg\.exe|(?:lib)?av(?:codec|format|util)(?:-\d+)?\.(?:dll|so|dylib|jnilib)(?:\.\d+)*)$/, "Bundles native desktop FFmpeg video binaries that cannot run in a browser"],
+		[/(?:^|\/)(?:lib)?krunch[^/]*\.(?:dll|so|dylib|jnilib)(?:\.\d+)*$/, "Bundles native desktop physics binaries (Krunch) that cannot run in a browser"],
+		[/(?:^|\/)(?:lib)?(?:opus|rnnoise|speex|concentus)[^/]*\.(?:dll|so|dylib|jnilib)(?:\.\d+)*$/, "Bundles native desktop voice audio libraries that browsers cannot load"],
+		[/(?:^|\/)(?:lib)?(?:discord[_-](?:game[_-]sdk|rpc)|junixsocket)[^/]*\.(?:dll|so|dylib|jnilib)(?:\.\d+)*$/, "Needs native desktop Discord IPC libraries that browsers block"],
+		[/(?:^|\/)(?:lib)?netty[_-]quiche[^/]*\.(?:dll|so|dylib|jnilib)(?:\.\d+)*$/, "Needs native desktop QUIC/UDP networking binaries that browsers block"],
+		[/(?:^|\/)(?:lib)?c?imgui[^/]*\.(?:dll|so|dylib|jnilib)(?:\.\d+)*$/, "Bundles native desktop ImGui binaries that cannot run in a browser"],
+		[/(?:^|\/)(?:lib)?rocksdb(?:jni)?[^/]*\.(?:dll|so|dylib|jnilib)(?:\.\d+)*$/, "Bundles native desktop RocksDB binaries that cannot run in a browser"],
+		[/(?:^|\/)(?:lib)?glfw3?[^/]*\.(?:dll|so|dylib|jnilib)(?:\.\d+)*$/, "Bundles native desktop windowing binaries (GLFW) that cannot run in a browser"],
+		[/(?:^|\/)(?:lib)?(?:opencl|nvcuda|cudart)[^/]*\.(?:dll|so|dylib|jnilib)(?:\.\d+)*$/, "Needs native desktop GPU compute libraries (OpenCL/CUDA) that browsers block"],
+		[/(?:^|\/)(?:lib)?(?:physx|bulletjme|bullet|jolt)[^/]*\.(?:dll|so|dylib|jnilib)(?:\.\d+)*$/, "Bundles native desktop physics binaries that cannot run in a browser"]
+	];
+
+	function detectUnsupportedNativePayload(entryNames, modId) {
+		var normId = String(modId || "").trim().toLowerCase().replace(/_/g, "-");
+		if (normId && (NATIVE_SAFE_MOD_SLUGS[normId] || isFabricApiSubmodule(normId))) {
+			return "";
+		}
+		var firstGeneric = "";
+		var list = Array.isArray(entryNames) ? entryNames : [];
+		for (var i = 0; i < list.length; i++) {
+			var raw = list[i];
+			if (!raw) { continue; }
+			var norm = String(raw).replace(/\\/g, "/").replace(/^\/+/, "");
+			var low = norm.toLowerCase();
+			for (var r = 0; r < NATIVE_NAMED_RULES.length; r++) {
+				if (NATIVE_NAMED_RULES[r][0].test(low)) {
+					return NATIVE_NAMED_RULES[r][1];
+				}
+			}
+			if (!firstGeneric && NATIVE_BINARY_RE.test(low)) {
+				if (NATIVE_OPTIONAL_PATH_RE.test(low)) { continue; }
+				var slash = norm.lastIndexOf("/");
+				var base = slash >= 0 ? norm.slice(slash + 1) : norm;
+				if (NATIVE_OPTIONAL_BASE_RE.test(base.toLowerCase())) { continue; }
+				firstGeneric = base;
+			}
+		}
+		return firstGeneric ? ("Contains native desktop code (" + firstGeneric + ") that browsers cannot run") : "";
+	}
 
 	function getImpossibleModReason(slugOrId, projectId) {
 		var pid = String(projectId || "").trim();
@@ -3615,9 +3706,32 @@
 		if (Object.prototype.hasOwnProperty.call(IMPOSSIBLE_MODS_BY_SLUG, low)) {
 			return IMPOSSIBLE_MODS_BY_SLUG[low];
 		}
-		var dashed = low.replace(/_/g, "-");
+		var dashed = low.replace(/[\s_]+/g, "-");
 		if (Object.prototype.hasOwnProperty.call(IMPOSSIBLE_MODS_BY_SLUG, dashed)) {
 			return IMPOSSIBLE_MODS_BY_SLUG[dashed];
+		}
+		return "";
+	}
+
+	function getImpossibleQueryReason(query) {
+		var raw = String(query || "").trim();
+		if (!raw) { return ""; }
+		var direct = getImpossibleModReason(raw, raw);
+		if (direct) { return direct; }
+		var collapsed = raw.toLowerCase().replace(/[\s_]+/g, "-").replace(/[^a-z0-9-]/g, "");
+		if (collapsed) {
+			var r1 = getImpossibleModReason(collapsed, "");
+			if (r1) { return r1; }
+			var flat = collapsed.replace(/-/g, "");
+			var r2 = getImpossibleModReason(flat, "");
+			if (r2) { return r2; }
+			var stripped = collapsed.replace(/-(?:mod|shaders?|fabric|forge|neoforge|quilt|renderer|plugin)$/g, "");
+			if (stripped && stripped !== collapsed) {
+				var r3 = getImpossibleModReason(stripped, "");
+				if (r3) { return r3; }
+				var r4 = getImpossibleModReason(stripped.replace(/-/g, ""), "");
+				if (r4) { return r4; }
+			}
 		}
 		return "";
 	}
@@ -3656,7 +3770,7 @@
 		return !!SOFT_SKIPPED_RENDERER_SLUGS[low];
 	}
 
-	function applyImpossibleFilter(res, includeImpossible) {
+	function applyImpossibleFilter(res, includeImpossible, query) {
 		if (!res || includeImpossible || !Array.isArray(res.hits)) { return res; }
 		var kept = [];
 		var hidden = [];
@@ -3672,12 +3786,17 @@
 		var out = Object.assign({}, res);
 		out.hits = kept;
 		out.hiddenImpossibleCount = hidden.length;
+		var firstHidden = hidden[0];
 		if (!kept.length && hidden.length) {
-			var firstHidden = hidden[0];
 			var why = getImpossibleModReason(firstHidden.slug, firstHidden.id);
 			if (why) {
 				out.fallbackNote = (firstHidden.title || firstHidden.slug) + ": " + why;
 			}
+		} else if (kept.length > 0 && hidden.length > 0 && query && !out.fallbackNote) {
+			var hiddenTitle = firstHidden.title || firstHidden.slug || "unsupported mod";
+			out.fallbackNote = hidden.length === 1
+				? ("Hid unsupported mod (" + hiddenTitle + ")")
+				: ("Hid " + hidden.length + " unsupported mods (including " + hiddenTitle + ")");
 		}
 		return out;
 	}
@@ -3781,12 +3900,12 @@
 		var autoFallback = !(opts && opts.autoFallback === false);
 		var includeImpossible = !!(opts && opts.includeImpossible === true);
 		var exactQueryImpossible = (!includeImpossible && (projectType === "mod" || projectType === "all") && q)
-			? getImpossibleModReason(q, q) : "";
+			? getImpossibleQueryReason(q) : "";
 
 		function runSearchOnce(sq, sType, sMc, sLoader, sCat, sSort, sOff, sLim) {
 			function fetchPage(curOff, remainingSkips, lastHiddenNote) {
 				return executeSearchOnce(sq, sType, sMc, sLoader, sCat, sSort, curOff, sLim, forceRefresh).then(function (r) {
-					var filtered = applyImpossibleFilter(r, includeImpossible);
+					var filtered = applyImpossibleFilter(r, includeImpossible, sq);
 					var note = filtered.fallbackNote || lastHiddenNote || "";
 					if (!includeImpossible && !exactQueryImpossible && filtered.hits.length === 0
 						&& filtered.hiddenImpossibleCount > 0 && filtered.hasMore
@@ -5257,7 +5376,8 @@
 			embeddedIds: [],
 			embeddedMods: [],
 			jarPaths: [],
-			allProvidedIds: []
+			allProvidedIds: [],
+			nativeIssue: ""
 		};
 		var u8 = toUint8Array(rawBytes);
 		if (!u8 || u8.length < 22) {
@@ -5304,6 +5424,7 @@
 		var provides = desc ? desc.provides.slice() : [];
 		var jarPaths = desc ? desc.jarPaths.slice() : [];
 
+		var nativeIssue = detectUnsupportedNativePayload(zip.names, modId);
 		// Collect nested JiJ jars from declared jars[] AND META-INF/jars/*.jar recursively (depth <= 3, max 96)
 		var embeddedIds = [];
 		var embeddedMods = [];
@@ -5359,6 +5480,9 @@
 					continue;
 				}
 				if (!innerZip) { continue; }
+				if (!nativeIssue) {
+					nativeIssue = detectUnsupportedNativePayload(innerZip.names, modId);
+				}
 				var iFmj = innerZip.entries["fabric.mod.json"] || null;
 				var iQmj = !iFmj ? (innerZip.entries["quilt.mod.json"] || null) : null;
 				var iDesc = null;
@@ -5468,7 +5592,8 @@
 			embeddedMods: embeddedMods,
 			jarPaths: jarPaths,
 			rootProvidedIds: rootProvidedIds,
-			allProvidedIds: allProvidedIds
+			allProvidedIds: allProvidedIds,
+			nativeIssue: nativeIssue || ""
 		};
 	}
 
@@ -6556,19 +6681,24 @@
 
 			return inspectStep.then(function () {
 				if (node.skipAlreadyInstalled) { return; }
-				if (!allowImpossible && node.projectType === "mod" && node.modMeta && node.modMeta.ok) {
+				if (!allowImpossible && node.projectType === "mod" && node.modMeta) {
 					var mm = node.modMeta;
-					var inspectedImp = getImpossibleModReason(mm.modId, "");
-					if (inspectedImp) { return blockModNode(node, mm.modId, inspectedImp); }
-					// Some projects omit embedded entries from API metadata. Check real
-					// nested mod IDs here, excluding aliases declared via "provides".
-					for (var j = 0; j < mm.embeddedMods.length; j++) {
-						var id = mm.embeddedMods[j].id;
-						if (isSoftSkippedRendererDep(id, "")) { continue; }
-						var reason = getImpossibleModReason(id, "");
-						if (reason) {
-							var verb = mm.depends.indexOf(id) >= 0 ? " requires " : " bundles ";
-							return blockModNode(node, id, node.title + verb + id + ", which cannot run in a browser (" + reason + ")");
+					if (mm.nativeIssue) {
+						return blockModNode(node, mm.modId || node.slug, (node.title || mm.name || mm.modId || node.slug) + ": " + mm.nativeIssue);
+					}
+					if (mm.ok) {
+						var inspectedImp = getImpossibleModReason(mm.modId, "");
+						if (inspectedImp) { return blockModNode(node, mm.modId, inspectedImp); }
+						// Some projects omit embedded entries from API metadata. Check real
+						// nested mod IDs here, excluding aliases declared via "provides".
+						for (var j = 0; j < mm.embeddedMods.length; j++) {
+							var id = mm.embeddedMods[j].id;
+							if (isSoftSkippedRendererDep(id, "")) { continue; }
+							var reason = getImpossibleModReason(id, "");
+							if (reason) {
+								var verb = mm.depends.indexOf(id) >= 0 ? " requires " : " bundles ";
+								return blockModNode(node, id, node.title + verb + id + ", which cannot run in a browser (" + reason + ")");
+							}
 						}
 					}
 				}
@@ -7503,7 +7633,7 @@
 				inspectedMods.push(meta);
 				// A local file stays installed for the engine to diagnose. Do not
 				// fetch libraries solely for a mod known to be unusable here.
-				var reason = getImpossibleModReason(meta.modId || raw.slug, raw.projectId);
+				var reason = getImpossibleModReason(meta.modId || raw.slug, raw.projectId) || (meta.nativeIssue || "");
 				if (reason) {
 					var blockedId = meta.modId || raw.slug || raw.projectId;
 					session.incompatibleDeps.push(blockedId);
@@ -8718,7 +8848,9 @@
 		isBuiltinDependency: isBuiltinDependency,
 		isFabricApiSubmodule: isFabricApiSubmodule,
 		getImpossibleModReason: getImpossibleModReason,
+		getImpossibleQueryReason: getImpossibleQueryReason,
 		isImpossibleMod: isImpossibleMod,
+		detectUnsupportedNativePayload: detectUnsupportedNativePayload,
 		mapModIdToModrinthSlug: mapModIdToModrinthSlug,
 		getCandidateModrinthSlugs: getCandidateModrinthSlugs,
 		formatInstallSummary: formatInstallSummary,

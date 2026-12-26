@@ -464,6 +464,9 @@ check(has(l, "quilt-263-mod", "2.0.0-quilt-26.3"), "L: Quilt 26.3 fallback wins 
 	const dlBeforeImp = jarDownloadCount;
 	const sodSearch = await api.search({ query: "sodium", projectType: "mod", mcVersion: "any", limit: 20 });
 	check(!sodSearch.hits.some((h) => h.slug === "sodium" || h.id === "AANobbMI"), "M1: sodium is hidden from Modrinth search", JSON.stringify(sodSearch.hits.map((h) => h.slug)));
+	check(/Hid unsupported mod \(Sodium\)/i.test(sodSearch.fallbackNote || ""), "M1b: search query hiding sodium surfaces fallbackNote", sodSearch.fallbackNote || "");
+	const vcSearch = await api.search({ query: "Simple Voice Chat", projectType: "mod", mcVersion: "any", limit: 10 });
+	check(vcSearch.hits.length === 0 && /raw UDP networking/i.test(vcSearch.fallbackNote || ""), "M1c: natural-language search for Simple Voice Chat explains incompatibility", JSON.stringify(vcSearch));
 	const urlSearch = await api.search({ query: "https://modrinth.com/mod/iris", projectType: "mod", mcVersion: "any", limit: 10 });
 	check(urlSearch.hits.length === 0 && /Shader Packs|native desktop OpenGL/i.test(urlSearch.fallbackNote || ""), "M2: direct Modrinth URL for iris is hidden with incompatibility note", JSON.stringify(urlSearch));
 	const idSearch = await api.search({ query: "fxxUqruK", projectType: "mod", mcVersion: "any", limit: 10 });
@@ -487,6 +490,14 @@ check(has(l, "quilt-263-mod", "2.0.0-quilt-26.3"), "L: Quilt 26.3 fallback wins 
 	try { await plan(api, UNLISTED_IRIS_ADDON); } catch (err) { irisAddonErr = String(err && err.message ? err.message : err); }
 	check(/requires .*cannot run in a browser/i.test(irisAddonErr) && /Iris|YL57xq9U/i.test(irisAddonErr), "M8: unlisted mod requiring Iris as API dep is rejected before download", irisAddonErr);
 	check(jarDownloadCount === dlBeforeImp, "M9: rejected impossible mods trigger zero jar downloads", "downloads=" + (jarDownloadCount - dlBeforeImp));
+
+	const nativeUnlisted = project("unlisted-rust-physics", { title: "Unlisted Rust Physics" });
+	version(nativeUnlisted, "1.0", ["26.3"], { id: "unlisted_rust_physics", name: "Unlisted Rust Physics" }, [], ["fabric"], [
+		{ name: "natives/sable_rapier/libsable_rapier.dll", data: Buffer.from("MZ") }
+	]);
+	let nativeUnlistedErr = "";
+	try { await plan(api, nativeUnlisted); } catch (err) { nativeUnlistedErr = String(err && err.message ? err.message : err); }
+	check(/sable_rapier|Rust/i.test(nativeUnlistedErr), "M9b: unlisted mod bundling native desktop binaries is rejected on inspection", nativeUnlistedErr);
 
 	// The root only names its dependency in fabric.mod.json. The helper only names Iris on Modrinth.
 	const helper = project("irishelper", {});

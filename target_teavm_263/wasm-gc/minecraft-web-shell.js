@@ -687,19 +687,98 @@
 			});
 			document.body.appendChild(panel);
 		}
+		function explainModFailure(phase, detail) {
+			var p = phase;
+			var d = detail;
+			var lowP = p.toLowerCase();
+			var lowD = d.toLowerCase();
+			var alreadyPlain = lowD.indexOf("browsers block") >= 0
+				|| lowD.indexOf("cannot run in a browser") >= 0
+				|| lowD.indexOf("browsers cannot") >= 0
+				|| lowD.indexOf("browser renderer") >= 0
+				|| lowD.indexOf("pc-only") >= 0;
+
+			if (!alreadyPlain) {
+				if (/unsatisfiedlinkerror|system\.loadlibrary|java\.library\.path|failed to load.*native/i.test(d)) {
+					if (lowP === "loading" || lowP.indexOf("init") >= 0 || lowP.indexOf("running") >= 0) {
+						p = "Cannot run in browser (native code)";
+					}
+					d = "This mod needs desktop-only native code that browsers block (" + d + ")";
+				} else if (/datagramsocket|multicastsocket|datagramchannel|raw udp/i.test(d)) {
+					if (lowP === "loading" || lowP.indexOf("init") >= 0 || lowP.indexOf("running") >= 0) {
+						p = "Cannot run in browser (UDP networking)";
+					}
+					d = "This mod needs raw UDP networking that browsers block (" + d + ")";
+				} else if (/sun\.misc\.unsafe\.\w+\s+raw address access is disabled/i.test(d)) {
+					if (lowP === "loading" || lowP.indexOf("init") >= 0 || lowP.indexOf("running") >= 0) {
+						p = "Cannot run in browser (raw memory)";
+					}
+					d = "This mod uses direct PC memory access that browsers block (" + d + ")";
+				} else if (/(?:org\.lwjgl\.vulkan|net\.caffeinemc\.mods\.sodium|me\.jellysquid\.mods\.sodium|net\.irisshaders\.iris)/i.test(d)) {
+					if (lowP === "loading" || lowP.indexOf("init") >= 0 || lowP.indexOf("running") >= 0) {
+						p = "Cannot run in browser (desktop renderer)";
+					}
+					d = "This mod needs a desktop-only renderer mod (Sodium, Iris, or VulkanMod) (" + d + ")";
+				} else if (/discord[_-]?ipc|com\.jagrosh\.discordipc|discord_game_sdk/i.test(d)) {
+					if (lowP === "loading" || lowP.indexOf("init") >= 0 || lowP.indexOf("running") >= 0) {
+						p = "Cannot run in browser (Discord app)";
+					}
+					d = "This mod tries to connect to the local Discord desktop app, which browsers block (" + d + ")";
+				}
+			}
+
+			var checkP = p.toLowerCase();
+			var checkD = d.toLowerCase();
+			var kind = "runtime";
+			var badge = "Mod error";
+			if (checkP.indexOf("incompatible") >= 0 || checkP.indexOf("cannot run in browser") >= 0
+				|| checkP.indexOf("renderer unavailable") >= 0
+				|| checkD.indexOf("cannot run in a browser") >= 0 || checkD.indexOf("cannot run in webcraft") >= 0
+				|| checkD.indexOf("browsers block") >= 0 || checkD.indexOf("browsers cannot") >= 0
+				|| checkD.indexOf("pc-only") >= 0 || checkD.indexOf("server plugin") >= 0
+				|| checkD.indexOf("native desktop") >= 0) {
+				kind = "unsupported";
+				badge = "Not supported";
+			} else if (checkD.indexOf("built for minecraft") >= 0 || checkD.indexOf("made for minecraft") >= 0
+				|| checkD.indexOf("old forge") >= 0) {
+				kind = "version";
+				badge = "Wrong version";
+			} else if (checkD.indexOf("needs ") === 0 || checkD.indexOf("missing ") >= 0
+				|| checkD.indexOf("not installed") >= 0) {
+				kind = "missing";
+				badge = "Missing mod";
+			}
+			return { stage: clean(p, 170) || "Loading", detail: clean(d, 1200) || "Unknown error", kind: kind, badge: badge };
+		}
 		function syncFallbackPanel() {
 			if (!panel || panel.hidden) return;
 			list.textContent = "";
 			manual.hidden = true;
-			count.textContent = items.length === 1 ? "Mod error" : items.length + " mod errors";
+			var unsupportedCount = 0;
+			for (var u = 0; u < items.length; u++) {
+				if (items[u].kind === "unsupported" || items[u].kind === "version") unsupportedCount++;
+			}
+			count.textContent = items.length === 1
+				? (unsupportedCount === 1 ? "Mod cannot run in browser" : "Mod error")
+				: (unsupportedCount === items.length
+					? (items.length + " unsupported mods")
+					: (items.length + " mod issues"));
 			status.textContent = overflowed
-				? "Showing the first 12 errors. See the log for more."
-				: "Need help? Copy the report and share it in Discord.";
+				? "Showing the first 12 issues. See the browser console for more."
+				: (unsupportedCount > 0
+					? "Remove or turn off unsupported mods in Mods to stop this warning."
+					: "Need help? Copy the report and share it in Discord.");
 			for (var i = 0; i < items.length; i++) {
 				var it = items[i];
-				list.appendChild(el("div", {}, [
-					el("strong", { text: it.mod }), el("span", { text: it.side }),
-					el("div", { text: it.stage }), el("div", { text: it.detail })
+				var kind = it.kind || "runtime";
+				list.appendChild(el("div", { class: "tc-mod-item tc-mod-item-" + kind }, [
+					el("div", { class: "tc-mod-item-head" }, [
+						el("strong", { text: it.mod }),
+						el("span", { class: "tc-mod-side", text: it.side }),
+						el("span", { class: "tc-mod-badge tc-mod-badge-" + kind, text: it.badge || "Mod error" })
+					]),
+					el("div", { class: "tc-mod-stage", text: it.stage }),
+					el("div", { class: "tc-mod-detail", text: it.detail })
 				]));
 			}
 		}
@@ -715,8 +794,11 @@
 			if (!issue || typeof issue.detail !== "string" || !issue.detail) return;
 			var mod = clean(issue.mod, 100) || "Mod loader";
 			if (issue.version && issue.version !== "unknown") mod += " " + clean(issue.version, 48);
-			var phase = clean(issue.stage, 170) || "Loading";
-			var detail = clean(issue.detail, 1200) || "Unknown error";
+			var rawPhase = clean(issue.stage, 170) || "Loading";
+			var rawDetail = clean(issue.detail, 1200) || "Unknown error";
+			var explained = explainModFailure(rawPhase, rawDetail);
+			var phase = explained.stage;
+			var detail = explained.detail;
 			var side = issue.side === "server" ? "Server" : "Client";
 			var baseKey = mod + "\n" + phase + "\n" + detail;
 			var sideKey = baseKey + "\n" + side;
@@ -736,10 +818,10 @@
 			}
 			if (items.length >= 12) {
 				overflowed = true;
-				if (panel && !panel.hidden && status) status.textContent = "Showing the first 12 errors. See the log for more.";
+				if (panel && !panel.hidden && status) status.textContent = "Showing the first 12 issues. See the browser console for more.";
 				return;
 			}
-			items.push({ key: baseKey, mod: mod, side: side, stage: phase, detail: detail });
+			items.push({ key: baseKey, mod: mod, side: side, stage: phase, detail: detail, kind: explained.kind, badge: explained.badge });
 			pending = true;
 			revision++;
 			if (panel && !panel.hidden) syncFallbackPanel();
@@ -754,7 +836,7 @@
 				var out = [];
 				for (var i = 0; i < items.length; i++) {
 					var it = items[i];
-					out.push({ mod: it.mod, side: it.side, stage: it.stage, detail: it.detail });
+					out.push({ mod: it.mod, side: it.side, stage: it.stage, detail: it.detail, kind: it.kind, badge: it.badge });
 				}
 				return out;
 			},

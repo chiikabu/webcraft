@@ -83022,12 +83022,123 @@ const ENGINE_IMPOSSIBLE_MODS=new Map([
 ["physicsmod","Physics Mod requires native desktop C++ physics binaries (JNI) that cannot run in a browser"],
 ["physics-mod","Physics Mod requires native desktop C++ physics binaries (JNI) that cannot run in a browser"],
 ["axiom","Axiom requires native desktop C++ ImGui binaries (JNI) that cannot run in a browser"],
-["nochatreports","No Chat Reports hooks Mojang's online chat-signing service (MinecraftServicesUserApiService), which is not present in Webcraft's browser runtime"],
-["no-chat-reports","No Chat Reports hooks Mojang's online chat-signing service (MinecraftServicesUserApiService), which is not present in Webcraft's browser runtime"]]);
+["nochatreports","No Chat Reports hooks Mojang's desktop chat-signing service, which Webcraft's browser runtime does not use"],
+["no-chat-reports","No Chat Reports hooks Mojang's desktop chat-signing service, which Webcraft's browser runtime does not use"],
+["simple-voice-chat","Simple Voice Chat needs raw UDP networking and desktop audio libraries that browsers block"],
+["voicechat","Simple Voice Chat needs raw UDP networking and desktop audio libraries that browsers block"],
+["plasmo-voice","Plasmo Voice needs raw UDP networking and desktop audio libraries that browsers block"],
+["plasmovoice","Plasmo Voice needs raw UDP networking and desktop audio libraries that browsers block"],
+["essential","Essential downloads a PC-only app inside Minecraft and needs direct P2P networking that browsers block"],
+["essential-mod","Essential downloads a PC-only app inside Minecraft and needs direct P2P networking that browsers block"],
+["essential-container","Essential downloads a PC-only app inside Minecraft and needs direct P2P networking that browsers block"],
+["essential-loader","Essential downloads a PC-only app inside Minecraft and needs direct P2P networking that browsers block"],
+["sable","Sable runs its physics engine in native desktop Rust binaries (sable_rapier) that browsers block"],
+["sable-rapier","Sable runs its physics engine in native desktop Rust binaries (sable_rapier) that browsers block"],
+["auto-sable-physics","Auto Sable Physics requires Sable's native desktop Rust physics binaries that browsers block"],
+["create-aeronautics","Create Aeronautics requires native desktop physics binaries (Sable) that browsers block"],
+["valkyrien-skies","Valkyrien Skies runs physics in native desktop binaries (Krunch) that browsers cannot load"],
+["valkyrienskies","Valkyrien Skies runs physics in native desktop binaries (Krunch) that browsers cannot load"],
+["e4mc","e4mc needs desktop QUIC/UDP networking that browsers block; use Webcraft's built-in multiplayer hosting instead"],
+["e4mc-minecraft","e4mc needs desktop QUIC/UDP networking that browsers block; use Webcraft's built-in multiplayer hosting instead"],
+["craftpresence","CraftPresence talks to the local Discord desktop app over native OS pipes that browsers block"],
+["craft-presence","CraftPresence talks to the local Discord desktop app over native OS pipes that browsers block"],
+["simple-discord-rpc","Simple Discord RPC talks to the local Discord desktop app over native OS pipes that browsers block"],
+["simplerpc","Simple Discord RPC talks to the local Discord desktop app over native OS pipes that browsers block"],
+["discord-rich-presence","Discord Rich Presence talks to the local Discord desktop app over native OS pipes that browsers block"],
+["vulkanmod-extra","VulkanMod Extra requires VulkanMod's desktop Vulkan renderer, which cannot run in a browser"]]);
 function getEngineImpossibleModReason(id){
 const raw=String(id||"").trim().toLowerCase();
 if(!raw)return"";
-return ENGINE_IMPOSSIBLE_MODS.get(raw)||ENGINE_IMPOSSIBLE_MODS.get(raw.replace(/_/g,"-"))||"";}
+const dashed=raw.replace(/[\s_]+/g,"-");
+return ENGINE_IMPOSSIBLE_MODS.get(raw)||ENGINE_IMPOSSIBLE_MODS.get(dashed)||"";}
+// Mods with Webcraft blanket patches or verified pure-Java fallbacks that must never be
+// flagged by generic native-library file scanning.
+const ENGINE_NATIVE_SAFE_MODS=new Set([
+"distanthorizons","distant-horizons","bobby","vivecraft",
+"sound-physics-remastered","sound_physics_remastered","replaymod","flashback",
+"create-fly","create","flywheel","lithium","ferritecore","c2me",
+"entityculling","immediatelyfast","scalablelux","noisium",
+"fabric-api","fabric","cloth-config","cloth-config2","architectury",
+"yet-another-config-lib-v3","yacl","malilib"]);
+const ENGINE_NATIVE_BINARY_RE=/\.(?:dll|so|dylib|jnilib|exe)(?:\.\d+)*$/;
+const ENGINE_NATIVE_OPTIONAL_PATH_RE=/(?:^|\/)(?:org\/sqlite\/native\/|com\/sun\/jna\/|org\/fusesource\/jansi\/|org\/lwjgl\/|io\/netty\/|meta-inf\/native\/libnetty_(?!quiche)|win32-x86|linux-x86|darwin\/libjnidispatch)/;
+const ENGINE_NATIVE_OPTIONAL_BASE_RE=/^(?:lib)?(?:jnidispatch|sqlitejdbc|jansi|zstd-jni|libzstd|lz4-java|snappyjava|brotli|openal|soft_oal|openvr_api|lwjgl)/;
+const ENGINE_NATIVE_NAMED_RULES=[
+[/(?:^|\/)(?:natives\/)?(?:lib)?sable[_-]?rapier(?:\.|\/|$)|(?:^|\/)natives\/sable(?:\/|$)/,"Bundles native desktop Rust physics binaries (sable_rapier) that browsers block"],
+[/(?:^|\/)(?:essential-container|gg\/essential\/loader\/stage\d|essential[_-]loader[^/]*\.jar)/,"Downloads the PC-only Essential desktop app, which cannot run in a browser"],
+[/(?:^|\/)(?:libcef|jcef|chrome_elf)\.(?:dll|so|dylib|jnilib)(?:\.\d+)*$/,"Bundles a native desktop Chromium browser engine (CEF) that cannot run in a browser"],
+[/(?:^|\/)(?:lib)?vlc(?:core)?\.(?:dll|so|dylib|jnilib)(?:\.\d+)*$/,"Bundles native desktop VLC media binaries that cannot run in a browser"],
+[/(?:^|\/)(?:ffmpeg\.exe|(?:lib)?av(?:codec|format|util)(?:-\d+)?\.(?:dll|so|dylib|jnilib)(?:\.\d+)*)$/,"Bundles native desktop FFmpeg video binaries that cannot run in a browser"],
+[/(?:^|\/)(?:lib)?krunch[^/]*\.(?:dll|so|dylib|jnilib)(?:\.\d+)*$/,"Bundles native desktop physics binaries (Krunch) that cannot run in a browser"],
+[/(?:^|\/)(?:lib)?(?:opus|rnnoise|speex|concentus)[^/]*\.(?:dll|so|dylib|jnilib)(?:\.\d+)*$/,"Bundles native desktop voice audio libraries that browsers cannot load"],
+[/(?:^|\/)(?:lib)?(?:discord[_-](?:game[_-]sdk|rpc)|junixsocket)[^/]*\.(?:dll|so|dylib|jnilib)(?:\.\d+)*$/,"Needs native desktop Discord IPC libraries that browsers block"],
+[/(?:^|\/)(?:lib)?netty[_-]quiche[^/]*\.(?:dll|so|dylib|jnilib)(?:\.\d+)*$/,"Needs native desktop QUIC/UDP networking binaries that browsers block"],
+[/(?:^|\/)(?:lib)?c?imgui[^/]*\.(?:dll|so|dylib|jnilib)(?:\.\d+)*$/,"Bundles native desktop ImGui binaries that cannot run in a browser"],
+[/(?:^|\/)(?:lib)?rocksdb(?:jni)?[^/]*\.(?:dll|so|dylib|jnilib)(?:\.\d+)*$/,"Bundles native desktop RocksDB binaries that cannot run in a browser"],
+[/(?:^|\/)(?:lib)?glfw3?[^/]*\.(?:dll|so|dylib|jnilib)(?:\.\d+)*$/,"Bundles native desktop windowing binaries (GLFW) that cannot run in a browser"],
+[/(?:^|\/)(?:lib)?(?:opencl|nvcuda|cudart)[^/]*\.(?:dll|so|dylib|jnilib)(?:\.\d+)*$/,"Needs native desktop GPU compute libraries (OpenCL/CUDA) that browsers block"],
+[/(?:^|\/)(?:lib)?(?:physx|bulletjme|bullet|jolt)[^/]*\.(?:dll|so|dylib|jnilib)(?:\.\d+)*$/,"Bundles native desktop physics binaries that cannot run in a browser"]];
+function detectUnsupportedNativePayload(entryNames,modId){
+const normId=String(modId||"").trim().toLowerCase().replace(/_/g,"-");
+if(normId&&(ENGINE_NATIVE_SAFE_MODS.has(normId)||ENGINE_FABRIC_API_RE.test(normId)))return"";
+let firstGeneric="";
+for(const rawName of entryNames||[]){
+if(!rawName)continue;
+const norm=String(rawName).replace(/\\/g,"/").replace(/^\/+/,"");
+const low=norm.toLowerCase();
+for(let i=0;i<ENGINE_NATIVE_NAMED_RULES.length;i++){
+if(ENGINE_NATIVE_NAMED_RULES[i][0].test(low))return ENGINE_NATIVE_NAMED_RULES[i][1];}
+if(!firstGeneric&&ENGINE_NATIVE_BINARY_RE.test(low)){
+if(ENGINE_NATIVE_OPTIONAL_PATH_RE.test(low))continue;
+const slash=norm.lastIndexOf("/");
+const base=slash>=0?norm.slice(slash+1):norm;
+if(ENGINE_NATIVE_OPTIONAL_BASE_RE.test(base.toLowerCase()))continue;
+firstGeneric=base;}}
+return firstGeneric?("Contains native desktop code ("+firstGeneric+") that browsers cannot run"):"";}
+function detectImpossibleByFilename(filename){
+const base=String(filename||"").replace(/^.*[/\\]/,"").replace(/\.(?:jar|zip|disabled)$/i,"").trim().toLowerCase();
+if(!base)return"";
+const stem=base.replace(/(?:[-_+](?:fabric|forge|neoforge|quilt|mc|v)?\d[\w.+_-]*)+$/,"").replace(/_/g,"-");
+if(stem){
+const direct=getEngineImpossibleModReason(stem);
+if(direct)return direct;}
+const exact=getEngineImpossibleModReason(base);
+if(exact)return exact;
+if(/(?:^|[-_])essential[-_]?(?:container|loader)(?:[-_]|$)/.test(base))return getEngineImpossibleModReason("essential");
+if(/(?:^|[-_])sable[-_]?rapier(?:[-_]|$)/.test(base))return getEngineImpossibleModReason("sable");
+return"";}
+function classifyNonModZip(dir,file){
+if(dir&&dir.entries){
+const names=dir.entries.keys();
+let hasClass=false,hasMcmod=false,hasPlugin=false,hasModsToml=false,hasNeoToml=false,hasPack=false,hasShaders=false;
+const nameList=[];
+for(const k of names){
+nameList.push(k);
+const low=k.toLowerCase();
+if(!hasClass&&low.endsWith(".class"))hasClass=true;
+if(low==="mcmod.info")hasMcmod=true;
+else if(low==="plugin.yml"||low==="paper-plugin.yml"||low==="bungee.yml"||low==="velocity-plugin.json")hasPlugin=true;
+else if(low==="meta-inf/neoforge.mods.toml")hasNeoToml=true;
+else if(low==="meta-inf/mods.toml")hasModsToml=true;
+else if(low==="pack.mcmeta")hasPack=true;
+else if(low.startsWith("shaders/"))hasShaders=true;}
+const nat=detectUnsupportedNativePayload(nameList,"");
+if(nat)return{reason:nat,impossible:true};
+const byName=detectImpossibleByFilename(file);
+if(byName)return{reason:byName,impossible:true};
+if(hasMcmod)return{reason:"Made for old Forge (Minecraft 1.12 or earlier), which Webcraft cannot run",impossible:true};
+if(hasPlugin)return{reason:"This is a server plugin (Spigot/Paper/Velocity), not a Minecraft client mod",impossible:true};
+if(hasNeoToml)return{reason:"NeoForge mod metadata could not be read; try the Fabric version instead",impossible:false};
+if(hasModsToml)return{reason:"Forge mod metadata could not be read; try the Fabric version instead",impossible:false};
+if(!hasClass&&hasShaders)return{reason:"This looks like a shader pack, not a mod JAR",impossible:false};
+if(!hasClass&&hasPack)return{reason:"This looks like a resource pack or datapack, not a mod JAR",impossible:false};}
+const fnImp=detectImpossibleByFilename(file);
+if(fnImp)return{reason:fnImp,impossible:true};
+return{reason:"Not a recognized Minecraft mod (missing fabric.mod.json or mods.toml)",impossible:false};}
+function shortenModCause(text){
+const s=String(text||"").trim();
+if(!s)return"";
+return s.length>88?(s.slice(0,85)+"..."):s;}
 // Renderer replacements that are themselves impossible, but whose dependents (e.g. visual/particle
 // or connected-texture mods not explicitly listed as Sodium-only renderer addons) should still try
 // to load and run on Webcraft's renderer with FabricLoader.isModLoaded("sodium") === false.
@@ -83219,7 +83330,7 @@ return 9002;}
 function createEngineLoader(rt){
 const mods=[],byId=new Map(),configs=[],problems=[],records=new Map();
 const classOwner=new Map();
-const tweaks=new Map(),adapters=new Map(),foreign=new Map(),byFile=new Map(),aside=new Map(),elsewhere=new Set();
+const tweaks=new Map(),adapters=new Map(),foreign=new Map(),nonModInfo=new Map(),byFile=new Map(),aside=new Map(),elsewhere=new Set();
 let side="client",mixins=null,opts={};
 const say=function(text,x){
 problems.push(text+(x?": "+formatErrorShort(x):""));
@@ -83241,7 +83352,12 @@ for(let i=0;i<errors.length;i++)say(file+": "+errors[i]);
 if(!json&&!errors.length&&parent&&(parent.loader==="forge"||parent.loader==="neoforge")){
 if(!parent.libraries)parent.libraries=[];
 parent.libraries.push({id:parent.id,dir,file});}
-if(!json||!json.id)return null;
+if(!json||!json.id){
+if(!parent){nonModInfo.set(file,classifyNonModZip(dir,file));}
+else if(dir&&dir.entries){
+const nestedNat=detectUnsupportedNativePayload(dir.entries.keys(),parent.id);
+if(nestedNat&&!parent._nestedNativeReason)parent._nestedNativeReason=nestedNat;}
+return null;}
 const other=String(json._loader||json.loader||"fabric").toLowerCase();
 const isForgeLike=other==="forge"||other==="neoforge";
 if(isForgeLike&&(!_IA(json.jars)||json.jars.length===0)){
@@ -83335,6 +83451,32 @@ function loads(m){
 const e=String(m.json.environment||"*").toLowerCase();
 if(side==="server"&&e==="*"&&isDetectedClientOnlyMod(m))return false;
 return e==="*"||e===side||e==="dedicated_server"&&side==="server"||e!=="client"&&e!=="server"&&e!=="dedicated_server";}
+function detectEngineNativeModReason(m){
+if(!m||m.bundled===true)return"";
+if(m._nativeReason!==undefined)return m._nativeReason;
+let why=m.dir&&m.dir.entries?detectUnsupportedNativePayload(m.dir.entries.keys(),m.id):"";
+if(!why&&m._nestedNativeReason)why=m._nestedNativeReason;
+if(!why&&m.libraries){
+for(let i=0;i<m.libraries.length;i++){
+const lib=m.libraries[i];
+if(lib&&lib.dir&&lib.dir.entries){
+why=detectUnsupportedNativePayload(lib.dir.entries.keys(),m.id);
+if(why)break;}}}
+if(!why&&m.dir&&m.dir.entries){
+for(const[p,meta]of m.dir.entries){
+const low=p.toLowerCase();
+if(low.indexOf("meta-inf/jars/")===0&&low.endsWith(".jar")){
+if(meta.uncompSize>24*1024*1024)continue;
+try{
+let inner=ENGINE_READ.get(meta);
+if(inner===undefined)ENGINE_READ.set(meta,inner=extractZipEntry(m.dir,meta,false));
+let idir=ENGINE_READ.get(inner);
+if(idir===undefined){idir=scanZipDirectory(inner);ENGINE_READ.set(inner,idir);}
+if(idir&&idir.entries){
+why=detectUnsupportedNativePayload(idir.entries.keys(),m.id);
+if(why)break;}
+}catch(_eNat){}}}}
+return m._nativeReason=why||"";}
 /** The newest version of every mod among the files given and what they contain. */
 function choose(roots){
 let out=new Set();
@@ -83344,7 +83486,7 @@ const best=new Map(),all=[],queue=roots.slice();
 for(let i=0;i<queue.length;i++){
 const m=queue[i];
 if(ENGINE_PROVIDED[m.id]===1||typeof m.aside==="string")continue;
-const imp=getEngineImpossibleModReason(m.id);
+const imp=getEngineImpossibleModReason(m.id)||detectEngineNativeModReason(m);
 if(imp){
 m.impossible=imp;
 m.aside=imp;
@@ -83894,7 +84036,7 @@ const of=pick(jars,options),out=[];
 for(let i=0;i<jars.length;i++){
 if(!jars[i])continue;
 const m=of.get(i),file=String(jars[i].filename||jars[i].name||"mod_"+i+".jar");
-if(!m){out.push({filename:file,id:file.replace(/\.jar$/i,""),name:file,version:"unknown",status:"error",reason:foreign.has(file)?"Made for "+(foreign.get(file).startsWith("neo")?"NeoForge":"Forge"):"Not a Fabric mod",needs:[]});continue;}
+if(!m){const nm=nonModInfo.get(file);out.push({filename:file,id:file.replace(/\.jar$/i,""),name:file,version:"unknown",status:"error",reason:foreign.has(file)?"Made for "+(foreign.get(file).startsWith("neo")?"NeoForge":"Forge"):(nm?nm.reason:"Not a recognized Minecraft mod (missing fabric.mod.json or mods.toml)"),needs:[],blocked:true,impossible:!!(nm&&nm.impossible)});continue;}
 const imp=typeof m.impossible==="string";
 if(imp){out.push({filename:file,id:m.id,name:m.json.name?String(m.json.name):m.id,version:m.version,status:"error",reason:m.impossible,needs:m.needs||[],blocked:true,impossible:true});continue;}
 const set=typeof m.aside==="string",here=set||loads(m);
@@ -84093,8 +84235,13 @@ try{
 const p=createEngineLoader(null).plan([jar],{side})[0];
 if(p&&p.status==="error"){
 // The planner has already followed nested JARs and propagated impossible dependencies.
+reportModPlan(side,p);
 return{ok:false,engineRecord:true,id:p.id,name:p.name,version:p.version,filename:file,classesLoaded:0,methodsCompiled:0,entrypointsRun:[],mixinsAttached:0,mixinsUnsupported:0,unsupportedTargets:[],needsRestart:false,impossible:!!p.impossible,
 runtimeStatus:"error",runtimeReason:p.reason,errors:[p.reason],summary:p.reason};}
+if(p&&p.status==="inactive"&&p.blocked){
+reportModPlan(side,p);
+return{ok:true,engineRecord:true,setAside:true,id:p.id,name:p.name,version:p.version,filename:file,classesLoaded:0,methodsCompiled:0,entrypointsRun:[],mixinsAttached:0,mixinsUnsupported:0,unsupportedTargets:[],needsRestart:false,impossible:false,
+runtimeStatus:"inactive",runtimeReason:p.reason,errors:[],summary:p.reason};}
 }catch(_ePlan){}}
 return{ok:false,engineRecord:true,id:file.replace(/\.jar$/i,""),name:file,version:"unknown",filename:file,classesLoaded:0,methodsCompiled:0,entrypointsRun:[],mixinsAttached:0,mixinsUnsupported:0,unsupportedTargets:[],needsRestart:true,
 runtimeStatus:"restart",runtimeReason:ENGINE_RESTART,errors:[ENGINE_RESTART],summary:"Starts after a reload"};}
@@ -84103,7 +84250,7 @@ runtimeStatus:"restart",runtimeReason:ENGINE_RESTART,errors:[ENGINE_RESTART],sum
 function able(best){
 const label=function(id){const m=aside.get(id);return m&&m.json.name?String(m.json.name):id;};
 let list=best.filter(function(m){
-const imp=getEngineImpossibleModReason(m.id);
+const imp=getEngineImpossibleModReason(m.id)||detectEngineNativeModReason(m);
 if(imp){
 m.impossible=imp;
 m.aside=imp;
@@ -84112,7 +84259,10 @@ aside.set(m.id,m);
 return false;}
 const d=m.json.depends&&typeof m.json.depends==="object"?m.json.depends:{};
 if(engineMinecraftFits(d.minecraft,m.id))return true;
-m.aside="Made for Minecraft "+(_IA(d.minecraft)?d.minecraft.join(" or "):String(d.minecraft))+"; this is "+ENGINE_GAME_VERSION;
+const wantMc=_IA(d.minecraft)?d.minecraft.join(" or "):String(d.minecraft);
+m.aside=ENGINE_FABRIC_API_RE.test(m.id)
+?("Built for Minecraft "+wantMc+"; Fabric API must match "+ENGINE_GAME_VERSION)
+:("Built for Minecraft "+wantMc+" (Webcraft runs "+ENGINE_GAME_VERSION+" with 1.21.x/1.20.x compat)");
 m.blocked=true;
 aside.set(m.id,m);
 return false;});
@@ -84143,12 +84293,16 @@ if(miss===null){keep.push(m);continue;}
 const primary=impossibleMiss!==null?impossibleMiss:(blockedMiss!==null?blockedMiss:miss);
 if(impossibleMiss!==null){
 m.blocked=true;
-m.impossible="Requires "+label(primary)+", which cannot run in a browser";
+const impWhy=(aside.get(primary)&&aside.get(primary).impossible)||getEngineImpossibleModReason(primary);
+m.impossible=impWhy
+?("Requires "+label(primary)+", which cannot run in a browser ("+shortenModCause(impWhy)+")")
+:("Requires "+label(primary)+", which cannot run in a browser");
 m.aside=m.impossible;
 }else{
 if(blockedMiss!==null)m.blocked=true;
+const depWhy=aside.has(primary)&&aside.get(primary)&&aside.get(primary).aside;
 m.aside=aside.has(primary)
-?"Needs "+label(primary)+", which this version does not use"
+?(depWhy?("Needs "+label(primary)+", which could not load ("+shortenModCause(depWhy)+")"):("Needs "+label(primary)+", which could not load"))
 :"Needs "+primary+", which is not installed";}
 aside.set(m.id,m);}
 if(keep.length===list.length)return keep;
@@ -84160,8 +84314,8 @@ if(!m&&foreign.has(file)){
 const what=foreign.get(file).startsWith("neo")?"NeoForge":"Forge";
 return{ok:false,engineRecord:true,id:file.replace(/\.jar$/i,""),name:file,version:"unknown",filename:file,classesLoaded:0,methodsCompiled:0,entrypointsRun:[],mixinsAttached:0,mixinsUnsupported:0,unsupportedTargets:[],errors:["Made for "+what+"; install the Fabric version of this mod"],
 runtimeStatus:"error",runtimeReason:"Made for "+what+"; install the Fabric version of this mod",summary:file+" needs "+what};}
-if(!m)return{ok:false,engineRecord:true,id:file.replace(/\.jar$/i,""),name:file,version:"unknown",filename:file,classesLoaded:0,methodsCompiled:0,entrypointsRun:[],mixinsAttached:0,mixinsUnsupported:0,unsupportedTargets:[],errors:["Not a Fabric mod"],
-runtimeStatus:"error",runtimeReason:"Not a Fabric mod",summary:file+" is not a Fabric mod"};
+if(!m){const nm=nonModInfo.get(file);const why=nm?nm.reason:"Not a recognized Minecraft mod (missing fabric.mod.json or mods.toml)";return{ok:false,engineRecord:true,id:file.replace(/\.jar$/i,""),name:file,version:"unknown",filename:file,classesLoaded:0,methodsCompiled:0,entrypointsRun:[],mixinsAttached:0,mixinsUnsupported:0,unsupportedTargets:[],errors:[why],impossible:!!(nm&&nm.impossible),
+runtimeStatus:"error",runtimeReason:why,summary:why};}
 if(typeof m.impossible==="string"){
 const r={ok:false,engineRecord:true,id:m.id,name:m.json.name?String(m.json.name):m.id,version:m.version,filename:file,loader:String(m.json._loader||"fabric"),side,environment:String(m.json.environment||"*"),
 classesLoaded:0,methodsCompiled:0,entrypointsRun:[],mixinsAttached:0,mixinsUnsupported:0,unsupportedTargets:[],mixinReport:null,modClasses:[],errors:[m.impossible],impossible:true,needsRestart:false,
@@ -87532,7 +87686,8 @@ isAuthProtectedMember(cn,m){return isAuthProtectedMemberName(cn,m,sharedRuntime)
 isAuthProtectedUrl,
 scrubAuthText,
 getImpossibleModReason:getEngineImpossibleModReason,
-isImpossibleModId:function(id){return getEngineImpossibleModReason(id)!=="";}};
+isImpossibleModId:function(id){return getEngineImpossibleModReason(id)!=="";},
+detectUnsupportedNativePayload:detectUnsupportedNativePayload};
 if(globalScope){
 globalScope.EaglerJvmTranslator=api;
 globalScope.MinecraftWebJvmTranslator=api;}
