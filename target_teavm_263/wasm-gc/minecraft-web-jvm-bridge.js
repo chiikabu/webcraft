@@ -27267,15 +27267,18 @@ if(!c){c=root.__mcWebCursor={handle:1,visible:true};}
 if(!Number.isInteger(c.handle)||c.handle<1||c.handle>SYSTEM_CURSORS.length){c.handle=1;}
 var custom=new Map(),next=1000,canvas=null,overlay=null,lastCss=null;
 var active=null,frame=0,timer=null;
-// Render active custom cursors on a single GPU-composited DOM plane
-// (#eagler-edge-cursor + cursor:none on game & root elements) whenever a DOM
-// body is available. This avoids Chromium's EventHandler::SelectCursor edge
-// rejection AND eliminates the dual-plane OS-vs-DOM compositor race that caused
-// duplicate cursors when crossing viewport edge thresholds or hovering body/html.
+// Render active custom cursors with the zero-latency native OS hardware cursor
+// (url(...) hx hy, none) across the viewport interior, and hand off to a single
+// GPU-composited #eagler-edge-cursor DOM plane only when the cursor bitmap reaches
+// a viewport edge (where Chromium's EventHandler::SelectCursor drops url() cursors).
+// Using `, none` as the CSS fallback plus synced root cursor styles and hysteresis
+// eliminates both OS-arrow reversion (#218) and dual-plane duplication (#222).
+var EDGE_ENTER=0.5,EDGE_EXIT=8;
 var trackedRoot=false,trackedDoc=null,trackedDocEl=null,trackedVv=null;
 var pointerOverGame=false,pointerX=-1,pointerY=-1,lastTouchTime=0;
 var edgeImg=null,edgeShown=false,edgeSrc=null,edgeW=0,edgeH=0,edgeTransform=null;
-var rootCursorHidden=false,savedBodyCursor="",savedHtmlCursor="";
+var rootCursorActive=false,rootCursorVal="",savedBodyCursor="",savedHtmlCursor="";
+var vbCache={left:0,top:0,right:0,bottom:0};
 function canUseOverlay(){
 return typeof document!=="undefined"&&!!document.body
 &&typeof document.createElement==="function"
@@ -27284,25 +27287,34 @@ function viewportBounds(){
 var vv=root.visualViewport;
 if(vv&&vv.width>0&&vv.height>0){
 var ol=vv.offsetLeft||0,ot=vv.offsetTop||0;
-return {left:ol,top:ot,right:ol+vv.width,bottom:ot+vv.height};}
+vbCache.left=ol;vbCache.top=ot;vbCache.right=ol+vv.width;vbCache.bottom=ot+vv.height;
+return vbCache;}
 var docEl=typeof document!=="undefined"?document.documentElement:null;
 var vw=(docEl&&docEl.clientWidth)||root.innerWidth||0;
 var vh=(docEl&&docEl.clientHeight)||root.innerHeight||0;
 if(!(vw>0&&vh>0)){return null;}
-return {left:0,top:0,right:vw,bottom:vh};}
+vbCache.left=0;vbCache.top=0;vbCache.right=vw;vbCache.bottom=vh;
+return vbCache;}
 function isGameTarget(t){
 if(!t){return true;}
 if(!canvas||canvas.isConnected===false){canvas=findGameCanvas();}
 var ov=activeBridgeCtx&&activeBridgeCtx.overlayCanvas;
 if(t===canvas||(!!ov&&t===ov)||t===root){return true;}
 return typeof document!=="undefined"&&(t===document||t===document.body||t===document.documentElement);}
-function shouldShowCustomOverlay(meta){
+function pointerInViewport(){
+var vb=viewportBounds();
+if(!vb){return null;}
+if(pointerX<vb.left-0.5||pointerX>vb.right+0.5||pointerY<vb.top-0.5||pointerY>vb.bottom+0.5){return null;}
+return vb;}
+function shouldUseEdgeFallback(meta){
 if(!meta||!meta.url||!(meta.w>0&&meta.h>0)||!c.visible||!pointerOverGame){return false;}
 if(typeof document!=="undefined"&&document.pointerLockElement){return false;}
-var vb=viewportBounds();
+var vb=pointerInViewport();
 if(!vb){return false;}
-if(pointerX<vb.left-0.5||pointerX>vb.right+0.5||pointerY<vb.top-0.5||pointerY>vb.bottom+0.5){return false;}
-return true;}
+var pad=edgeShown?EDGE_EXIT:EDGE_ENTER;
+var left=pointerX-meta.hx,top=pointerY-meta.hy;
+return left<vb.left+pad||top<vb.top+pad
+||left+meta.w>vb.right-pad||top+meta.h>vb.bottom-pad;}
 function ensureEdgeImg(){
 if(edgeImg&&edgeImg.isConnected!==false){return edgeImg;}
 if(!canUseOverlay()){return null;}
@@ -27348,18 +27360,20 @@ function hideEdgeCursor(){
 if(!edgeShown){return;}
 edgeShown=false;
 if(edgeImg&&edgeImg.style){edgeImg.style.display="none";}}
-function syncRootCursor(hide){
+function syncRootCursor(val){
 if(typeof document==="undefined"){return;}
 var body=document.body,docEl=document.documentElement;
-if(hide){
-if(!rootCursorHidden){
+if(val){
+if(!rootCursorActive){
 savedBodyCursor=body&&body.style?(body.style.cursor||""):"";
 savedHtmlCursor=docEl&&docEl.style?(docEl.style.cursor||""):"";
-rootCursorHidden=true;}
-if(body&&body.style&&body.style.cursor!=="none"){body.style.cursor="none";}
-if(docEl&&docEl.style&&docEl.style.cursor!=="none"){docEl.style.cursor="none";}
-}else if(rootCursorHidden){
-rootCursorHidden=false;
+rootCursorActive=true;}
+if(body&&body.style&&body.style.cursor!==val){body.style.cursor=val;}
+if(docEl&&docEl.style&&docEl.style.cursor!==val){docEl.style.cursor=val;}
+rootCursorVal=val;
+}else if(rootCursorActive){
+rootCursorActive=false;
+rootCursorVal="";
 if(body&&body.style){body.style.cursor=savedBodyCursor;}
 if(docEl&&docEl.style){docEl.style.cursor=savedHtmlCursor;}
 savedBodyCursor="";savedHtmlCursor="";}}
@@ -27367,7 +27381,7 @@ function onPointerMove(e){
 if(!e){return;}
 if(e.pointerType==="touch"){
 lastTouchTime=Date.now();
-if(pointerOverGame||edgeShown||rootCursorHidden){pointerOverGame=false;paint();}
+if(pointerOverGame||edgeShown||rootCursorActive){pointerOverGame=false;paint();}
 return;}
 if(e.pointerType==="mouse"||e.pointerType==="pen"){
 lastTouchTime=0;}else if((e.sourceCapabilities&&e.sourceCapabilities.firesTouchEvents)
@@ -27378,22 +27392,31 @@ if(over===pointerOverGame&&e.clientX===pointerX&&e.clientY===pointerY){return;}
 pointerX=e.clientX;
 pointerY=e.clientY;
 pointerOverGame=over;
-if(active||edgeShown||rootCursorHidden){paint();}}
+if(!active&&!edgeShown&&!rootCursorActive){return;}
+if(edgeShown&&over&&c.visible&&active&&active.meta){
+var curMeta=active.meta[frame];
+if(shouldUseEdgeFallback(curMeta)){
+var tr="translate3d("+(pointerX-curMeta.hx)+"px,"+(pointerY-curMeta.hy)+"px,0)";
+if(edgeImg&&edgeImg.style&&edgeTransform!==tr){edgeImg.style.transform=tr;edgeTransform=tr;}
+return;}}
+paint();}
 function onPointerLeave(){
-if(!pointerOverGame&&!edgeShown&&!rootCursorHidden){return;}
+if(!pointerOverGame&&!edgeShown&&!rootCursorActive){return;}
 pointerOverGame=false;
 paint();}
 function onPointerOut(e){
 if(!e||!e.relatedTarget||!isGameTarget(e.relatedTarget)){onPointerLeave();}}
 function onEnvChange(){
-if(active||edgeShown||rootCursorHidden){paint();}}
+if(active||edgeShown||rootCursorActive){paint();}}
 function attachPointerTracking(){
+var passiveCap={capture:true,passive:true};
 if(!trackedRoot&&typeof root.addEventListener==="function"){
 trackedRoot=true;
-root.addEventListener("pointermove",onPointerMove,true);
-root.addEventListener("pointerover",onPointerMove,true);
-root.addEventListener("pointerdown",onPointerMove,true);
-root.addEventListener("mousemove",onPointerMove,true);
+root.addEventListener("pointerrawupdate",onPointerMove,passiveCap);
+root.addEventListener("pointermove",onPointerMove,passiveCap);
+root.addEventListener("pointerover",onPointerMove,passiveCap);
+root.addEventListener("pointerdown",onPointerMove,passiveCap);
+root.addEventListener("mousemove",onPointerMove,passiveCap);
 root.addEventListener("blur",onPointerLeave);
 root.addEventListener("resize",onEnvChange);}
 var vv=root.visualViewport;
@@ -27416,14 +27439,13 @@ docEl.addEventListener("mouseleave",onPointerLeave);}}}
 function paint(){
 if(!canvas||canvas.isConnected===false){canvas=findGameCanvas();lastCss=null;}
 var curMeta=c.visible&&active&&active.meta?active.meta[frame]:null;
-var overlayMode=!!(curMeta&&curMeta.url&&curMeta.w>0&&curMeta.h>0&&canUseOverlay());
-var useOverlay=false;
-if(overlayMode&&shouldShowCustomOverlay(curMeta)){
-useOverlay=showEdgeCursor(curMeta,pointerX,pointerY);
-if(!useOverlay){overlayMode=false;}}
-if(!useOverlay){hideEdgeCursor();}
-syncRootCursor(useOverlay);
-var css=!c.visible?"none":overlayMode?"none":active?active.frames[frame]:(SYSTEM_CURSORS[c.handle-1]||"default");
+var hasOverlay=!!(curMeta&&curMeta.url&&curMeta.w>0&&curMeta.h>0&&canUseOverlay());
+var useEdge=hasOverlay&&shouldUseEdgeFallback(curMeta)&&showEdgeCursor(curMeta,pointerX,pointerY);
+if(!useEdge){hideEdgeCursor();}
+var hwCss=hasOverlay?(curMeta.hwCss||active.frames[frame]):(active?active.frames[frame]:(SYSTEM_CURSORS[c.handle-1]||"default"));
+var css=!c.visible?"none":useEdge?"none":hwCss;
+var locked=typeof document!=="undefined"&&!!document.pointerLockElement;
+syncRootCursor(useEdge?"none":(hasOverlay&&pointerOverGame&&!locked&&!!pointerInViewport()?hwCss:null));
 var ov=activeBridgeCtx&&activeBridgeCtx.overlayCanvas;
 if(canvas&&canvas.style&&(css!==lastCss||(css==="none"&&canvas.style.cursor!=="none"))){canvas.style.cursor=css;}
 if(ov&&ov.style&&(ov!==overlay||css!==lastCss||(css==="none"&&ov.style.cursor!=="none"))){ov.style.cursor=css;}
@@ -27553,18 +27575,9 @@ rt.invokeVirtual(s,"pitch","()I",[]));}
 if(!s||!s._pixels){return null;}
 var w=s._w,h=s._h,p=s._pixels,order=cursorChannels[s._format];
 if(!order||!w||!h||p.length<s._pitch*h){return null;}
-var scale=Math.min(1,128/Math.max(w,h));
-var cw=Math.max(1,Math.round(w*scale)),ch=Math.max(1,Math.round(h*scale));
-var hx=Math.max(0,Math.min(cw-1,Math.round(toInt(x)*cw/w)));
-var hy=Math.max(0,Math.min(ch-1,Math.round(toInt(y)*ch/h)));
-try{
-var canvas=typeof document!=="undefined"&&document.createElement?document.createElement("canvas"):null;
-var g=canvas&&canvas.getContext?canvas.getContext("2d"):null;
-var data=null;
-if(g){
-canvas.width=w;canvas.height=h;
-data=g.createImageData(w,h);}
-var rgba=data?data.data:new Uint8Array(w*h*4);
+var rx=Math.max(0,Math.min(w-1,toInt(x)));
+var ry=Math.max(0,Math.min(h-1,toInt(y)));
+var rgba=new Uint8Array(w*h*4);
 if(s._format===0x16762004&&s._pitch===w*4){rgba.set(p);}else{
 for(var row=0,d=0;row<h;row++){
 for(var i=row*s._pitch,end=i+w*order.length;i<end;i+=order.length){
@@ -27572,8 +27585,41 @@ rgba[d++]=p[i+order[0]];
 rgba[d++]=p[i+order[1]];
 rgba[d++]=p[i+order[2]];
 rgba[d++]=order.length===3?255:p[i+order[3]];}}}
+// Losslessly trim fully transparent outer padding (while keeping the hotspot inside)
+// so padded cursor bitmaps stay hardware-accelerated much closer to viewport edges.
+var minX=w,minY=h,maxX=-1,maxY=-1;
+for(var ty=0;ty<h;ty++){
+var rowOff=ty*w*4;
+for(var tx=0;tx<w;tx++){
+if(rgba[rowOff+tx*4+3]>0){
+if(tx<minX){minX=tx;}
+if(tx>maxX){maxX=tx;}
+if(ty<minY){minY=ty;}
+if(ty>maxY){maxY=ty;}}}}
+if(maxX>=minX){
+if(rx<minX){minX=rx;}
+if(rx>maxX){maxX=rx;}
+if(ry<minY){minY=ry;}
+if(ry>maxY){maxY=ry;}
+if(minX>0||minY>0||maxX<w-1||maxY<h-1){
+var tw=maxX-minX+1,th=maxY-minY+1;
+var trimmed=new Uint8Array(tw*th*4);
+for(var cy=0;cy<th;cy++){
+var srcRow=((minY+cy)*w+minX)*4;
+trimmed.set(rgba.subarray(srcRow,srcRow+tw*4),cy*tw*4);}
+rgba=trimmed;w=tw;h=th;rx-=minX;ry-=minY;}}
+var scale=Math.min(1,128/Math.max(w,h));
+var cw=Math.max(1,Math.round(w*scale)),ch=Math.max(1,Math.round(h*scale));
+var hx=Math.max(0,Math.min(cw-1,Math.round(rx*cw/w)));
+var hy=Math.max(0,Math.min(ch-1,Math.round(ry*ch/h)));
+try{
+var canvas=typeof document!=="undefined"&&document.createElement?document.createElement("canvas"):null;
+var g=canvas&&canvas.getContext?canvas.getContext("2d"):null;
 var url;
 if(g){
+canvas.width=w;canvas.height=h;
+var data=g.createImageData(w,h);
+data.data.set(rgba);
 g.putImageData(data,0,0);
 if(scale<1){
 var small=document.createElement("canvas");
@@ -27587,7 +27633,8 @@ url=canvas.toDataURL("image/png");}else{
 if(scale<1){return null;}
 url="data:image/png;base64,"+bytesToBase64(pngEncoder(ctx)(w,h,rgba));}
 if(!url||url.indexOf("data:image/png;base64,")!==0){return null;}
-return {css:'url("'+url+'") '+hx+' '+hy+', auto',url:url,w:cw,h:ch,hx:hx,hy:hy};
+var urlCss='url("'+url+'") '+hx+' '+hy;
+return {css:urlCss+', auto',hwCss:urlCss+', none',url:url,w:cw,h:ch,hx:hx,hy:hy};
 }catch(_eCursor){return null;}}
 function createColorCursor(surface,x,y){
 var data=cursorCss(surface,x,y);

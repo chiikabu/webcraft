@@ -819,7 +819,7 @@ test("standalone engine mods without fabric-resource-loader expose their assets 
     assert.equal(rt.invokeInterface(capturedPacks, "java/util/List", "size", "()I", []), 2);
 });
 
-test("custom cursors render on a single DOM overlay plane across interior, edges, and body/html without duplicating the OS cursor", () => {
+test("custom cursors use native hardware url(..., none) in the interior, trim transparent padding, and hand off cleanly with hysteresis at viewport edges", () => {
     const {ctx, env, canvas, events, timers, call, invoke, mouse, from, color, free, set, css} = runtime();
     const docEvents = new EventTarget();
     const docElEvents = new EventTarget();
@@ -864,17 +864,47 @@ test("custom cursors render on a single DOM overlay plane across interior, edges
     const s2 = from(48, 48, rgba, new Uint8Array(48 * 48 * 4).fill(90), 48 * 4);
     const id2 = color(s2, 10, 0);
     free(s2);
+    // Padded 64x64 cursor whose opaque pixels occupy [8..31, 6..29] with hotspot (10, 8):
+    // lossless trimming should reduce it to 24x24 with hotspot (2, 2).
+    const padded = new Uint8Array(64 * 64 * 4);
+    for (let py = 6; py <= 29; py++) {
+        for (let px = 8; px <= 31; px++) {
+            const off = (py * 64 + px) * 4;
+            padded[off] = 255; padded[off + 1] = 180; padded[off + 2] = 60; padded[off + 3] = 255;
+        }
+    }
+    const sPad = from(64, 64, rgba, padded, 64 * 4);
+    const idPad = color(sPad, 10, 8);
+    free(sPad);
+
     set(id1);
-    // Single-plane mode hides the native cursor on game canvases immediately so entering the
-    // canvas never flashes a dual-plane OS url() cursor before pointermove runs.
-    assert.equal(css(), "none");
-    assert.equal(overlayCanvas.style.cursor, "none");
+    // Before pointer enters the game, game canvases use native hardware url(..., none)
+    // and body/documentElement stay untouched.
+    const hw1 = css();
+    assert.match(hw1, /^url\("data:image\/png;base64,[^"]+"\) 4 2, none$/);
+    assert.equal(overlayCanvas.style.cursor, hw1);
     assert.equal(bodyCss(), "");
     assert.equal(htmlCss(), "");
+    assert.equal(bodyChildren.length, 0);
 
-    // Interior, bottom edge, right/top/left edges all use the exact same single DOM overlay
-    // plane with cursor:none on canvas, overlay, body, and documentElement (zero plane switch).
+    // Interior uses zero-latency native hardware cursor (url(..., none)) with no DOM overlay.
     move(400, 300);
+    assert.equal(css(), hw1);
+    assert.equal(overlayCanvas.style.cursor, hw1);
+    assert.equal(bodyCss(), hw1);
+    assert.equal(htmlCss(), hw1);
+    assert.equal(bodyChildren.length, 0);
+
+    // Still comfortably inside (top=560-2=558, bottom=558+32=590 <= 599.5): stays on hardware cursor!
+    move(400, 560);
+    assert.equal(css(), hw1);
+    assert.equal(bodyCss(), hw1);
+    assert.equal(htmlCss(), hw1);
+    assert.equal(bodyChildren.length, 0);
+
+    // Entering the bottom edge band (top=572-2=570, bottom=570+32=602 > 599.5) activates the
+    // single DOM overlay plane with cursor:none on canvas, overlay, body, and documentElement.
+    move(400, 572);
     assert.equal(css(), "none");
     assert.equal(overlayCanvas.style.cursor, "none");
     assert.equal(bodyCss(), "none");
@@ -886,22 +916,33 @@ test("custom cursors render on a single DOM overlay plane across interior, edges
     assert.equal(img.style.display, "block");
     assert.equal(img.style.width, "32px");
     assert.equal(img.style.height, "32px");
-    assert.equal(img.style.transform, "translate3d(396px,298px,0)");
+    assert.equal(img.style.transform, "translate3d(396px,570px,0)");
     assert.match(img.src, /^data:image\/png;base64,/);
 
-    // Sweeping into and across the bottom edge threshold never changes canvas/body/html cursor.
-    for (const [x, y] of [[400, 560], [400, 570], [400, 580], [400, 599], [400, 565], [400, 598]]) {
-        move(x, y);
-        assert.equal(css(), "none");
-        assert.equal(bodyCss(), "none");
-        assert.equal(htmlCss(), "none");
-        assert.equal(img.style.display, "block");
-        assert.equal(img.style.transform, `translate3d(${x - 4}px,${y - 2}px,0)`);
-    }
-    assert.equal(bodyChildren.length, 1);
+    // pointerrawupdate updates the overlay transform directly without toggling cursor styles.
+    move(410, 585, canvas, "mouse", "pointerrawupdate");
+    assert.equal(img.style.display, "block");
+    assert.equal(img.style.transform, "translate3d(406px,583px,0)");
+    assert.equal(css(), "none");
+    assert.equal(bodyCss(), "none");
 
-    // Hovering document.body or document.documentElement (e.g., fractional DPR sub-pixel strip at
-    // the bottom of the screen) MUST keep body & html at cursor:none so the OS arrow never duplicates.
+    // Hysteresis: moving 4px back inside (top=566-2=564, bottom=596 > 600-8=592) stays on the
+    // overlay to prevent boundary oscillation/flicker.
+    move(400, 566);
+    assert.equal(img.style.display, "block");
+    assert.equal(css(), "none");
+    assert.equal(bodyCss(), "none");
+
+    // Moving >= 8px clear of the edge (top=560-2=558, bottom=590 <= 592) cleanly hands back
+    // to the zero-latency native hardware cursor.
+    move(400, 560);
+    assert.equal(img.style.display, "none");
+    assert.equal(css(), hw1);
+    assert.equal(bodyCss(), hw1);
+    assert.equal(htmlCss(), hw1);
+
+    // Sweeping back into the bottom edge and hovering document.body / document.documentElement
+    // (fractional DPR sub-pixel strip) keeps body & html at cursor:none so OS arrow never duplicates.
     move(400, 599, env.document.body);
     assert.equal(img.style.display, "block");
     assert.equal(css(), "none");
@@ -913,7 +954,7 @@ test("custom cursors render on a single DOM overlay plane across interior, edges
     assert.equal(bodyCss(), "none");
     assert.equal(htmlCss(), "none");
 
-    // Fractional visualViewport bottom edge (e.g. 1366x623.2 at DPR 1.25) with rounded clientY=623.5
+    // Fractional visualViewport bottom edge (e.g. 1366x623.2 at DPR 1.25) with rounded clientY=600
     // stays active instead of flickering off at the bottom pixel.
     env.visualViewport.height = 599.6;
     move(400, 600, canvas);
@@ -921,16 +962,33 @@ test("custom cursors render on a single DOM overlay plane across interior, edges
     assert.equal(bodyCss(), "none");
     env.visualViewport.height = 600;
 
-    // Right, top, and left edges also stay on the same single overlay plane.
-    for (const [x, y] of [[780, 300], [400, 1], [2, 300], [400, 300]]) {
+    // Right, top, and left edges trigger overlay; moving back to center restores hardware cursor.
+    for (const [x, y] of [[780, 300], [400, 1], [2, 300]]) {
         move(x, y);
         assert.equal(css(), "none");
         assert.equal(bodyCss(), "none");
         assert.equal(htmlCss(), "none");
         assert.equal(img.style.display, "block");
     }
+    move(400, 300);
+    assert.equal(img.style.display, "none");
+    assert.equal(css(), hw1);
+    assert.equal(bodyCss(), hw1);
+
+    // Trimmed padded cursor has 24x24 dimensions and adjusted hotspot (2, 2), so y=574
+    // (top=572, bottom=596 <= 599.5) stays hardware-accelerated instead of triggering edge mode.
+    set(idPad);
+    assert.match(css(), /^url\("data:image\/png;base64,[^"]+"\) 2 2, none$/);
+    move(400, 574);
+    assert.equal(img.style.display, "none");
+    move(400, 580);
+    assert.equal(img.style.display, "block");
+    assert.equal(img.style.width, "24px");
+    assert.equal(img.style.height, "24px");
+    assert.equal(img.style.transform, "translate3d(398px,578px,0)");
 
     // Switching custom cursors while at the bottom edge updates src, size, and hotspot immediately.
+    set(id1);
     move(400, 585);
     assert.equal(img.style.display, "block");
     const src1 = img.src;
@@ -953,9 +1011,8 @@ test("custom cursors render on a single DOM overlay plane across interior, edges
     assert.equal(img.style.display, "none");
     assert.equal(bodyCss(), "");
     assert.equal(htmlCss(), "");
-    assert.equal(css(), "none");
 
-    // Re-entering canvas via pointerover immediately shows the overlay with zero OS cursor flash.
+    // Re-entering canvas at the edge via pointerover immediately shows the overlay with cursor:none.
     move(400, 585, canvas, "mouse", "pointerover");
     assert.equal(img.style.display, "block");
     assert.equal(bodyCss(), "none");
@@ -1042,7 +1099,7 @@ test("custom cursors render on a single DOM overlay plane across interior, edges
     assert.equal(bodyCss(), "");
     assert.equal(htmlCss(), "");
 
-    // Animated cursors keep ticking and swap overlay frames on the single plane.
+    // Animated cursors tick on the hardware plane in the interior and on the overlay plane at edges.
     const buf = call(info, "malloc", "(I)" + frames, 2);
     const animSurfaces = [];
     for (const i of [0, 1]) {
@@ -1055,16 +1112,30 @@ test("custom cursors render on a single DOM overlay plane across interior, edges
     const animId = mouse("CreateAnimatedCursor", "(" + frames + "II)J", buf, 0, 0);
     animSurfaces.forEach(free);
     invoke(buf, "free", "()V");
+    // Interior animated cursor -> native hardware url(..., none)
+    move(400, 300);
     set(animId);
+    const animHw0 = css();
+    assert.match(animHw0, /^url\("data:image\/png;base64,[^"]+"\) 0 0, none$/);
+    assert.equal(img.style.display, "none");
+    assert.equal(timers.size, 1);
+    const [tickTimer0] = timers;
+    timers.delete(tickTimer0);
+    tickTimer0.fn();
+    assert.notEqual(css(), animHw0);
+    assert.equal(img.style.display, "none");
+
+    // Edge animated cursor -> overlay plane with cursor:none
+    move(400, 585);
     assert.equal(css(), "none");
     assert.equal(bodyCss(), "none");
     assert.equal(htmlCss(), "none");
     assert.equal(img.style.display, "block");
     const animSrc0 = img.src;
     assert.equal(timers.size, 1);
-    const [tickTimer] = timers;
-    timers.delete(tickTimer);
-    tickTimer.fn();
+    const [tickTimer1] = timers;
+    timers.delete(tickTimer1);
+    tickTimer1.fn();
     assert.notEqual(img.src, animSrc0);
     assert.equal(css(), "none");
     assert.equal(bodyCss(), "none");
@@ -1079,4 +1150,5 @@ test("custom cursors render on a single DOM overlay plane across interior, edges
     assert.equal(htmlCss(), "");
     mouse("DestroyCursor", "(J)V", id1);
     mouse("DestroyCursor", "(J)V", id2);
+    mouse("DestroyCursor", "(J)V", idPad);
 });
