@@ -17819,6 +17819,7 @@ if(def.staticFields){
 for(const k of _OK(def.staticFields)){
 if(forceOverwrite||!(k in existing.staticFields))sf[k]=def.staticFields[k];}}
 const patch={methods,staticMethods:statics,staticFields:sf};
+if(def.superName&&def.superName!==_OBJ&&(!existing.superName||existing.superName===_OBJ))patch.superName=def.superName;
 if(def.interfaces&&def.interfaces.length>0){
 const mergedIfaces=(existing.interfaces||[]).slice();
 for(let i=0;i<def.interfaces.length;i++){
@@ -29824,7 +29825,7 @@ if(this&&this._responseHeaders){const ks=_OK(this._responseHeaders);for(let i=0;
 return null;};
 const _urlConnEncM={"getContentEncoding()Ljava/lang/String;":_urlConnGetEnc,getContentEncoding:_urlConnGetEnc};
 _reg("java/net/URLConnection",{methods:_urlConnEncM});
-_reg("java/net/HttpURLConnection",{methods:_urlConnEncM});
+_reg("java/net/HttpURLConnection",{superName:"java/net/URLConnection",methods:_urlConnEncM});
 _reg("java/awt/Transparency",{isInterface:true,staticFields:{OPAQUE:1,BITMASK:2,TRANSLUCENT:3}});
 _reg("java/awt/Paint",{isInterface:true,interfaces:["java/awt/Transparency"]});
 _reg("java/awt/Color",buildJavaAwtColorDef(rt));
@@ -84886,6 +84887,26 @@ const sc=rt._resolveClassNoInit(c.superName);
 if(sc&&walk(sc,d+1))return true;}
 return false;};
 return walk(clsObj,0);};
+const _hasConcreteMethodInHierarchy=function(clsObj,name,descPred,stopAt,ignoreCompat){
+let cur=clsObj,d=0;
+while(cur&&d++<24){
+if(stopAt&&stopAt.indexOf(cur.name)>=0)return false;
+const defs=cur.methodDefs;
+if(defs){
+for(const k in defs){
+const md=defs[k];
+if(!md||md.name!==name)continue;
+if(ignoreCompat&&md._compatBridge)continue;
+if((md.accessFlags&ACC_ABSTRACT)!==0)continue;
+if(!descPred||descPred(md.descriptor))return true;}}
+else if(cur.methods){
+const pfx=name+"(";
+for(const k in cur.methods){
+if(k.startsWith(pfx)&&(!descPred||descPred(k.slice(name.length))))return true;}}
+const sn=cur.superName;
+if(!sn||sn===_OBJ)return false;
+cur=rt._resolveClassNoInit(sn);}
+return false;};
 // Before 1.20.5 a play channel carried the remaining packet bytes, without a length prefix.
 function bridgePlayChannel(cls,isClient){
 const owner=cls.name,channel=owner+"$PlayChannelHandler",handler=owner+"$PlayPayloadHandler",context=owner+"$Context";
@@ -85093,7 +85114,9 @@ const md=mDefs[k];
 if(md&&md.name==="render"&&md.descriptor&&md.descriptor.indexOf(";FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;II)V")>0){legacyBeRen=md.descriptor;break;}}
 const BERS="net/minecraft/client/renderer/blockentity/state/BlockEntityRenderState";
 const crKey="createRenderState()L"+BERS+";";
-if(legacyBeRen&&!mDefs[crKey]){
+const hasModernBeRen=_hasConcreteMethodInHierarchy(clsObj,"createRenderState",function(d){return!!(d&&d.startsWith("()L")&&d.endsWith(";"));},null)
+||_hasConcreteMethodInHierarchy(clsObj,"submit",function(d){return!!(d&&d.indexOf("CameraRenderState;")>=0);},null);
+if(legacyBeRen&&!hasModernBeRen){
 clsObj.methodDefs[crKey]={name:"createRenderState",descriptor:"()L"+BERS+";",accessFlags:ACC_PUBLIC,code:null};
 clsObj.methods[crKey]=_mkCompiledFn(function(r){return r.newInstance(BERS,_EA);});
 const extD="(Lnet/minecraft/world/level/block/entity/BlockEntity;L"+BERS+";FLnet/minecraft/world/phys/Vec3;Lnet/minecraft/client/renderer/feature/ModelFeatureRenderer$CrumblingOverlay;)V";
@@ -85258,27 +85281,32 @@ legacyEntRenDesc=md.descriptor;legacyEntRenName=md.name;}}}
 const LRS="net/minecraft/client/renderer/entity/state/LivingEntityRenderState";
 const ERS="net/minecraft/client/renderer/entity/state/EntityRenderState";
 const stateCls=isLivingRen?LRS:ERS;
-const hasCreateState=!!(mDefs["createRenderState()L"+LRS+";"]||mDefs["createRenderState()L"+ERS+";"]);
-if((legacyTexDesc||legacyEntRenDesc)&&!hasCreateState){
+const _BASE_ER=["net/minecraft/client/renderer/entity/EntityRenderer","net/minecraft/client/renderer/entity/LivingEntityRenderer","net/minecraft/client/renderer/entity/MobRenderer"];
+const hasModernEr=_hasConcreteMethodInHierarchy(clsObj,"createRenderState",function(d){return!!(d&&d.startsWith("()L")&&d.endsWith(";"));},_BASE_ER,true)
+||_hasConcreteMethodInHierarchy(clsObj,"extractRenderState",null,_BASE_ER,true)
+||_hasConcreteMethodInHierarchy(clsObj,"submit",function(d){return!!(d&&d.indexOf("CameraRenderState;")>=0);},_BASE_ER,true);
+const hasAnyCreateState=hasModernEr||_hasConcreteMethodInHierarchy(clsObj,"createRenderState",function(d){return!!(d&&d.startsWith("()L")&&d.endsWith(";"));},_BASE_ER,false);
+if((legacyTexDesc||legacyEntRenDesc)&&!hasModernEr){
+if(!hasAnyCreateState){
 const mkState=_mkCompiledFn(function(r){return r.newInstance(stateCls,_EA);});
-clsObj.methodDefs["createRenderState()L"+stateCls+";"]={name:"createRenderState",descriptor:"()L"+stateCls+";",accessFlags:ACC_PUBLIC,code:null};
+clsObj.methodDefs["createRenderState()L"+stateCls+";"]={name:"createRenderState",descriptor:"()L"+stateCls+";",accessFlags:ACC_PUBLIC,code:null,_compatBridge:true};
 clsObj.methods["createRenderState()L"+stateCls+";"]=mkState;
 if(stateCls!==ERS){
-clsObj.methodDefs["createRenderState()L"+ERS+";"]={name:"createRenderState",descriptor:"()L"+ERS+";",accessFlags:ACC_PUBLIC,code:null};
-clsObj.methods["createRenderState()L"+ERS+";"]=mkState;}
+clsObj.methodDefs["createRenderState()L"+ERS+";"]={name:"createRenderState",descriptor:"()L"+ERS+";",accessFlags:ACC_PUBLIC,code:null,_compatBridge:true};
+clsObj.methods["createRenderState()L"+ERS+";"]=mkState;}}
 const entParam=isLivingRen?"net/minecraft/world/entity/LivingEntity":"net/minecraft/world/entity/Entity";
 const superRen=isLivingRen?"net/minecraft/client/renderer/entity/LivingEntityRenderer":"net/minecraft/client/renderer/entity/EntityRenderer";
 const extDesc="(L"+entParam+";L"+stateCls+";F)V";
 const extKey="extractRenderState"+extDesc;
-if(!mDefs[extKey]){
-clsObj.methodDefs[extKey]={name:"extractRenderState",descriptor:extDesc,accessFlags:ACC_PUBLIC,code:null};
+if(!hasAnyCreateState&&!mDefs[extKey]){
+clsObj.methodDefs[extKey]={name:"extractRenderState",descriptor:extDesc,accessFlags:ACC_PUBLIC,code:null,_compatBridge:true};
 clsObj.methods[extKey]=_mkCompiledFn(function(r,self,ent,st,pt){
 if(st!=null){st._legacyEntity=ent;st._legacyPt=pt;}
 return r.invokeSpecial(self,superRen,"extractRenderState",extDesc,[ent,st,pt]);});}
 if(legacyTexDesc){
 const texNewKey="getTextureLocation(L"+stateCls+";)Lnet/minecraft/resources/Identifier;";
 if(!mDefs[texNewKey]){
-clsObj.methodDefs[texNewKey]={name:"getTextureLocation",descriptor:"(L"+stateCls+";)Lnet/minecraft/resources/Identifier;",accessFlags:ACC_PUBLIC,code:null};
+clsObj.methodDefs[texNewKey]={name:"getTextureLocation",descriptor:"(L"+stateCls+";)Lnet/minecraft/resources/Identifier;",accessFlags:ACC_PUBLIC,code:null,_compatBridge:true};
 clsObj.methods[texNewKey]=_mkCompiledFn(function(r,self,st){
 const ent=st&&st._legacyEntity||null;
 return r.invokeVirtual(self,"getTextureLocation",legacyTexDesc,[ent]);});}}
@@ -85286,7 +85314,7 @@ if(legacyEntRenDesc){
 const subD="(L"+ERS+";Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V";
 if(!mDefs["submit"+subD]){
 let _erWarned=false;
-clsObj.methodDefs["submit"+subD]={name:"submit",descriptor:subD,accessFlags:ACC_PUBLIC,code:null};
+clsObj.methodDefs["submit"+subD]={name:"submit",descriptor:subD,accessFlags:ACC_PUBLIC,code:null,_compatBridge:true};
 clsObj.methods["submit"+subD]=_mkCompiledFn(function(r,self,st,ps,col,cam){
 let submitted=false;
 const submitBase=function(){
@@ -85317,7 +85345,9 @@ for(const k in mDefs){
 const md=mDefs[k];
 if(md&&md.name==="setupAnim"&&md.descriptor&&md.descriptor.endsWith(";FFFFF)V")){legacyAnimDesc=md.descriptor;break;}}
 const ERS="net/minecraft/client/renderer/entity/state/EntityRenderState";
-if(legacyAnimDesc&&!mDefs["setupAnim(L"+ERS+";)V"]&&!mDefs["setupAnim(Ljava/lang/Object;)V"]){
+const _BASE_EM=["net/minecraft/client/model/EntityModel","net/minecraft/client/model/Model","net/minecraft/client/model/HierarchicalModel"];
+const hasModernAnim=_hasConcreteMethodInHierarchy(clsObj,"setupAnim",function(d){return!!(d&&d.endsWith(";)V")&&d.indexOf(";FFFFF)V")<0);},_BASE_EM);
+if(legacyAnimDesc&&!hasModernAnim){
 const runLegacyAnim=_mkCompiledFn(function(r,self,st){
 const ent=st&&st._legacyEntity||null;
 const pos=_readStateFloat(r,st,"walkAnimationPos");
