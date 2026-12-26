@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.89",
+  "version": "26.3.3-beta.90",
   "minecraftVersion": "26.3",
   "releaseDate": "2026-12-26",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
@@ -10,6 +10,15 @@
   "otaManifestUrl": "https://chiikabu.moe/dl/ota/manifest.json",
   "githubUrl": "https://github.com/chiikabu/webcraft",
   "releases": [
+    {
+      "version": "26.3.3-beta.90",
+      "date": "2026-12-26",
+      "changes": [
+        "Fixed OneClient, OneConfig, PolyCompose, OverflowAnimations, and Freelook loading and UI rendering on 26.3.",
+        "Added pure-JS TrueType font parsing and Canvas2D glyph rasterization for LWJGL STBTruetype so PolyCompose text renders crisply.",
+        "Fixed optional macOS-only libjcocoa.dylib rejection in OneConfig and kept PolyCompose meshes on the standard GuiRenderer path."
+      ]
+    },
     {
       "version": "26.3.3-beta.89",
       "date": "2026-12-26",
