@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.88",
+  "version": "26.3.3-beta.89",
   "minecraftVersion": "26.3",
   "releaseDate": "2026-12-26",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
@@ -10,6 +10,14 @@
   "otaManifestUrl": "https://chiikabu.moe/dl/ota/manifest.json",
   "githubUrl": "https://github.com/chiikabu/webcraft",
   "releases": [
+    {
+      "version": "26.3.3-beta.89",
+      "date": "2026-12-26",
+      "changes": [
+        "Fixed stale-cache issues after updates by versioning core JS/CSS/WASM/worker/shard URLs with ?v=<sha12>, verifying shard SHA-256 before writing to IndexedDB, and pruning old shader/mixin/engine derived caches on build change without touching saves, worlds, mods, options, or accounts.",
+        "Fixed FancyMenu 26.3 (with Konkrete and Melody) freezing on Loading Minecraft and dropping MixinTitleScreen and MixinSDLMouse, and stopped Konkrete/Melody/Loom JiJ libraries from unnecessarily starting the server mod engine."
+      ]
+    },
     {
       "version": "26.3.3-beta.88",
       "date": "2026-12-26",
