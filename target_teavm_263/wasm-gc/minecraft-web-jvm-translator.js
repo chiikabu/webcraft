@@ -24161,6 +24161,63 @@ methods:withBare({
 "getScreenDevices()[Ljava/awt/GraphicsDevice;"(){return _oa("java/awt/GraphicsDevice",0);},
 "getDefaultScreenDevice()Ljava/awt/GraphicsDevice;"(){throw _mEx("java/awt/HeadlessException","Headless");},
 "registerFont(Ljava/awt/Font;)Z":_RET1})});
+const _mkTextAttr=(nm)=>({__cls:"java/awt/font/TextAttribute",_name:nm});
+const _taStatic={
+FAMILY:_mkTextAttr("family"),WEIGHT:_mkTextAttr("weight"),WEIGHT_REGULAR:rt._boxFloat(1),WEIGHT_BOLD:rt._boxFloat(2),
+WIDTH:_mkTextAttr("width"),WIDTH_REGULAR:rt._boxFloat(1),POSTURE:_mkTextAttr("posture"),POSTURE_REGULAR:rt._boxFloat(0),POSTURE_OBLIQUE:rt._boxFloat(0.2),
+SIZE:_mkTextAttr("size"),TRANSFORM:_mkTextAttr("transform"),SUPERSCRIPT:_mkTextAttr("superscript"),FONT:_mkTextAttr("font"),
+CHAR_REPLACEMENT:_mkTextAttr("char_replacement"),FOREGROUND:_mkTextAttr("foreground"),BACKGROUND:_mkTextAttr("background"),
+UNDERLINE:_mkTextAttr("underline"),STRIKETHROUGH:_mkTextAttr("strikethrough"),RUN_DIRECTION:_mkTextAttr("run_direction"),
+BIDI_EMBEDDING:_mkTextAttr("bidi_embedding"),JUSTIFICATION:_mkTextAttr("justification"),
+INPUT_METHOD_HIGHLIGHT:_mkTextAttr("input method highlight"),INPUT_METHOD_UNDERLINE:_mkTextAttr("input method underline"),
+SWAP_COLORS:_mkTextAttr("swap_colors"),NUMERIC_SHAPING:_mkTextAttr("numeric_shaping"),
+KERNING:_mkTextAttr("kerning"),KERNING_ON:rt._boxInt(1),LIGATURES:_mkTextAttr("ligatures"),LIGATURES_ON:rt._boxInt(1),
+TRACKING:_mkTextAttr("tracking"),TRACKING_TIGHT:rt._boxFloat(-0.04),TRACKING_LOOSE:rt._boxFloat(0.04)};
+regNew("java/awt/font/TextAttribute",{
+staticFields:_taStatic,
+methods:withBare({
+"<init>(Ljava/lang/String;)V"(nm){this._name=_js(nm);},
+"getName()Ljava/lang/String;"(){return this._name||"";},
+"toString()Ljava/lang/String;"(){return"java.awt.font.TextAttribute("+(this._name||"")+")";},
+"equals(Ljava/lang/Object;)Z"(o){return o===this?1:0;},
+"hashCode()I"(){return javaStringHashCode(this._name||"");}})});
+regNew("java/awt/font/FontRenderContext",{
+methods:withBare({
+"<init>()V"(){this._tx=null;this._aa=0;this._fm=0;},
+"<init>(Ljava/awt/geom/AffineTransform;ZZ)V"(tx,aa,fm){this._tx=tx||null;this._aa=aa?1:0;this._fm=fm?1:0;},
+"<init>(Ljava/awt/geom/AffineTransform;Ljava/lang/Object;Ljava/lang/Object;)V"(tx,aa,fm){this._tx=tx||null;this._aa=aa?1:0;this._fm=fm?1:0;},
+"isAntiAliased()Z"(){return this._aa?1:0;},
+"usesFractionalMetrics()Z"(){return this._fm?1:0;},
+"getTransform()Ljava/awt/geom/AffineTransform;"(){return this._tx||null;}})});
+regNew("java/awt/font/LineMetrics",{
+methods:withBare({
+"<init>()V":_NOOP,
+"getNumChars()I":_RET0,"getAscent()F":_RET0,"getDescent()F":_RET0,"getLeading()F":_RET0,"getHeight()F":_RET0,
+"getBaselineIndex()I":_RET0,"getStrikethroughOffset()F":_RET0,"getStrikethroughThickness()F":_RET0,
+"getUnderlineOffset()F":_RET0,"getUnderlineThickness()F":_RET0})});
+const _noAwtFont=function(){throw _mEx("java/awt/FontFormatException","AWT TrueType/Type1 font rendering is unavailable in browser WebAssembly");};
+regNew("java/awt/Font",{
+staticFields:{PLAIN:0,BOLD:1,ITALIC:2,TRUETYPE_FONT:0,TYPE1_FONT:1,DIALOG:"Dialog",DIALOG_INPUT:"DialogInput",SANS_SERIF:"SansSerif",SERIF:"Serif",MONOSPACED:"Monospaced"},
+staticMethods:withBare({
+"createFont(ILjava/io/InputStream;)Ljava/awt/Font;":_noAwtFont,
+"createFont(ILjava/io/File;)Ljava/awt/Font;":_noAwtFont,
+"createFonts(Ljava/io/InputStream;)[Ljava/awt/Font;":_noAwtFont,
+"createFonts(Ljava/io/File;)[Ljava/awt/Font;":_noAwtFont,
+"decode(Ljava/lang/String;)Ljava/awt/Font;"(s){return{__cls:"java/awt/Font",_name:_js(s)||"Dialog",_style:0,_size:12};}}),
+methods:withBare({
+"<init>(Ljava/lang/String;II)V"(n,st,sz){this._name=_js(n)||"Dialog";this._style=st|0;this._size=sz|0;},
+"<init>(Ljava/util/Map;)V"(){this._name="Dialog";this._style=0;this._size=12;},
+"getName()Ljava/lang/String;"(){return this._name||"Dialog";},
+"getFontName()Ljava/lang/String;"(){return this._name||"Dialog";},
+"getFamily()Ljava/lang/String;"(){return this._name||"Dialog";},
+"getStyle()I"(){return this._style|0;},
+"getSize()I"(){return(this._size||12)|0;},
+"getSize2D()F"(){return this._size||12;},
+"canDisplay(I)Z":_RET0,"canDisplay(C)Z":_RET0,
+"deriveFont(IF)Ljava/awt/Font;"(st,sz){return{__cls:"java/awt/Font",_name:this._name||"Dialog",_style:st|0,_size:sz||12};},
+"deriveFont(F)Ljava/awt/Font;"(sz){return{__cls:"java/awt/Font",_name:this._name||"Dialog",_style:this._style|0,_size:sz||12};},
+"deriveFont(I)Ljava/awt/Font;"(st){return{__cls:"java/awt/Font",_name:this._name||"Dialog",_style:st|0,_size:this._size||12};},
+"deriveFont(Ljava/util/Map;)Ljava/awt/Font;"(){return{__cls:"java/awt/Font",_name:this._name||"Dialog",_style:this._style|0,_size:this._size||12};}})});
 const _point="java/awt/Point";
 regNew("java/awt/geom/Point2D",{interfaces:[_JL+"Cloneable"]});
 regNew("java/awt/Shape",{isInterface:true});
@@ -77058,12 +77115,16 @@ const row=CL[ci];
 if(row[3]!==0||row[6].length!==0||row[1]<0||rt.isAuthProtectedClass(ST[row[1]])||row[4].some(function(ii){return rt.isAuthProtectedClass(ST[ii]);}))return null;}
 const plain=authNarrow?null:classBytes(name);
 let raw=plain;
+let synthPlain=null;
 if(raw&&opts.transform)raw=opts.transform(name,raw)||raw;
+else if(!raw&&!authNarrow&&opts.transform){
+const sb=madeClassBytes(name);
+if(sb){const tr=opts.transform(name,sb);if(tr&&tr!==sb){synthPlain=sb;raw=tr;}}}
 if(defs[ci]!==undefined)return defs[ci];
-const edits=raw!==plain?opts.edits():null,mine=authNarrow?null:portOf(name);
+const edits=raw!==(plain||synthPlain)?opts.edits():null,mine=authNarrow?null:portOf(name);
 const parsed=raw?parseClass(raw):madeClass(ci);
 // Mixins that did not fit the port's bodies were put into the official ones.
-const base=edits!==null&&opts.base?opts.base():null,before=edits!==null?parseClass(base||plain):null;
+const base=edits!==null&&opts.base?opts.base():null,before=edits!==null?parseClass(base||plain||synthPlain):null;
 if(before!==null){
 const keys=new Set(before.methods.map(function(m){return m.name+m.descriptor;}));
 if(mine!==null)for(const k of mine[1])keys.delete(k);
@@ -77196,6 +77257,57 @@ c._engInit=null;
 c.initState=0;}}
 const mixins={classes:0,methods:0,split:0,placed:[],sitesWrong:[],whole:[],added:0,overrides:0,unhooked:[],bytecodeOnly:Object.create(null),restoredCallers:[],left:[],held:[],dormant:[],woken:[]};
 /** A class file is missing for classes only the port has: what the table says is enough to use them. */
+/** Synthesizes minimal classfile bytes for an engine-table class lacking a pack .class file (e.g. browser LWJGL SDLMouse) so Mixin can inspect/transform it. */
+const madeBytesCache=new Map();
+function madeClassBytes(name){
+if(!name||!name.startsWith("org/lwjgl/"))return null;
+const ci=classNo.get(name);
+if(ci===undefined||isJdk(ci)||rt.isAuthProtectedClass(name))return null;
+let hit=madeBytesCache.get(name);
+if(hit!==undefined)return hit;
+const r=CL[ci];
+const bytes=[],cpBytes=[],cpMap=new Map();let cpCnt=1;
+const u1=function(v){bytes.push(v&0xFF);},u2=function(v){bytes.push((v>>8)&0xFF,v&0xFF);},u4=function(v){bytes.push((v>>>24)&0xFF,(v>>>16)&0xFF,(v>>>8)&0xFF,v&0xFF);};
+const cpAdd=function(k,arr){const h=cpMap.get(k);if(h!==undefined)return h;const id=cpCnt++;cpMap.set(k,id);for(let i=0;i<arr.length;i++)cpBytes.push(arr[i]);return id;};
+const utf=function(s){const enc=encodeUtf8Bytes(String(s||""));const a=[1,(enc.length>>8)&0xFF,enc.length&0xFF];for(let i=0;i<enc.length;i++)a.push(enc[i]);return cpAdd("U:"+s,a);};
+const cls=function(n){const u=utf(n);return cpAdd("C:"+n,[7,(u>>8)&0xFF,u&0xFF]);};
+const mref=function(cn,mn,md){const c2=cls(cn),ni=utf(mn),di=utf(md),nat=cpAdd("N:"+mn+md,[12,(ni>>8)&0xFF,ni&0xFF,(di>>8)&0xFF,di&0xFF]);return cpAdd("M:"+cn+"."+mn+md,[10,(c2>>8)&0xFF,c2&0xFF,(nat>>8)&0xFF,nat&0xFF]);};
+const nm=ST[r[0]],sup=r[1]<0?_OBJ:ST[r[1]];
+const thisI=cls(nm),supI=cls(sup),ifcIs=r[4].map(function(idx){return cls(ST[idx]);});
+const codeI=utf("Code"),objInit=mref(sup,"<init>","()V");
+const fInfos=[];
+for(let i=0;i<r[6].length;i+=4)fInfos.push({access:r[6][i+2]&0xDF,ni:utf(ST[r[6][i]]),di:utf(ST[r[6][i+1]])});
+const mInfos=[];
+for(let i=0;i<r[5].length;i+=4){
+const mn=ST[r[5][i]],md=ST[r[5][i+1]],acc=r[5][i+2]&~0x0100;
+if(mn.startsWith("web$"))continue;
+const ni=utf(mn),di=utf(md),pd=parseMethodDescriptor(md);
+if((acc&ACC_ABSTRACT)!==0){mInfos.push({access:acc,ni,di,code:null,stack:0,locals:0});continue;}
+let locals=(acc&ACC_STATIC)?0:1;
+for(let j=0;j<pd.params.length;j++)locals+=(pd.params[j]==="J"||pd.params[j]==="D")?2:1;
+let code,stack=1;
+if(mn==="<init>"){code=[0x2A,0xB7,(objInit>>8)&0xFF,objInit&0xFF,0xB1];stack=1;}
+else if(pd.ret==="V"){code=[0xB1];stack=0;}
+else if(pd.ret==="J"){code=[0x09,0xAD];stack=2;}
+else if(pd.ret==="F"){code=[0x0B,0xAE];}
+else if(pd.ret==="D"){code=[0x0E,0xAF];stack=2;}
+else if(pd.ret.charCodeAt(0)===76||pd.ret.charCodeAt(0)===91){code=[0x01,0xB0];}
+else{code=[0x03,0xAC];}
+mInfos.push({access:acc,ni,di,code,stack,locals});}
+u4(0xCAFEBABE);u2(0);u2(61);u2(cpCnt);
+for(let i=0;i<cpBytes.length;i++)u1(cpBytes[i]);
+u2((r[2]&0x0631)|0x0020);u2(thisI);u2(supI);u2(ifcIs.length);
+for(let i=0;i<ifcIs.length;i++)u2(ifcIs[i]);
+u2(fInfos.length);
+for(let i=0;i<fInfos.length;i++){u2(fInfos[i].access);u2(fInfos[i].ni);u2(fInfos[i].di);u2(0);}
+u2(mInfos.length);
+for(let i=0;i<mInfos.length;i++){
+const mi=mInfos[i];u2(mi.access);u2(mi.ni);u2(mi.di);
+if(!mi.code){u2(0);}else{u2(1);u2(codeI);u4(12+mi.code.length);u2(mi.stack);u2(mi.locals);u4(mi.code.length);for(let j=0;j<mi.code.length;j++)u1(mi.code[j]);u2(0);u2(0);}}
+u2(0);
+hit=new Uint8Array(bytes);
+madeBytesCache.set(name,hit);
+return hit;}
 function madeClass(ci){
 const r=CL[ci],fields=[],methods=[];
 const values=table.constants&&table.constants[ci];
@@ -80800,7 +80912,7 @@ else if(typeof console!=="undefined"&&console.warn)console.warn("[mods] The engi
 return{
 lacking,lacks,
 initialize:makeReady,
-options:opts,classBytes,officialBytes,portOf,mixins,hasFile,generated,
+options:opts,classBytes,madeClassBytes,officialBytes,portOf,mixins,hasFile,generated,
 isTable,owns,resolve,compile,compileSplit,given,allocFor,sampleIs,arraySet,arrayPut,redirect,restoreCallers,replace,relayout,answer,watchCall,preWatch,postWatch,wakeDormant,drain,imports,
 /** The engine's own body of a method, to call as (rt, [self,] ...arguments), or null if it has none for calls from here. */
 own(name,key){
@@ -82330,12 +82442,50 @@ if(typeof console!=="undefined"&&console.info){
 console.info("[mods] Remapped 26.3 render->extract Mixin target(s) in "+mxName+": "+rewritten.join(", "));}
 return out;
 }catch(_eRe){return buf;}}
+/** Prunes injectors targeting removed Realms classes on Webcraft UI screens in WEB_UI_NO_OFFICIAL_FALLBACK so the rest of the mixin still applies. */
+function pruneRemovedRealmsWebUiInjectors(mxName,buf){
+try{
+const pm=parseClass(buf);
+if(!pm||!_IA(pm.annotations)||!_IA(pm.methods))return buf;
+const targets=[];
+for(let i=0;i<pm.annotations.length;i++){
+const ann=pm.annotations[i];
+if(!ann||(ann.type!=="Lorg/spongepowered/asm/mixin/Mixin;"&&ann.internalName!=="org/spongepowered/asm/mixin/Mixin")||!ann.values)continue;
+const pushT=function(tn){if(tn)targets.push(String(tn).replace(/\./g,"/").replace(/^L|;$/g,""));};
+if(_IA(ann.values.value))for(const v of ann.values.value)pushT(v&&(v.className||v));
+if(_IA(ann.values.targets))for(const t of ann.values.targets)pushT(t);}
+if(!targets.some(function(t){return WEB_UI_NO_OFFICIAL_FALLBACK.has(t);}))return buf;
+const dropByMethodKey=new Map(),prunedNames=[];
+for(let mi=0;mi<pm.methods.length;mi++){
+const md=pm.methods[mi];
+if(!md||!_IA(md.annotations))continue;
+for(let ai=0;ai<md.annotations.length;ai++){
+const a=md.annotations[ai];
+const t=a&&(a.type||(a.internalName?"L"+a.internalName+";":""));
+if(!COMPAT_INJECTOR_ANNS.has(t)||!a.values)continue;
+const ats=_IA(a.values.at)?a.values.at:(a.values.at?[a.values.at]:[]);
+const hitsRemovedRealms=ats.some(function(at){
+const tg=String(at&&at.values&&at.values.target||"");
+return tg.indexOf("com/mojang/realmsclient/")>=0||tg.indexOf("RealmsNotificationsScreen")>=0||tg.indexOf("RealmsMainScreen")>=0;});
+if(hitsRemovedRealms){
+const mk=md.name+md.descriptor;
+let ds=dropByMethodKey.get(mk);
+if(!ds){ds=new Set();dropByMethodKey.set(mk,ds);}
+ds.add(t);
+prunedNames.push(md.name);}}}
+if(dropByMethodKey.size===0)return buf;
+const out=stripMethodAnnotationsBinary(buf,dropByMethodKey,null);
+if(out!==buf&&typeof console!=="undefined"&&console.info){
+console.info("[mods] Pruned "+prunedNames.length+" removed-Realms injector(s) from "+mxName+" on Webcraft UI screen: "+prunedNames.join(", "));}
+return out;
+}catch(_eRr){return buf;}}
 /** A class file as it is before mixins. Classes that guard the account have none for anybody. */
 function classBytes(n){
 if(rt.isAuthProtectedClass(n))return null;
 let b=rawBytesCache.get(n);
 if(b!==undefined)return b;
 b=EM.classBytes(n);
+if(!b&&typeof EM.madeClassBytes==="function")b=EM.madeClassBytes(n);
 if(!b){
 const rawEntry=rt._resolveResourceRaw(n+".class",true);
 const res=rawEntry?materializeLazyBuffer(rawEntry):null;
@@ -82344,6 +82494,8 @@ let remapped=remap262ClassBytes(res,INTERMEDIARY_CLASSES.size>0,SRG_METHODS.size
 const isCompat=!!(rawEntry&&(rawEntry.remap121||rawEntry.remapSrg||rawEntry._remapped))||(remapped!==res);
 if(bytesHasAscii(remapped,MIXIN_ANNO_BYTES)&&bytesHasAscii(remapped,RENDER_PREFIX_BYTES)){
 remapped=remapMixinRenderExtractTargets(n,remapped);}
+if(bytesHasAscii(remapped,MIXIN_ANNO_BYTES)){
+remapped=pruneRemovedRealmsWebUiInjectors(n,remapped);}
 b=(isCompat&&bytesHasAscii(remapped,MIXIN_ANNO_BYTES))?pruneCompatMixinBytes(n,remapped):remapped;
 }else{b=stubFile(n);}}
 if(rawBytesCache.size<4096)rawBytesCache.set(n,b);
@@ -83634,7 +83786,7 @@ const ENGINE_CLIENT_ONLY_IDS=new Set([
 "betterf3","better-f3","notenoughanimations","3dskinlayers","skinlayers3d","firstperson",
 "fallingleaves","falling-leaves","blur","smoothboot","fpsdisplay","fadeless","nochatreports",
 "minihud","litematica","tweakeroo","itemscroller","malilib","invmove","held-item-info",
-"detailab","fabrishot","fancymenu","main-menu-credits","isxander-main-menu-credits",
+"detailab","fabrishot","fancymenu","melody","main-menu-credits","isxander-main-menu-credits",
 "paginatedadvancements","yosbr","rrls","ixeris","mixintrace","crash-assistant","e4mc",
 "freecam","replaymod","flashback","screenshot-to-clipboard",
 "emi","rei","roughlyenoughitems","jei","jade","wthit"]);
@@ -83647,7 +83799,7 @@ const ENGINE_SUPPORT_LIB_IDS=new Set([
 "architectury","puzzleslib","balm","collective",
 "bookshelf","forgeconfigapiport","forge-config-api-port",
 "resourcefullib","resourcefulconfig","fzzy-config","fzzy_config",
-"supermartijn642corelib","supermartijn642configlib","cupboard","cristellib","cicada",
+"supermartijn642corelib","supermartijn642configlib","konkrete","cupboard","cristellib","cicada",
 "yumi-mc-core","yumi_mc_core","obsidianui","iceberg","prism","mixinextras",
 "ferritecore","badoptimizations","krypton","packetfixer","packet-fixer","debugify",
 "cardinal-components","cardinal-components-base"]);
@@ -83701,6 +83853,10 @@ if(!m||m.bundled===true)continue;
 const env=String(m.json&&m.json.environment||"*").toLowerCase();
 if(env==="server"||env==="dedicated_server")return true;
 if(isEngineFabricApiMod(m)||isEngineClientOrSupportId(m.id))continue;
+const custom=m.json&&m.json.custom;
+const hasEp=m.json&&m.json.entrypoints&&Object.keys(m.json.entrypoints).length>0;
+const hasMx=m.json&&_IA(m.json.mixins)&&m.json.mixins.length>0;
+if(custom&&custom["fabric-loom:generated"]===true&&!hasEp&&!hasMx)continue;
 return true;}
 return false;}
 const ENGINE_RESTART="Reload to start this mod";
