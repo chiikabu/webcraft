@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.80",
+  "version": "26.3.3-beta.81",
   "minecraftVersion": "26.3",
-  "releaseDate": "2026-12-25",
+  "releaseDate": "2026-12-26",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
   "downloadUrl": "https://chiikabu.moe/minecraft/download",
   "offlineHtmlUrl": "https://chiikabu.moe/minecraft/download",
@@ -10,6 +10,14 @@
   "otaManifestUrl": "https://chiikabu.moe/dl/ota/manifest.json",
   "githubUrl": "https://github.com/chiikabu/webcraft",
   "releases": [
+    {
+      "version": "26.3.3-beta.81",
+      "date": "2026-12-26",
+      "changes": [
+        "Reduced mod loading and title-screen pauses by routing JsonParser through WASM StrictJsonParser and caching pure plugin mixin weaves.",
+        "Fixed custom cursors reverting to the default OS arrow near viewport edges with an overlay fallback."
+      ]
+    },
     {
       "version": "26.3.3-beta.80",
       "date": "2026-12-25",
