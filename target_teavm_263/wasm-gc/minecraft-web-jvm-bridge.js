@@ -27267,9 +27267,127 @@ if(!c){c=root.__mcWebCursor={handle:1,visible:true};}
 if(!Number.isInteger(c.handle)||c.handle<1||c.handle>SYSTEM_CURSORS.length){c.handle=1;}
 var custom=new Map(),next=1000,canvas=null,overlay=null,lastCss=null;
 var active=null,frame=0,timer=null;
+// Chromium drops any CSS url() cursor whose bitmap extends past the visual
+// viewport (EventHandler::SelectCursor). Fall back to a pointer-events:none
+// overlay image + cursor:none only while the pointer is in that edge band so
+// the interior keeps the zero-latency native OS cursor.
+var EDGE_PAD=2;
+var edgeListeners=false,pointerOverGame=false,pointerX=-1,pointerY=-1;
+var edgeImg=null,edgeShown=false,edgeSrc=null,edgeW=0,edgeH=0,edgeTransform=null;
+function viewportBounds(){
+var vv=root.visualViewport;
+if(vv&&vv.width>0&&vv.height>0){
+var ol=vv.offsetLeft||0,ot=vv.offsetTop||0;
+return {left:ol,top:ot,right:ol+vv.width,bottom:ot+vv.height};}
+var docEl=typeof document!=="undefined"?document.documentElement:null;
+var vw=(docEl&&docEl.clientWidth)||root.innerWidth||0;
+var vh=(docEl&&docEl.clientHeight)||root.innerHeight||0;
+if(!(vw>0&&vh>0)){return null;}
+return {left:0,top:0,right:vw,bottom:vh};}
+function isGameTarget(t){
+if(!t){return true;}
+if(!canvas||canvas.isConnected===false){canvas=findGameCanvas();}
+var ov=activeBridgeCtx&&activeBridgeCtx.overlayCanvas;
+if(t===canvas||(!!ov&&t===ov)||t===root){return true;}
+return typeof document!=="undefined"&&(t===document||t===document.body||t===document.documentElement);}
+function shouldUseEdgeFallback(meta){
+if(!meta||!meta.url||!(meta.w>0&&meta.h>0)||!c.visible||!pointerOverGame){return false;}
+if(typeof document!=="undefined"&&document.pointerLockElement){return false;}
+var vb=viewportBounds();
+if(!vb){return false;}
+if(pointerX<vb.left||pointerX>=vb.right||pointerY<vb.top||pointerY>=vb.bottom){return false;}
+var left=pointerX-meta.hx,top=pointerY-meta.hy;
+return left<vb.left+EDGE_PAD||top<vb.top+EDGE_PAD
+||left+meta.w>vb.right-EDGE_PAD||top+meta.h>vb.bottom-EDGE_PAD;}
+function ensureEdgeImg(){
+if(edgeImg&&edgeImg.isConnected!==false){return edgeImg;}
+if(typeof document==="undefined"||!document.body
+||typeof document.createElement!=="function"
+||typeof document.body.appendChild!=="function"){return null;}
+if(!edgeImg){
+edgeImg=document.createElement("img");
+edgeImg.id="eagler-edge-cursor";
+edgeImg.alt="";
+edgeImg.draggable=false;
+if(typeof edgeImg.setAttribute==="function"){edgeImg.setAttribute("aria-hidden","true");}
+var st=edgeImg.style;
+if(st){
+st.position="fixed";
+st.left="0";
+st.top="0";
+st.margin="0";
+st.padding="0";
+st.border="0";
+st.maxWidth="none";
+st.maxHeight="none";
+st.pointerEvents="none";
+st.userSelect="none";
+st.webkitUserSelect="none";
+st.zIndex="2147483647";
+st.imageRendering="pixelated";
+st.willChange="transform";
+st.display="none";}}
+document.body.appendChild(edgeImg);
+return edgeImg;}
+function showEdgeCursor(meta,x,y){
+var img=ensureEdgeImg();
+if(!img||!img.style){return false;}
+if(edgeSrc!==meta.url){img.src=meta.url;edgeSrc=meta.url;}
+if(edgeW!==meta.w){img.style.width=meta.w+"px";edgeW=meta.w;}
+if(edgeH!==meta.h){img.style.height=meta.h+"px";edgeH=meta.h;}
+var tr="translate3d("+(x-meta.hx)+"px,"+(y-meta.hy)+"px,0)";
+if(edgeTransform!==tr){img.style.transform=tr;edgeTransform=tr;}
+if(!edgeShown){img.style.display="block";edgeShown=true;}
+return true;}
+function hideEdgeCursor(){
+if(!edgeShown){return;}
+edgeShown=false;
+if(edgeImg&&edgeImg.style){edgeImg.style.display="none";}}
+function onPointerMove(e){
+if(!e){return;}
+if(e.pointerType==="touch"){
+if(pointerOverGame||edgeShown){pointerOverGame=false;paint();}
+return;}
+if(typeof e.clientX!=="number"||typeof e.clientY!=="number"){return;}
+var over=isGameTarget(e.target);
+if(over===pointerOverGame&&e.clientX===pointerX&&e.clientY===pointerY){return;}
+pointerX=e.clientX;
+pointerY=e.clientY;
+pointerOverGame=over;
+if(active||edgeShown){paint();}}
+function onPointerLeave(){
+if(!pointerOverGame&&!edgeShown){return;}
+pointerOverGame=false;
+paint();}
+function onPointerOut(e){
+if(!e||!e.relatedTarget){onPointerLeave();}}
+function onEnvChange(){
+if(active||edgeShown){paint();}}
+function attachEdgeTracking(){
+if(edgeListeners){return;}
+edgeListeners=true;
+if(typeof root.addEventListener==="function"){
+root.addEventListener("pointermove",onPointerMove,true);
+root.addEventListener("mousemove",onPointerMove,true);
+root.addEventListener("blur",onPointerLeave);
+root.addEventListener("resize",onEnvChange);}
+if(root.visualViewport&&typeof root.visualViewport.addEventListener==="function"){
+root.visualViewport.addEventListener("resize",onEnvChange);}
+if(typeof document!=="undefined"&&typeof document.addEventListener==="function"){
+document.addEventListener("mouseleave",onPointerLeave);
+document.addEventListener("pointerout",onPointerOut,true);
+document.addEventListener("mouseout",onPointerOut,true);
+document.addEventListener("pointerlockchange",onEnvChange);
+document.addEventListener("visibilitychange",onPointerLeave);}
+if(typeof document!=="undefined"&&document.documentElement
+&&typeof document.documentElement.addEventListener==="function"){
+document.documentElement.addEventListener("mouseleave",onPointerLeave);}}
 function paint(){
 if(!canvas||canvas.isConnected===false){canvas=findGameCanvas();lastCss=null;}
-var css=!c.visible?"none":active?active.frames[frame]:(SYSTEM_CURSORS[c.handle-1]||"default");
+var curMeta=c.visible&&active&&active.meta?active.meta[frame]:null;
+var useEdge=shouldUseEdgeFallback(curMeta)&&showEdgeCursor(curMeta,pointerX,pointerY);
+if(!useEdge){hideEdgeCursor();}
+var css=!c.visible?"none":useEdge?"none":active?active.frames[frame]:(SYSTEM_CURSORS[c.handle-1]||"default");
 var ov=activeBridgeCtx&&activeBridgeCtx.overlayCanvas;
 if(canvas&&canvas.style&&css!==lastCss){canvas.style.cursor=css;}
 if(ov&&ov.style&&(ov!==overlay||css!==lastCss)){ov.style.cursor=css;}
@@ -27300,9 +27418,10 @@ if(visibility>=0){c.visible=!!visibility;c.hiddenBy=c.visible?null:screen;}
 if(timer!==null&&(changed||!c.visible)){clearTimeout(timer);timer=null;}
 paint();
 return true;};
-c.add=function(frames,durations,modId){
+c.add=function(frames,durations,modId,meta){
+attachEdgeTracking();
 var id=next++;
-custom.set(id,{frames:frames,durations:durations,modId:modId});
+custom.set(id,{frames:frames,durations:durations,modId:modId,meta:meta||null});
 return id;};
 c.destroy=function(id){
 if(id===c.handle){c.update(1);}
@@ -27430,11 +27549,11 @@ url=canvas.toDataURL("image/png");}else{
 if(scale<1){return null;}
 url="data:image/png;base64,"+bytesToBase64(pngEncoder(ctx)(w,h,rgba));}
 if(!url||url.indexOf("data:image/png;base64,")!==0){return null;}
-return 'url("'+url+'") '+hx+' '+hy+', auto';
+return {css:'url("'+url+'") '+hx+' '+hy+', auto',url:url,w:cw,h:ch,hx:hx,hy:hy};
 }catch(_eCursor){return null;}}
 function createColorCursor(surface,x,y){
-var css=cursorCss(surface,x,y);
-return makeLong(ctx,css?browserCursor().add([css],null,rt.currentModId):0);}
+var data=cursorCss(surface,x,y);
+return makeLong(ctx,data?browserCursor().add([data.css],null,rt.currentModId,[data]):0);}
 function createAnimatedCursor(buffer,count,x,y){
 if(!buffer){return makeLong(ctx,0);}
 var items=buffer._items||unwrapArray(buffer),start=buffer._pos|0;
@@ -27443,15 +27562,16 @@ var remaining=(buffer._limit===undefined?items.length:buffer._limit)-start;
 if(arguments.length===3){y=x;x=count;count=remaining;}
 count=toInt(count);
 if(count<1||count>remaining||start<0||start+count>items.length){return makeLong(ctx,0);}
-var frames=[],durations=[];
+var frames=[],durations=[],meta=[];
 for(var i=0;i<count;i++){
 var f=items[start+i];
 if(!f){return makeLong(ctx,0);}
-var css=cursorCss(typeof f.surface==="function"?f.surface():f._surface,x,y);
-if(!css){return makeLong(ctx,0);}
-frames.push(css);
+var data=cursorCss(typeof f.surface==="function"?f.surface():f._surface,x,y);
+if(!data){return makeLong(ctx,0);}
+frames.push(data.css);
+meta.push(data);
 durations.push(Math.max(16,toInt(typeof f.duration==="function"?f.duration():f._duration)));}
-return makeLong(ctx,browserCursor().add(frames,durations,rt.currentModId));}
+return makeLong(ctx,browserCursor().add(frames,durations,rt.currentModId,meta));}
 function destroyCursor(handle){browserCursor().destroy(toNum(handle));}
 _R("org/lwjgl/sdl/SDLMouse",{
 statics:{
