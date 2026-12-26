@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.87",
+  "version": "26.3.3-beta.88",
   "minecraftVersion": "26.3",
   "releaseDate": "2026-12-26",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
@@ -10,6 +10,15 @@
   "otaManifestUrl": "https://chiikabu.moe/dl/ota/manifest.json",
   "githubUrl": "https://github.com/chiikabu/webcraft",
   "releases": [
+    {
+      "version": "26.3.3-beta.88",
+      "date": "2026-12-26",
+      "changes": [
+        "Fixed Xaero's Minimap and World Map missing terrain background by yielding to background mod threads during main-thread spin waits.",
+        "Sped up JVM mod execution with identity-keyed HashMap/HashSet fast paths, fixed-arity polymorphic call caches, streamlined synchronized monitor locking, cached auth hierarchy checks, and iterator boolean flags.",
+        "Added Safari/WebKit fallbacks for integrated server worker boot (onmessageerror handling, WebAssembly.Module clone fallback, document.baseURI, and storage error propagation) and clearer failure stage diagnostics on the Singleplayer Unavailable screen."
+      ]
+    },
     {
       "version": "26.3.3-beta.87",
       "date": "2026-12-26",
