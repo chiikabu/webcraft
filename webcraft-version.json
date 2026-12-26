@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.83",
+  "version": "26.3.3-beta.84",
   "minecraftVersion": "26.3",
   "releaseDate": "2026-12-26",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
@@ -10,6 +10,14 @@
   "otaManifestUrl": "https://chiikabu.moe/dl/ota/manifest.json",
   "githubUrl": "https://github.com/chiikabu/webcraft",
   "releases": [
+    {
+      "version": "26.3.3-beta.84",
+      "date": "2026-12-26",
+      "changes": [
+        "Fixed freezes when loading large mod entities (including Ice and Fire dragons) by stopping legacy compat shims from shadowing inherited 26.3 renderer and model methods.",
+        "Fixed HttpURLConnection missing its URLConnection superclass in the mod engine, resolving startup resource-reload stalls."
+      ]
+    },
     {
       "version": "26.3.3-beta.83",
       "date": "2026-12-26",
