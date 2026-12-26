@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.85",
+  "version": "26.3.3-beta.86",
   "minecraftVersion": "26.3",
   "releaseDate": "2026-12-26",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
@@ -10,6 +10,15 @@
   "otaManifestUrl": "https://chiikabu.moe/dl/ota/manifest.json",
   "githubUrl": "https://github.com/chiikabu/webcraft",
   "releases": [
+    {
+      "version": "26.3.3-beta.86",
+      "date": "2026-12-26",
+      "changes": [
+        "Fixed custom server skins and decorative player skulls falling back to default textures by fetching validated textures.SKIN.url values directly (with URL deduplication and safe http-to-https upgrades).",
+        "Removed the CORS-blocked mc-heads.net fallback and restricted minotar.net fallback to remote v4 UUIDs.",
+        "Updated local player skin lookup to use server-provided textures when present while keeping the chosen profile skin otherwise."
+      ]
+    },
     {
       "version": "26.3.3-beta.85",
       "date": "2026-12-26",
