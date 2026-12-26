@@ -195,7 +195,9 @@ public class WebMain {
 		cachedLowEnd = lowEndDevice();
 		int spikeLog = queryInt("spikelog", 0);
 		net.minecraft.client.ClientPhaseProbe.enabled = queryFlag("frameprobe") || spikeLog > 0;
-		WebChunkBuildQueue.setLowEnd(cachedLowEnd || !com.mojang.blaze3d.webgpu.WebGpuBackend.live());
+		boolean lowEndChunks = cachedLowEnd || !com.mojang.blaze3d.webgpu.WebGpuBackend.live();
+		WebChunkBuildQueue.setLowEnd(lowEndChunks);
+		net.minecraft.client.renderer.chunk.Web263MeshOffload.web263LowEnd = lowEndChunks;
 		net.minecraft.client.renderer.chunk.SectionRenderDispatcher.web263CoalescePump = true;
 		WebAudio.setLowEnd(cachedLowEnd);
 		WebChunkBuildQueue.setBudgetMs(queryInt("chunkbudget", 0));
@@ -283,6 +285,7 @@ public class WebMain {
 			}
 			Minecraft.allowOfflineProfileKeys = true;
 			Minecraft.web263MaxTicksPerFrame = Math.max(1, Math.min(10, queryInt("maxticks", 4)));
+			Minecraft.web263TickBudgetNanos = queryInt("maxticks", -1) >= 0 ? 0L : (cachedLowEnd ? 12_000_000L : 18_000_000L);
 			net.minecraft.client.FramerateLimiter.externallyPaced = true;
 			minecraft = new Minecraft(gameConfig(canvas));
 			MappedRegistry.webCompleteBuiltInRegistries();
@@ -472,6 +475,9 @@ public class WebMain {
 		Window.current().getDocument().addEventListener("visibilitychange", event -> {
 			boolean hidden = queryPageHiddenRaw();
 			pageHiddenCached = hidden;
+			if (hidden) {
+				WebWorkerNet.setFramePacedDrain(false);
+			}
 			if (!hidden && !WebMods.isReloading() && com.mojang.blaze3d.webgpu.WebGpuBackend.live()) {
 				com.mojang.blaze3d.webgpu.WebGpuNatives.reconfigureSwapchain();
 			}
@@ -714,6 +720,7 @@ public class WebMain {
 			return;
 		}
 		if (glContextLost) {
+			WebWorkerNet.setFramePacedDrain(false);
 			WebWorkerNet.drainMessages();
 			setTimeoutRaw(guardedPump(), 50);
 			return;
@@ -724,13 +731,30 @@ public class WebMain {
 		frameAttempts++;
 		try {
 			WebMeshWorker.beginFrame();
-			WebWorkerNet.drainMessages();
+			boolean throughput = meshThroughputMode();
+			boolean framePaced = !throughput && minecraft != null && minecraft.level != null && !pageHidden();
+			WebWorkerNet.setFramePacedDrain(framePaced);
+			long netBudgetNanos;
+			if (throughput) {
+				netBudgetNanos = 16_000_000L;
+			} else {
+				int inbound = WebWorkerNet.inboundSize();
+				if (inbound > 96) {
+					netBudgetNanos = cachedLowEnd ? 6_000_000L : 8_000_000L;
+				} else if (inbound > 32) {
+					netBudgetNanos = cachedLowEnd ? 4_000_000L : 6_000_000L;
+				} else if (lastRenderAndSaveNanos > 35_000_000L) {
+					netBudgetNanos = 2_000_000L;
+				} else {
+					netBudgetNanos = cachedLowEnd ? 2_500_000L : 4_000_000L;
+				}
+			}
+			WebWorkerNet.drainMessages(netBudgetNanos);
 			if (WebMods.isReloading()) {
 				return;
 			}
 			updateServerDebug();
 			WebWorkerLifecycle.updateDistances(minecraft.options.getEffectiveClientRenderDistance(), minecraft.options.simulationDistance().get());
-			boolean throughput = meshThroughputMode();
 			int limit = trackedFramerateLimit();
 			// Reserve the last render and save cost until this frame's actual cost is known.
 			long frameDeadline = mark[0] + 920_000_000L / (limit > 0 && limit < 260 ? limit : 60);
@@ -763,8 +787,8 @@ public class WebMain {
 			long now = System.nanoTime();
 			lastRenderAndSaveNanos = throughput ? 0L : now - mark[2];
 			long remaining = (throughput ? meshDeadline : frameDeadline) - now;
-			if (remaining > 0L && !net.minecraft.client.renderer.chunk.Web263MeshOffload.saturated()) {
-				WebChunkBuildQueue.drainPostFrameForWorker(Math.min(2_500_000L, remaining));
+			if (remaining > 2_000_000L && !net.minecraft.client.renderer.chunk.Web263MeshOffload.saturated()) {
+				WebChunkBuildQueue.drainPostFrameForWorker(Math.min(2_500_000L, remaining - 1_000_000L));
 			}
 			mark[3] = now;
 			mark[4] = System.nanoTime();
@@ -824,6 +848,7 @@ public class WebMain {
 			scheduleFrame();
 			armWorkPump();
 		} else {
+			WebWorkerNet.setFramePacedDrain(false);
 			System.out.println("[26.3-web] client stopped after " + frames + " frames");
 		}
 	}

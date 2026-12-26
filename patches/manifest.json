@@ -595,7 +595,7 @@
         {
           "path": "port263/java/net/minecraft/client/Minecraft.java",
           "edits": "port263/net/minecraft/client/Minecraft.json",
-          "sha256": "bf07a6d2288cfa8817819eb92039847ba9ac161b6ccd12578e76e6b695f567e4"
+          "sha256": "6373e9c820590b972271641f79abb3bf20ff6d4fa8a2a11e23399bd6f9059849"
         }
       ]
     },
@@ -1114,7 +1114,7 @@
         {
           "path": "port263/java/net/minecraft/client/multiplayer/ClientLevel.java",
           "edits": "port263/net/minecraft/client/multiplayer/ClientLevel.json",
-          "sha256": "2eb396f6e6977994e5dfef21a74a5d5ebe46364ed6de308cb67a85bae3c3e0ca"
+          "sha256": "6c529ffc38d786492a8131ad9ad698432ccc86b57212a377e6302e6fb0a95bd5"
         }
       ]
     },
@@ -1596,7 +1596,7 @@
         {
           "path": "target_teavm_263/src/main/java/net/minecraft/client/renderer/extract/LevelExtractor.java",
           "edits": "twins/net/minecraft/client/renderer/extract/LevelExtractor.json",
-          "sha256": "bb6452782409d7a802c34a99b7e076848f1fc2cfc33b54fe7877f7a2124f0bdf"
+          "sha256": "7270a741546a047e6d17668130512a52a69ffbb24071e99def653b41e4261709"
         }
       ]
     },
@@ -3332,7 +3332,7 @@
         {
           "path": "port263/java/net/minecraft/world/level/lighting/LightEngine.java",
           "edits": "port263/net/minecraft/world/level/lighting/LightEngine.json",
-          "sha256": "302d040224d3bab0d20db387913cec3fc3b1c96ca3f5486ee435363c06468eba"
+          "sha256": "750639e0e15564f088466bcdd9ec86221483084e1d72e7504bd1d324038ce110"
         }
       ]
     },

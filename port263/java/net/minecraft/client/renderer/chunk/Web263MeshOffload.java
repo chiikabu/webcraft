@@ -467,8 +467,15 @@ public final class Web263MeshOffload {
       }
    }
 
-   private static final long PUBLISH_BUDGET_NANOS = 6_000_000L;
-   private static final long PUBLISH_BURST_BUDGET_NANOS = 14_000_000L;
+   public static boolean web263LowEnd;
+   private static final long PUBLISH_BUDGET_NANOS = 4_000_000L;
+   private static final long PUBLISH_BURST_BUDGET_NANOS = 7_000_000L;
+   private static final long LOW_END_PUBLISH_BUDGET_NANOS = 2_500_000L;
+   private static final long LOW_END_PUBLISH_BURST_BUDGET_NANOS = 4_000_000L;
+   private static final int MAX_PUBLISHES_PER_FRAME = 8;
+   private static final int LOW_END_MAX_PUBLISHES_PER_FRAME = 4;
+   private static final int MAX_PUBLISH_BYTES_PER_FRAME = 1024 * 1024;
+   private static final int LOW_END_MAX_PUBLISH_BYTES_PER_FRAME = 512 * 1024;
 
    private static boolean isThroughputMode() {
       net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
@@ -486,13 +493,19 @@ public final class Web263MeshOffload {
       }
 
       boolean bounded = !isThroughputMode();
-      long budget = pendingCount >= 16 ? PUBLISH_BURST_BUDGET_NANOS : PUBLISH_BUDGET_NANOS;
+      boolean lowEnd = web263LowEnd;
+      long budget = lowEnd
+         ? (pendingCount >= 16 ? LOW_END_PUBLISH_BURST_BUDGET_NANOS : LOW_END_PUBLISH_BUDGET_NANOS)
+         : (pendingCount >= 16 ? PUBLISH_BURST_BUDGET_NANOS : PUBLISH_BUDGET_NANOS);
       long deadline = bounded ? System.nanoTime() + budget : Long.MAX_VALUE;
+      int maxPublishes = bounded ? (lowEnd ? LOW_END_MAX_PUBLISHES_PER_FRAME : MAX_PUBLISHES_PER_FRAME) : Integer.MAX_VALUE;
+      int maxBytes = bounded ? (lowEnd ? LOW_END_MAX_PUBLISH_BYTES_PER_FRAME : MAX_PUBLISH_BYTES_PER_FRAME) : Integer.MAX_VALUE;
       int published = 0;
+      int publishedBytes = 0;
 
       int length;
       while ((length = b.peek()) >= 0) {
-         if (bounded && published > 0 && System.nanoTime() >= deadline) {
+         if (bounded && published > 0 && (published >= maxPublishes || publishedBytes >= maxBytes || System.nanoTime() >= deadline)) {
             break;
          }
 
@@ -550,9 +563,10 @@ public final class Web263MeshOffload {
          }
 
          published++;
+         publishedBytes += length;
          long end = System.nanoTime();
          b.note(NOTE_PUBLISH_MICROS, (int)((end - start) / 1000L), 0);
-         if (bounded && end >= deadline) {
+         if (bounded && (published >= maxPublishes || publishedBytes >= maxBytes || end >= deadline)) {
             break;
          }
       }

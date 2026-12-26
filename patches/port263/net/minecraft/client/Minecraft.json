@@ -51,7 +51,7 @@
   {
     "start": 14855,
     "delete": 0,
-    "insert": "   public static int web263MaxTicksPerFrame = 10;\n   public static boolean web263FrameDriven;\n   public static boolean web263SkipRun;\n   public static boolean allowOfflineProfileKeys;\n   public static @Nullable Consumer<@Nullable ClientLevel> web263OnLevelChange;\n   public static @Nullable Runnable web263OnWorldLoadStart;\n   public static @Nullable Runnable web263OnBeforeResourceReload;\n   public static @Nullable Runnable webClientTickHook;\n   public static @Nullable Runnable web263ShaderToggleHook;\n   public static @Nullable Runnable web263ShaderReloadHook;\n"
+    "insert": "   public static int web263MaxTicksPerFrame = 10;\n   public static long web263TickBudgetNanos;\n   public static boolean web263FrameDriven;\n   public static boolean web263SkipRun;\n   public static boolean allowOfflineProfileKeys;\n   public static @Nullable Consumer<@Nullable ClientLevel> web263OnLevelChange;\n   public static @Nullable Runnable web263OnWorldLoadStart;\n   public static @Nullable Runnable web263OnBeforeResourceReload;\n   public static @Nullable Runnable webClientTickHook;\n   public static @Nullable Runnable web263ShaderToggleHook;\n   public static @Nullable Runnable web263ShaderReloadHook;\n"
   },
   {
     "start": 16541,
@@ -511,9 +511,26 @@
     "insert": "         ClientPhaseProbe.begin(ClientPhaseProbe.CLIENT_TICK);\n"
   },
   {
-    "start": 58918,
-    "delete": 2,
-    "insert": "web263MaxTicksPerFrame"
+    "start": 58889,
+    "delete": 0,
+    "insert": "int tickCount = Math.min(web263MaxTicksPerFrame, ticksToDo);\n         long tickBudget = web263TickBudgetNanos;\n         long tickStart = tickBudget > 0L && tickCount > 1 ? System.nanoTime() : 0L;\n         "
+  },
+  {
+    "start": 58909,
+    "delete": 23,
+    "insert": "tickCount"
+  },
+  {
+    "start": 58940,
+    "delete": 0,
+    "insert": [
+      "\n            if (i > 0 && tickBudget > 0L && System.nanoTime() - tickStart >= tickBudget) {",
+      {
+        "copy": 104667,
+        "length": 35
+      },
+      "}"
+    ]
   },
   {
     "start": 59342,

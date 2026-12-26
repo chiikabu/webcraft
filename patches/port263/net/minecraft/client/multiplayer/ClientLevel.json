@@ -15,6 +15,32 @@
     "insert": "      this.getBiomeManager().enablePositionCache();\n"
   },
   {
+    "start": 14417,
+    "delete": 0,
+    "insert": [
+      "private boolean web263IsThroughputMod",
+      {
+        "copy": 41985,
+        "length": 34
+      },
+      "gui == null\n         || this.minecraft.gui.overlay() != null\n         || ",
+      {
+        "copy": 15433,
+        "length": 39
+      },
+      {
+        "copy": 1282,
+        "length": 33
+      },
+      "LevelLoadingScreen;\n   }\n\n   "
+    ]
+  },
+  {
+    "start": 14449,
+    "delete": 0,
+    "insert": "\n      this.pollLightUpdates(0L, this.web263IsThroughputMode());\n   }\n\n   private void pollLightUpdates(final long deadlineOverride, final boolean throughput) {"
+  },
+  {
     "start": 14503,
     "delete": 0,
     "insert": "if (size == 0) {\n         return;\n      }\n      "
@@ -22,7 +48,12 @@
   {
     "start": 14507,
     "delete": 20,
-    "insert": "maxUpdates;\n      int minUpdates;\n      long budgetNs;\n      if (size >= 512) {\n         maxUpdates = size;\n         minUpdates"
+    "insert": "maxUpdates;\n      int minUpdates;\n      long deadline;\n      if (throughput) {\n         maxUpdates = size;\n         minUpdates"
+  },
+  {
+    "start": 14530,
+    "delete": 0,
+    "insert": "8;\n         deadline = deadlineOverride != 0L ? deadlineOverride : System.nanoTime() + 16_000_000L;\n      } else {\n         maxUpdates = "
   },
   {
     "start": 14535,
@@ -40,29 +71,19 @@
     ]
   },
   {
+    "start": 14544,
+    "delete": 0,
+    "insert": "size : "
+  },
+  {
     "start": 14553,
-    "delete": 2,
-    "insert": "64"
-  },
-  {
-    "start": 14564,
-    "delete": 2,
-    "insert": "4"
-  },
-  {
-    "start": 14570,
-    "delete": 0,
-    "insert": "64;\n         budgetNs = 12_000_000L;\n      } else if ("
-  },
-  {
-    "start": 14574,
-    "delete": 0,
-    "insert": " > 256) {\n         maxUpdates = Math.max(96, size / 3)"
+    "delete": 21,
+    "insert": "64, size / 3)"
   },
   {
     "start": 14575,
     "delete": 8,
-    "insert": "\n         minUpdates = 32;\n         budgetNs = 10_000_000L;\n      } else if (size > 64) {\n         maxUpdates = Math.max(96, size / 3);\n         minUpdates = 24;\n         budgetNs = 6_000_000L;\n      } else {\n         maxUpdates = 96;\n         minUpdates = 12;\n         budgetNs = 2_500_000L;\n      }\n      long deadline = System.nanoTime() + budgetNs;\n      int ran = 0;\n      "
+    "insert": "\n         minUpdates = 1;\n         long budgetNs = WEB263_LOW_MEM ? (size >= 64 ? 2_100_000L : 1_500_000L) : (size >= 64 ? 3_600_000L : 2_400_000L);\n         deadline = deadlineOverride != 0L ? deadlineOverride : System.nanoTime() + budgetNs;\n      }\n      int ran = 0;\n      "
   },
   {
     "start": 14603,
@@ -73,7 +94,7 @@
     "start": 14774,
     "delete": 0,
     "insert": [
-      "         ran++;\n         if (i + 1 >= minUpdates && System.nanoTime() >= deadline",
+      "         ran++;\n         if (ran >= minUpdates && System.nanoTime() >= deadline",
       {
         "copy": 14716,
         "length": 33
@@ -87,19 +108,36 @@
     "insert": "            if (net.minecraft.client.renderer.Web263RenderFlags.TICK_CULLING\n               && net.minecraft.client.renderer.Web263Culling.tickCulled(entity, this.minecraft.player)) {\n               net.minecraft.client.renderer.Web263Culling.culledEntityTicks++;\n               entity.commonTick();\n               return;\n            }\n\n            net.minecraft.client.renderer.Web263Culling.fullEntityTicks++;\n"
   },
   {
+    "start": 22866,
+    "delete": 0,
+    "insert": [
+      "boolean throughput = this.web263IsThroughputMode();\n      int queueSize",
+      {
+        "copy": 14464,
+        "length": 39
+      },
+      "long start = System.nanoTime();\n      long totalBudget = throughput\n         ? 16_000_000L\n         : (WEB263_LOW_MEM ? (queueSize >= 64 ? 3_500_000L : 2_500_000L) : (queueSize >= 64 ? 6_000_000L : 4_000_000L));\n      long updateDeadline = start + totalBudget;\n      long pollDeadline = start + (totalBudget * 3L) / 5L;\n      "
+    ]
+  },
+  {
+    "start": 22933,
+    "delete": 0,
+    "insert": "pollDeadline, throughput"
+  },
+  {
     "start": 22985,
     "delete": 0,
-    "insert": "if ("
+    "insert": "long lightMin = throughput ? 6_000_000L : 1_000_000L;\n      long lightDeadline = Math.max(updateDeadline, System.nanoTime() + lightMin);\n      net.minecraft.world.level.lighting.LightEngine.web263ClientDeadlineNanos = lightDeadline;\n      try {\n         if ("
   },
   {
     "start": 23041,
     "delete": 0,
-    "insert": " > 0) {\n         web263LightUpdateSeq++"
+    "insert": " > 0) {\n            web263LightUpdateSeq++"
   },
   {
     "start": 23042,
     "delete": 0,
-    "insert": "\n      }"
+    "insert": "\n         }\n      } finally {\n         net.minecraft.world.level.lighting.LightEngine.web263ClientDeadlineNanos = 0L;\n      }"
   },
   {
     "start": 23172,

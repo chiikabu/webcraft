@@ -38,18 +38,35 @@ public final class WebWorkerNet {
 	private static int cachedInWorker = -1;
 	private static final WebWorkerInbox.SliceSink ON_MESSAGE_SLICE = WebWorkerNet::onMessageSlice;
 	private static boolean pageDrainScheduled;
+	private static volatile boolean framePacedDrain;
 	private static final long PAGE_MICROTASK_DRAIN_BUDGET_NANOS = 2_000_000L;
 	private static final TimeoutCallback PAGE_DRAIN = () -> {
 		pageDrainScheduled = false;
+		if (framePacedDrain) {
+			return;
+		}
 		drainMessagesWithBudget(PAGE_MICROTASK_DRAIN_BUDGET_NANOS);
 		continuePageDrain();
 	};
 	private static boolean pageContinuationQueued;
 	private static final TimeoutCallback PAGE_CONTINUE = () -> {
 		pageContinuationQueued = false;
+		if (framePacedDrain) {
+			return;
+		}
 		drainMessagesWithBudget(PAGE_MICROTASK_DRAIN_BUDGET_NANOS);
 		continuePageDrain();
 	};
+
+	public static void setFramePacedDrain(final boolean enabled) {
+		if (framePacedDrain == enabled) {
+			return;
+		}
+		framePacedDrain = enabled;
+		if (!enabled && INBOUND.size() > 0 && !isInWorker()) {
+			schedulePageDrain();
+		}
+	}
 
 	private static boolean isInWorker() {
 		int v = cachedInWorker;
@@ -61,7 +78,7 @@ public final class WebWorkerNet {
 	}
 
 	private static void continuePageDrain() {
-		if (!pageContinuationQueued && INBOUND.size() > 0) {
+		if (!framePacedDrain && !pageContinuationQueued && INBOUND.size() > 0) {
 			pageContinuationQueued = true;
 			postContinuation(PAGE_CONTINUE);
 		}
@@ -123,6 +140,7 @@ public final class WebWorkerNet {
 	private static void startPage(final String moduleUrl, final boolean embedded) {
 		cachedInWorker = 0;
 		INBOUND.clear();
+		framePacedDrain = false;
 		pageDrainScheduled = false;
 		pageContinuationQueued = false;
 		INBOUND.wakeOnOffer(WebWorkerNet::schedulePageDrain);
@@ -267,6 +285,7 @@ public final class WebWorkerNet {
 
 	private static void disableWorker() {
 		failed = true;
+		framePacedDrain = false;
 		pageDrainScheduled = false;
 		pageContinuationQueued = false;
 		INBOUND.wakeOnOffer(null);
@@ -357,11 +376,19 @@ public final class WebWorkerNet {
 
 	private static final long PAGE_DRAIN_BUDGET_NANOS = 4_000_000L;
 
+	static int inboundSize() {
+		return INBOUND.size();
+	}
+
 	static int drainMessages() {
+		return drainMessages(isInWorker() ? 0L : PAGE_DRAIN_BUDGET_NANOS);
+	}
+
+	static int drainMessages(final long budgetNanos) {
 		if (INBOUND.size() == 0) {
 			return 0;
 		}
-		return drainMessagesWithBudget(isInWorker() ? 0L : PAGE_DRAIN_BUDGET_NANOS);
+		return drainMessagesWithBudget(isInWorker() ? 0L : budgetNanos);
 	}
 
 	private static int drainMessagesWithBudget(final long budgetNanos) {
@@ -414,7 +441,7 @@ public final class WebWorkerNet {
 	private static native void setTimeout(TimeoutCallback callback, int millis);
 
 	private static void schedulePageDrain() {
-		if (!pageDrainScheduled) {
+		if (!framePacedDrain && !pageDrainScheduled) {
 			pageDrainScheduled = true;
 			queueMicrotask(PAGE_DRAIN);
 		}
