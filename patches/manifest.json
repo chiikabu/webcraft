@@ -1155,7 +1155,7 @@
         {
           "path": "target_teavm_263/src/main/java/net/minecraft/client/multiplayer/PlayerInfo.java",
           "edits": "twins/net/minecraft/client/multiplayer/PlayerInfo.json",
-          "sha256": "cdcfe998661fe087b2201799447111ba232455ab3ad74667d5195e4467b07d10"
+          "sha256": "c289e783949b240b2fbbbe14ab66afa6007958ff184d78be147962ba17069560"
         }
       ]
     },
