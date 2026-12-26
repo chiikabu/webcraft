@@ -33,6 +33,7 @@ const JDK25_SYS_PROPS={
 "user.home":"/",
 "user.name":"Player",
 "joml.nounsafe":"true",
+"polycompose.hud.textDilate":"0",
 "java.version.date":"2025-09-16",
 "java.vendor.url":"",
 "java.home":"/",
@@ -14697,10 +14698,12 @@ return urls[idx++];}};},
 return _iv(rt._getSystemClassLoader(),"getResources","(Ljava/lang/String;)Ljava/util/Enumeration;",[name]);}}});
 _reg(_JLR+"AccessibleObject",{
 interfaces:[_JLR+"AnnotatedElement"],
+fields:{override:false},
+fieldDescriptors:{override:"Z"},
 methods:{
-"setAccessible(Z)V"(flag){this._accessible=!!flag;},
-"trySetAccessible()Z"(){this._accessible=true;return 1;},
-"isAccessible()Z"(){return this._accessible?1:0;},
+"setAccessible(Z)V"(flag){this._accessible=!!flag;this.override=!!flag;},
+"trySetAccessible()Z"(){this._accessible=true;this.override=true;return 1;},
+"isAccessible()Z"(){return(this._accessible||this.override)?1:0;},
 "canAccess(Ljava/lang/Object;)Z":_RET1,
 "getAnnotation(Ljava/lang/Class;)Ljava/lang/annotation/Annotation;"(annClsObj){
 if(!annClsObj)throw _mEx(_NPE,null);
@@ -15508,7 +15511,20 @@ if(ic)q.push(ic);}}}}
 throw _mEx(_JL+"NoSuchFieldException",owner+"."+name+":"+fieldDesc);}
 const lookupModesOf=function(lk){
 return lk._lookupModes!==undefined?(lk._lookupModes|0):(lk._hasOriginalAccess===false?0x1F:0x5F);};
+_reg("sun/reflect/annotation/AnnotationInvocationHandler",{
+interfaces:[_JLR+"InvocationHandler",_SER],
+fields:{memberValues:null},
+fieldDescriptors:{memberValues:"L"+_JU+"Map;"},
+methods:{
+"invoke(Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;"(_proxy,method,args){
+const nm=method?method._name:"";
+const desc=method?(method._descriptor||"()V"):"()V";
+const fn=this._samMethodMap&&(this._samMethodMap[nm+desc]||this._samMethodMap[nm]);
+if(typeof fn==="function")return fn.apply(_proxy,args||_EA);
+throw _mEx(_JL+"UnsupportedOperationException",nm+desc);}}});
 _reg(_JLI+"MethodHandles$Lookup",{
+staticFields:{IMPL_LOOKUP:{__cls:_JLI+"MethodHandles$Lookup",_lookupCls:_OBJ,_hasOriginalAccess:true,_lookupModes:0x7F}},
+fieldDescriptors:{IMPL_LOOKUP:"L"+_JLI+"MethodHandles$Lookup;"},
 methods:{
 "lookupModes()I"(){return lookupModesOf(this);},
 "hasFullPrivilegeAccess()Z"(){return(lookupModesOf(this)&0x12)===0x12?1:0;},
@@ -24164,6 +24180,86 @@ methods:withBare({
 "getScreenDevices()[Ljava/awt/GraphicsDevice;"(){return _oa("java/awt/GraphicsDevice",0);},
 "getDefaultScreenDevice()Ljava/awt/GraphicsDevice;"(){throw _mEx("java/awt/HeadlessException","Headless");},
 "registerFont(Ljava/awt/Font;)Z":_RET1})});
+const _dtPkg="java/awt/datatransfer/";
+const _strFlavor={__cls:_dtPkg+"DataFlavor",_mime:"application/x-java-serialized-object; class=java.lang.String",_human:"Unicode String"};
+const _plainTextFlavor={__cls:_dtPkg+"DataFlavor",_mime:"text/plain; charset=unicode; class=java.io.InputStream",_human:"Plain Text"};
+const _imgFlavor={__cls:_dtPkg+"DataFlavor",_mime:"image/x-java-image; class=java.awt.Image",_human:"Image"};
+regNew(_dtPkg+"DataFlavor",{
+staticFields:{stringFlavor:_strFlavor,plainTextFlavor:_plainTextFlavor,imageFlavor:_imgFlavor},
+methods:withBare({
+"<init>()V"(){},
+"<init>(Ljava/lang/String;)V"(m){this._mime=_js(m);},
+"<init>(Ljava/lang/String;Ljava/lang/String;)V"(m,h){this._mime=_js(m);this._human=_js(h);},
+"getMimeType()Ljava/lang/String;"(){return this._mime||"";},
+"getHumanPresentableName()Ljava/lang/String;"(){return this._human||"";},
+"equals(Ljava/lang/Object;)Z"(o){return(o&&o.__cls===_dtPkg+"DataFlavor"&&o._mime===this._mime)?1:0;}})});
+regNew(_dtPkg+"Transferable",{isInterface:true});
+regNew(_dtPkg+"ClipboardOwner",{isInterface:true});
+regNew(_dtPkg+"StringSelection",{
+interfaces:[_dtPkg+"Transferable",_dtPkg+"ClipboardOwner"],
+methods:withBare({
+"<init>(Ljava/lang/String;)V"(s){this._data=s!=null?_js(s):"";},
+"getTransferDataFlavors()[Ljava/awt/datatransfer/DataFlavor;"(){const a=_oa(_dtPkg+"DataFlavor",1);a[0]=_strFlavor;return a;},
+"isDataFlavorSupported(Ljava/awt/datatransfer/DataFlavor;)Z"(f){return(f&&f._mime===_strFlavor._mime)?1:0;},
+"getTransferData(Ljava/awt/datatransfer/DataFlavor;)Ljava/lang/Object;"(f){return(f&&f._mime===_strFlavor._mime)?this._data:null;},
+"lostOwnership(Ljava/awt/datatransfer/Clipboard;Ljava/awt/datatransfer/Transferable;)V":_NOOP})});
+const _sysClipboard={__cls:_dtPkg+"Clipboard",_name:"System",_contents:null};
+regNew(_dtPkg+"Clipboard",{
+methods:withBare({
+"<init>(Ljava/lang/String;)V"(nm){this._name=_js(nm)||"Clipboard";this._contents=null;},
+"getName()Ljava/lang/String;"(){return this._name||"Clipboard";},
+"setContents(Ljava/awt/datatransfer/Transferable;Ljava/awt/datatransfer/ClipboardOwner;)V"(c){this._contents=c||null;},
+"getContents(Ljava/lang/Object;)Ljava/awt/datatransfer/Transferable;"(){return this._contents||null;},
+"isDataFlavorAvailable(Ljava/awt/datatransfer/DataFlavor;)Z"(f){return(this._contents&&f&&_ii(this._contents,_dtPkg+"Transferable","isDataFlavorSupported","(L"+_dtPkg+"DataFlavor;)Z",[f]))?1:0;},
+"getData(Ljava/awt/datatransfer/DataFlavor;)Ljava/lang/Object;"(f){return this._contents?_ii(this._contents,_dtPkg+"Transferable","getTransferData","(L"+_dtPkg+"DataFlavor;)Ljava/lang/Object;",[f]):null;}})});
+regNew("java/awt/Cursor",{
+staticFields:{DEFAULT_CURSOR:0,CROSSHAIR_CURSOR:1,TEXT_CURSOR:2,WAIT_CURSOR:3,SW_RESIZE_CURSOR:4,SE_RESIZE_CURSOR:5,NW_RESIZE_CURSOR:6,NE_RESIZE_CURSOR:7,N_RESIZE_CURSOR:8,S_RESIZE_CURSOR:9,W_RESIZE_CURSOR:10,E_RESIZE_CURSOR:11,HAND_CURSOR:12,MOVE_CURSOR:13},
+staticMethods:withBare({
+"getPredefinedCursor(I)Ljava/awt/Cursor;"(t){return{__cls:"java/awt/Cursor",_type:t|0};},
+"getDefaultCursor()Ljava/awt/Cursor;"(){return{__cls:"java/awt/Cursor",_type:0};}}),
+methods:withBare({
+"<init>(I)V"(t){this._type=t|0;},
+"getType()I"(){return this._type|0;}})});
+regNew("java/awt/Component",{
+methods:withBare({
+"<init>()V":_NOOP,
+"getWidth()I":_RET0,
+"getHeight()I":_RET0,
+"isVisible()Z":_RET0,
+"setCursor(Ljava/awt/Cursor;)V":_NOOP})});
+regNew("java/awt/event/KeyEvent",{
+staticFields:{
+KEY_TYPED:400,KEY_PRESSED:401,KEY_RELEASED:402,
+KEY_LOCATION_UNKNOWN:0,KEY_LOCATION_STANDARD:1,KEY_LOCATION_LEFT:2,KEY_LOCATION_RIGHT:3,KEY_LOCATION_NUMPAD:4,
+VK_UNDEFINED:0,CHAR_UNDEFINED:0xFFFF,
+VK_ENTER:10,VK_BACK_SPACE:8,VK_TAB:9,VK_CANCEL:3,VK_CLEAR:12,VK_SHIFT:16,VK_CONTROL:17,VK_ALT:18,VK_PAUSE:19,VK_CAPS_LOCK:20,VK_ESCAPE:27,VK_SPACE:32,
+VK_PAGE_UP:33,VK_PAGE_DOWN:34,VK_END:35,VK_HOME:36,VK_LEFT:37,VK_UP:38,VK_RIGHT:39,VK_DOWN:40,
+VK_COMMA:44,VK_MINUS:45,VK_PERIOD:46,VK_SLASH:47,
+VK_0:48,VK_1:49,VK_2:50,VK_3:51,VK_4:52,VK_5:53,VK_6:54,VK_7:55,VK_8:56,VK_9:57,
+VK_SEMICOLON:59,VK_EQUALS:61,
+VK_A:65,VK_B:66,VK_C:67,VK_D:68,VK_E:69,VK_F:70,VK_G:71,VK_H:72,VK_I:73,VK_J:74,VK_K:75,VK_L:76,VK_M:77,
+VK_N:78,VK_O:79,VK_P:80,VK_Q:81,VK_R:82,VK_S:83,VK_T:84,VK_U:85,VK_V:86,VK_W:87,VK_X:88,VK_Y:89,VK_Z:90,
+VK_OPEN_BRACKET:91,VK_BACK_SLASH:92,VK_CLOSE_BRACKET:93,
+VK_NUMPAD0:96,VK_NUMPAD1:97,VK_NUMPAD2:98,VK_NUMPAD3:99,VK_NUMPAD4:100,VK_NUMPAD5:101,VK_NUMPAD6:102,VK_NUMPAD7:103,VK_NUMPAD8:104,VK_NUMPAD9:105,
+VK_MULTIPLY:106,VK_ADD:107,VK_SUBTRACT:109,VK_DECIMAL:110,VK_DIVIDE:111,VK_DELETE:127,VK_NUM_LOCK:144,VK_SCROLL_LOCK:145,
+VK_F1:112,VK_F2:113,VK_F3:114,VK_F4:115,VK_F5:116,VK_F6:117,VK_F7:118,VK_F8:119,VK_F9:120,VK_F10:121,VK_F11:122,VK_F12:123,
+VK_PRINTSCREEN:154,VK_INSERT:155,VK_META:157,VK_BACK_QUOTE:192,VK_QUOTE:222,VK_CONTEXT_MENU:525},
+staticMethods:withBare({
+"getExtendedKeyCodeForChar(I)I"(c){return c|0;},
+"getKeyText(I)Ljava/lang/String;"(k){return"Key("+String(k|0)+")";}})});
+const _toolkitSingleton={__cls:"java/awt/Toolkit"};
+regNew("java/awt/Toolkit",{
+staticMethods:withBare({
+"getDefaultToolkit()Ljava/awt/Toolkit;"(){return _toolkitSingleton;}}),
+methods:withBare({
+"getSystemClipboard()Ljava/awt/datatransfer/Clipboard;"(){return _sysClipboard;},
+"getScreenSize()Ljava/awt/Dimension;"(){const w=(typeof window!=="undefined"&&window.innerWidth)||1280,h=(typeof window!=="undefined"&&window.innerHeight)||720;return{__cls:"java/awt/Dimension",width:w|0,height:h|0};},
+"getScreenResolution()I"(){return 96;},
+"getMenuShortcutKeyMaskEx()I"(){return 128;},
+"getMenuShortcutKeyMask()I"(){return 2;},
+"beep()V":_NOOP,
+"sync()V":_NOOP,
+"createCustomCursor(Ljava/awt/Image;Ljava/awt/Point;Ljava/lang/String;)Ljava/awt/Cursor;"(){return{__cls:"java/awt/Cursor",_type:0};}})});
 const _mkTextAttr=(nm)=>({__cls:"java/awt/font/TextAttribute",_name:nm});
 const _taStatic={
 FAMILY:_mkTextAttr("family"),WEIGHT:_mkTextAttr("weight"),WEIGHT_REGULAR:rt._boxFloat(1),WEIGHT_BOLD:rt._boxFloat(2),
@@ -29521,6 +29617,254 @@ return 0;
 "nstbi_image_free(J)V"(addr){if(addr&&addr!==0n)_is("org/lwjgl/system/MemoryUtil","nmemFree","(J)V",[addr]);},
 "stbi_failure_reason()Ljava/lang/String;"(){return _stbiLastErr==null?null:_js(_stbiLastErr);},
 "stbi_set_flip_vertically_on_load(Z)V"(v){_stbiFlip=!!v;}})});
+}
+{
+// Pure-JS TTF table parser + browser FontFace/Canvas2D glyph rasterizer for LWJGL STBTruetype
+// (used by PolyCompose's Inter font atlas and any mod calling org.lwjgl.stb.STBTruetype).
+let _stbttNextId=1;
+let _stbttCanvas=null,_stbttCtx=null;
+const _stbttInfos=new WeakMap();
+const _stbttInfoByHandle=new Map();
+let _stbttNextHandle=1;
+const _stbttGetCtx=function(w,h){
+if(typeof document==="undefined"||!document.createElement)return null;
+if(!_stbttCanvas){_stbttCanvas=document.createElement("canvas");_stbttCtx=_stbttCanvas.getContext("2d",{willReadFrequently:true});}
+if(!_stbttCtx)return null;
+const cw=Math.max(1,w|0),ch=Math.max(1,h|0);
+if(_stbttCanvas.width<cw)_stbttCanvas.width=cw;
+if(_stbttCanvas.height<ch)_stbttCanvas.height=ch;
+return _stbttCtx;};
+const _stbttReadBytes=function(buf){
+if(!buf)return null;
+const dup=_iv(buf,"duplicate","()Ljava/nio/ByteBuffer;",_EA);
+const rem=_iv(dup,"remaining","()I",_EA)|0;
+if(rem<=0)return new Uint8Array(0);
+const arr=new Int8Array(rem);arr.__cls="[B";arr.__elemType="B";
+_iv(dup,"get","([B)Ljava/nio/ByteBuffer;",[arr]);
+return new Uint8Array(arr.buffer,arr.byteOffset,arr.byteLength);};
+const _stbttU16=function(b,o){return((b[o]<<8)|b[o+1])>>>0;};
+const _stbttI16=function(b,o){const v=(b[o]<<8)|b[o+1];return(v&0x8000)?(v-0x10000):v;};
+const _stbttU32=function(b,o){return((b[o]<<24)|(b[o+1]<<16)|(b[o+2]<<8)|b[o+3])>>>0;};
+const _stbttTag=function(b,o){return String.fromCharCode(b[o],b[o+1],b[o+2],b[o+3]);};
+const _stbttParse=function(bytes,offset){
+const base=offset|0;
+if(!bytes||base<0||base+12>bytes.length)return null;
+const numTables=_stbttU16(bytes,base+4);
+if(base+12+numTables*16>bytes.length)return null;
+const tables=Object.create(null);
+for(let i=0;i<numTables;i++){
+const rec=base+12+i*16;
+tables[_stbttTag(bytes,rec)]={off:_stbttU32(bytes,rec+8),len:_stbttU32(bytes,rec+12)};}
+if(!tables.head||!tables.hhea||!tables.maxp||!tables.cmap)return null;
+const head=tables.head.off,hhea=tables.hhea.off,maxp=tables.maxp.off;
+if(head+44>bytes.length||hhea+36>bytes.length||maxp+6>bytes.length)return null;
+const unitsPerEm=_stbttU16(bytes,head+18)||1000;
+const ascent=_stbttI16(bytes,hhea+4);
+const descent=_stbttI16(bytes,hhea+6);
+const lineGap=_stbttI16(bytes,hhea+8);
+const numHMetrics=_stbttU16(bytes,hhea+34);
+const numGlyphs=_stbttU16(bytes,maxp+4);
+const advs=new Int32Array(numGlyphs);
+const lsbs=new Int32Array(numGlyphs);
+if(tables.hmtx){
+const hmtx=tables.hmtx.off;
+let lastAdv=0;
+for(let g=0;g<numGlyphs;g++){
+if(g<numHMetrics&&hmtx+g*4+4<=bytes.length){
+lastAdv=_stbttU16(bytes,hmtx+g*4);
+lsbs[g]=_stbttI16(bytes,hmtx+g*4+2);
+}else{
+const lo=hmtx+numHMetrics*4+(g-numHMetrics)*2;
+if(lo+2<=bytes.length)lsbs[g]=_stbttI16(bytes,lo);}
+advs[g]=lastAdv;}}
+const cpToGlyph=new Map();
+const glyphToCp=new Map();
+const addMap=function(cp,gid){
+if(gid<=0||gid>=numGlyphs)return;
+if(!cpToGlyph.has(cp))cpToGlyph.set(cp,gid);
+if(!glyphToCp.has(gid))glyphToCp.set(gid,cp);};
+const cmap=tables.cmap.off;
+if(cmap+4<=bytes.length){
+const nEnc=_stbttU16(bytes,cmap+2);
+let sub12=-1,sub4=-1;
+for(let i=0;i<nEnc;i++){
+const rec=cmap+4+i*8;
+if(rec+8>bytes.length)break;
+const pid=_stbttU16(bytes,rec),eid=_stbttU16(bytes,rec+2),sub=cmap+_stbttU32(bytes,rec+4);
+if(sub+2>bytes.length)continue;
+const fmt=_stbttU16(bytes,sub);
+if((pid===3&&eid===10||pid===0)&&fmt===12&&sub12<0)sub12=sub;
+else if((pid===3&&eid===1||pid===0)&&fmt===4&&sub4<0)sub4=sub;}
+if(sub12>=0&&sub12+16<=bytes.length){
+const nGrp=_stbttU32(bytes,sub12+12);
+for(let i=0;i<nGrp;i++){
+const go=sub12+16+i*12;
+if(go+12>bytes.length)break;
+const sc=_stbttU32(bytes,go),ec=_stbttU32(bytes,go+4),sg=_stbttU32(bytes,go+8);
+const lim=Math.min(ec,sc+65536);
+for(let c=sc;c<=lim;c++)addMap(c,sg+(c-sc));}}
+if(sub4>=0&&sub4+14<=bytes.length){
+const segCount=_stbttU16(bytes,sub4+6)>>1;
+const endOff=sub4+14;
+const startOff=endOff+segCount*2+2;
+const deltaOff=startOff+segCount*2;
+const rangeOff=deltaOff+segCount*2;
+if(rangeOff+segCount*2<=bytes.length){
+for(let i=0;i<segCount;i++){
+const ec=_stbttU16(bytes,endOff+i*2);
+const sc=_stbttU16(bytes,startOff+i*2);
+if(sc===0xFFFF&&ec===0xFFFF)break;
+const delta=_stbttI16(bytes,deltaOff+i*2);
+const roPos=rangeOff+i*2;
+const ro=_stbttU16(bytes,roPos);
+for(let c=sc;c<=ec;c++){
+let gid=0;
+if(ro===0){gid=(c+delta)&0xFFFF;}
+else{
+const gPos=roPos+ro+(c-sc)*2;
+if(gPos+2<=bytes.length){const gv=_stbttU16(bytes,gPos);if(gv!==0)gid=(gv+delta)&0xFFFF;}}
+if(gid!==0)addMap(c,gid);}}}}}
+let family=null,fontFace=null;
+if(typeof FontFace!=="undefined"&&typeof document!=="undefined"&&document.fonts){
+try{
+const fid="WebcraftSTB_"+(_stbttNextId++);
+const copy=new Uint8Array(bytes.byteLength-base);
+copy.set(bytes.subarray(base));
+fontFace=new FontFace(fid,copy.buffer);
+family=fid;
+document.fonts.add(fontFace);
+fontFace.load().catch(function(){});
+}catch(_fe){family=null;fontFace=null;}}
+return{unitsPerEm,ascent,descent,lineGap,numGlyphs,advs,lsbs,cpToGlyph,glyphToCp,family,fontFace,boxCache:new Map()};};
+const _stbttFontCss=function(info,fontPx){
+const fam=(info.fontFace&&info.fontFace.status==="loaded"&&info.family)?("\""+info.family+"\",sans-serif"):"sans-serif";
+return fontPx+"px "+fam;};
+const _stbttGlyphBox=function(info,gid,scaleX,scaleY,shiftX){
+const cp=info.glyphToCp.get(gid|0);
+if(cp===undefined||cp===32||cp===160||cp===9||cp===10||cp===13||cp<32)return null;
+const fontPx=Math.max(1,scaleY*info.unitsPerEm);
+const key=(gid|0)+":"+fontPx.toFixed(2)+":"+(shiftX||0).toFixed(2)+":"+((info.fontFace&&info.fontFace.status==="loaded")?1:0);
+const hit=info.boxCache.get(key);
+if(hit!==undefined)return hit;
+const ctx=_stbttGetCtx(4,4);
+if(!ctx){info.boxCache.set(key,null);return null;}
+const ch=String.fromCodePoint(cp);
+ctx.font=_stbttFontCss(info,fontPx);
+const m=ctx.measureText(ch);
+const abL=typeof m.actualBoundingBoxLeft==="number"?m.actualBoundingBoxLeft:0;
+const abR=typeof m.actualBoundingBoxRight==="number"?m.actualBoundingBoxRight:Math.max(1,m.width||fontPx*0.5);
+const abA=typeof m.actualBoundingBoxAscent==="number"?m.actualBoundingBoxAscent:fontPx*0.75;
+const abD=typeof m.actualBoundingBoxDescent==="number"?m.actualBoundingBoxDescent:0;
+const ix0=Math.floor(-abL+(shiftX||0));
+const ix1=Math.ceil(abR+(shiftX||0));
+const iy0=Math.floor(-abA);
+const iy1=Math.ceil(abD);
+const res=(ix1<=ix0||iy1<=iy0)?null:{cp,ch,fontPx,ix0,iy0,ix1,iy1,w:ix1-ix0,h:iy1-iy0};
+if(info.boxCache.size<2048)info.boxCache.set(key,res);
+return res;};
+const _stbttGetInfo=function(fi){return fi?_stbttInfos.get(fi)||null:null;};
+const _stbttInfoCls=regNew("org/lwjgl/stb/STBTTFontinfo",{
+fields:{_h:0},
+staticMethods:withBare({
+"malloc()Lorg/lwjgl/stb/STBTTFontinfo;"(){const o=_ni("org/lwjgl/stb/STBTTFontinfo",_EA);const h=_stbttNextHandle++;o._h=h;_stbttInfoByHandle.set(h,o);return o;},
+"calloc()Lorg/lwjgl/stb/STBTTFontinfo;"(){const o=_ni("org/lwjgl/stb/STBTTFontinfo",_EA);const h=_stbttNextHandle++;o._h=h;_stbttInfoByHandle.set(h,o);return o;},
+"create()Lorg/lwjgl/stb/STBTTFontinfo;"(){const o=_ni("org/lwjgl/stb/STBTTFontinfo",_EA);const h=_stbttNextHandle++;o._h=h;_stbttInfoByHandle.set(h,o);return o;}}),
+methods:withBare({
+"address()J"(){return _I64(this._h||0);},
+"free()V"(){if(this._h)_stbttInfoByHandle.delete(this._h);_stbttInfos.delete(this);},
+"close()V"(){if(this._h)_stbttInfoByHandle.delete(this._h);_stbttInfos.delete(this);}})});
+void _stbttInfoCls;
+regNew("org/lwjgl/stb/STBTruetype",{
+staticMethods:withBare({
+"stbtt_GetFontOffsetForIndex(Ljava/nio/ByteBuffer;I)I"(buf,idx){
+const b=_stbttReadBytes(buf);
+if(!b||b.length<12)return -1;
+const tag=_stbttTag(b,0);
+if(tag==="ttcf"){
+const cnt=_stbttU32(b,8);
+const i=idx|0;
+if(i<0||i>=cnt||12+i*4+4>b.length)return -1;
+return _stbttU32(b,12+i*4)|0;}
+return(idx|0)===0?0:-1;},
+"stbtt_InitFont(Lorg/lwjgl/stb/STBTTFontinfo;Ljava/nio/ByteBuffer;I)Z"(fi,buf,off){
+if(!fi||!buf)return 0;
+const bytes=_stbttReadBytes(buf);
+const parsed=_stbttParse(bytes,off|0);
+if(!parsed)return 0;
+_stbttInfos.set(fi,parsed);
+return 1;},
+"stbtt_ScaleForMappingEmToPixels(Lorg/lwjgl/stb/STBTTFontinfo;F)F"(fi,px){
+const info=_stbttGetInfo(fi);
+return info?((+px||0)/info.unitsPerEm):0;},
+"stbtt_ScaleForPixelHeight(Lorg/lwjgl/stb/STBTTFontinfo;F)F"(fi,px){
+const info=_stbttGetInfo(fi);
+if(!info)return 0;
+const span=info.ascent-info.descent;
+return span>0?((+px||0)/span):((+px||0)/info.unitsPerEm);},
+"stbtt_GetFontVMetrics(Lorg/lwjgl/stb/STBTTFontinfo;[I[I[I)V"(fi,asc,desc,gap){
+const info=_stbttGetInfo(fi);
+if(!info)return;
+if(asc&&asc.length)asc[0]=info.ascent|0;
+if(desc&&desc.length)desc[0]=info.descent|0;
+if(gap&&gap.length)gap[0]=info.lineGap|0;},
+"stbtt_FindGlyphIndex(Lorg/lwjgl/stb/STBTTFontinfo;I)I"(fi,cp){
+const info=_stbttGetInfo(fi);
+if(!info)return 0;
+return(info.cpToGlyph.get(cp|0)||0)|0;},
+"stbtt_GetGlyphHMetrics(Lorg/lwjgl/stb/STBTTFontinfo;I[I[I)V"(fi,gid,adv,lsb){
+const info=_stbttGetInfo(fi);
+if(!info)return;
+const g=gid|0;
+const ok=g>=0&&g<info.numGlyphs;
+if(adv&&adv.length)adv[0]=ok?(info.advs[g]|0):0;
+if(lsb&&lsb.length)lsb[0]=ok?(info.lsbs[g]|0):0;},
+"stbtt_GetGlyphBitmapBoxSubpixel(Lorg/lwjgl/stb/STBTTFontinfo;IFFFF[I[I[I[I)V"(fi,gid,sx,sy,shx,shy,ix0,iy0,ix1,iy1){
+const info=_stbttGetInfo(fi);
+const box=info?_stbttGlyphBox(info,gid|0,+sx||0,+sy||0,+shx||0):null;
+if(!box){
+if(ix0&&ix0.length)ix0[0]=0;
+if(iy0&&iy0.length)iy0[0]=0;
+if(ix1&&ix1.length)ix1[0]=0;
+if(iy1&&iy1.length)iy1[0]=0;
+return;}
+if(ix0&&ix0.length)ix0[0]=box.ix0|0;
+if(iy0&&iy0.length)iy0[0]=box.iy0|0;
+if(ix1&&ix1.length)ix1[0]=box.ix1|0;
+if(iy1&&iy1.length)iy1[0]=box.iy1|0;},
+"stbtt_MakeGlyphBitmapSubpixel(Lorg/lwjgl/stb/STBTTFontinfo;Ljava/nio/ByteBuffer;IIIFFFFI)V"(fi,outBuf,outW,outH,outStride,sx,sy,shx,shy,gid){
+const info=_stbttGetInfo(fi);
+const w=outW|0,h=outH|0,stride=(outStride|0)||w;
+if(!info||!outBuf||w<=0||h<=0)return;
+const box=_stbttGlyphBox(info,gid|0,+sx||0,+sy||0,+shx||0);
+if(!box)return;
+const ctx=_stbttGetCtx(w,h);
+if(!ctx)return;
+ctx.clearRect(0,0,w,h);
+ctx.font=_stbttFontCss(info,box.fontPx);
+ctx.fillStyle="#ffffff";
+ctx.textAlign="left";
+ctx.textBaseline="alphabetic";
+ctx.fillText(box.ch,-box.ix0+(+shx||0),-box.iy0+(+shy||0));
+const img=ctx.getImageData(0,0,w,h).data;
+const dup=_iv(outBuf,"duplicate","()Ljava/nio/ByteBuffer;",_EA);
+const basePos=_iv(dup,"position","()I",_EA)|0;
+if(stride===w){
+const out=new Int8Array(w*h);out.__cls="[B";out.__elemType="B";
+for(let i=0;i<w*h;i++)out[i]=img[i*4+3];
+_iv(dup,"put","([B)Ljava/nio/ByteBuffer;",[out]);
+}else{
+const row=new Int8Array(w);row.__cls="[B";row.__elemType="B";
+for(let r=0;r<h;r++){
+const src=r*w;
+for(let c=0;c<w;c++)row[c]=img[(src+c)*4+3];
+_iv(dup,"position","(I)Ljava/nio/Buffer;",[basePos+r*stride]);
+_iv(dup,"put","([B)Ljava/nio/ByteBuffer;",[row]);}}},
+"stbtt_GetGlyphKernAdvance(Lorg/lwjgl/stb/STBTTFontinfo;II)I"(){return 0;},
+"stbtt_GetGlyphShape(Lorg/lwjgl/stb/STBTTFontinfo;I)Lorg/lwjgl/stb/STBTTVertex$Buffer;"(){return null;},
+"stbtt_FreeShape(Lorg/lwjgl/stb/STBTTFontinfo;Lorg/lwjgl/stb/STBTTVertex$Buffer;)V"(){},
+"stbtt_Rasterize(Lorg/lwjgl/stb/STBTTBitmap;FLorg/lwjgl/stb/STBTTVertex$Buffer;FFFFIIZ)V"(){},
+"stbtt_GetGlyphSDF(Lorg/lwjgl/stb/STBTTFontinfo;FIIBF[I[I[I[I)Ljava/nio/ByteBuffer;"(){return null;},
+"stbtt_FreeSDF(Ljava/nio/ByteBuffer;)V"(){}})});
 }
 const _p2w={Z:_JL+"Boolean",B:_JL+"Byte",C:_JL+"Character",S:_JL+"Short",I:_JL+"Integer",J:_JL+"Long",F:_JL+"Float",D:_JL+"Double",V:_JL+"Void",boolean:_JL+"Boolean",byte:_JL+"Byte",char:_JL+"Character",short:_JL+"Short",int:_JL+"Integer",long:_JL+"Long",float:_JL+"Float",double:_JL+"Double",void:_JL+"Void"};
 const _w2p={};_w2p[_JL+"Boolean"]="Z";_w2p[_JL+"Byte"]="B";_w2p[_JL+"Character"]="C";_w2p[_JL+"Short"]="S";_w2p[_JL+"Integer"]="I";_w2p[_JL+"Long"]="J";_w2p[_JL+"Float"]="F";_w2p[_JL+"Double"]="D";_w2p[_JL+"Void"]="V";
@@ -52811,7 +53155,30 @@ const proxy={
 __cls:annInternal,
 __interfaces:[annInternal,_JL+"annotation/Annotation"],
 __annotationType:annInternal,
-__samMethodMap:samMap};
+__samMethodMap:samMap,
+__proxyHandler:{
+__cls:"sun/reflect/annotation/AnnotationInvocationHandler",
+__interfaces:["java/lang/reflect/InvocationHandler",_SER],
+_annType:annInternal,
+_samMethodMap:samMap,
+_memberValuesMap:null,
+get memberValues(){
+if(this._memberValuesMap)return this._memberValuesMap;
+const map=self.newInstance(_JU+"LinkedHashMap");
+self.invokeSpecial(map,_JU+"LinkedHashMap","<init>","()V",_EA);
+const ks=_OK(resolvedValues);
+for(let i=0;i<ks.length;i++){
+const k=ks[i];
+const meta=getElemMeta(k);
+const retDesc=meta?meta.ret:_LO;
+let v=resolvedValues[k]();
+v=self._adaptValue(v,retDesc,_LO);
+if(typeof v==="boolean")v=v?self._boolTrue:self._boolFalse;
+else if(typeof v==="number")v=self._boxDouble(v);
+else if(typeof v==="bigint")v=self._boxLong(v);
+self.invokeVirtual(map,"put","(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",[k,v]);}
+this._memberValuesMap=map;
+return map;}}};
 annotationProxyCache.set(annData,proxy);
 return proxy;},
 _findAnnotationOnList(annList,targetAnnInternal){
@@ -53535,6 +53902,13 @@ for(let i=0;i<parsedClass.methods.length;i++){
 const m=parsedClass.methods[i];
 const key=m.name+m.descriptor;
 methodDefs[key]=m;}
+// Webcraft's GuiRenderer inlines executeDraw into executeDrawRange, so PolyCompose's
+// Mixin_GuiRendererKeptMeshes never draws retained BlazeRenderer$Mesh objects after
+// buildVertices stops emitting vertices. Keep capture() a no-op so meshes stay on
+// the standard GuiRenderer path instead of disappearing after 2 frames.
+if(name==="org/polyfrost/compose/minecraft/render/blaze/KeptMeshes"){
+const _capK="capture(Lorg/polyfrost/compose/minecraft/render/blaze/BlazeRenderer$Mesh;JI)V";
+if(_HOP.call(methodDefs,_capK)){delete methodDefs[_capK];methods[_capK]=function(){};}}
 const clsObj={
 name,
 superName:parsedClass.superName,
@@ -80641,7 +81015,7 @@ if(!wasFlagged){flagged.delete(ci);E.x_flag(ci,0);}};
 c._pendingCall=restore;
 replaceMethod(ci,id,function(rt,receiver,...params){
 restore();
-return w.fn(rt,[self,...a,receiver,...params]);});};}
+return w.fn(rt,w.isStatic?[self,...a,...params]:[self,...a,receiver,...params]);});};}
 /** Hands the methods of a class whose bytecode changed over to JavaScript. */
 function redirect(name,keys){
 const ci=classNo.get(name);
@@ -81158,9 +81532,9 @@ else for(let r=p,end=at[k+1];r<end;r++)out.push(b[r]);}
 for(const h of exceptionTable)if(h.startPc>=from&&h.endPc<=to&&h.startPc<h.endPc)
 outTable.push({startPc:map.get(h.startPc),endPc:map.get(h.endPc),handlerPc:map.get(h.handlerPc),catchType:h.catchType});}
 /** Execute the inserted bytecode unchanged. Only its input stack and return to the engine are new. */
-function operandMethod(name,desc,args,call,b,at,block,md){
-const creation=call.name==="<init>",out=creation?[0x01,0x59]:[0x19,args],table=[];
-let slot=creation?args:args+1;
+function operandMethod(name,desc,args,call,b,at,block,md,isStaticCall){
+const creation=call.name==="<init>",out=creation?[0x01,0x59]:isStaticCall?[]:[0x19,args],table=[];
+let slot=(creation||isStaticCall)?args:args+1;
 for(const p of parseMethodDescriptor(call.descriptor).params){
 out.push(p==="J"?0x16:p==="F"?0x17:p==="D"?0x18:p.length>1?0x19:0x15,slot);
 slot+=p==="J"||p==="D"?2:1;}
@@ -81380,17 +81754,20 @@ else{
 const s=placeAt===null?-1:placeAt(i,k);
 // A replacement consumes the stack of the deleted instruction. Never
 // execute it as a standalone, empty-stack injection in a partial body.
-if(ctor&&o.partial&&runs[k+1]&&runs[k+1][0]==="-"&&x[ox[i]]===0xB6){
+if(ctor&&o.partial&&runs[k+1]&&runs[k+1][0]==="-"&&(x[ox[i]]===0xB6||x[ox[i]]===0xB7||x[ox[i]]===0xB8||x[ox[i]]===0xB9)){
+const opCode=x[ox[i]],isStaticCall=opCode===0xB8;
+if(opCode===0xB6||isStaticCall){
 const end=at[j-1],handler=b[end]===0xB6?cls.cp[u2At(b,end+1)]:null;
 const op="Lcom/llamalad7/mixinextras/injector/wrapoperation/Operation;";
 if(handler&&handler.owner===cls.name&&handler.descriptor.endsWith(op+")V")){
 const call=o.oldCp[u2At(x,ox[i]+1)],id=s>=0&&o.callee?o.callee(call):null;
-if(id!==null&&runs[k+1][1]===1&&call.descriptor.endsWith(")V")&&args+1+parseMethodDescriptor(call.descriptor).paramSlots<=255&&
-handler.descriptor==="(L"+call.owner+";"+call.descriptor.slice(1,-2)+op+")V"){
-placed.push([s,block,{call,id}]);
-i++;k++;continue;}
+const expectedDesc=(isStaticCall?"(":"(L"+call.owner+";")+call.descriptor.slice(1,-2)+op+")V";
+if(id!==null&&runs[k+1][1]===1&&call.descriptor.endsWith(")V")&&args+(isStaticCall?0:1)+parseMethodDescriptor(call.descriptor).paramSlots<=255&&
+handler.descriptor===expectedDesc){
+placed.push([s,block,{call,id,isStatic:isStaticCall}]);
+i++;k++;continue;}}}
 skip(block);
-continue;}}
+continue;}
 if(s>=0)placed.push([s,block]);
 else if(!skip(block))return null;}}
 if(i!==ox.length-1||j!==at.length-1)return null;
@@ -81469,9 +81846,9 @@ for(const[s,block,replacement]of placed){
 if(inside(block)&&alone(block)){
 const u={site:s,b,at,block,md,args,calls:callsIn(cls,b,at,block)};
 if(replacement){
-const {id,call}=replacement;
-const desc=old.descriptor.slice(0,-2)+"L"+call.owner+";"+call.descriptor.slice(1);
-u.wrapper={id,method:operandMethod("web$call"+s,desc,args,call,b,at,block,md)};}
+const {id,call,isStatic:isStaticCall}=replacement;
+const desc=old.descriptor.slice(0,-2)+(isStaticCall?"":"L"+call.owner+";")+call.descriptor.slice(1);
+u.wrapper={id,isStatic:!!isStaticCall,method:operandMethod("web$call"+s,desc,args,call,b,at,block,md,!!isStaticCall)};}
 sites.push(u);}
 else if(!skip(block))return null;}
 // Right after the super constructor: the engine says when, or else what does not look at the object goes first.
@@ -83681,7 +84058,7 @@ const ENGINE_NATIVE_SAFE_MODS=new Set([
 "yet-another-config-lib-v3","yacl","malilib"]);
 const ENGINE_NATIVE_BINARY_RE=/\.(?:dll|so|dylib|jnilib|exe)(?:\.\d+)*$/;
 const ENGINE_NATIVE_OPTIONAL_PATH_RE=/(?:^|\/)(?:org\/sqlite\/native\/|com\/sun\/jna\/|org\/fusesource\/jansi\/|org\/lwjgl\/|io\/netty\/|meta-inf\/native\/libnetty_(?!quiche)|win32-x86|linux-x86|darwin\/libjnidispatch)/;
-const ENGINE_NATIVE_OPTIONAL_BASE_RE=/^(?:lib)?(?:jnidispatch|sqlitejdbc|jansi|zstd-jni|libzstd|lz4-java|snappyjava|brotli|openal|soft_oal|openvr_api|lwjgl)/;
+const ENGINE_NATIVE_OPTIONAL_BASE_RE=/^(?:lib)?(?:jnidispatch|sqlitejdbc|jansi|jcocoa|zstd-jni|libzstd|lz4-java|snappyjava|brotli|openal|soft_oal|openvr_api|lwjgl)/;
 const ENGINE_NATIVE_NAMED_RULES=[
 [/(?:^|\/)(?:natives\/)?(?:lib)?sable[_-]?rapier(?:\.|\/|$)|(?:^|\/)natives\/sable(?:\/|$)/,"Bundles native desktop Rust physics binaries (sable_rapier) that browsers block"],
 [/(?:^|\/)(?:essential-container|gg\/essential\/loader\/stage\d|essential[_-]loader[^/]*\.jar)/,"Downloads the PC-only Essential desktop app, which cannot run in a browser"],

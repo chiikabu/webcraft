@@ -3646,7 +3646,7 @@
 	};
 	var NATIVE_BINARY_RE = /\.(?:dll|so|dylib|jnilib|exe)(?:\.\d+)*$/;
 	var NATIVE_OPTIONAL_PATH_RE = /(?:^|\/)(?:org\/sqlite\/native\/|com\/sun\/jna\/|org\/fusesource\/jansi\/|org\/lwjgl\/|io\/netty\/|meta-inf\/native\/libnetty_(?!quiche)|win32-x86|linux-x86|darwin\/libjnidispatch)/;
-	var NATIVE_OPTIONAL_BASE_RE = /^(?:lib)?(?:jnidispatch|sqlitejdbc|jansi|zstd-jni|libzstd|lz4-java|snappyjava|brotli|openal|soft_oal|openvr_api|lwjgl)/;
+	var NATIVE_OPTIONAL_BASE_RE = /^(?:lib)?(?:jnidispatch|sqlitejdbc|jansi|jcocoa|zstd-jni|libzstd|lz4-java|snappyjava|brotli|openal|soft_oal|openvr_api|lwjgl)/;
 	var NATIVE_NAMED_RULES = [
 		[/(?:^|\/)(?:natives\/)?(?:lib)?sable[_-]?rapier(?:\.|\/|$)|(?:^|\/)natives\/sable(?:\/|$)/, "Bundles native desktop Rust physics binaries (sable_rapier) that browsers block"],
 		[/(?:^|\/)(?:essential-container|gg\/essential\/loader\/stage\d|essential[_-]loader[^/]*\.jar)/, "Downloads the PC-only Essential desktop app, which cannot run in a browser"],
