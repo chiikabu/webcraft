@@ -866,23 +866,52 @@
 		return callStrIndexOf(s, ".") < 0 ? s : callArrJoin(callStrSplit(s, "."), "/");
 	}
 
-	function isProtectedClass(rawName) {
+	var YGGDRASIL_PATH_RE = /^com\/mojang\/authlib\/yggdrasil\//i;
+	var YGGDRASIL_SVC_RE = /Yggdrasil(?:Minecraft)?SessionService|YggdrasilAuthenticationService|YggdrasilUserApiService/;
+	var protectedClassStateCache = Object.create(null);
+	var protectedClassStateCount = 0;
+
+	// Returns: 0 = not protected and not Minecraft/User; 1 = Minecraft (member check only); 2 = protected class (includes User).
+	function classifyClassProtection(rawName) {
+		if (!rawName || typeof rawName !== "string") { return 0; }
+		var cached = protectedClassStateCache[rawName];
+		if (cached !== undefined) { return cached; }
 		var cn = normalizeClassName(rawName);
-		if (!cn) { return false; }
-		if (PROTECTED_CLASS_MAP[cn]) { return true; }
-		var dollar = callStrIndexOf(cn, "$");
-		var outer = dollar > 0 ? callStrSlice(cn, 0, dollar) : cn;
-		if (PROTECTED_CLASS_MAP[outer]) { return true; }
-		for (var i = 0; i < PROTECTED_CLASS_PREFIXES.length; i++) {
-			var p = PROTECTED_CLASS_PREFIXES[i];
-			if (callStrIndexOf(cn, p) === 0 || callStrIndexOf(outer, p) === 0) { return true; }
+		var state = 0;
+		if (cn) {
+			var dollar = callStrIndexOf(cn, "$");
+			var outer = dollar > 0 ? callStrSlice(cn, 0, dollar) : cn;
+			if (PROTECTED_CLASS_MAP[cn] || PROTECTED_CLASS_MAP[outer]) {
+				state = 2;
+			} else {
+				for (var i = 0; i < PROTECTED_CLASS_PREFIXES.length; i++) {
+					var p = PROTECTED_CLASS_PREFIXES[i];
+					if (callStrIndexOf(cn, p) === 0 || callStrIndexOf(outer, p) === 0) { state = 2; break; }
+				}
+				if (state === 0 && (callReTest(YGGDRASIL_PATH_RE, cn) || callReTest(YGGDRASIL_SVC_RE, cn))) {
+					state = 2;
+				}
+			}
+			if (state === 0 && (outer === "net/minecraft/client/Minecraft" || outer === "net/minecraft/class_310")) {
+				state = 1;
+			}
 		}
-		if (callReTest(/^com\/mojang\/authlib\/yggdrasil\//i, cn)) { return true; }
-		if (callReTest(/Yggdrasil(?:Minecraft)?SessionService|YggdrasilAuthenticationService|YggdrasilUserApiService/, cn)) { return true; }
-		return false;
+		if (protectedClassStateCount >= 8192) {
+			protectedClassStateCache = Object.create(null);
+			protectedClassStateCount = 0;
+		}
+		protectedClassStateCache[rawName] = state;
+		protectedClassStateCount++;
+		return state;
+	}
+
+	function isProtectedClass(rawName) {
+		return classifyClassProtection(rawName) === 2;
 	}
 
 	function isProtectedMember(rawClassName, rawMemberName) {
+		var st = classifyClassProtection(rawClassName);
+		if (st === 0) { return false; }
 		var cn = normalizeClassName(rawClassName);
 		var member = rawMemberName ? String(rawMemberName) : "";
 		var dollar = callStrIndexOf(cn, "$");
@@ -896,10 +925,7 @@
 		if (outer === "net/minecraft/client/Minecraft" || outer === "net/minecraft/class_310") {
 			return !!(member && (MC_SENSITIVE_MEMBERS[member] || callReTest(SENSITIVE_MEMBER_RE, member)));
 		}
-		if (isProtectedClass(cn)) {
-			return true;
-		}
-		return false;
+		return st === 2;
 	}
 
 	function parseUrlParts(input) {

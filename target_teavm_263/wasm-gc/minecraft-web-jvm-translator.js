@@ -1329,6 +1329,23 @@ return copy
 ?dir.bytes.slice(entry.dataStart,entry.dataEnd)
 :dir.bytes.subarray(entry.dataStart,entry.dataEnd);}
 if(dir.offsets)return unpackClass(dir,entry);
+const uSize=entry.uncompSize|0;
+if(uSize>=4096&&uSize<=4194304){
+let ic=dir._infCache;
+if(ic){
+const hit=ic.get(entry.dataStart);
+if(hit!==undefined)return copy?hit.slice():hit;}
+const out=inflateRaw(dir.bytes.subarray(entry.dataStart,entry.dataEnd),uSize);
+if(!ic){ic=new Map();dir._infCache=ic;dir._infCacheBytes=0;}
+while(dir._infCacheBytes+out.length>8388608&&ic.size>0){
+const fk=ic.keys().next().value;
+const fv=ic.get(fk);
+ic.delete(fk);
+dir._infCacheBytes-=fv?fv.length:0;}
+if(dir._infCacheBytes+out.length<=8388608){
+ic.set(entry.dataStart,out);
+dir._infCacheBytes+=out.length;}
+return copy?out.slice():out;}
 return inflateRaw(dir.bytes.subarray(entry.dataStart,entry.dataEnd),entry.uncompSize);}
 let MC_CLASS_PACK;
 function readMcClassPackUrl(url){
@@ -2612,8 +2629,16 @@ function fieldDescCode(d){
 return d?charToDescCode(d.charCodeAt(0)):0;}
 function methodRetCode(d){
 if(!d)return 0;
+const len=d.length;
+if(len<2)return 0;
+const last=d.charCodeAt(len-1);
+if(last===59)return 9;
+if(last===86)return 0;
+const prev=d.charCodeAt(len-2);
+if(prev===41)return charToDescCode(last);
+if(prev===91)return 9;
 const rp=d.lastIndexOf(")");
-return(rp>=0&&rp+1<d.length)?charToDescCode(d.charCodeAt(rp+1)):0;}
+return(rp>=0&&rp+1<len)?charToDescCode(d.charCodeAt(rp+1)):0;}
 function isWrongJvmPrim(v,rc){
 if(rc===1)return typeof v!=="bigint";
 if(rc===3)return v!==0&&v!==1;
@@ -2623,6 +2648,12 @@ function coerceByCode(v,rc){
 const c=_RET_COERCERS[rc];
 return c?c(v):v;}
 function coerceRetDesc(v,desc,fn){
+if(!desc)return v;
+const len=desc.length;
+if(len>=2){
+const last=desc.charCodeAt(len-1);
+if(last===59)return v===undefined?null:v;
+if(last===86)return v;}
 const rc=methodRetCode(desc);
 if(rc===0||(fn&&((rc===3&&fn._jvmBool)||fn._jvmRetCode===rc)))return v;
 return _RET_COERCERS[rc](v);}
@@ -12591,12 +12622,18 @@ const AUTH_SENSITIVE_MEMBERS=Object.freeze(new Set([
 "privateKey","sessionToken","refreshToken","msaToken","xblToken","msToken","oauthToken",
 "xstsToken","mcToken","minecraftToken","bearerToken","authHeader","accountBlob","vaultKey","secretKey",
 "joinServer","hasJoinedServer"]));
+const _matchesAuthCache=new Map();
 function matchesAuthClass(name){
+const hit=_matchesAuthCache.get(name);
+if(hit!==undefined)return hit;
 const inner=name.indexOf("$");
 const base=inner<0?name:name.slice(0,inner);
-if(AUTH_PROTECTED_CLASSES.has(base))return true;
-for(const prefix of AUTH_PROTECTED_PREFIXES)if(base.startsWith(prefix))return true;
-return false;}
+let res=AUTH_PROTECTED_CLASSES.has(base);
+if(!res){
+for(let i=0;i<AUTH_PROTECTED_PREFIXES.length;i++)if(base.startsWith(AUTH_PROTECTED_PREFIXES[i])){res=true;break;}}
+if(_matchesAuthCache.size>=8192)_matchesAuthCache.clear();
+_matchesAuthCache.set(name,res);
+return res;}
 const AUTH_PROTECTED_DOMAINS=Object.freeze([
 "sessionserver.mojang.com","authserver.mojang.com","api.minecraftservices.com",
 "api.mojang.com","login.live.com","login.microsoftonline.com",
@@ -12607,6 +12644,9 @@ const g=(globalScope&&globalScope.__webcraftAuthGuard)||(typeof globalThis!=="un
 return(g&&typeof g==="object")?g:null;
 }catch(_e){return null;}}
 function slashAuthName(cn){
+if(typeof cn==="string"&&cn.length>0){
+const c0=cn.charCodeAt(0),cl=cn.charCodeAt(cn.length-1);
+if(c0>32&&cl>32&&c0!==91&&!(c0===76&&cl===59)&&cn.indexOf(".")<0)return cn;}
 let s=String(cn||"").trim();
 if(s.indexOf(".")>=0)s=s.replace(/\./g,"/");
 if(s.startsWith("L")&&s.endsWith(";"))s=s.slice(1,-1);
@@ -24440,12 +24480,15 @@ const ip=r._inner._pos|0,tail=ip>0?r._inner._text.slice(ip):r._inner._text;
 r._pos=typeof r._text==="string"?r._text.length:0;r._eof=true;r._inner._pos=r._inner._text.length;
 return head?head+tail:tail;}
 if(typeof r._text==="string"&&(r._pos|0)===0&&r.__cls===_JI+"BufferedReader"&&!r._inner){r._pos=r._text.length;return r._text;}
-const cb=rt._newPrimitiveArray(5,8192);
-let out="",n;
-while((n=_iv(r,"read","([CII)I",[cb,0,8192])|0)>=0){
+const cb=rt._newPrimitiveArray(5,32768);
+const chunks=[];
+let n;
+while((n=_iv(r,"read","([CII)I",[cb,0,32768])|0)>=0){
 if(n===0)continue;
-out+=String.fromCharCode.apply(null,n===8192?cb:cb.subarray(0,n));}
-return out;}
+for(let off=0;off<n;off+=8192){
+const end=off+8192<n?off+8192:n;
+chunks.push(String.fromCharCode.apply(null,off===0&&end===32768?cb:cb.subarray(off,end)));}}
+return chunks.length===0?"":(chunks.length===1?chunks[0]:chunks.join(""));}
 function jsToGsonEl(v){
 if(v===null||v===undefined)return{__cls:_GG+"JsonNull"};
 if(typeof v==="boolean"||typeof v==="number"||typeof v==="string")return{__cls:_GG+"JsonPrimitive",_val:v};
@@ -52829,6 +52872,7 @@ mahByDesc.set(dKey,out);memberAliasHierCount++;
 return out;},
 resolveClassName(name){
 if(!name)return"";
+if(aliases.size===0&&typeof name==="string"&&name.indexOf(".")<0)return name;
 const cached=resolvedNameCache.get(name);
 if(cached!==undefined)return cached;
 if(resolvedNameCache.size>=32768)resolvedNameCache.clear();
@@ -54008,6 +54052,8 @@ if(n===0)return fn.__direct(this,receiver);
 if(n===1)return fn.__direct(this,receiver,args[0]);
 if(n===2)return fn.__direct(this,receiver,args[0],args[1]);
 if(n===3)return fn.__direct(this,receiver,args[0],args[1],args[2]);
+if(n===4)return fn.__direct(this,receiver,args[0],args[1],args[2],args[3]);
+if(n===5)return fn.__direct(this,receiver,args[0],args[1],args[2],args[3],args[4]);
 }else{
 const n=args.length;
 if(n===0)return fn.__direct(this);
@@ -54462,12 +54508,46 @@ const plainEntries=Array.from(plainMap.entries());
 const reservedEntries=Array.from(reservedMap.entries());
 const self=this;
 const protoRef=nativeProto;
-allocFn=function(){
-const obj=protoRef?Object.create(protoRef):{};
-obj.__cls=clsName;
-if(isStub)obj.__isStub=true;
+let plainLiteralOk=!isStub&&reservedEntries.length===0&&mixinInits.length===0&&plainEntries.length<=32;
+if(plainLiteralOk){
 for(let i=0;i<plainEntries.length;i++){
-obj[plainEntries[i][0]]=plainEntries[i][1];}
+const v=plainEntries[i][1];
+if(!(v===null||v===0||v===0n||(typeof v==="number"&&Number.isFinite(v))||typeof v==="boolean"||typeof v==="string")){
+plainLiteralOk=false;break;}}}
+let NativeAlloc=null;
+if(protoRef){
+if(plainLiteralOk&&plainEntries.length>0){
+const stmts=["this.__cls="+JSON.stringify(clsName)+";"];
+for(let i=0;i<plainEntries.length;i++){
+const k=plainEntries[i][0],v=plainEntries[i][1];
+let lit=v===null?"null":v===0?"0":v===0n?"0n":typeof v==="number"?String(v):typeof v==="boolean"?(v?"true":"false"):JSON.stringify(v);
+stmts.push("this["+JSON.stringify(k)+"]="+lit+";");}
+NativeAlloc=new Function(stmts.join(""));
+}else{
+NativeAlloc=function(){this.__cls=clsName;};}
+NativeAlloc.prototype=protoRef;}
+if(NativeAlloc&&plainLiteralOk&&dynFields.length===0){
+allocFn=ctorFn
+?function(){const obj=new NativeAlloc();ctorFn.call(obj);obj.__ctorRan=true;return obj;}
+:function(){return new NativeAlloc();};
+}else if(NativeAlloc&&plainLiteralOk&&dynFields.length===1&&!dynFields[0][2]){
+const dk0=dynFields[0][0],df0=dynFields[0][1];
+allocFn=ctorFn
+?function(){const obj=new NativeAlloc();obj[dk0]=df0.call(obj,self);ctorFn.call(obj);obj.__ctorRan=true;return obj;}
+:function(){const obj=new NativeAlloc();obj[dk0]=df0.call(obj,self);return obj;};
+}else if(NativeAlloc&&plainLiteralOk&&dynFields.length===2&&!dynFields[0][2]&&!dynFields[1][2]){
+const dk0=dynFields[0][0],df0=dynFields[0][1],dk1=dynFields[1][0],df1=dynFields[1][1];
+allocFn=ctorFn
+?function(){const obj=new NativeAlloc();obj[dk0]=df0.call(obj,self);obj[dk1]=df1.call(obj,self);ctorFn.call(obj);obj.__ctorRan=true;return obj;}
+:function(){const obj=new NativeAlloc();obj[dk0]=df0.call(obj,self);obj[dk1]=df1.call(obj,self);return obj;};
+}else{
+const skipPlain=!!(NativeAlloc&&plainLiteralOk&&plainEntries.length>0);
+allocFn=function(){
+const obj=NativeAlloc?new NativeAlloc():{__cls:clsName};
+if(isStub)obj.__isStub=true;
+if(!skipPlain){
+for(let i=0;i<plainEntries.length;i++){
+obj[plainEntries[i][0]]=plainEntries[i][1];}}
 if(reservedEntries.length>0){
 const rf=Object.create(null);
 for(let i=0;i<reservedEntries.length;i++){
@@ -54490,7 +54570,7 @@ try{mixinInits[mi](self,obj);}catch(_eMi){
 const msg=formatErrorShort(_eMi);
 self._logHookOnce(self.currentModId||"mixin","mixinInit:"+clsName,_eMi);
 self._recordHookSkip(self.currentModId||"mixin","mixinInit:"+clsName,msg);}}}
-return obj;};}
+return obj;};}}
 cls._allocFn=allocFn;
 cls._allocEpoch=fieldLayoutEpoch;
 return allocFn;},
@@ -54813,8 +54893,9 @@ return this._invokeReflectProxy(obj,declaredOwner,name,desc,a);}
 if(obj.__samMethodMap){
 const lr=this._invokeLambdaProxy(obj,name,desc,a,declaredOwner);
 if(lr)return lr.value;}
-const clsName=this._getClassName(obj);
-const cls=this._resolveClassNoInit(clsName);
+const rawCls=typeof obj==="object"?obj.__cls:undefined;
+const clsName=rawCls?(aliases.size===0&&rawCls.indexOf(".")<0?rawCls:this.resolveClassName(rawCls)):this._getClassName(obj);
+const cls=definedClasses.get(clsName)||nativeClasses.get(clsName)||this._resolveClassNoInit(clsName);
 const bvOwner=declaredOwner||"";
 let bvc=cls.__bvc;
 if(bvc===undefined||cls.__bvcEpoch!==cacheEpoch){bvc=new Map();cls.__bvc=bvc;cls.__bvcEpoch=cacheEpoch;}
@@ -54904,21 +54985,25 @@ return this._invokeReflectProxy(obj,owner,name,desc,a);}
 if(obj.__samMethodMap){
 const lr=this._invokeLambdaProxy(obj,name,desc,a,owner);
 if(lr)return lr.value;}
-const clsName=this._getClassName(obj);
-const cls=this._resolveClassNoInit(clsName);
+const rawCls=typeof obj==="object"?obj.__cls:undefined;
+const clsName=rawCls?(aliases.size===0&&rawCls.indexOf(".")<0?rawCls:this.resolveClassName(rawCls)):this._getClassName(obj);
+const cls=definedClasses.get(clsName)||nativeClasses.get(clsName)||this._resolveClassNoInit(clsName);
 // Per-class cache of what this lookup resolves to (bridge code calls in without a call-site cache).
 let bic=cls.__bic;
 if(bic===undefined||cls.__bicEpoch!==cacheEpoch){bic=new Map();cls.__bic=bic;cls.__bicEpoch=cacheEpoch;}
-let bicN=bic.get(name),bicD=bicN!==undefined?bicN.get(desc):undefined;
-if(bicD!==undefined){const hit=bicD.get(owner);if(hit!==undefined)return this._callFound(hit,obj,a,desc);}
+const bicE=bic.get(name);
+if(bicE!==undefined){
+if(bicE.d===desc&&bicE.o===owner)return this._callFound(bicE.f,obj,a,desc);
+if(bicE.m!==null){const hit=bicE.m.get(owner+"\0"+desc);if(hit!==undefined)return this._callFound(hit,obj,a,desc);}}
 const rName=this.resolveMemberAliasInHierarchy(owner,name,desc);
 let found=lookupVirtualTarget(this,cls,owner,name,desc,rName,true,null,null);
 if(found&&found.fn&&found.fn.__abstractMethodTrap&&(cls.isStub||cls.isNative||this._hasStubAncestor(cls))){
 found=null;}
 if(found){
-if(bicN===undefined){bicN=new Map();bic.set(name,bicN);}
-if(bicD===undefined){bicD=bicN.get(desc);if(bicD===undefined){bicD=new Map();bicN.set(desc,bicD);}}
-bicD.set(owner,found);
+if(bicE===undefined){bic.set(name,{o:owner,d:desc,f:found,m:null});}
+else{
+if(bicE.m===null){bicE.m=new Map();bicE.m.set(bicE.o+"\0"+bicE.d,bicE.f);}
+bicE.m.set(owner+"\0"+desc,found);}
 return this._callFound(found,obj,a,desc);}
 if(typeof obj==="object"&&typeof obj[rName]==="function"){
 const rv=obj[rName].apply(obj,a);
@@ -56754,8 +56839,15 @@ return null;}
 function bytesContainAscii(hay,needle){
 const hLen=hay.length,nLen=needle.length;
 if(nLen===0||hLen<nLen)return false;
-const c0=needle.charCodeAt(0);
-for(let i=0;i<=hLen-nLen;i++){
+const c0=needle.charCodeAt(0),lim=hLen-nLen;
+if(typeof hay.indexOf==="function"){
+for(let i=hay.indexOf(c0);i>=0&&i<=lim;i=hay.indexOf(c0,i+1)){
+let ok=true;
+for(let j=1;j<nLen;j++){
+if(hay[i+j]!==needle.charCodeAt(j)){ok=false;break;}}
+if(ok)return true;}
+return false;}
+for(let i=0;i<=lim;i++){
 if(hay[i]!==c0)continue;
 let ok=true;
 for(let j=1;j<nLen;j++){
@@ -66974,7 +67066,24 @@ const c=x.__cls;
 if(c===STR)return natCmp(str(x),y);
 if(VALUES.has(c)){
 if(y===null||y===undefined)throw cmpNpe(c);
-if(typeof y==="string"||(typeof y==="object"&&y.__cls!==c))throw cceOf(y,c);}
+if(typeof y==="string"||(typeof y==="object"&&y.__cls!==c))throw cceOf(y,c);
+if(typeof y==="object"&&y.__cls===c){
+if(c===JL+"Float"||c===JL+"Double"){
+const a=x._numValue,b=y._numValue;
+if(typeof a==="number"&&typeof b==="number"){
+if(a<b)return -1;
+if(a>b)return 1;
+if(a===b){if(a===0){const sa=1/a<0,sb=1/b<0;return sa===sb?0:(sa?-1:1);}return 0;}
+return a!==a?(b!==b?0:1):-1;}}
+else if(c===JL+"Integer"||c===JL+"Short"||c===JL+"Byte"||c===JL+"Boolean"){
+const a=x._numValue,b=y._numValue;
+if(typeof a==="number"&&typeof b==="number")return a<b?-1:(a>b?1:0);}
+else if(c===JL+"Long"){
+const a=x._numValue,b=y._numValue;
+if(typeof a==="bigint"&&typeof b==="bigint")return a<b?-1:(a>b?1:0);}
+else if(c===JL+"Character"){
+const a=x._charValue!==undefined?x._charValue:x._numValue,b=y._charValue!==undefined?y._charValue:y._numValue;
+if(typeof a==="number"&&typeof b==="number")return a<b?-1:(a>b?1:0);}}}
 else if(defined(x)&&!isA(x,CMPBL))throw cceOf(x,CMPBL);}
 return ii(x,CMPBL,"compareTo","("+LO+")I",[y])|0;}
 function cmpFn(c){
@@ -81072,7 +81181,7 @@ const EM=rt._engine,WM=MIXIN_NS+"WebMixin",HN=MIXIN_NS+"JsHost",pack=getMixinPac
 const targets=new Set(),dropped=[],prunedCompat=[],busy=[],early=new Set(),failedTargets=new Set(),times=Object.create(null);
 const modOf=new Map();
 const mc=o.mixinCache&&typeof o.mixinCache==="object"?o.mixinCache:null;
-let persistentCache=false,staticConfigs=false;
+let persistentCache=false,staticConfigs=false,fullCacheable=false;
 const cachedMap=new Map(),extrasMap=new Map(),rawBytesCache=new Map(),signedBytesCache=new Map();
 let incSigByTarget=null,incIfacesByTarget=null;
 const reusedTargets=new Set();
@@ -81305,6 +81414,60 @@ try{
 for(const c of o.configs){
 const cfg=readMixinConfig(c);
 if(!cfg||cfg.parent||typeof cfg.plugin==="string"&&cfg.plugin.trim())return false;}
+return true;
+}catch(_e){return false;}}
+const PURE_PLUGIN_SAFE_OWNERS=new Set([
+_OBJ,_STR,_JL+"Boolean",_JL+"CharSequence",
+_JU+"Collection",_JU+"List",_JU+"Set",_JU+"Map",_JU+"Iterator",_JU+"Optional",_JU+"Objects",
+_JU+"Collections",_JU+"Arrays",_JU+"HashSet",_JU+"ArrayList",_JU+"HashMap",
+"net/fabricmc/loader/api/FabricLoader","net/fabricmc/loader/api/ModContainer",
+"net/fabricmc/loader/api/metadata/ModMetadata","net/fabricmc/loader/api/metadata/CustomValue",
+"net/fabricmc/loader/api/Version","net/fabricmc/loader/api/SemanticVersion",
+"net/fabricmc/api/EnvType"]);
+const PURE_PLUGIN_FORBIDDEN_LOADER_METHODS=new Set([
+"getConfigDir","getGameDir","getObjectShare","getLaunchArguments","getRawGameDirectory","getConfigDirectory","getGameDirectory"]);
+// Verifies via static bytecode inspection that an IMixinConfigPlugin has no side-effects,
+// no preApply/postApply/onLoad/acceptTargets bodies, no dynamic mixin additions, and only
+// queries immutable mod-list metadata (e.g. Fabric API's IndigoMixinConfigPlugin).
+function isPureDecisionPlugin(pluginName){
+try{
+const b=rt.getResourceBytes(pluginName+".class");
+if(!b)return false;
+const pc=parseClass(b);
+if(!pc||pc.superName!==_OBJ||(pc.accessFlags&(ACC_INTERFACE|ACC_ABSTRACT))!==0||!_IA(pc.methods)||!_IA(pc.cp))return false;
+if(!_IA(pc.interfaces)||pc.interfaces.indexOf("org/spongepowered/asm/mixin/extensibility/IMixinConfigPlugin")<0)return false;
+let seenVoid=0,seenNull=0,seenDecide=false;
+for(let i=0;i<pc.methods.length;i++){
+const md=pc.methods[i];
+if(!md||!md.name)continue;
+const code=md.code&&md.code.bytes;
+if(md.name==="onLoad"||md.name==="acceptTargets"||md.name==="preApply"||md.name==="postApply"){
+if(!code||code.length!==1||code[0]!==0xB1)return false;
+seenVoid++;}
+else if(md.name==="getRefMapperConfig"||md.name==="getMixins"){
+if(!code||code.length!==2||code[0]!==0x01||code[1]!==0xB0)return false;
+seenNull++;}
+else if(md.name==="shouldApplyMixin"){
+if(!code||code.length===0)return false;
+seenDecide=true;}}
+if(seenVoid!==4||seenNull!==2||!seenDecide)return false;
+for(let i=1;i<pc.cp.length;i++){
+const e=pc.cp[i];
+if(!e)continue;
+if(e.tag===18)return false;
+if(e.tag===9||e.tag===10||e.tag===11){
+const own=e.owner;
+if(own!==pluginName&&!PURE_PLUGIN_SAFE_OWNERS.has(own))return false;
+if(own==="net/fabricmc/loader/api/FabricLoader"&&PURE_PLUGIN_FORBIDDEN_LOADER_METHODS.has(e.name))return false;}}
+return true;
+}catch(_e){return false;}}
+function fullCacheSafe(){
+try{
+for(const c of o.configs){
+const cfg=readMixinConfig(c);
+if(!cfg||cfg.parent)return false;
+const pl=typeof cfg.plugin==="string"?cfg.plugin.trim().replace(/\./g,"/"):"";
+if(pl&&!isPureDecisionPlugin(pl))return false;}
 return true;
 }catch(_e){return false;}}
 let refmapByMixin=null;
@@ -82094,7 +82257,7 @@ if(!cacheDirty)return;
 cacheDirty=false;
 if(!inArm)collectExtras();
 try{
-if(staticConfigs){
+if(fullCacheable){
 const transformed=[];
 for(const[k,v]of cachedMap){
 if(v===null)transformed.push([k,null]);
@@ -82179,7 +82342,8 @@ const hit=mc&&mc.hit&&mc.hit.v===5&&mc.hit.pluginFree===true&&mc.hit.side===o.si
 // Only the full key binds this decision to the side and every JAR digest.
 // Otherwise check before importing *any* cached class, including incremental entries.
 staticConfigs=!!mc&&(hit!==null||pluginFree());
-persistentCache=staticConfigs;
+fullCacheable=!!mc&&(staticConfigs||fullCacheSafe());
+persistentCache=fullCacheable;
 if(hit!==null){
 for(let i=0;i<hit.targets.length;i++)targets.add(hit.targets[i]);
 owned=hit.owned.slice();
@@ -82268,12 +82432,51 @@ if(!EM.isTable(tn)&&targets.has(tn)&&!rt.isAuthProtectedClass(tn)&&rt._classExis
 try{rt._resolveClassNoInit(tn);}catch(_eT){}}}}
 if(_IA(itgts)&&itgts.length>0&&itgts.every(function(tn){return early.has(tn)||failedTargets.has(tn);}))continue;
 if(!cachedMap.has(icn))transform(icn,iraw);}
+if(fullCacheable&&liveReady){
+for(const n of targets){
+if(cachedMap.has(n)||EM.isTable(n)||rt.isAuthProtectedClass(n)||early.has(n)||failedTargets.has(n))continue;
+const rawT=classBytes(n);
+if(rawT)transform(n,rawT);}
+for(let i=0;i<o.configs.length;i++){
+const c=o.configs[i],m=c.mod;
+try{
+const cfgJson=readMixinConfig(c);
+if(!cfgJson)continue;
+const pkg=String(cfgJson.package||"").replace(/\./g,"/");
+const mixList=[];
+if(_IA(cfgJson.mixins))for(const x of cfgJson.mixins)mixList.push(x);
+if(o.side==="client"&&_IA(cfgJson.client))for(const x of cfgJson.client)mixList.push(x);
+if(o.side==="server"&&_IA(cfgJson.server))for(const x of cfgJson.server)mixList.push(x);
+for(const mxName of mixList){
+const rel=(pkg?(pkg.endsWith("/")?pkg:pkg+"/"):"")+String(mxName).replace(/\./g,"/")+".class";
+const cn=rel.slice(0,-6);
+if(cachedMap.has(cn))continue;
+const mxRaw=rt.getResourceBytes(rel)||(m&&m.dir&&m.dir.entries.has(rel)?extractZipEntry(m.dir,m.dir.entries.get(rel),false):null);
+if(!mxRaw)continue;
+const mxBytes=remap262ClassBytes(mxRaw,INTERMEDIARY_CLASSES.size>0,SRG_METHODS.size>0);
+if(!bytesHasAscii(mxBytes,MIXIN_ANNO_BYTES))continue;
+const pm=parseClass(mxBytes);
+if(!pm||(pm.accessFlags&ACC_INTERFACE)===0)continue;
+// Pre-cache loadable @Mixin interfaces (accessors, invokers, interface-target mixins like SoundInstanceMixin)
+// while Sponge is already live so warm boots never wake Sponge lazily on TitleScreen/in-game.
+const inp=signed(mxBytes);
+busy.push(cn);
+try{
+const out=java("transform","(Ljava/lang/String;[B)[B",[cn.replace(/\//g,"."),inp]);
+if(out===inp||out===null){cachedMap.set(cn,null);}
+else{
+const outU8=new Uint8Array(out.buffer,out.byteOffset,out.byteLength);
+const ed=java("edits","()[Ljava/lang/String;",_EA),bs=java("base","()[B",_EA),rs=java("restored","()[Ljava/lang/String;",_EA);
+cachedMap.set(cn,{bytes:outU8.slice(),edits:ed?Array.from(ed):null,base:bs?new Uint8Array(bs.buffer,bs.byteOffset,bs.byteLength).slice():null,restored:rs?Array.from(rs):null});}
+}catch(_eAcc){/* Unloadable/other-side @Mixin interface: leave uncached without recording in dropped. */}
+finally{busy.pop();}}
+}catch(_ePre){}}}
 EM.restoreCallers();
 collectExtras();
 times.reused=reusedTargets.size;
 times.apply=clock()-t2;
 if(typeof console!=="undefined"&&console.log)console.log("[mods] "+o.side+" mixin timing: setup="+Math.round(times.setup)+"ms prepare="+Math.round(times.prepare)+"ms apply="+Math.round(times.apply)+"ms (reused "+reusedTargets.size+"/"+targets.size+")");
-if(staticConfigs)scheduleSaveCache(true);
+if(fullCacheable)scheduleSaveCache(true);
 else if(incSigByTarget)for(const n of incSigByTarget.keys()){
 if(!reusedTargets.has(n)&&cachedMap.has(n)){scheduleSaveCache(true);break;}}
 }finally{inArm=false;rt.currentModId=mod;rawBytesCache.clear();signedBytesCache.clear();}}
@@ -82400,7 +82603,7 @@ if(_IA(ann.values.value))for(const v of ann.values.value)addT(v&&(v.className||v
 if(_IA(ann.values.targets))for(const t of ann.values.targets)addT(t);}}
 }catch(_eMt){}}}
 return _mxByTarget.get(normT)||[];}
-return{arm,transform,generate,classBytes,targets,dropped,prunedCompat,mixinsTargeting,early,times,get applied(){return applied;},get launcher(){return launcher;},get packages(){return owned;}};}
+return{arm,transform,generate,classBytes,flushCache,targets,dropped,prunedCompat,mixinsTargeting,early,times,get applied(){return applied;},get launcher(){return launcher;},get packages(){return owned;}};}
 // Sound Physics normally snapshots chunks for a separate OpenAL thread.
 // Here the mixer hooks run synchronously on the client thread. Cache the mod's
 // direct view per level, including the unconditional initial load cache request.
@@ -84745,6 +84948,35 @@ rt._onDefineClass=function(clsObj){
 if(!clsObj||clsObj.isNative||clsObj.isInterface||clsObj._eng!==undefined)return;
 const mDefs=clsObj.methodDefs||{};
 if(clsObj.name===clientPlay||clsObj.name===serverPlay)bridgePlayChannel(clsObj,clsObj.name===clientPlay);
+if(clsObj.name==="com/google/gson/JsonParser"&&rt._engine&&rt._engine.isTable("net/minecraft/util/StrictJsonParser")){
+const jpStrK="parseString(Ljava/lang/String;)Lcom/google/gson/JsonElement;";
+const jpRdrK="parseReader(Ljava/io/Reader;)Lcom/google/gson/JsonElement;";
+const jpInstStrK="parse(Ljava/lang/String;)Lcom/google/gson/JsonElement;";
+const jpInstRdrK="parse(Ljava/io/Reader;)Lcom/google/gson/JsonElement;";
+const jpStrDef=mDefs[jpStrK],jpRdrDef=mDefs[jpRdrK];
+let origStrFn=null;
+const readAllForGson=function(r,reader){
+if(reader==null)throw r.makeException(_NPE,"reader");
+try{return r._readAllJavaReader(reader);}catch(ioErr){
+if(r.isInstanceOf(ioErr,"java/io/IOException")){
+const wrapped=r.makeException("com/google/gson/JsonIOException",formatErrorShort(ioErr));
+wrapped.cause=ioErr;
+throw wrapped;}
+throw ioErr;}};
+const parseViaWasm=function(r,rawStr){
+if(rawStr==null)return r.getStatic("com/google/gson/JsonNull","INSTANCE","Lcom/google/gson/JsonNull;");
+const s=typeof rawStr==="string"?rawStr:r.asJsString(rawStr);
+if(!s.trim())return r.getStatic("com/google/gson/JsonNull","INSTANCE","Lcom/google/gson/JsonNull;");
+try{
+return r.invokeStatic("net/minecraft/util/StrictJsonParser","parse","(Ljava/lang/String;)Lcom/google/gson/JsonElement;",[s]);
+}catch(_eStrict){
+if(!origStrFn&&jpStrDef)origStrFn=r.compileMethod(clsObj,jpStrDef);
+if(origStrFn)return origStrFn(r,[s]);
+throw _eStrict;}};
+if(jpStrDef){clsObj.methods[jpStrK]=_mkCompiledFn(function(r,str){return parseViaWasm(r,str);});}
+if(jpRdrDef){clsObj.methods[jpRdrK]=_mkCompiledFn(function(r,reader){return parseViaWasm(r,readAllForGson(r,reader));});}
+if(mDefs[jpInstStrK]){clsObj.methods[jpInstStrK]=_mkCompiledFn(function(r,_self,str){return parseViaWasm(r,str);});}
+if(mDefs[jpInstRdrK]){clsObj.methods[jpInstRdrK]=_mkCompiledFn(function(r,_self,reader){return parseViaWasm(r,readAllForGson(r,reader));});}}
 // 1.21 RecipeSerializer was an interface; 26.3 turned it into a final record. Strip from interfaces so WASM peer registration succeeds; Registry.register wraps it.
 const RS_CLS="net/minecraft/world/item/crafting/RecipeSerializer";
 const rsIdx=_IA(clsObj.interfaces)?clsObj.interfaces.indexOf(RS_CLS):-1;
@@ -86738,7 +86970,9 @@ return 0;}
 /** The page has come to the title screen: this start with mods worked. */
 function engineTitle(){
 const s=engineSiteNow();
-if(s!==null&&s.side==="client")engineTries(0);}
+if(s!==null&&s.side==="client"){
+engineTries(0);
+try{const L=s.engine&&s.engine.runtime&&s.engine.runtime._modLoader;if(L&&L.mixins&&typeof L.mixins.flushCache==="function")L.mixins.flushCache();}catch(_eFc){}}}
 function readEngineSession(g){
 for(const fallback of [false,true]){
 try{
