@@ -10,7 +10,7 @@ Verifies both static source/patch invariants and live compiled bytecode behavior
   4. Storage v7 roundtrip (procedural excluded) + eviction-safe merge-on-save so
      evicted chunks survive saves without bloating RAM or overwriting fresher edits.
   5. Per-world & per-dimension key isolation (SP, worker, MP IP, transient P2P).
-  6. Zero fake procedural trees across all 5 bilinear fill paths and WebWorkerLodSampler.
+  6. Procedural 3D biome trees across all 5 bilinear paths + far L4 (seam-safe, non-forest/cliff/water-free).
   7. Multi-span MipSpans downsampling: Mip 2..4 wafer suppression, no quorum=1 speckles,
      real thick arches & Mip 1 roofs preserved.
   8. Tall jungle/spruce/dark-oak trunk depth in WebLodMesher.emitAtlasFaceWithTrunkSplit.
@@ -93,6 +93,14 @@ def discover_classpath() -> list[str]:
                         cp.append(entry)
                 break
 
+    # Fallback to build/mclib-full/*.jar when build/javac.args is absent (e.g. cached/worktree builds)
+    mclib_dir = REPO / "build" / "mclib-full"
+    if mclib_dir.is_dir():
+        for jar in sorted(mclib_dir.glob("*.jar")):
+            s = str(jar)
+            if s not in cp:
+                cp.append(s)
+
     # TeaVM jso-apis jar (for @JSBody / JSObject class resolution if loaded)
     for search_root in (
         REPO / "build" / "teavm" / "maven" / "org" / "teavm",
@@ -112,16 +120,22 @@ def run_static_checks() -> None:
     print("=== Part A: Static LOD Source & Mojang Patch Checks ===")
 
     chunk_src = (LOD_DIR / "WebLodChunkData.java").read_text(encoding="utf-8")
-    for forbidden in ("stampProceduralTree", "forestBump", "forestDensityThreshold", "hashTreeCell"):
-        assert forbidden not in chunk_src, f"Forbidden fake-tree symbol still in WebLodChunkData.java: {forbidden}"
-    print("  [PASS] WebLodChunkData.java: zero fake tree stamping symbols remain")
+    for req_sym in ("stampProceduralTree4x4Mip0", "stampProceduralTree4x4Mip1", "shouldStampTreeCell", "mip2ForestBump", "l4ForestHeightBoost"):
+        assert req_sym in chunk_src, f"Missing procedural tree symbol in WebLodChunkData.java: {req_sym}"
+    print("  [PASS] WebLodChunkData.java: deterministic Mip 0/1/2/L4 procedural tree stamping present")
 
     sampler_src = (WEB_DIR / "WebWorkerLodSampler.java").read_text(encoding="utf-8")
-    leaf_assigns = re.findall(r"lastSampledMat\s*=\s*WebLodMaterials\.MAT_[A-Z_]*LEAVES", sampler_src)
-    assert not leaf_assigns, f"WebWorkerLodSampler still emits leaf materials: {leaf_assigns}"
+    leaf_assigns = set(re.findall(r"lastSampledMat\s*=\s*WebLodMaterials\.(MAT_[A-Z_]*LEAVES)", sampler_src))
+    expected_leaves = {
+        "MAT_OAK_LEAVES", "MAT_SPRUCE_LEAVES", "MAT_BIRCH_LEAVES", "MAT_JUNGLE_LEAVES",
+        "MAT_ACACIA_LEAVES", "MAT_DARK_OAK_LEAVES", "MAT_CHERRY_LEAVES", "MAT_PALE_OAK_LEAVES",
+        "MAT_MANGROVE_LEAVES", "MAT_SNOWY_LEAVES",
+    }
+    missing_leaves = expected_leaves - leaf_assigns
+    assert not missing_leaves, f"WebWorkerLodSampler missing biome leaf materials: {sorted(missing_leaves)}"
     for req in ("lowerMedian4(", "clampInteriorCornerSpikes(sCornerY25, 5, 24)", "clampInteriorCornerSpikes(sCornerY9, 3, 28)"):
         assert req in sampler_src, f"Missing spire-suppression call in WebWorkerLodSampler.java: {req}"
-    print("  [PASS] WebWorkerLodSampler.java: zero MAT_*_LEAVES emissions + 5x5/3x3/L4 spire guards present")
+    print(f"  [PASS] WebWorkerLodSampler.java: all {len(expected_leaves)} biome leaf materials + 5x5/3x3/L4 spire guards present")
 
     engine_src = (LOD_DIR / "WebLodEngine.java").read_text(encoding="utf-8")
     for req in (
@@ -518,7 +532,7 @@ public final class LodSelfCheckRunner {
 		pass("test5_world_and_dimension_key_isolation", "SP/Worker/MP/P2P + 3 dimensions cleanly isolated");
 	}
 
-	private static void test6ZeroFakeTreesInAllBilinearPaths() {
+	private static void test6ProceduralTreesInAllBilinearAndL4Paths() {
 		byte[] leafMats = new byte[]{
 			WebLodMaterials.MAT_OAK_LEAVES,
 			WebLodMaterials.MAT_JUNGLE_LEAVES,
@@ -529,6 +543,7 @@ public final class LodSelfCheckRunner {
 			WebLodMaterials.MAT_SNOWY_LEAVES,
 			WebLodMaterials.MAT_PALE_OAK_LEAVES,
 			WebLodMaterials.MAT_MANGROVE_LEAVES,
+			WebLodMaterials.MAT_ACACIA_LEAVES,
 		};
 		short[] c25 = new short[25];
 		Arrays.fill(c25, (short) 64);
@@ -547,63 +562,107 @@ public final class LodSelfCheckRunner {
 			byte[] mat4 = new byte[4];
 			Arrays.fill(mat4, leafMat);
 
-			for (int k = 0; k < 5; k++) {
+			int m0Trees = 0, m0From3Trees = 0, m1From5Trees = 0, m1From3Trees = 0, m2Trees = 0;
+			int l4Lifted = 0;
+			for (int k = 0; k < 10; k++) {
 				int cx = mIdx * 7 + k;
 				int cz = -mIdx * 3 + k * 2;
 
-				// 1. fillFromBilinear5x5
+				// 1. fillFromBilinear5x5 -> Mip 0 3D trees with MipSpans overhang + grounded wood trunk
 				WebLodChunkData d1 = new WebLodChunkData(cx, cz);
 				check(d1.fillFromBilinear5x5(c25, rgb16, mat16, null, null, 15), "5x5 fill failed");
-				check(d1.minY == 64 && d1.maxY == 64 && !d1.hasOverhangs && d1.mip0Spans == null,
-					"5x5 invented height/overhang tree: min=" + d1.minY + " max=" + d1.maxY);
-				for (int i = 0; i < 256; i++) {
-					check(d1.solidY[i] == 64 && !WebLodMaterials.isLeafMaterial(d1.solidMat[i]),
-						"5x5 emitted fake tree height or leaf material at col " + i);
+				if (d1.maxY > 64) {
+					m0Trees++;
+					check(d1.hasOverhangs && d1.mip0Spans != null, "Mip 0 forest tree must populate MipSpans overhang");
+					int leafCols = 0;
+					for (int i = 0; i < 256; i++) {
+						if (WebLodMaterials.isLeafMaterial(d1.solidMat[i])) {
+							check(d1.solidY[i] > 64, "Leaf column must rise above ground");
+							leafCols++;
+						}
+					}
+					check(leafCols > 0, "Elevated forest chunk must emit leaf materials");
 				}
 
-				// 2. fillFromBilinear3x3
+				// 2. fillFromBilinear3x3 -> Mip 0 trees must match 5x5 cell placement deterministically
 				WebLodChunkData d2 = new WebLodChunkData(cx, cz);
 				check(d2.fillFromBilinear3x3(c9, rgb4, mat4, null, null, 15), "3x3 fill failed");
-				check(d2.minY == 64 && d2.maxY == 64 && !d2.hasOverhangs && d2.mip0Spans == null,
-					"3x3 invented height/overhang tree");
-				for (int i = 0; i < 256; i++) {
-					check(d2.solidY[i] == 64 && !WebLodMaterials.isLeafMaterial(d2.solidMat[i]),
-						"3x3 emitted fake tree height or leaf material at col " + i);
-				}
+				if (d2.maxY > 64) m0From3Trees++;
+				check(d1.maxY == d2.maxY, "5x5 and 3x3 Mip 0 trees must match height on flat forest terrain");
 
-				// 3. fillFromBilinear5x5CompactMip1
+				// 3. fillFromBilinear5x5CompactMip1 -> Mip 1 trees with ZERO overhang allocations
 				WebLodChunkData d3 = new WebLodChunkData(cx, cz, true);
 				check(d3.fillFromBilinear5x5CompactMip1(c25, rgb16, mat16, null, null, 15, true), "5x5 compact mip1 failed");
-				check(d3.minY == 64 && d3.maxY == 64 && !d3.hasOverhangs && d3.mip1Spans == null,
-					"5x5 compact mip1 invented height/overhang tree");
-				for (int i = 0; i < 64; i++) {
-					check(d3.mip1SolidY[i] == 64 && !WebLodMaterials.isLeafMaterial(d3.mip1SolidMat[i]),
-						"5x5 compact mip1 emitted fake tree at cell " + i);
-				}
+				check(!d3.hasOverhangs && d3.mip1Spans == null, "Mip 1 trees must allocate zero overhang arrays");
+				if (d3.maxY > 64) m1From5Trees++;
+				check((d1.maxY > 64) == (d3.maxY > 64), "Mip 0 and Mip 1 must agree on tree presence per chunk");
 
-				// 4. fillFromBilinear3x3CompactMip1
+				// 4. fillFromBilinear3x3CompactMip1 -> exact match with 5x5 compact mip1
 				WebLodChunkData d4 = new WebLodChunkData(cx, cz, true);
 				check(d4.fillFromBilinear3x3CompactMip1(c9, rgb4, mat4, null, null, 15, true), "3x3 compact mip1 failed");
-				check(d4.minY == 64 && d4.maxY == 64 && !d4.hasOverhangs && d4.mip1Spans == null,
-					"3x3 compact mip1 invented height/overhang tree");
-				for (int i = 0; i < 64; i++) {
-					check(d4.mip1SolidY[i] == 64 && !WebLodMaterials.isLeafMaterial(d4.mip1SolidMat[i]),
-						"3x3 compact mip1 emitted fake tree at cell " + i);
-				}
+				check(!d4.hasOverhangs && d4.mip1Spans == null, "3x3 compact mip1 must allocate zero overhang arrays");
+				if (d4.maxY > 64) m1From3Trees++;
+				check(d3.maxY == d4.maxY, "5x5 and 3x3 compact mip1 trees must match");
 
-				// 5. fillFromBilinear3x3CompactMip2
+				// 5. fillFromBilinear3x3CompactMip2 -> raised 4x4 canopy bumps matching Mip 0/1 tree cells
 				WebLodChunkData d5 = new WebLodChunkData(cx, cz, true);
 				check(d5.fillFromBilinear3x3CompactMip2(c9, rgb4, mat4, null, null, 15), "3x3 compact mip2 failed");
-				check(d5.minY == 64 && d5.maxY == 64 && !d5.hasOverhangs,
-					"3x3 compact mip2 invented height/overhang tree");
-				for (int i = 0; i < 16; i++) {
-					check(d5.mip2SolidY[i] == 64, "3x3 compact mip2 invented height bump at cell " + i);
-				}
-				checkedChunks += 5;
+				check(!d5.hasOverhangs, "Mip 2 trees must not allocate overhang arrays");
+				if (d5.maxY > 64) m2Trees++;
+				check((d1.maxY > 64) == (d5.maxY > 64), "Mip 2 must agree with Mip 0/1 on tree presence per chunk");
+
+				// 6. Far L4 (gridN=1) dry forest lifts canopy height smoothly (inline scalars, zero arrays)
+				WebLodChunkData d6 = new WebLodChunkData(cx, cz, true);
+				check(d6.fillFromCoarseGrid(1, new short[]{64}, new int[]{0x3A8A2A}, new byte[]{leafMat}, null, null, 15), "L4 fill failed");
+				check(d6.solidY == null && d6.isCompactL4(), "L4 forest chunk must stay compact inline scalars");
+				if (d6.l4SolidY > 64) l4Lifted++;
+
+				checkedChunks += 6;
+			}
+			check(m0Trees > 0 && m0From3Trees == m0Trees && m1From5Trees == m0Trees && m1From3Trees == m0Trees && m2Trees == m0Trees,
+				"Forest leafMat=" + leafMat + " must produce consistent trees across all 5 bilinear paths");
+			if (leafMat != WebLodMaterials.MAT_ACACIA_LEAVES) {
+				check(l4Lifted == 10, "Dense forest leafMat=" + leafMat + " must lift L4 canopy height");
 			}
 		}
 
-		pass("test6_zero_fake_trees_in_all_bilinear_paths", checkedChunks + " chunk fills across 9 leaf types & 5 paths: 0 fake trees");
+		// Guard checks: non-forest (plains/desert/stone), underwater forest, and steep cliffs NEVER stamp trees!
+		byte[] grassMat16 = new byte[16];
+		Arrays.fill(grassMat16, WebLodMaterials.MAT_GRASS);
+		WebLodChunkData plains = new WebLodChunkData(3, 5);
+		check(plains.fillFromBilinear5x5(c25, rgb16, grassMat16, null, null, 15), "plains fill failed");
+		check(plains.minY == 64 && plains.maxY == 64 && !plains.hasOverhangs, "Plains grass must never spawn trees");
+
+		byte[] oakMat16 = new byte[16];
+		Arrays.fill(oakMat16, WebLodMaterials.MAT_OAK_LEAVES);
+		short[] waterY16 = new short[16];
+		Arrays.fill(waterY16, (short) 62);
+		int[] waterRgb16 = new int[16];
+		Arrays.fill(waterRgb16, 0x3055AA);
+		short[] sub25 = new short[25];
+		Arrays.fill(sub25, (short) 56);
+		WebLodChunkData submerged = new WebLodChunkData(3, 5);
+		check(submerged.fillFromBilinear5x5(sub25, rgb16, oakMat16, waterY16, waterRgb16, 15), "submerged fill failed");
+		check(submerged.maxY <= 62 && !submerged.hasOverhangs, "Underwater forest cells must never spawn trees");
+
+		short[] steep25 = new short[25];
+		for (int gz = 0; gz < 5; gz++) {
+			for (int gx = 0; gx < 5; gx++) {
+				steep25[gz * 5 + gx] = (short) (64 + gx * 8);
+			}
+		}
+		WebLodChunkData cliff = new WebLodChunkData(3, 5);
+		check(cliff.fillFromBilinear5x5(steep25, rgb16, oakMat16, null, null, 15), "cliff fill failed");
+		check(!cliff.hasOverhangs && cliff.maxY <= 96, "Steep cliffs must never spawn trees");
+
+		// Verify WebLodMesher.cliffColor keeps foliage sides green while grassy cliffs still turn stone
+		check(WebLodMesher.cliffColor(0x417F23, 4, 70) == 0x417F23, "Oak leaf side (drop 4) must stay green foliage");
+		check(WebLodMesher.cliffColor(0x238908, 5, 75) == 0x238908, "Jungle leaf side (drop 5) must stay green foliage");
+		check(WebLodMesher.cliffColor(0x80781F, 4, 70) == 0x80781F, "Acacia leaf side (drop 4) must stay olive foliage");
+		check(WebLodMesher.cliffColor(0x7CA24C, 4, 70) == 0x7F8286, "Plains grass cliff (drop 4) must still turn stone");
+
+		pass("test6_procedural_trees_all_bilinear_and_l4_paths",
+			checkedChunks + " forest fills across 10 leaf types + plains/water/cliff guards + foliage cliffColor verified");
 	}
 
 	private static void test7MultiSpanWaferSuppressionAndRealArchPreservation() {
@@ -704,8 +763,33 @@ public final class LodSelfCheckRunner {
 		check(arch.l4SolidY == 110 && arch.l4SolidBottomY == 101 && arch.l4SubSolidY == 64,
 			"L4 must preserve real thick mountain arch (got y=" + arch.l4SolidY + " bot=" + arch.l4SolidBottomY + " sub=" + arch.l4SubSolidY + ")");
 
+		// Case D: Real visited tall forest canopy (3-block canopy y=72..74 over ground y=64, gap=7) must survive Mip 1..L4!
+		WebLodChunkData tallForest = makeRealFlatChunk(3, 0, (short) 74, WebLodMaterials.MAT_JUNGLE_LEAVES, 0x238908, WebLodChunkData.EMPTY_Y);
+		WebLodChunkData.MipSpans tSp = tallForest.ensureMip0Spans();
+		tSp.reset(true);
+		tSp.ensureExtraCap(256);
+		for (int c = 0; c < 256; c++) {
+			tSp.solidBottomY[c] = 72; // 3-block real canopy over 7-block trunk air gap
+			tSp.extraTopY[c] = 64;
+			tSp.extraBotY[c] = WebLodChunkData.EMPTY_Y;
+			tSp.extraCL[c] = groundCL;
+			tSp.extraMat[c] = WebLodMaterials.MAT_GRASS;
+			tSp.setExtraSpanRange(c, c, 1);
+		}
+		tSp.extraSpanCount = 256;
+		tallForest.hasOverhangs = true;
+		tallForest.builtMipMask = 0;
+		tallForest.ensureMipLevel(1);
+		tallForest.ensureMipLevel(2);
+		tallForest.ensureMipLevel(3);
+		tallForest.ensureMipLevel(4);
+
+		check(tallForest.mip1SolidY[0] == 74 && tallForest.mip2SolidY[0] == 74 && tallForest.mip3SolidY[0] == 74 && tallForest.l4SolidY == 74,
+			"Real tall forest canopy must stay at y=74 across Mip 1..L4 (got m1=" + tallForest.mip1SolidY[0]
+				+ " m2=" + tallForest.mip2SolidY[0] + " m3=" + tallForest.mip3SolidY[0] + " l4=" + tallForest.l4SolidY + ")");
+
 		pass("test7_multispan_wafer_suppression_and_arch_preservation",
-			"wafer dropped at Mip2..4, 1/4 speckles dropped at Mip1..4, 10-block real arch kept at Mip1..4");
+			"wafer dropped at Mip2..4, 1/4 speckles dropped at Mip1..4, 10-block arch & tall forest canopy kept at Mip1..4");
 	}
 
 	private static void test8TallTreeTrunkDepthInMesher() throws Exception {
@@ -1053,7 +1137,7 @@ public final class LodSelfCheckRunner {
 		test3BlockEditDirtyRecaptureAndBorders();
 		test4StorageV7RoundtripAndEvictionSafeMerge();
 		test5WorldAndDimensionKeyIsolation();
-		test6ZeroFakeTreesInAllBilinearPaths();
+		test6ProceduralTreesInAllBilinearAndL4Paths();
 		test7MultiSpanWaferSuppressionAndRealArchPreservation();
 		test8TallTreeTrunkDepthInMesher();
 		test11PastWorldIsolationAndSeedFingerprints();
@@ -1195,12 +1279,45 @@ public final class LodSamplerSelfCheckRunner {
 		pass("test12_bridge_drops_stale_world_batches", "inactive & wrong-epoch worker batches dropped cleanly");
 	}
 
+	private static void test14SamplerEmitsBiomeLeafMaterials() {
+		String[][] wooded = new String[][]{
+			{"forest", "MAT_OAK_LEAVES"},
+			{"birch_forest", "MAT_BIRCH_LEAVES"},
+			{"dark_forest", "MAT_DARK_OAK_LEAVES"},
+			{"taiga", "MAT_SPRUCE_LEAVES"},
+			{"snowy_taiga", "MAT_SNOWY_LEAVES"},
+			{"grove", "MAT_SNOWY_LEAVES"},
+			{"jungle", "MAT_JUNGLE_LEAVES"},
+			{"cherry_grove", "MAT_CHERRY_LEAVES"},
+			{"pale_garden", "MAT_PALE_OAK_LEAVES"},
+			{"mangrove_swamp", "MAT_MANGROVE_LEAVES"},
+			{"savanna", "MAT_ACACIA_LEAVES"},
+			{"wooded_badlands", "MAT_OAK_LEAVES"},
+		};
+		for (String[] pair : wooded) {
+			int wy = "wooded_badlands".equals(pair[0]) ? 92 : 70;
+			WebWorkerLodSampler.resolveOverworldSurfaceRgb(null, pair[0], 16, wy, 16, 63);
+			byte mat = WebWorkerLodSampler.lastSampledMatForTest();
+			check(net.minecraft.client.web.lod.WebLodMaterials.isLeafMaterial(mat),
+				"Wooded biome " + pair[0] + " must emit leaf material, got mat=" + mat);
+		}
+		String[] treeless = new String[]{"plains", "desert", "beach", "stony_peaks", "snowy_plains", "ice_spikes", "badlands"};
+		for (String b : treeless) {
+			WebWorkerLodSampler.resolveOverworldSurfaceRgb(null, b, 16, 70, 16, 63);
+			byte mat = WebWorkerLodSampler.lastSampledMatForTest();
+			check(!net.minecraft.client.web.lod.WebLodMaterials.isLeafMaterial(mat),
+				"Non-wooded biome " + b + " must NOT emit leaf material, got mat=" + mat);
+		}
+		pass("test14_sampler_biome_leaf_materials", "12 wooded biomes emit leaves; 7 treeless biomes stay clear");
+	}
+
 	public static void main(final String[] args) {
 		System.out.println("=== Part B2: Live JDK 25 WebWorkerLodSampler & Bridge Tests ===");
 		test9LowerMedian4SpireAndPitRejection();
 		test10InteriorCornerClampSeamInvariance();
 		test12BridgeDropsStaleWorldBatches();
-		System.out.println("LOD_SAMPLER_SELFCHECK_PASS (" + passed + "/3)");
+		test14SamplerEmitsBiomeLeafMaterials();
+		System.out.println("LOD_SAMPLER_SELFCHECK_PASS (" + passed + "/4)");
 	}
 }
 """
@@ -1253,7 +1370,7 @@ def run_live_jdk_tests() -> None:
 def main() -> int:
     run_static_checks()
     run_live_jdk_tests()
-    print("\nLOD_SELFCHECK_PASS (7 static checks + 13 live JDK 25 runtime tests)")
+    print("\nLOD_SELFCHECK_PASS (7 static checks + 14 live JDK 25 runtime tests)")
     return 0
 
 

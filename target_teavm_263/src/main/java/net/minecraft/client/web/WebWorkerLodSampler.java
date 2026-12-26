@@ -1478,7 +1478,11 @@ public final class WebWorkerLodSampler {
 		return holder.unwrapKey().map(k -> k.identifier().getPath()).orElse("");
 	}
 
-	private static int resolveOverworldSurfaceRgb(
+	static byte lastSampledMatForTest() {
+		return lastSampledMat;
+	}
+
+	static int resolveOverworldSurfaceRgb(
 		final @Nullable Biome biome,
 		final String path,
 		final int wx,
@@ -1491,6 +1495,13 @@ public final class WebWorkerLodSampler {
 			return SAND_RGB;
 		}
 		if (path.contains("badlands")) {
+			if (path.contains("wooded_badlands") && wy >= 84) {
+				int grassRgb = scaleRgb256(resolveGrassRgb(biome, path), GRASS_TEX_LUMA_256);
+				int foliageRgb = scaleRgb256(resolveFoliageRgb(biome, path), FOLIAGE_TEX_LUMA_256);
+				int h = hash2d(wx >> 3, wz >> 3) & 7;
+				lastSampledMat = WebLodMaterials.MAT_OAK_LEAVES;
+				return blendRgb256(grassRgb, foliageRgb, 160 + (h << 3));
+			}
 			if (wy <= seaLevel + 10) {
 				lastSampledMat = WebLodMaterials.MAT_RED_SAND;
 				return RED_SAND_RGB;
@@ -1527,7 +1538,13 @@ public final class WebWorkerLodSampler {
 			return MYCELIUM_RGB;
 		}
 
-		// High peaks / snowline check (including snowy_taiga and grove as honest snowy ground, never fake trees)
+		// Snowy conifer forests (snowy_taiga, grove): keep 3D snow-dusted spruce canopy below timberline
+		if ((path.contains("snowy_taiga") || path.contains("grove")) && wy < 138) {
+			lastSampledMat = WebLodMaterials.MAT_SNOWY_LEAVES;
+			return SPRUCE_LEAF_RGB;
+		}
+
+		// High peaks / snowline check
 		boolean snowyBiome = path.contains("snowy") || path.contains("frozen")
 			|| path.contains("jagged_peaks") || path.contains("grove");
 		if (!snowyBiome && biome != null) {
@@ -1556,9 +1573,16 @@ public final class WebWorkerLodSampler {
 			return STONE_RGB;
 		}
 
-		if (path.contains("mangrove") && wy <= seaLevel + 2) {
-			lastSampledMat = WebLodMaterials.MAT_MUD;
-			return MUD_RGB;
+		if (path.contains("mangrove")) {
+			if (wy < seaLevel) {
+				lastSampledMat = WebLodMaterials.MAT_MUD;
+				return MUD_RGB;
+			}
+			int h = hash2d(wx >> 3, wz >> 3) & 7;
+			int grassRgb = scaleRgb256(resolveGrassRgb(biome, path), GRASS_TEX_LUMA_256);
+			int foliageRgb = scaleRgb256(resolveFoliageRgb(biome, path), FOLIAGE_TEX_LUMA_256);
+			lastSampledMat = WebLodMaterials.MAT_MANGROVE_LEAVES;
+			return blendRgb256(grassRgb, foliageRgb, 168 + (h << 3));
 		}
 		if ((path.contains("old_growth_pine") || path.contains("old_growth_spruce")) && ((hash2d(wx >> 3, wz >> 3) & 3) == 0)) {
 			lastSampledMat = WebLodMaterials.MAT_PODZOL;
@@ -1567,38 +1591,46 @@ public final class WebWorkerLodSampler {
 
 		int grassRgb = scaleRgb256(resolveGrassRgb(biome, path), GRASS_TEX_LUMA_256);
 
-		// Render honest biome ground materials (never MAT_*_LEAVES) with subtle foliage-dappled
-		// biome ground tinting so opt-in distant terrain never invents fake trees or leaf blocks.
+		// Emit true canopy foliage colors & leaf materials so WebLodChunkData stamps deterministic 3D
+		// biome trees over natural ground at Mip 0/1 and dappled wooded canopies at Mip 2..L4.
 		int h = hash2d(wx >> 3, wz >> 3) & 7;
-		int dappleWeight = 48 + (h << 2); // gentle biome ground variation via blendRgb256
+		int canopyWeight = 160 + (h << 3);
 		if (path.contains("cherry_grove")) {
-			lastSampledMat = WebLodMaterials.MAT_GRASS;
-			return blendRgb256(grassRgb, CHERRY_BLOSSOM_RGB, dappleWeight);
+			lastSampledMat = WebLodMaterials.MAT_CHERRY_LEAVES;
+			return CHERRY_BLOSSOM_RGB;
 		}
 		if (path.contains("pale_garden")) {
-			lastSampledMat = WebLodMaterials.MAT_GRASS;
-			return blendRgb256(grassRgb, 0x6E766D, dappleWeight + 24);
+			lastSampledMat = WebLodMaterials.MAT_PALE_OAK_LEAVES;
+			return blendRgb256(grassRgb, 0x6E766D, canopyWeight);
 		}
 		if (path.contains("birch")) {
-			lastSampledMat = WebLodMaterials.MAT_GRASS;
-			return blendRgb256(grassRgb, scaleRgb256(0x80A755, FOLIAGE_TEX_LUMA_256), dappleWeight);
+			lastSampledMat = WebLodMaterials.MAT_BIRCH_LEAVES;
+			return blendRgb256(grassRgb, scaleRgb256(0x80A755, FOLIAGE_TEX_LUMA_256), canopyWeight);
 		}
 		if (path.contains("dark_forest")) {
-			lastSampledMat = WebLodMaterials.MAT_GRASS;
-			return blendRgb256(grassRgb, scaleRgb256(0x4A722F, FOLIAGE_TEX_LUMA_256), dappleWeight + 24);
+			lastSampledMat = WebLodMaterials.MAT_DARK_OAK_LEAVES;
+			return blendRgb256(grassRgb, scaleRgb256(0x4A722F, FOLIAGE_TEX_LUMA_256), Math.min(256, canopyWeight + 32));
 		}
 		if (path.contains("taiga")) {
-			lastSampledMat = WebLodMaterials.MAT_GRASS;
-			return blendRgb256(grassRgb, SPRUCE_LEAF_RGB, dappleWeight);
+			lastSampledMat = WebLodMaterials.MAT_SPRUCE_LEAVES;
+			return SPRUCE_LEAF_RGB;
 		}
 		if (path.contains("jungle") || path.contains("bamboo")) {
-			lastSampledMat = WebLodMaterials.MAT_GRASS;
-			return blendRgb256(grassRgb, scaleRgb256(0x30BB0B, FOLIAGE_TEX_LUMA_256), dappleWeight + 16);
+			if (path.contains("sparse_jungle") && (hash2d(wx >> 3, wz >> 3) & 1) == 0) {
+				lastSampledMat = WebLodMaterials.MAT_GRASS;
+				return grassRgb;
+			}
+			lastSampledMat = WebLodMaterials.MAT_JUNGLE_LEAVES;
+			return blendRgb256(grassRgb, scaleRgb256(0x30BB0B, FOLIAGE_TEX_LUMA_256), Math.min(256, canopyWeight + 24));
 		}
-		if (path.contains("mangrove") || path.contains("forest") || path.contains("swamp")) {
-			lastSampledMat = WebLodMaterials.MAT_GRASS;
+		if (path.contains("savanna")) {
+			lastSampledMat = WebLodMaterials.MAT_ACACIA_LEAVES;
+			return scaleRgb256(0xAEA42A, FOLIAGE_TEX_LUMA_256);
+		}
+		if (path.contains("forest") || path.contains("swamp")) {
+			lastSampledMat = WebLodMaterials.MAT_OAK_LEAVES;
 			int foliageRgb = scaleRgb256(resolveFoliageRgb(biome, path), FOLIAGE_TEX_LUMA_256);
-			return blendRgb256(grassRgb, foliageRgb, dappleWeight);
+			return blendRgb256(grassRgb, foliageRgb, canopyWeight);
 		}
 		lastSampledMat = WebLodMaterials.MAT_GRASS;
 		return grassRgb;

@@ -3369,11 +3369,19 @@ final class WebLodMesher {
 		int r = (topRgb >> 16) & 0xFF;
 		int g = (topRgb >> 8) & 0xFF;
 		int b = topRgb & 0xFF;
-		// Preserve dark blue-green conifer canopies (including L4 snow-blended snowy taiga crowns)
-		// on distant hills so 3D pine crowns never turn into grey stone pillars.
+		// Preserve conifer & deciduous tree canopies (including L4 snow-blended snowy taiga crowns
+		// and oak/birch/dark-oak/jungle/mangrove/acacia crowns) so 3D trees on Mip 1..L4 hills
+		// keep directionally-shaded foliage sides instead of turning into grey stone pillars.
 		boolean isDarkConifer = (g >= r + 14) && (g >= b + 14) && (g <= 185) && (Math.abs(r - b) <= 10);
 		if (isDarkConifer) {
 			return topRgb;
+		}
+		if (dropHeight <= 7) {
+			boolean isLeafGreen = (g >= r + 14) && (g >= b + 20) && (g <= 144) && (r <= 104);
+			boolean isLeafOlive = (g >= b + 25) && (g <= 132) && (r <= 138) && (b <= 72) && (Math.abs(r - g) <= 18);
+			if (isLeafGreen || isLeafOlive) {
+				return topRgb;
+			}
 		}
 		// Steep cliff below lush green grass OR yellow-olive savanna/swamp grass:
 		// expose crisp Minecraft stone grey on drops >= 3 (earth dirt on gentle drop == 2),

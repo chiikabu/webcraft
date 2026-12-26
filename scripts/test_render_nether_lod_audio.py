@@ -309,6 +309,47 @@ class TestMacroDist {{
             p.write_text(fixture, encoding="utf-8")
             subprocess.run([java, "-ea", str(p)], check=True)
 
+    def test_lod_trees_sampler_chunkdata_and_foliage_cliff_color_java(self):
+        sampler = (ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web/WebWorkerLodSampler.java").read_text(encoding="utf-8")
+        chunk_data = (ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web/lod/WebLodChunkData.java").read_text(encoding="utf-8")
+        mesher = (ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web/lod/WebLodMesher.java").read_text(encoding="utf-8")
+
+        for mat in (
+            "MAT_OAK_LEAVES", "MAT_SPRUCE_LEAVES", "MAT_BIRCH_LEAVES", "MAT_JUNGLE_LEAVES",
+            "MAT_ACACIA_LEAVES", "MAT_DARK_OAK_LEAVES", "MAT_CHERRY_LEAVES", "MAT_PALE_OAK_LEAVES",
+            "MAT_MANGROVE_LEAVES", "MAT_SNOWY_LEAVES",
+        ):
+            self.assertIn(f"lastSampledMat = WebLodMaterials.{mat};", sampler)
+
+        for sym in ("stampProceduralTree4x4Mip0(", "stampProceduralTree4x4Mip1(", "shouldStampTreeCell(", "mip2ForestBump(", "l4ForestHeightBoost("):
+            self.assertIn(sym, chunk_data)
+
+        java = find_java()
+        if not java:
+            self.skipTest("JDK required")
+        m = re.search(r"static int cliffColor\(final int topRgb, final int dropHeight, final int topY\).*?\n\t\}", mesher, re.S)
+        self.assertIsNotNone(m)
+        fixture = f"""
+class TestLodTreeCliffColor {{
+    {m.group(0)}
+    public static void main(String[] args) {{
+        assert cliffColor(0x417F23, 4, 70) == 0x417F23 : "Oak canopy sides must stay foliage green";
+        assert cliffColor(0x238908, 5, 76) == 0x238908 : "Jungle canopy sides must stay foliage green";
+        assert cliffColor(0x5E7A3E, 4, 70) == 0x5E7A3E : "Birch canopy sides must stay foliage green";
+        assert cliffColor(0x365322, 5, 70) == 0x365322 : "Dark oak canopy sides must stay foliage green";
+        assert cliffColor(0x477047, 6, 72) == 0x477047 : "Spruce canopy sides must stay conifer green";
+        assert cliffColor(0x80781F, 4, 70) == 0x80781F : "Acacia canopy sides must stay olive foliage";
+        assert cliffColor(0x7CA24C, 4, 70) == 0x7F8286 : "Plains grass cliff must expose stone";
+        assert cliffColor(0xA49D49, 4, 70) == 0x7F8286 : "Savanna grass cliff must expose stone";
+        assert cliffColor(0x417F23, 10, 70) == 0x7F8286 : "Tall sheer cliff drop >= 8 must expose stone";
+    }}
+}}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "TestLodTreeCliffColor.java"
+            p.write_text(fixture, encoding="utf-8")
+            subprocess.run([java, "-ea", str(p)], check=True)
+
 
 class AudioVoiceManagementTests(unittest.TestCase):
     def test_pack_sounds_decode_once_and_release_urls(self):
