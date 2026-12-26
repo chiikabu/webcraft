@@ -1309,7 +1309,7 @@
         {
           "path": "target_teavm_263/src/main/java/net/minecraft/client/renderer/LevelRenderer.java",
           "edits": "twins/net/minecraft/client/renderer/LevelRenderer.json",
-          "sha256": "f81c73072fb23892db9245d84bed487c64e8145f4b8a3bf619cd1d97387eb85c"
+          "sha256": "5ec1b38f39687e042a013bfc4e612a5f22e1c09dcda46753fb894877992dd9ff"
         }
       ]
     },

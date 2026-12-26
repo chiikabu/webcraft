@@ -150,3 +150,88 @@ test("Util.makeEnumMap populates entries for mod-defined enums via getEnumConsta
     assert.equal(rt.invokeVirtual(out, "get", "(Ljava/lang/Object;)Ljava/lang/Object;", [vals[0]]), "layer-OUTLINE");
     assert.equal(rt.invokeVirtual(out, "get", "(Ljava/lang/Object;)Ljava/lang/Object;", [vals[1]]), "layer-QUAD");
 });
+
+test("LevelRenderer.prepareChunkRendersIndirect patch has no early return bypassing @At(TAIL) mixins", () => {
+    const patchUrl = new URL("../../patches/twins/net/minecraft/client/renderer/LevelRenderer.json", import.meta.url);
+    const edits = JSON.parse(readFileSync(patchUrl, "utf8"));
+    let cacheIdx = -1;
+    let shadowIdx = -1;
+    const insertText = (e) => {
+        const ins = e.insert;
+        if (typeof ins === "string") return ins;
+        if (Array.isArray(ins)) return ins.map((p) => (typeof p === "string" ? p : "")).join("");
+        return "";
+    };
+    for (let i = 0; i < edits.length; i++) {
+        const txt = insertText(edits[i]);
+        if (cacheIdx < 0 && txt.includes("web263CachedIndirectRespectTranslucent == respectTranslucentOrder")) {
+            cacheIdx = i;
+        }
+        if (cacheIdx >= 0 && shadowIdx < 0 && txt.includes("web263ShadowViewBounds")) {
+            shadowIdx = i;
+            break;
+        }
+    }
+    assert.ok(cacheIdx >= 0 && shadowIdx > cacheIdx, "prepareChunkRendersIndirect indirect-cache region must exist in LevelRenderer twin patch");
+    for (let i = cacheIdx; i < shadowIdx; i++) {
+        const txt = insertText(edits[i]);
+        assert.equal(
+            /\breturn\b/.test(txt),
+            false,
+            `Edit #${i} inside prepareChunkRendersIndirect must not introduce an early return (skips Litematica @At("TAIL") when stationary): ${txt.slice(0, 120)}`
+        );
+    }
+});
+
+test("@Inject(at=@At(TAIL)) runs on stationary cache-hit path only when target method has a single exit", () => {
+    const {rt} = createRuntime();
+    function buildAndRun(earlyReturnOnCacheHit) {
+        const clsName = earlyReturnOnCacheHit ? "test/EarlyReturnIndirect" : "test/SingleExitIndirect";
+        const calls = [];
+        // int prepare(boolean cached):
+        // earlyReturnOnCacheHit:  iload_1; ifeq +5; iconst_1; ireturn; iconst_2; ireturn
+        // singleExit:             iload_1; ifeq +6; iconst_1; goto +4; iconst_2; ireturn
+        const codeBytes = earlyReturnOnCacheHit
+            ? new Uint8Array([0x1b, 0x99, 0x00, 0x05, 0x04, 0xac, 0x05, 0xac])
+            : new Uint8Array([0x1b, 0x99, 0x00, 0x07, 0x04, 0xa7, 0x00, 0x04, 0x05, 0xac]);
+        const md = {
+            name: "prepare",
+            descriptor: "(Z)I",
+            accessFlags: 1,
+            code: {bytes: codeBytes, maxLocals: 3, maxStack: 3, exceptionTable: []},
+            _weaves: [{
+                kind: "Inject",
+                at: {value: "TAIL"},
+                priority: 1000,
+                cancellable: false,
+                run(mCtx, retVal) {
+                    calls.push(retVal === 1 ? "cached" : "rebuild");
+                },
+            }],
+        };
+        const cls = rt.defineClass({
+            name: clsName,
+            superName: "java/lang/Object",
+            interfaces: [],
+            accessFlags: 1,
+            fields: [],
+            cp: [null],
+            methods: [md],
+        });
+        const inst = rt.newInstance(clsName);
+        const fn = rt.compileMethod(cls, md);
+        const rMiss = fn(rt, [inst, 0]);
+        const rHit = fn(rt, [inst, 1]);
+        return {rMiss, rHit, calls};
+    }
+
+    const broken = buildAndRun(true);
+    assert.equal(broken.rMiss, 2);
+    assert.equal(broken.rHit, 1);
+    assert.deepEqual(broken.calls, ["rebuild"], "early return skips @At(TAIL) on stationary cache hit");
+
+    const fixed = buildAndRun(false);
+    assert.equal(fixed.rMiss, 2);
+    assert.equal(fixed.rHit, 1);
+    assert.deepEqual(fixed.calls, ["rebuild", "cached"], "single-exit control flow runs @At(TAIL) on both moving and stationary frames");
+});
