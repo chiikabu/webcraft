@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.81",
+  "version": "26.3.3-beta.82",
   "minecraftVersion": "26.3",
   "releaseDate": "2026-12-26",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
@@ -10,6 +10,13 @@
   "otaManifestUrl": "https://chiikabu.moe/dl/ota/manifest.json",
   "githubUrl": "https://github.com/chiikabu/webcraft",
   "releases": [
+    {
+      "version": "26.3.3-beta.82",
+      "date": "2026-12-26",
+      "changes": [
+        "Fixed custom cursors duplicating near viewport edges by using a single overlay plane."
+      ]
+    },
     {
       "version": "26.3.3-beta.81",
       "date": "2026-12-26",
