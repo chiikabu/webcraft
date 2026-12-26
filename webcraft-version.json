@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.84",
+  "version": "26.3.3-beta.85",
   "minecraftVersion": "26.3",
   "releaseDate": "2026-12-26",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
@@ -10,6 +10,15 @@
   "otaManifestUrl": "https://chiikabu.moe/dl/ota/manifest.json",
   "githubUrl": "https://github.com/chiikabu/webcraft",
   "releases": [
+    {
+      "version": "26.3.3-beta.85",
+      "date": "2026-12-26",
+      "changes": [
+        "Expanded the list of unsupported browser mods (including Simple Voice Chat, Plasmo Voice, Essential, Sable, Create Aeronautics, Valkyrien Skies, e4mc, and Discord RPC mods) with plain-English reasons.",
+        "Added pre-load native binary scanning (including nested jars), archive type detection, and instant warnings before reloading for wrong Minecraft versions or unsupported drops.",
+        "Updated Modrinth search compatibility notes and the Mod Errors dialog with clearer status badges and root-cause dependency messages."
+      ]
+    },
     {
       "version": "26.3.3-beta.84",
       "date": "2026-12-26",
