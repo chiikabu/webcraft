@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.92",
+  "version": "26.3.3-beta.93",
   "minecraftVersion": "26.3",
   "releaseDate": "2026-12-27",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
@@ -10,6 +10,14 @@
   "otaManifestUrl": "https://chiikabu.moe/dl/ota/manifest.json",
   "githubUrl": "https://github.com/chiikabu/webcraft",
   "releases": [
+    {
+      "version": "26.3.3-beta.93",
+      "date": "2026-12-27",
+      "changes": [
+        "Fixed Spatial GUI 1.13.3 crashing with a stack overflow when parsing JSON5 configs via Gson.",
+        "Optimized chunk generation, worker messaging, save IPC, and offline packaging speed."
+      ]
+    },
     {
       "version": "26.3.3-beta.92",
       "date": "2026-12-27",
