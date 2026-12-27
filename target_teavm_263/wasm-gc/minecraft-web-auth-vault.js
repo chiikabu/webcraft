@@ -1,3 +1,5 @@
+"use strict";
+
 // minecraft-web by chiikabu (https://github.com/chiikabu)
 // Early-boot Microsoft Account / Session ID Protection Vault & Anti-Tamper Guard.
 // Must load FIRST in <head> before minecraft-web-shell.js, minecraft-web-net.js,

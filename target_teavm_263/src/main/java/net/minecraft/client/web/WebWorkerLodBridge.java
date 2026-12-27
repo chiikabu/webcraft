@@ -216,6 +216,9 @@ public final class WebWorkerLodBridge {
 		int processed = 0;
 
 		while (true) {
+			if (budgetNanos > 0L && System.nanoTime() >= deadlineNs) {
+				return processed;
+			}
 			if (activeBatch == null) {
 				byte[] next = PENDING_BATCHES.pollFirst();
 				if (next == null) {
@@ -249,7 +252,7 @@ public final class WebWorkerLodBridge {
 			int rem = activeRemaining;
 
 			while (rem > 0) {
-				if (processed > 0 && System.nanoTime() >= deadlineNs) {
+				if (budgetNanos > 0L && System.nanoTime() >= deadlineNs) {
 					activePos = p;
 					activeRemaining = rem;
 					return processed;

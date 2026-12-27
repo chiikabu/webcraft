@@ -10,8 +10,8 @@ and writes self-contained files that run from file:// with no server and no netw
     the asset index, the object pack (sounds, languages), small JSON catalogs, the TeaVM
     runtime, and large non-boot page scripts (`p-rest`); a tiny WASM xz decoder unpacks both
     in parallel across 2 inline Web Workers while overlapping WebAssembly.compile;
-  * `html` uses Base122-HTML (`--encoding b122`, default, +14.29% UTF-8 HTTP-safe overhead)
-    or Win1252-HTML (`--encoding win1252`, +1.18% overhead, `<meta charset="windows-1252">`
+  * `html` uses Win1252-HTML (`--encoding win1252`, default for extreme offline builds,
+    +1.18% overhead, `<meta charset="windows-1252">`
     for ultra-compact `file://` HTML); `xhtml`, `xml`, and `svg` use XML-UTF8-hybrid
     (+17.77% UTF-8 overhead, strictly XML 1.0 & expat-safe);
   * the server worker runs the same client module, started via WebWorkerTransport's embedded
@@ -2466,7 +2466,7 @@ window.__minecraftBootMain = async function (__ctx) {
 			var slice = assetsBin.subarray(off, off + len);
 			promises[i] = createImageBitmap(new Blob([slice], { type: "image/png" }), opts);
 		}
-		var state = { promise: null, bitmaps: null, width: 0, height: 0, ready: false, consumed: false };
+		var state = { source: null, promise: null, bitmaps: null, width: 0, height: 0, ready: false, consumed: false };
 		state.promise = Promise.all(promises).then(function (bmps) {
 			if (!bmps || bmps.length !== 6) { return null; }
 			var w = bmps[0] ? (bmps[0].width | 0) : 0;
@@ -2621,7 +2621,7 @@ window.__minecraftBootMain = async function (__ctx) {
 			if (!ent || !ent.data || !ent.data.byteLength) { return false; }
 			promises[i] = createImageBitmap(new Blob([ent.data], { type: "image/webp" }), opts);
 		}
-		var state = { promise: null, bitmaps: null, width: 0, height: 0, ready: false, consumed: false };
+		var state = { source: panoWebpBuf, promise: null, bitmaps: null, width: 0, height: 0, ready: false, consumed: false };
 		state.promise = Promise.all(promises).then(function (bmps) {
 			if (!bmps || bmps.length !== 6) { return null; }
 			var w = bmps[0] ? (bmps[0].width | 0) : 0;
@@ -2652,7 +2652,54 @@ window.__minecraftBootMain = async function (__ctx) {
 		return true;
 	}
 
+	function encodePanoramaBitmaps(decoded, restoreFlipY, closeBitmaps) {
+			var out = {};
+			var c = document.createElement("canvas");
+			var ctx = c.getContext("2d", { willReadFrequently: true });
+			if (!ctx) {
+				if (closeBitmaps) {
+					for (var j = 0; j < decoded.length; j++) { try { decoded[j].bmp.close(); } catch (e) {} }
+				}
+				return null;
+			}
+			for (var i = 0; i < decoded.length; i++) {
+				var item = decoded[i];
+				var path = item.path || (PANO_PREFIX + [1, 3, 5, 4, 0, 2][i] + ".png");
+				var bmp = item.bmp || item;
+				var w = bmp.width | 0, h = bmp.height | 0;
+				if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+				ctx.clearRect(0, 0, w, h);
+				if (restoreFlipY) {
+					ctx.save();
+					ctx.translate(0, h);
+					ctx.scale(1, -1);
+					ctx.drawImage(bmp, 0, 0);
+					ctx.restore();
+				} else {
+					ctx.drawImage(bmp, 0, 0);
+				}
+				if (closeBitmaps) { try { bmp.close(); } catch (e) {} }
+				var imgData = ctx.getImageData(0, 0, w, h);
+				out[path] = encodeUncompressedRgbPng(imgData.data, w, h);
+			}
+			c.width = 1; c.height = 1;
+			return out;
+	}
+
 	function reconstructPanoramaPngs(panoWebpBuf) {
+		var shared = window.__minecraftPanoramaBitmaps;
+		if (shared && shared.source === panoWebpBuf && shared.promise) {
+			return shared.promise.then(function (bmps) {
+				if (!bmps) {
+					shared.promise = null;
+					return reconstructPanoramaPngs(panoWebpBuf);
+				}
+				return encodePanoramaBitmaps(bmps, true, false);
+			}, function () {
+				shared.promise = null;
+				return reconstructPanoramaPngs(panoWebpBuf);
+			});
+		}
 		var entries = parsePanoWebpPack(panoWebpBuf);
 		if (!entries || typeof createImageBitmap !== "function") { return Promise.resolve(null); }
 		var keys = Object.keys(entries);
@@ -2665,26 +2712,7 @@ window.__minecraftBootMain = async function (__ctx) {
 			});
 		});
 		return Promise.all(jobs).then(function (decoded) {
-			var out = {};
-			var c = document.createElement("canvas");
-			var ctx = c.getContext("2d", { willReadFrequently: true });
-			if (!ctx) {
-				for (var j = 0; j < decoded.length; j++) { try { decoded[j].bmp.close(); } catch (e) {} }
-				return null;
-			}
-			for (var i = 0; i < decoded.length; i++) {
-				var item = decoded[i];
-				var bmp = item.bmp;
-				var w = bmp.width | 0, h = bmp.height | 0;
-				if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
-				ctx.clearRect(0, 0, w, h);
-				ctx.drawImage(bmp, 0, 0);
-				try { bmp.close(); } catch (e) {}
-				var imgData = ctx.getImageData(0, 0, w, h);
-				out[item.path] = encodeUncompressedRgbPng(imgData.data, w, h);
-			}
-			c.width = 1; c.height = 1;
-			return out;
+			return encodePanoramaBitmaps(decoded, false, true);
 		}, function () {
 			return null;
 		});
@@ -6143,8 +6171,12 @@ def _minify_net_js(source):
 
 def _minify_inline_js(source):
     key = ("js", io_utils.text_sha256(source))
+    had_strict = bool(re.search(r"[\"']use strict[\"']\s*;", source))
     if key in _MINIFY_CACHE:
-        return _MINIFY_CACHE[key]
+        cached = _MINIFY_CACHE[key]
+        if not had_strict or re.search(r"[\"']use strict[\"']", cached):
+            return cached
+        del _MINIFY_CACHE[key]
     node = _find_node()
     has_uglify = node and os.path.isfile(ap.DEFAULT_UGLIFY)
     entry = artifacts.Entry(OFFLINE_CACHE if node else None, "inline-js", [
@@ -6153,8 +6185,10 @@ def _minify_inline_js(source):
     ])
     hit = entry.load()
     if hit is not None:
-        _MINIFY_CACHE[key] = hit["data"].decode("utf-8")
-        return _MINIFY_CACHE[key]
+        cached = hit["data"].decode("utf-8")
+        if not had_strict or re.search(r"[\"']use strict[\"']", cached):
+            _MINIFY_CACHE[key] = cached
+            return cached
     minified = _minify_net_js(source)
     if minified is not source:
         entry.save({"data": minified.encode("utf-8")})
@@ -6711,7 +6745,7 @@ def _main():
     parser.add_argument("--deflate-level", type=int, choices=range(1, 10),
                         help="native DEFLATE level (default 6). Implies fast unless --profile is set")
     parser.add_argument("--encoding", choices=("b64", "uutf4", "uutf", "b122", "win1252"), default=None,
-                        help="HTML payload encoding: b64 (default in --profile fast, streaming SIMD/atob), uutf4 (default in --profile extreme, +11.77%% UTF-8), uutf, b122, or win1252")
+                        help="HTML payload encoding: win1252 (default in --profile extreme, compact file:// bytes), b64 (default in --profile fast, streaming SIMD/atob), uutf4, uutf, or b122")
     parser.add_argument("--xml-encoding", choices=("b64", "xutf3", "xutf2", "xutf"), default=None,
                         help="XHTML/XML/SVG payload encoding: b64 (default in --profile fast, ASCII XML-safe), xutf3 (default in --profile extreme), xutf2, or xutf")
     parser.add_argument("--experiment", action="append", default=[], metavar="TAG",
@@ -6796,7 +6830,7 @@ def _main():
         experiments = parse_experiments(merged_exps) if merged_exps else ()
     except ValueError as err:
         parser.error(str(err))
-    default_html_enc = "win1252" if "win1252-html" in experiments else ("b64" if args.profile == "fast" else "uutf4")
+    default_html_enc = "win1252" if (args.profile != "fast" or "win1252-html" in experiments) else "b64"
     html_encoding = args.encoding if args.encoding else default_html_enc
     xml_encoding = args.xml_encoding if args.xml_encoding else ("b64" if args.profile == "fast" else "xutf3")
     if experiments:

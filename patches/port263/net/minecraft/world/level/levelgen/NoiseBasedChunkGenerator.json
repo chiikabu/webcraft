@@ -487,6 +487,26 @@
     ]
   },
   {
+    "start": 17911,
+    "delete": 52,
+    "insert": "LevelChunkSection[] sections = new LevelChunkSection[topSectionIndex - bottomSectionIndex + 1];\n            int sectionCount = 0;"
+  },
+  {
+    "start": 18196,
+    "delete": 22,
+    "insert": "sections[sectionCount++] = section;"
+  },
+  {
+    "start": 18377,
+    "delete": 42,
+    "insert": "for (int i = 0; i < sectionCount; i++)"
+  },
+  {
+    "start": 18440,
+    "delete": 18,
+    "insert": "sections[i].release();"
+  },
+  {
     "start": 18954,
     "delete": 0,
     "insert": ", null"

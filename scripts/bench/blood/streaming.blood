@@ -1,0 +1,206 @@
+namespace stream
+
+@repr(C)
+pub struct State {
+    mode: u64
+    base: u64
+    f1: u64
+    f2: u64
+    f3: u64
+    f4: u64
+    b1: u64
+    b2: u64
+    b3: u64
+    total: u64
+    out_len: u64
+    w: u64
+    low: u64
+    range: u64
+    cache: u64
+    cache_sz: u64
+    prev2: u64
+    prev1: u64
+    started: u64
+    utf_need: u64
+    utf_cp: u64
+    utf_min: u64
+}
+
+@overflow(wrap)
+priv fn digit(c: u64, xml: bool, base: u64) -> u64 {
+    if c >= 128 { return 128 }
+    let d = c - 1
+    if xml {
+        if c == 9 || c == 10 { return c - 9 }
+        if c < 32 { return 128 }
+        d = c - 30
+    } else {
+        if c == 0 || c == 13 { return 128 }
+        if c > 13 { d -= 1 }
+    }
+    if c == 60 { return base }
+    if c == 93 { return base + 1 }
+    if c == 62 { return base + 2 }
+    if c == 47 { return base + 3 }
+    if c == 33 { return base + 4 }
+    if c > 33 { d -= 1 }
+    if c > 47 { d -= 1 }
+    if c > 60 { d -= 1 }
+    if c > 62 { d -= 1 }
+    if c > 93 { d -= 1 }
+    d
+}
+
+@export("blood_u4_init")
+pub fn init(mode: i32, hdr: [u8], mut st: State) -> i32 {
+    if hdr.len() < 5 || (mode != 0 && mode != 1) { return -1 }
+    let xml = mode == 1
+    let base = if xml { 93u64 } else { 121u64 }
+    let f1 = if xml { 9020817u64 } else { 7515665u64 }
+    let f2 = if xml { 75721u64 } else { 52643u64 }
+    let f3 = if xml { 636u64 } else { 367u64 }
+    let f4 = if xml { 5u64 } else { 3u64 }
+    let b1 = (base + 5) * f1
+    let b2 = b1 + 1920 * f2
+    let b3 = b2 + 61438 * f3
+    let hdr_base = base
+    let target = 0u64
+    for i in 0..5 {
+        let d = digit(hdr[i].to_u64(), xml, base)
+        if d >= hdr_base { return -1 }
+        target = target * hdr_base + d
+    }
+    if target > 0x7FFFFFFF { return -1 }
+    st.mode = mode.to_u64()
+    st.base = base
+    st.f1 = f1
+    st.f2 = f2
+    st.f3 = f3
+    st.f4 = f4
+    st.b1 = b1
+    st.b2 = b2
+    st.b3 = b3
+    st.total = 1u64 << 30
+    st.out_len = target
+    st.w = 0
+    st.low = 0
+    st.range = 1u64 << 56
+    st.cache = 0
+    st.cache_sz = 1
+    st.prev2 = 0
+    st.prev1 = hdr[4].to_u64()
+    st.started = 0
+    st.utf_need = 0
+    st.utf_cp = 0
+    st.utf_min = 0
+    target.to_i32()
+}
+
+@overflow(wrap)
+priv fn emit(mut st: State, cp: u64, mut out: [u8]) -> i32 {
+    let xml = st.mode == 1
+    let ban = if st.prev1 == 60 || (st.prev2 == 93 && st.prev1 == 93) { 3u64 } else { 0u64 }
+    let cut = ban * st.f1
+    let total = (1u64 << 30) - cut
+    let start = 0u64
+    let freq = st.f1
+    if cp < 128 {
+        let d = digit(cp, xml, st.base)
+        if d >= st.base + 5 - ban { return -2 }
+        start = d * st.f1
+    } else if cp < 2048 {
+        start = st.b1 - cut + (cp - 128) * st.f2
+        freq = st.f2
+    } else if cp < 65536 {
+        let offset = if cp < 0xD800 { 2048u64 } else { 4096u64 }
+        start = st.b2 - cut + (cp - offset) * st.f3
+        freq = st.f3
+    } else {
+        if cp > 0x10FFFF || (xml && cp > 0x10FFFD) { return -1 }
+        start = st.b3 - cut + (cp - 65536) * st.f4
+        freq = st.f4
+    }
+    st.prev2 = st.prev1
+    st.prev1 = cp
+    let step = st.range / total
+    let delta = start * step
+    st.low += delta
+    st.range = if start + freq == total { st.range - delta } else { freq * step }
+    while st.range < (1u64 << 48) {
+        if (st.low >> 48) != 255 {
+            let carry = st.low >> 56
+            if st.started > 0 {
+                if st.w >= st.out_len || st.w >= out.len() { return -5 }
+                out[st.w] = (st.cache + carry).to_u8()
+                st.w += 1
+                let fill = (255 + carry).to_u8()
+                let k = 1u64
+                while k < st.cache_sz {
+                    if st.w >= st.out_len || st.w >= out.len() { return -5 }
+                    out[st.w] = fill
+                    st.w += 1
+                    k += 1
+                }
+            } else {
+                st.started = 1
+                let fill = (255 + carry).to_u8()
+                let k = 1u64
+                while k < st.cache_sz {
+                    if st.w >= st.out_len || st.w >= out.len() { return -5 }
+                    out[st.w] = fill
+                    st.w += 1
+                    k += 1
+                }
+            }
+            st.cache = (st.low >> 48) & 255
+            st.cache_sz = 1
+        } else {
+            st.cache_sz += 1
+        }
+        st.low = (st.low & ((1u64 << 48) - 1)) << 8
+        st.range <<= 8
+    }
+    0
+}
+
+@overflow(wrap)
+@export("blood_u4_feed")
+pub fn feed(mut st: State, src: [u8], mut out: [u8]) -> i32 {
+    let pos = 0u64
+    while pos < src.len() {
+        if st.w >= st.out_len { return -5 }
+        let b = src[pos].to_u64()
+        pos += 1
+        if st.utf_need > 0 {
+            if b < 128 || (b & 192) != 128 { return -1 }
+            st.utf_cp = (st.utf_cp << 6) | (b & 63)
+            st.utf_need -= 1
+            if st.utf_need > 0 { continue }
+            if (st.utf_cp < st.utf_min) || (st.utf_cp >= 0xD800 && st.utf_cp < 0xE000) || st.utf_cp == 65534 || st.utf_cp == 65535 || st.utf_cp > 0x10FFFF || (st.mode == 1 && st.utf_cp > 0x10FFFD) { return -1 }
+            let err = emit(mut st, st.utf_cp, mut out)
+            if err < 0 { return err }
+            continue
+        }
+        if b < 128 {
+            let err = emit(mut st, b, mut out)
+            if err < 0 { return err }
+        } else {
+            if b < 194 || b > 244 { return -1 }
+            let n = if b < 224 { 1u64 } else if b < 240 { 2u64 } else { 3u64 }
+            st.utf_need = n
+            st.utf_min = if n == 1 { 128 } else if n == 2 { 2048 } else { 65536 }
+            st.utf_cp = b & (63u64 >> n)
+        }
+    }
+    st.w.to_i32()
+}
+
+@export("blood_u4_finish")
+pub fn finish(st: State) -> i32 {
+    if st.utf_need != 0 { return -1 }
+    if st.w == st.out_len { 0 } else { -4 }
+}
+
+
+
+

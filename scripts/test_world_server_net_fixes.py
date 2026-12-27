@@ -441,9 +441,41 @@ STUBS = {
                 return timers.size();
             }
         }""",
+    "WebSaves": """package net.minecraft.client.web;
+        import java.io.IOException;
+        import java.util.HashMap;
+        import java.util.Map;
+        public class WebSaves {
+            public static final String SAVES = "/saves";
+            private static final Map<String, byte[]> FILES = new HashMap<>();
+            public static void writeFile(String path, byte[] bytes) throws IOException {
+                FILES.put(path, bytes.clone());
+            }
+            public static void deleteFile(String path) {
+                FILES.remove(path);
+            }
+            public static byte[] readFile(String path) {
+                byte[] bytes = FILES.get(path);
+                return bytes == null ? null : bytes.clone();
+            }
+        }""",
     "WebWorlds": """package net.minecraft.client.web;
         public class WebWorlds {
-            public static final String[] SHADOW_FILES = {};
+            public static final String[] SHADOW_FILES = {
+                "data/minecraft/world_gen_settings.dat",
+                "data/minecraft/game_rules.dat",
+                "webcraft-world-mods.json"
+            };
+            public static void deleteTree(String path) {}
+            public static byte[] levelFile(String id, String path) { return null; }
+            public static byte[] levelDat(String id) { return null; }
+            public static java.util.List<String> levelIds() { return java.util.List.of(); }
+            public static String levelName(byte[] bytes) { return null; }
+            public static void download(String name, byte[] bytes) {}
+            public static boolean deleteLevel(String id) { return true; }
+            public static boolean renameLevel(String id, String name) { return true; }
+            public static byte[] buildArchive(String id) { return null; }
+            public static String importArchive(String name, byte[] zip) { return null; }
             public static void refreshWorldList() {}
         }""",
     "WebMods": """package net.minecraft.client.web.mods;
@@ -647,9 +679,22 @@ public class WorldServerCheck {
             state.setBoolean(null,false);
         }
     }
-    static void worlds() {
+    static void worlds() throws Exception {
         List<byte[]> sent = new ArrayList<>();
         WebSavesIpc.attach(sent::add);
+        String folder = WebSaves.SAVES + "/world/";
+        WebSaves.writeFile(folder + WebWorlds.SHADOW_FILES[0], new byte[]{1});
+        WebSaves.writeFile(folder + WebWorlds.SHADOW_FILES[1], new byte[]{2});
+        WebSaves.writeFile(folder + WebWorlds.SHADOW_FILES[2], new byte[]{3});
+        WebSavesIpc.receive(WebSavesIpc.listResult(
+            List.of("world"), List.of(new byte[]{9}),
+            java.util.Collections.singletonList(new byte[][]{null, new byte[0], new byte[]{4}})));
+        check(WebSaves.readFile(folder + WebWorlds.SHADOW_FILES[0]) == null,
+            "null shadow was retained");
+        check(WebSaves.readFile(folder + WebWorlds.SHADOW_FILES[1]) == null,
+            "empty shadow was retained");
+        check(Arrays.equals(WebSaves.readFile(folder + WebWorlds.SHADOW_FILES[2]), new byte[]{4}),
+            "present shadow was not written");
         WebSavesIpc.expectInitialList();
         WebSavesIpc.receive(new byte[]{WebSavesIpc.LIST_RESULT,1});
         check(sent.size()==1 && Arrays.equals(sent.get(0),WebSavesIpc.listRequest()),"missing list retry");
@@ -716,6 +761,7 @@ class CompiledTests(unittest.TestCase):
             source = cls.directory / (name + ".java")
             source.write_text(code, encoding="utf-8")
             sources.append(source)
+        sources.append(WEB / "WebSavesIpc.java")
         run([javac, "-proc:none", "-encoding", "UTF-8", "-cp", cls.cp, "-d", cls.directory, *sources], cwd=cls.directory)
 
     def exercise(self, name):

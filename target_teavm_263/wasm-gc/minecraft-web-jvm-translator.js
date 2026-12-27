@@ -82546,17 +82546,21 @@ if(str==null)throw r.makeException(_NPE,"putUTF8(null)");
 const s=typeof str==="string"?str:r.asJsString(str);
 const charLen=s.length;
 if(charLen>65535)throw r.makeException(_JL+"IllegalArgumentException","UTF8 string too large");
+let byteLen=0;
+for(let i=0;i<charLen;i++){
+const c=s.charCodeAt(i);
+byteLen+=c>=1&&c<=127?1:c<=2047?2:3;
+if(byteLen>65535)throw r.makeException(_JL+"IllegalArgumentException","UTF8 string too large");}
 let curLen=o.length|0;
 let data=o.data;
-if(curLen+2+charLen>data.length)data=bvEnlarge(r,o,2+charLen);
-data[curLen++]=charLen>>>8;
-data[curLen++]=charLen;
+if(curLen+2+byteLen>data.length)data=bvEnlarge(r,o,2+byteLen);
+data[curLen++]=byteLen>>>8;
+data[curLen++]=byteLen;
 for(let i=0;i<charLen;i++){
 const c=s.charCodeAt(i);
 if(c>=1&&c<=127){data[curLen++]=c;}
-else{
-o.length=curLen;
-return r.invokeSpecial(o,bvName,"encodeUtf8","(Ljava/lang/String;II)Lorg/objectweb/asm/ByteVector;",[s,i,65535]);}}
+else if(c<=2047){data[curLen++]=192|(c>>6);data[curLen++]=128|(c&63);}
+else{data[curLen++]=224|(c>>12);data[curLen++]=128|((c>>6)&63);data[curLen++]=128|(c&63);}}
 o.length=curLen;
 return o;}));}
 }catch(_eAsm){/* Fall back cleanly to bytecode ASM methods if absent. */}

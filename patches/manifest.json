@@ -3083,7 +3083,7 @@
         {
           "path": "port263/java/net/minecraft/world/level/levelgen/NoiseBasedChunkGenerator.java",
           "edits": "port263/net/minecraft/world/level/levelgen/NoiseBasedChunkGenerator.json",
-          "sha256": "28c17961fca9e3c0f8ed019ff25badc631ba82c3efe3b9049dceedb459e84358"
+          "sha256": "1dfb7570dd59965ac0458d689a833f3d128f692ee93dda8d95860e32248fd751"
         }
       ]
     },

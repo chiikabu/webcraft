@@ -178,7 +178,7 @@ public final class WebWorkerInbox {
 		long start = budgetNanos > 0L ? System.nanoTime() : 0L;
 		int drained = 0;
 		for (int i = 0; i < limit && this.count > 0; i++) {
-			if (budgetNanos > 0L && i > 0 && System.nanoTime() - start > budgetNanos) {
+			if (budgetNanos > 0L && System.nanoTime() - start >= budgetNanos) {
 				break;
 			}
 			int idx = this.head;

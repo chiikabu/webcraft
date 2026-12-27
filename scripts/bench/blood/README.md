@@ -17,4 +17,13 @@ Linux x86-64, Clang and LLD 21.1.8, Binaryen 120, Node 24.21.0. Each module pass
 
 Blood starts larger. Keeping only `decode` and `memory` as roots lets Binaryen drop its unused allocator exports. After applying that step and `wasm-opt -Oz` to both, Blood saves 485 bytes of Wasm or 158 bytes with Brotli.
 
-These numbers apply to the standalone decoder. The offline page uses a streaming C decoder linked with XZ and PPMd7. A production change would need to retain streaming, measure peak memory and throughput, and compare the final embedded page sizes.
+stream_bench.py also builds a stateful Blood decoder with init, repeated
+feed calls and finish. It passed 12 UUTF4/XUTF3 round trips with the same
+chunk boundaries used by the production loader. The optimized streaming module
+was 2,574 bytes versus 2,311 bytes for the C UUTF4 module, or 1,609 versus
+1,432 bytes with gzip 9. It is also 211 bytes larger with Brotli 11.
+
+These numbers apply to the transport component. The offline page keeps the
+streaming C decoder because the Blood implementation is larger in the real
+streaming ABI. The one-shot Blood experiment remains smaller, but cannot
+replace this loader safely.

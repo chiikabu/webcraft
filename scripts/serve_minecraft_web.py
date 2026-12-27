@@ -371,23 +371,26 @@ def _find_7z():
 def gzip_best(data, min_7z_bytes=1000000):
     sevenz = _find_7z() if len(data) >= min_7z_bytes else None
     if sevenz:
-        with tempfile.TemporaryDirectory(prefix="mcw-gz-") as td:
-            inp = os.path.join(td, "in.bin")
-            out = os.path.join(td, "out.gz")
-            with open(inp, "wb") as f:
-                f.write(data)
-            # 7-Zip stores the source mtime in the gzip header.
-            os.utime(inp, (0, 0))
-            subprocess.run(
-                [sevenz, "a", "-tgzip", "-mx=9", "-mfb=258", "-mpass=15", out, inp],
-                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=300, check=True,
-            )
-            with open(out, "rb") as f:
-                gz_bytes = f.read()
-            if gzip.decompress(gz_bytes) != data:
-                raise ValueError("7-Zip gzip round trip failed")
-            if len(gz_bytes) < len(data):
-                return gz_bytes
+        try:
+            with tempfile.TemporaryDirectory(prefix="mcw-gz-") as td:
+                inp = os.path.join(td, "in.bin")
+                out = os.path.join(td, "out.gz")
+                with open(inp, "wb") as f:
+                    f.write(data)
+                # 7-Zip stores the source mtime in the gzip header.
+                os.utime(inp, (0, 0))
+                subprocess.run(
+                    [sevenz, "a", "-tgzip", "-mx=9", "-mfb=258", "-mpass=15", out, inp],
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=300, check=True,
+                )
+                with open(out, "rb") as f:
+                    gz_bytes = f.read()
+                if gzip.decompress(gz_bytes) != data:
+                    raise ValueError("7-Zip gzip round trip failed")
+                if len(gz_bytes) < len(data):
+                    return gz_bytes
+        except (OSError, subprocess.SubprocessError, ValueError):
+            pass
     return gzip.compress(data, 9, mtime=0)
 
 def compression_plan(suffix, quality=11):
@@ -454,7 +457,10 @@ def precompress(web, brotli_quality=11, max_workers=None, *, cache_dir=None, see
     if not jobs:
         return
     jobs.sort(key=lambda job: (-job[0], job[1]))
-    workers = max_workers or min(sum(len(job[2]) for job in jobs), max(2, min(os.cpu_count() or 4, 8)))
+    default_workers = min(sum(len(job[2]) for job in jobs), max(2, min(os.cpu_count() or 4, 8)))
+    if any(size >= 1000000 for size, _, _ in jobs):
+        default_workers = min(default_workers, 2)
+    workers = max_workers or default_workers
 
     def encode(path, data, digest, suffix, plan):
         out = path + suffix
@@ -505,6 +511,8 @@ def _encoded_sibling(local, accepted, *, shard=False):
             continue
         if raw and (st.st_mtime_ns < raw.st_mtime_ns or (not shard and st.st_size >= raw.st_size)):
             continue
+        if raw and encoding == "gzip" and not _sibling_matches_raw(local, packed, encoding):
+            continue
         return packed, encoding, st, (raw or st).st_mtime
     return None
 
@@ -534,10 +542,74 @@ def link_meta(page, kind, ident, origin, prefix):
 _INDEX_CACHE_LOCK = threading.Lock()
 _INDEX_CACHE = {}
 _INDEX_MAX_VARIANTS = 32
+_SIBLING_VALIDATION_CACHE = {}
+_SIBLING_VALIDATION_LIMIT = 256
 _BROTLI_MOD = None
 _BROTLI_PROBED = False
 _ZSTD_FN = None
 _ZSTD_PROBED = False
+
+
+def _decode_sibling_for_validation(packed, encoding):
+    if encoding == "gzip":
+        try:
+            return gzip.decompress(packed)
+        except (OSError, EOFError):
+            return False
+    if encoding == "br":
+        try:
+            import brotli
+            return brotli.decompress(packed)
+        except ImportError:
+            return None
+        except Exception:
+            return False
+    if encoding == "zstd":
+        try:
+            import zstandard
+            return zstandard.ZstdDecompressor().decompress(packed)
+        except ImportError:
+            return None
+        except Exception:
+            return False
+    return False
+
+
+def _sibling_matches_raw(local, packed_path, encoding, raw=None):
+    try:
+        raw_stat = os.stat(local)
+        packed_stat = os.stat(packed_path)
+    except OSError:
+        return False
+    key = (local, raw_stat.st_mtime_ns, raw_stat.st_size, raw_stat.st_ino,
+           raw_stat.st_ctime_ns, packed_path, packed_stat.st_mtime_ns,
+           packed_stat.st_size, packed_stat.st_ino, packed_stat.st_ctime_ns,
+           encoding)
+    with _INDEX_CACHE_LOCK:
+        cached = _SIBLING_VALIDATION_CACHE.get(key)
+    if cached is not None:
+        return cached
+    if raw is None:
+        try:
+            with open(local, "rb") as handle:
+                raw = handle.read()
+        except OSError:
+            return False
+    try:
+        with open(packed_path, "rb") as handle:
+            packed = handle.read()
+    except OSError:
+        return False
+    decoded = _decode_sibling_for_validation(packed, encoding)
+    valid = True if decoded is None else decoded == raw
+    with _INDEX_CACHE_LOCK:
+        cached = _SIBLING_VALIDATION_CACHE.get(key)
+        if cached is not None:
+            return cached
+        if len(_SIBLING_VALIDATION_CACHE) >= _SIBLING_VALIDATION_LIMIT:
+            _SIBLING_VALIDATION_CACHE.pop(next(iter(_SIBLING_VALIDATION_CACHE)))
+        _SIBLING_VALIDATION_CACHE[key] = valid
+    return valid
 
 
 def _compress_index_variant(data, encoding):
@@ -589,9 +661,22 @@ def _apply_experiments_meta(page, experiments):
     return page.replace(b"</head>", tag_el + b"</head>", 1)
 
 
+def _index_sibling_stat_key(index_path):
+    siblings = []
+    for suffix, _ in ENCODINGS:
+        try:
+            st = os.stat(index_path + suffix)
+        except OSError:
+            siblings.append(None)
+            continue
+        siblings.append((st.st_mtime_ns, st.st_size, st.st_ino, st.st_ctime_ns))
+    return tuple(siblings)
+
+
 def _get_cached_index(index_path):
     st = os.stat(index_path)
-    stat_key = (st.st_mtime_ns, st.st_size)
+    stat_key = (st.st_mtime_ns, st.st_size, st.st_ino, st.st_ctime_ns,
+                _index_sibling_stat_key(index_path))
     with _INDEX_CACHE_LOCK:
         cached = _INDEX_CACHE.get(index_path)
         if cached is not None and cached["stat_key"] == stat_key:
@@ -605,7 +690,9 @@ def _get_cached_index(index_path):
             sst = os.stat(sib)
             if stat.S_ISREG(sst.st_mode) and sst.st_mtime_ns >= st.st_mtime_ns and sst.st_size < len(raw):
                 with open(sib, "rb") as sh:
-                    siblings[enc] = sh.read()
+                    packed = sh.read()
+                if _sibling_matches_raw(index_path, sib, enc, raw):
+                    siblings[enc] = packed
         except OSError:
             pass
     entry = {

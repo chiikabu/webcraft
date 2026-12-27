@@ -1,3 +1,5 @@
+"use strict";
+
 // minecraft-web by chiikabu (https://github.com/chiikabu)
 
 (function (root, factory) {

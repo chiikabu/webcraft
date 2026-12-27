@@ -240,6 +240,14 @@ public final class WebSavesIpc {
 		return listResult(ids, dats, extras);
 	}
 
+	private static void shadowFile(final String path, final byte[] bytes) throws IOException {
+		if (bytes != null && bytes.length > 0) {
+			WebSaves.writeFile(path, bytes);
+		} else {
+			WebSaves.deleteFile(path);
+		}
+	}
+
 	private static final java.util.Map<String, byte[]> listed = new java.util.HashMap<>();
 	private static boolean listKnown;
 
@@ -342,9 +350,7 @@ public final class WebSavesIpc {
 						listed.put(msg.ids.get(i), dat);
 						byte[][] extra = msg.extras.get(i);
 						for (int j = 0; j < extra.length; j++) {
-							if (extra[j] != null && extra[j].length > 0) {
-								WebSaves.writeFile(folder + WebWorlds.SHADOW_FILES[j], extra[j]);
-							}
+							shadowFile(folder + WebWorlds.SHADOW_FILES[j], extra[j]);
 						}
 					} catch (IOException e) {
 						System.out.println("[26.3-web] could not shadow " + msg.ids.get(i) + ": " + e);

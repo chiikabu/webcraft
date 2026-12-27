@@ -10,12 +10,31 @@ from contextlib import contextmanager
 from pathlib import Path
 
 
+# Rebuilds ask for the same tool and source digests repeatedly. Keep a small
+# process-local cache keyed by the file's identity and metadata. Atomic writes
+# replace the inode, while in-place edits update the timestamps, so a changed
+# file cannot reuse an old digest.
+_FILE_HASH_CACHE = {}
+_FILE_HASH_CACHE_LIMIT = 512
+
+
 def file_hash(path, kind="sha256"):
+    path = os.fspath(path)
+    stat = os.stat(path)
+    key = (path, kind, stat.st_dev, stat.st_ino, stat.st_size,
+           stat.st_mtime_ns, getattr(stat, "st_ctime_ns", 0))
+    cached = _FILE_HASH_CACHE.get(key)
+    if cached is not None:
+        return cached
     digest = hashlib.new(kind)
     with open(path, "rb") as handle:
         for block in iter(lambda: handle.read(1 << 20), b""):
             digest.update(block)
-    return digest.hexdigest()
+    result = digest.hexdigest()
+    if len(_FILE_HASH_CACHE) >= _FILE_HASH_CACHE_LIMIT:
+        _FILE_HASH_CACHE.pop(next(iter(_FILE_HASH_CACHE)))
+    _FILE_HASH_CACHE[key] = result
+    return result
 
 
 def file_sha256(path):

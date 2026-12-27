@@ -1217,6 +1217,17 @@ public final class WebSaves {
 		}
 	}
 
+	public static void deleteFile(final String path) {
+		if (path == null || path.isEmpty()) {
+			return;
+		}
+		VirtualFile file = fs().getFile(path);
+		if (file.isFile()) {
+			file.delete();
+		}
+		deleteIndexedDbPath(path);
+	}
+
 	public static void trimFiles(final String path, final int maxFiles) {
 		VirtualFile directory = fs().getFile(path);
 		String[] names = directory.listFiles();

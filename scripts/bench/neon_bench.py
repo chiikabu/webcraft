@@ -147,6 +147,14 @@ def is_software_renderer(gl_renderer: str, gpu_adapter_info: dict | None = None)
     return False
 
 
+def renderer_class(gl_renderer: str | None, gpu_adapter_info: dict | None = None) -> str:
+    """Classify the renderer without treating an unavailable probe as hardware."""
+    identity = (gl_renderer or "").strip()
+    if not identity or identity.lower() in {"unknown", "unavailable", "null"}:
+        return "UNKNOWN"
+    return "SOFTWARE_RENDERED" if is_software_renderer(identity, gpu_adapter_info) else "HARDWARE_ACCELERATED"
+
+
 # ---------------------------------------------------------------------------
 # Realistic Chunk Meshing Fixtures (MC 26.3 wire format)
 # ---------------------------------------------------------------------------
@@ -1088,6 +1096,7 @@ def run_chromium_kernel_benchmarks(mesh_fixtures: dict, inflate_fixtures: dict, 
         with sync_playwright() as p:
             browser = p.chromium.launch(
                 headless=True,
+                channel=os.environ.get("WEBCRAFT_BENCH_CHANNEL"),
                 args=[
                     "--enable-precise-memory-info",
                     "--no-sandbox",
@@ -1108,10 +1117,8 @@ def run_chromium_kernel_benchmarks(mesh_fixtures: dict, inflate_fixtures: dict, 
 
     # Post-process sample arrays into summaries
     raw["page_errors"] = page_errors
-    raw["renderer_class"] = (
-        "SOFTWARE_RENDERED"
-        if is_software_renderer(raw.get("webgl2", {}).get("renderer", ""), raw.get("webgpu"))
-        else "HARDWARE_ACCELERATED"
+    raw["renderer_class"] = renderer_class(
+        raw.get("webgl2", {}).get("renderer", ""), raw.get("webgpu")
     )
     if raw["simd"].get("available"):
         for k, v in raw["simd"]["kernels"].items():
@@ -1161,6 +1168,13 @@ def run_app_benchmark(args: argparse.Namespace) -> dict:
                         break
                 except OSError:
                     time.sleep(0.1)
+            else:
+                server_proc.terminate()
+                try:
+                    server_proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    server_proc.kill()
+                raise RuntimeError(f"benchmark server did not start on port {port}")
 
     q_parts = ["frameprobe"]
     if args.backend == "webgl":
@@ -1218,11 +1232,13 @@ def run_app_benchmark(args: argparse.Namespace) -> dict:
             for run_idx in range(args.runs):
                 profile_dir = tempfile.mkdtemp(prefix="neon-app-bench-")
                 run_rec: dict = {"run": run_idx + 1}
+                ctx = None
                 try:
                     for phase in ("cold", "warm"):
                         ctx = p.chromium.launch_persistent_context(
                             profile_dir,
                             headless=True,
+                            channel=os.environ.get("WEBCRAFT_BENCH_CHANNEL"),
                             viewport={"width": 854, "height": 480},
                             args=[
                                 "--enable-precise-memory-info",
@@ -1342,7 +1358,7 @@ def run_app_benchmark(args: argparse.Namespace) -> dict:
                             "heap_at_title_mb": heap_at_title,
                             "mem_at_title": mem_at_title,
                             "gl_identity": gl_identity,
-                            "renderer_class": "SOFTWARE_RENDERED" if is_software_renderer(gl_identity or "") else "HARDWARE_ACCELERATED",
+                            "renderer_class": renderer_class(gl_identity),
                             "page_errors": list(page_errors),
                             "final_state_at_title": dict(web_state),
                         }
@@ -1542,7 +1558,13 @@ def run_app_benchmark(args: argparse.Namespace) -> dict:
                         phase_rec["tail_logs"] = logs[-25:]
                         run_rec[phase] = phase_rec
                         ctx.close()
+                        ctx = None
                 finally:
+                    if ctx is not None:
+                        try:
+                            ctx.close()
+                        except Exception:
+                            pass
                     shutil.rmtree(profile_dir, ignore_errors=True)
                 results["runs"].append(run_rec)
     finally:

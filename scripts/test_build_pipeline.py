@@ -47,6 +47,17 @@ class Workspace(unittest.TestCase):
 
 
 class Helpers(Workspace):
+    def test_inline_js_minifier_discards_stale_cache_without_strict(self):
+        source = '"use strict";\n(function () { return 1; }());\n'
+        key = ("js", io_utils.text_sha256(source))
+        stale = 'function(){return 1}'
+        with patch.dict(offline._MINIFY_CACHE, {key: stale}, clear=True), \
+                patch.object(offline, "_find_node", return_value=None), \
+                patch.object(offline, "_minify_net_js", return_value=source + "\n") as minify:
+            result = offline._minify_inline_js(source)
+        self.assertIn('"use strict"', result)
+        minify.assert_called_once_with(source)
+
     def test_glsl_minification_preserves_operator_boundaries(self):
         pairs = ("++", "--", "//", "/*", "==", "&&", "||", "<<", ">>", "^^",
                  "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "!=", "<=", ">=")
@@ -146,6 +157,15 @@ class Helpers(Workspace):
         self.assertEqual(io_utils.text_sha256(build.read_text(path)), build.sha(path))
         path.write_bytes(b"hello\r\n")
         self.assertEqual(build.read_text(path), "hello\n")
+
+    def test_file_hash_reuses_unchanged_metadata_and_invalidates_edits(self):
+        path = self.write("digest", b"first")
+        io_utils._FILE_HASH_CACHE.clear()
+        first = io_utils.file_sha256(path)
+        with patch("builtins.open", side_effect=AssertionError("unchanged file was reread")):
+            self.assertEqual(io_utils.file_sha256(path), first)
+        path.write_bytes(b"second")
+        self.assertNotEqual(io_utils.file_sha256(path), first)
 
     def test_atomic_replacement_and_stamp_recovery(self):
         path = self.write("old", b"old")
@@ -835,6 +855,35 @@ class Packaging(Workspace):
             else:
                 self.assertIsNone(choose())
 
+    def test_corrupt_gzip_siblings_are_rejected(self):
+        raw = self.write("index.html", b"<html>" + b"x" * 4096)
+        packed = self.write("index.html.gz", b"bad-gzip")
+        newer = raw.stat().st_mtime + 2
+        os.utime(packed, (newer, newer))
+        server._INDEX_CACHE.clear()
+        server._SIBLING_VALIDATION_CACHE.clear()
+        entry = server._get_cached_index(str(raw))
+        self.assertNotIn("gzip", entry["siblings"])
+        self.assertIsNone(server._encoded_sibling(str(raw), {"gzip"}))
+
+        packed.write_bytes(gzip.compress(raw.read_bytes(), 9, mtime=0))
+        os.utime(packed, (newer, newer))
+        entry = server._get_cached_index(str(raw))
+        self.assertEqual(entry["siblings"]["gzip"], packed.read_bytes())
+        self.assertEqual(server._encoded_sibling(str(raw), {"gzip"})[1], "gzip")
+
+    def test_index_cache_invalidates_same_size_rewrite(self):
+        raw = self.write("index.html", b"old-content")
+        server._INDEX_CACHE.clear()
+        first = server._get_cached_index(str(raw))
+        original_mtime = raw.stat().st_mtime
+        replacement = self.write("index.html.tmp", b"new-content")
+        os.utime(replacement, (original_mtime, original_mtime))
+        os.replace(replacement, raw)
+        second = server._get_cached_index(str(raw))
+        self.assertIsNot(first, second)
+        self.assertEqual(second["raw"], b"new-content")
+
     def test_sfx_cache_revalidates_header_and_mtime_under_lock(self):
         sha = "a" * 40
         spec = {"profile": "test", "ext": ".audio", "tag": "test", "ff_args": []}
@@ -899,13 +948,15 @@ class Packaging(Workspace):
             stage_site.br_cached(b"input", 11)
             self.assertEqual(pack.call_count, 3)
 
-    def test_failed_compressor_never_caches_a_fallback(self):
+    def test_failed_7zip_compressor_falls_back_to_deterministic_gzip(self):
         with patch.object(server, "_find_7z", return_value=str(self.write("7z"))), \
-                patch.object(server.subprocess, "run", side_effect=subprocess.CalledProcessError(1, "7z")) as run:
-            for _ in range(2):
-                with self.assertRaises(subprocess.CalledProcessError):
-                    server.compress_cached(b"x" * 1000000, ".gz", server.compression_plan(".gz"), self.cache)
-            self.assertEqual(run.call_count, 2)
+                patch.object(server.subprocess, "run", side_effect=subprocess.TimeoutExpired("7z", 1)) as run:
+            data = b"x" * 1000000
+            plan = server.compression_plan(".gz")
+            packed = server.compress_cached(data, ".gz", plan, self.cache)
+            self.assertEqual(gzip.decompress(packed), data)
+            self.assertEqual(server.compress_cached(data, ".gz", plan, self.cache), packed)
+            self.assertEqual(run.call_count, 1)
 
     def test_stage_class_pack_reuses_only_matching_inputs(self):
         import mc_class_pack
@@ -1154,12 +1205,13 @@ class CommandLine(Workspace):
 
     def test_defaults_and_fast(self):
         default = self.options()
-        self.assertEqual((default.source_workers, default.wasm_opt, default.daemon, default.brotli_quality),
-                         (2, True, False, 11))
+        self.assertEqual((default.source_workers, default.wasm_opt, default.daemon, default.brotli_quality,
+                          default.wasm_full), (2, True, False, 11, False))
         fast = self.options("--daemon", "--fast", "--source-workers", "1")
         self.assertEqual((fast.source_workers, fast.wasm_opt, fast.daemon, fast.brotli_quality),
                          (1, False, True, 4))
         self.assertFalse(self.options("--no-wasm-opt").wasm_opt)
+        self.assertTrue(self.options("--wasm-full").wasm_full)
         self.assertEqual(self.options("--brotli-quality", "9", "--fast").brotli_quality, 9)
         self.assertEqual(self.options("--fast", "--brotli-quality", "0").brotli_quality, 0)
         with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
@@ -1177,6 +1229,28 @@ class CommandLine(Workspace):
                 build.step_link(options)
             self.assertIn(daemon, run.call_args.args[0])
             self.assertEqual(process.call_args.kwargs["size"], size)
+
+    def test_link_passes_aggressive_wasm_profile(self):
+        options = self.options("--wasm-full")
+        options.need = lambda name: name
+        options.jdk17 = "17"
+        options.maven = "maven"
+        options.patched_jar = str(self.write("client.jar"))
+        with patch.object(build, "run") as run, patch.object(build.engine_cache, "process_engine"):
+            build.step_link(options)
+        self.assertIn("-Pweb263.wasmFull=true", run.call_args.args[0])
+
+    def test_link_preserves_java_tool_options(self):
+        options = self.options()
+        options.need = lambda name: name
+        options.jdk17 = "17"
+        options.maven = "maven"
+        options.patched_jar = str(self.write("client.jar"))
+        with patch.dict(os.environ, {"JAVA_TOOL_OPTIONS": "-XX:ActiveProcessorCount=4"}, clear=False), \
+                patch.object(build, "run") as run, patch.object(engine_cache, "process_engine"):
+            build.step_link(options)
+        self.assertEqual(run.call_args.kwargs["env"]["JAVA_TOOL_OPTIONS"],
+                         "-XX:ActiveProcessorCount=4 -Xss32m")
 
     def test_package_orders_stage_and_extreme_html_without_gradle(self):
         info = {"version": "26.3.1", "schemaVersion": 1, "minecraftVersion": "26.3",
@@ -1211,7 +1285,7 @@ class CommandLine(Workspace):
             with self.assertRaisesRegex(SystemExit, "release feed"):
                 build.main()
             self.assertEqual(len(commands), 3)
-            for flag in ("--fast", "--size", "--no-wasm-opt", "--experiment=english-only", "--brotli-quality=9"):
+            for flag in ("--fast", "--size", "--wasm-full", "--no-wasm-opt", "--experiment=english-only", "--brotli-quality=9"):
                 with patch.object(sys, "argv", ["build.py", "package", flag]), \
                         redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                     build.main()
@@ -1219,8 +1293,10 @@ class CommandLine(Workspace):
     def test_forced_compiler_rebuild(self):
         patch_file = self.write("patches/compiler.patch", b"patch")
         recipe = {"patch_sha256": build.sha(patch_file), "version": "test", "repository": "test", "commit": "abc"}
-        self.write("build/teavm/maven/org/teavm/teavm-core/test/teavm-core-test.jar")
-        stamp = self.write("build/teavm/built.txt", recipe["patch_sha256"].encode())
+        maven_marker = self.write("build/teavm/maven/org/teavm/teavm-core/test/teavm-core-test.jar")
+        stamp = self.write("build/teavm/built.txt", io_utils.json_bytes({
+            **recipe, "jar_sha256": build.sha(maven_marker)
+        }) + b"\n")
         inputs = SimpleNamespace(manifest={"compiler": recipe}, maven=str(stamp.parent / "maven"),
                                  force=False, need=lambda _: "java")
         with patch.object(build, "BUILD", self.build), patch.object(build, "PATCHES", patch_file.parent), \
@@ -1230,7 +1306,25 @@ class CommandLine(Workspace):
             inputs.force = True
             build.step_compiler(inputs)
             self.assertIn("publishToMavenLocal", run.call_args.args[0])
-            self.assertEqual(stamp.read_bytes(), recipe["patch_sha256"].encode())
+            self.assertEqual(io_utils.read_stamp(stamp), {
+                **recipe, "jar_sha256": build.sha(maven_marker)
+            })
+            self.assertTrue(maven_marker.is_file())
+
+    def test_compiler_stamp_rebuilds_when_recipe_changes(self):
+        patch_file = self.write("patches/compiler.patch", b"patch")
+        recipe = {"patch_sha256": build.sha(patch_file), "version": "test", "repository": "test", "commit": "abc"}
+        maven_marker = self.write("build/teavm/maven/org/teavm/teavm-core/test/teavm-core-test.jar", b"jar")
+        stamp = self.write("build/teavm/built.txt", io_utils.json_bytes({
+            **recipe, "jar_sha256": build.sha(maven_marker)
+        }) + b"\n")
+        inputs = SimpleNamespace(manifest={"compiler": {**recipe, "commit": "changed"}},
+                                 maven=str(stamp.parent / "maven"), force=False,
+                                 need=lambda _: "java")
+        with patch.object(build, "BUILD", self.build), patch.object(build, "PATCHES", patch_file.parent), \
+                patch.object(build, "run") as run:
+            build.step_compiler(inputs)
+            run.assert_called()
 
     def site_options(self):
         options = self.options("--fast", "--force")

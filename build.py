@@ -58,6 +58,11 @@ def run(args, **kwargs):
     print("+ " + " ".join(str(a) for a in args[:6]) + (" ..." if len(args) > 6 else ""), flush=True)
     subprocess.run([str(a) for a in args], check=True, **kwargs)
 
+def java_tool_options(*required):
+    """Keep caller-selected JVM options while adding options required by the build."""
+    existing = os.environ.get("JAVA_TOOL_OPTIONS", "").strip()
+    return " ".join(value for value in (existing, *(str(item).strip() for item in required)) if value)
+
 def java(home, tool="java"):
     path = tools.resolve_java_tool(home, tool)
     if not path:
@@ -390,13 +395,26 @@ def step_compiler(inputs):
     patch = os.path.join(PATCHES, "compiler.patch")
     if sha(patch) != recipe["patch_sha256"]:
         fail("patches/compiler.patch was altered (check out the repository without line-ending conversion)")
+    expected_stamp = {
+        "repository": recipe["repository"],
+        "commit": recipe["commit"],
+        "version": recipe["version"],
+        "patch_sha256": recipe["patch_sha256"],
+    }
+    cached_stamp = io_utils.read_stamp(stamp)
+    if os.path.isfile(version_jar):
+        expected_stamp["jar_sha256"] = sha(version_jar)
     if (not getattr(inputs, "force", False) and os.path.isfile(version_jar)
-            and os.path.isfile(stamp) and io_utils.read_text(stamp) == recipe["patch_sha256"]):
+            and cached_stamp == expected_stamp):
         print("compiler already built")
         return
     env = dict(os.environ, JAVA_HOME=inputs.need("jdk17"))
-    source = os.path.join(BUILD, "teavm", "source")
-    shutil.rmtree(os.path.join(BUILD, "teavm"), ignore_errors=True)
+    # Keep the local Maven repository across compiler rebuilds. It contains
+    # downloaded Gradle dependencies and can be several hundred megabytes.
+    # Only the checked-out source and the generated stamp need to be replaced.
+    teavm_root = os.path.join(BUILD, "teavm")
+    source = os.path.join(teavm_root, "source")
+    shutil.rmtree(source, ignore_errors=True)
     os.makedirs(source)
     git = ["git", "-C", source, "-c", "core.autocrlf=false", "-c", "core.longpaths=true"]
     run(["git", "init", "-q", source])
@@ -407,12 +425,13 @@ def step_compiler(inputs):
     run([wrapper, "-p", source, "--no-daemon", "--console=plain", "-Dmaven.repo.local=" + inputs.maven,
          "-Pteavm.project.version=" + recipe["version"], "-Pteavm.localNodeJS=true",
          "publishToMavenLocal", "-x", "javadoc"], env=env, cwd=source)
-    io_utils.write_text_atomic(stamp, recipe["patch_sha256"])
+    expected_stamp["jar_sha256"] = sha(version_jar)
+    io_utils.write_stamp(stamp, expected_stamp)
 
 def step_link(inputs):
     if not os.path.isfile(inputs.patched_jar):
         fail("run the jar step first")
-    env = dict(os.environ, JAVA_HOME=inputs.need("jdk17"), JAVA_TOOL_OPTIONS="-Xss32m")
+    env = dict(os.environ, JAVA_HOME=inputs.need("jdk17"), JAVA_TOOL_OPTIONS=java_tool_options("-Xss32m"))
     wrapper = os.path.join(ROOT, "gradlew.bat" if os.name == "nt" else "gradlew")
     gradle_cmd = [
         wrapper, "--daemon" if getattr(inputs, "daemon", False) else "--no-daemon", "--console=plain",
@@ -421,6 +440,8 @@ def step_link(inputs):
         "-Pgame263.reconstructedJar=" + inputs.patched_jar,
         "-Pweb263.linkMemoryMb=%d" % inputs.link_memory_mb,
     ]
+    if getattr(inputs, "wasm_full", False):
+        gradle_cmd.append("-Pweb263.wasmFull=true")
     if not getattr(inputs, "minimal_metadata", True):
         gradle_cmd.append("-Pweb263.minimalMetadata=false")
     gradle_cmd.append(":target_teavm_263:buildWasmGC")
@@ -585,6 +606,8 @@ def main():
                         help="link: disable TeaVM minimal reflection/generic metadata stripping (default: enabled)")
     parser.add_argument("--size", action="store_true",
                         help="link: optimize the linked wasm engine for minimal size (-Oz) instead of speed (-O3)")
+    parser.add_argument("--wasm-full", action="store_true",
+                        help="link: use TeaVM's aggressive WasmGC optimization profile (slower, smaller/faster output)")
     parser.add_argument("--force", action="store_true",
                         help="rebuild even when cached outputs match current inputs")
     parser.add_argument("--brotli-quality", type=int, choices=range(12), metavar="0-11",
@@ -615,7 +638,7 @@ def main():
     if args.step == "package":
         if args.ota_out and not (args.ota_key or os.environ.get("WEBCRAFT_OTA_KEY")):
             parser.error("--ota-out requires --ota-key or WEBCRAFT_OTA_KEY")
-        if (args.fast or args.no_wasm_opt or args.size or args.experiment or args.brotli_quality != 11
+        if (args.fast or args.no_wasm_opt or args.size or args.wasm_full or args.experiment or args.brotli_quality != 11
                 or args.relays):
             parser.error("package uses verified -O3 engines, Brotli 11, extreme defaults and no relays")
         args.no_relays = True
@@ -630,6 +653,7 @@ def main():
     inputs.wasm_opt = not (args.no_wasm_opt or args.fast)
     inputs.minimal_metadata = not args.no_minimal_metadata
     inputs.size = args.size
+    inputs.wasm_full = args.wasm_full
     inputs.brotli_quality = args.brotli_quality
     inputs.naga = find_naga(args.naga)
     inputs.force = args.force

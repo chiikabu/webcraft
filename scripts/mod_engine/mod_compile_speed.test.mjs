@@ -272,7 +272,6 @@ test("native ASM ClassReader and ByteVector fast paths match ASM 9.10.1 semantic
 		bootstrapMethods: [],
 		annotations: [],
 	});
-	const encodeFallbackCalls = [];
 	rt.defineClass({
 		name: "org/objectweb/asm/ByteVector",
 		superName: "java/lang/Object",
@@ -286,10 +285,6 @@ test("native ASM ClassReader and ByteVector fast paths match ASM 9.10.1 semantic
 		cp: [null],
 		bootstrapMethods: [],
 		annotations: [],
-	});
-	rt.addMethod("org/objectweb/asm/ByteVector", "encodeUtf8", "(Ljava/lang/String;II)Lorg/objectweb/asm/ByteVector;", function (s, idx, max) {
-		encodeFallbackCalls.push([s, idx, max]);
-		return this;
 	});
 
 	P.installAsmFastPaths(rt);
@@ -322,7 +317,7 @@ test("native ASM ClassReader and ByteVector fast paths match ASM 9.10.1 semantic
 	assert.equal(cr.constantUtf8Values[1], "Hello");
 	assert.equal(rt.invokeVirtual(cr, "readClass", "(I[C)Ljava/lang/String;", [18, null]), "Hello");
 
-	// Test ByteVector fast paths (auto-enlarge, primitives, null/non-null putByteArray, ASCII & non-ASCII putUTF8)
+	// Test ByteVector fast paths (auto-enlarge, primitives, null/non-null putByteArray, modified UTF-8)
 	const bv = { __cls: "org/objectweb/asm/ByteVector", data: rt._newPrimitiveArray(8, 4), length: 0 };
 	rt.invokeVirtual(bv, "putByte", "(I)Lorg/objectweb/asm/ByteVector;", [0xab]);
 	rt.invokeVirtual(bv, "put11", "(II)Lorg/objectweb/asm/ByteVector;", [1, 2]);
@@ -340,9 +335,13 @@ test("native ASM ClassReader and ByteVector fast paths match ASM 9.10.1 semantic
 		[0xab, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0, 3, 97, 98, 99, 10, 11],
 	);
 
-	// Non-ASCII delegates to encodeUtf8 at the first non-ASCII index
 	rt.invokeVirtual(bv, "putUTF8", "(Ljava/lang/String;)Lorg/objectweb/asm/ByteVector;", ["hi\u00e9"]);
-	assert.deepEqual(encodeFallbackCalls, [["hi\u00e9", 2, 65535]]);
+	assert.equal(bv.length, 27);
+	assert.deepEqual(Array.from(bv.data.subarray(21, 27), (v) => v & 0xff),
+		[0, 4, 104, 105, 195, 169]);
+	rt.invokeVirtual(bv, "putUTF8", "(Ljava/lang/String;)Lorg/objectweb/asm/ByteVector;", ["A\u0000\u00e9\ud83d\ude00"]);
+	assert.deepEqual(Array.from(bv.data.subarray(27, 40), (v) => v & 0xff),
+		[0, 11, 65, 192, 128, 195, 169, 237, 160, 189, 237, 184, 128]);
 });
 
 test("engineJarsNeedServer skips *-env mods with strictly client entrypoints & client-only mixins", () => {

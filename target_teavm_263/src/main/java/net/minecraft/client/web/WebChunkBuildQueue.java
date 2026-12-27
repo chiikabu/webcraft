@@ -100,7 +100,14 @@ public final class WebChunkBuildQueue implements Executor {
 		}
 		int ran = 0;
 		Runnable task;
-		while (!net.minecraft.client.renderer.chunk.Web263MeshOffload.saturated() && (task = queue.poll()) != null) {
+		while (!net.minecraft.client.renderer.chunk.Web263MeshOffload.saturated()) {
+			if (ran > 0 && System.nanoTime() >= deadline) {
+				break;
+			}
+			task = queue.poll();
+			if (task == null) {
+				break;
+			}
 			try {
 				task.run();
 			} catch (Throwable e) {
@@ -132,6 +139,9 @@ public final class WebChunkBuildQueue implements Executor {
 		long deadline = start + maxNanos;
 		int ran = 0;
 		while (!queue.isEmpty() && !net.minecraft.client.renderer.chunk.Web263MeshOffload.saturated()) {
+			if (ran > 0 && System.nanoTime() >= deadline) {
+				break;
+			}
 			Runnable task = queue.poll();
 			if (task == null) {
 				break;
