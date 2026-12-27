@@ -21,7 +21,49 @@
 	};
 
 	var SIZE_SCALES = { s: "0.84", m: "1", l: "1.18" };
-	var OPACITY_VALS = { l: "0.38", m: "0.58", h: "0.78" };
+	var OPACITY_VALS = { l: "0.42", m: "0.68", h: "0.88" };
+
+	var SPRITES = {
+		up: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGMAAABjBAMAAAB9FaOmAAAAFVBMVEUAAAABAACAgIBoaGhQUFE5OTwSEhPiM3gvAAAAAnRSTlP/AOW3MEoAAAB+SURBVHja7dg3AUMxDIThS9sjBi4MYghxIISC+UNIr69v1ln//s0qEMGSRPb1klubNDPcIiNpSTpIGC8yk0OYLmokRhyuURC8apHgu7Vi4vDfuh3i0JtCguEUECMEg8+IEb5tfF6sJOfjXFBK9eR0nhkjAXZzCVA1Wf4gYiIXWlN6nEu3CRAAAAAASUVORK5CYII=",
+		down: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGMAAABjBAMAAAB9FaOmAAAAFVBMVEUBAACAgIAAAABoaGg5OTxQUFESEhMQr3K5AAAAAXRSTlMAQObYZgAAAINJREFUeF7t2LERgCAMhWFWABbQ6AIeK7iBsgL7j2BoLLhDQyU88/dfndwzxlBLhuuWZLAEYRlNYCS0NAaxz3lkstn3/AdEiRKqNxRRwrkawCc1NDMYk3Al+A8pkeXGJpy7AQiBvZVKQL9xWagkxkMKUuqenLswQMKtUkLUNWkfiJDIBVrSsCQ5QDDFAAAAAElFTkSuQmCC",
+		left: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGMAAABjBAMAAAB9FaOmAAAAFVBMVEUAAAABAACAgIBoaGhQUFE5OTwSEhPiM3gvAAAAAnRSTlP/AOW3MEoAAAB9SURBVHja7dixDYAwEATBFYgcd2BBB7gETAm0QP8loE8RQu/MPrP55KcjBEoKYa6XWGNyhiVGUkltkOW7VZlsy0sAwwM1SSL0SwxoEKBfAiIkwk8kiNU1sXSIFfsmhmSIpU9EB7wvPZLz7gXXVT05TmeKBCYvgapJ+UGkRG7i/XcA7wn6KgAAAABJRU5ErkJggg==",
+		right: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGMAAABjBAMAAAB9FaOmAAAAFVBMVEUAAAABAACAgIBoaGhQUFE5OTwSEhPiM3gvAAAAAnRSTlP/AOW3MEoAAAB9SURBVHja7dixEYAwCIVhLp69rBA3MCMYR3CF7D+CvspKD7rk4d9/LXCIqnhSXfolaCrGBJGR4mkMkr9bmcmWn+QuvaEBCVBkgngICk1QIiJAP6EgAIHI+BOGf1nE3fsA1IT6gLfFR2rdraC17slxGuMjaLYSka6J/0HERC5C+XhEkNFBYgAAAABJRU5ErkJggg==",
+		ul: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFgAAABYBAMAAACDuy0HAAAAElBMVEUBAAAAAAASEhM5OTxQUFGAgIDSqMUoAAAAAXRSTlMAQObYZgAAAFlJREFUeF7t1jENwDAQQ9FSMIVQKIVQ+PypVBm7XLaTT/Kf32z56Szpkh8+gKLD/TCXgoP1qwMHwzQM0zBMwzANgwU2mdzgvSlayxO/RZ5YqrBkgwd+/sbSB/9YV1/M7L4AAAAAAElFTkSuQmCC",
+		ur: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFgAAABYBAMAAACDuy0HAAAAElBMVEUBAACAgIBQUFE5OTwSEhMAAAARtZGpAAAAAXRSTlMAQObYZgAAAFhJREFUeNrt1jENACAUA1EsYAELWMBC/VthbFg+CyFt0pufgGvpZ7ikhEl7EbkS7peA4GAcvcbBzAkzJ8ycMHPCzBGz4Fd4jIqupYlnkSYGKgzoYZ/n/1jamMik0H98fMEAAAAASUVORK5CYII=",
+		dl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFgAAABYBAMAAACDuy0HAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAPUExURQAAAICAgFBQUTk5PAAAAClCL8sAAAABdFJOUwBA5thmAAAAV0lEQVR42u3XQQ3AQAhFwVrAAhZqYfxrqgOa9LCFhHeeM+Ff28mo64chiqAfjpcWL46AiZiJmImYiZiJmMWf8V7+H3FmRTN74ruoJ6bCtMHzfv4dZyd7ABvJbIASmpr5AAAAAElFTkSuQmCC",
+		dr: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFgAAABYBAMAAACDuy0HAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAPUExURQAAAICAgFBQUTk5PAAAAClCL8sAAAABdFJOUwBA5thmAAAAWElEQVR42u3XsQ3AMAhFwazgFVghK9z+M6VMR5rIBolXX43417Qz8uphWElQD6+PBg9+g16YbphumG6YbpjBv+A55kdxREYjauI7qSYmw5TB/X7+GWc7ewDoumyAfxgjFAAAAABJRU5ErkJggg==",
+		sneak: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFgAAABYBAMAAACDuy0HAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAVUExURQAAAAAAAICAgGhoaFBQUTk5PBISEw1hzs4AAAACdFJOU/8A5bcwSgAAAG5JREFUeNrt1zENwDAMRNFPwRRCIRRCoRTCH0IXD1WG9oYqukj+8xst2SYCsQhMMEAXAvDBXcwPt5c8cfuo8P+YrHDhJ2bJHGcLdcTnz0aW1Bn7z3MtoL347BtJyA2PodA5vfAl5IVBweCDD/xhb4dSBH9CqhyYAAAAAElFTkSuQmCC",
+		sprint: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFgAAABYBAMAAACDuy0HAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAVUExURQAAAAAAAICAgGhoaFBQUTk5PBISEw1hzs4AAAACdFJOU/8A5bcwSgAAAHNJREFUeNrt17sNwCAQBNFp4VqgBVqgBbdA/yVYckKEfbIsa1e6iQheyOcggmQRiGCAnghAB/dkerjdpInbQ4W/xFytlQ+GtdLGO66M97zwa+y3N/zOoN9dV6/V39h1RrKdRcfI0Dm18JFIC0MGgw42/MOeT/vvMJZWdJoAAAAASUVORK5CYII=",
+		jump: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFgAAABYBAMAAACDuy0HAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAVUExURQAAAAAAAICAgGhoaFBQUTk5PBISEw1hzs4AAAACdFJOU/8A5bcwSgAAAG9JREFUeNrt17EJwDAMRNG/glbwCl7BK2QF7z9CmhQhhOTAzR3416+yQUhUIVaFCQboQgA+uIv54faRJ24/+WOALMxVDuZWBuaRD9Y/ZeON20sbL+DMuZH8ztk7kpAbHkOhc3rhQ8gLg4LBBwfesCeSngR/D0voFwAAAABJRU5ErkJggg==",
+		attack: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFgAAABYBAMAAACDuy0HAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAVUExURQAAAAAAAICAgGhoaFBQUTk5PBISEw1hzs4AAAACdFJOU/8A5bcwSgAAAHtJREFUeNrV1zENwDAMRNGjUAqhEAqhUArhD6F1peoGV6rH7z+/6bbTcajYLSE4moUUYfAsxsPjMz3x8B+VxqBj0z44UzrOlIpfkCkdR4mCsblpH2zKx5EpE/ff2ShxNDbg48jYmeJwIRpeq0L3ZuGzEAlHFSxxcMMPewELHd4wj3IDAAAAAABJRU5ErkJggg==",
+		use: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFgAAABYBAMAAACDuy0HAAAAFVBMVEUAAAABAQGAgIBoaGhQUFE5OTwSEhPL/SL9AAAAAnRSTlP/AOW3MEoAAAB8SURBVHja7dcxDcAwDETRTyEUQiEUQqEUwh9Chyg9NV08dDhL+ZLt5REwpRCsFEwwQAsE4INbMD9cnwDqKz+8U2118MHZMIDwzBkLrbsGvPFkwhpHLLZ38L9YPBEWT4l36ojF4dukZjiQG+49QsfwwlcgLwwRDD444Q97A9fh+dCRhxqyAAAAAElFTkSuQmCC",
+		pick: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFgAAABYBAMAAACDuy0HAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAVUExURQAAAAAAAICAgGhoaFBQUTk5PBISEw1hzs4AAAACdFJOU/8A5bcwSgAAAHZJREFUeNrt17EJwDAMRNG/glfQClrBK2QF7z9CQLhIMAQ1hhPxL8XrVB2tkaw1RDCAJwLQwZ5MD1sEa2aa2GZgs/elAgbQx0RVMY8O3oHXpxy8FUdV8Fo1bNHBf8bBP3KXw4nUcO8ZOoYWvhJpYchg0MEFN+wNHfi9QNHqAiAAAAAASUVORK5CYII=",
+		perspective: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFoAAABaBAMAAADKhlwxAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAASUExURQAAAAAAAICAgFBQUTk5PBISE2WPl/cAAAAGdFJOU8wAzMzMzFk/8R0AAACASURBVHja7dexDYAgEIXhExfwNjC3Ais4gA37r2I0lzwxIdC+k78S+RpoAFHdZKxFVVj1k/UTRKmTjbVPzaWlLp6WVnH0/v7yIUoh9GfpCLMhdHLb2A5+jbF5sHYHwq1hDFX/GHX4k2TeCiLrNWfrV8rJro9+zNob0III9S9e0RdGLXnMHPnvSwAAAABJRU5ErkJggg==",
+		chat: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGwAAABsBAMAAAB9SEr+AAAAAXNSR0IArs4c6QAAABJQTFRFAAAAAQEBgICAUFBROTk8ERETtYaZdgAAAAJ0Uk5T/wDltzBKAAAAgklEQVR42u3YwQnAIAxG4X+FrJAVXKEruP8qhZ4UQhqL9vTeSYXvIoiozEyLmZlgYwPxcnqChcwXg70ypcGKTE/5psOKzNNgS0xSOIDBjjGO6UbG1XGQTXNpHI+LsAoL8BzsG3N32LzK++0/1lqrm947LGFXOVjCJNWZJFjE+LLdxW788C+H7HjtigAAAABJRU5ErkJggg==",
+		blank: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGMAAABjBAMAAAB9FaOmAAAAMFBMVEWAgIBoaGgAAAA5OTwBAABQUFESEhMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACxTHu3AAAAEHRSTlP/////AP//AAAAAAAAAAAA9hHPzwAAAKFJREFUeNrtmLENhDAMRV9QBris4FlYgW0pbhJWCAMgQgUSBUeS4mSCXftF+f6x5Nj1TBSEsHQUx38QJ0CaM7MDsKrVUoF4iPnZkaBby3HP355/1PtSL//+Lae4F6Al+YYYYoghhpQiknewVUw/cj2Wr1YxQ54xwbrQwADvT3/GN1rZs3wzswdG7VZ28taudHLquNsVgeYNiRcmUmxic1WBbJ19GZWI6aitAAAAAElFTkSuQmCC",
+		joyBase: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYAAADDPmHLAAABo0lEQVR42u3ZQY6CMBSA4TLxHj0K3ZvoWTVxD0fpSep2xkFlgQjt9+2UxSTPPw/KdOG/EqhZ9/vDj3m07fDswuV6G4ynHufTMU19bwPYAO75jSk2AH+eCMvMe/5oXLvSz3kmsAEaJwAB4D2Ae36NxjnPBDaADbCYwThXlTwDIAAEgAAQAKudAjztb8OwxOnABnALQAAIAAHgFLC+GGPTP0DO2QZAAAgAASAABIAAqOY9wLtz/rfPwWHj70E+PR8bwC0AASAABIAAEAACQAAIAAEgAASAABAAAkAACAABIAAEgAAQAAJAAAgAASAABIAAEAACQAAIAAEgAASAABAAAkAACAABIAAEgAAQAAJAAAgAASAABIAAEAACQAAIAAEgAASAABAAizh8+g/knF9ejzE2/QO8m48NgAAQAAJAAAgAAbCn9wBbPwfbAAgAASAABIBTwAzpyfeDca4q2QAIAAEgAATA1/8XkIzTBqCiDdA/fB6Na1d6GwABIABe6EIIZerC5XobjKce59Mx2QBMngK6h++KsVS/9W0AJmqwAWwAGnMH3pgtmhkd22sAAAAASUVORK5CYII=",
+		joyKnob: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABABAMAAABYR2ztAAAAMFBMVEWAgIBoaGgAAAA5OTzQ0dRQUFESEhMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwTt+zAAAAEHRSTlP/////QP//AAAAAAAAAAAAxnJ4PwAAAGRJREFUeNrtlbENwDAIBB/LC3gFZvEKWd8rsEKK1H6QULqn5XR6KMD2ASsfSMocQdoLqWFQASI3zI+7JUAlw12AqBoECBAgQMDfwELn2k8wRS3DZu2nlMF7ezCnM1T+pp/off8XqCwLyZH/JMQAAAAASUVORK5CYII="
+	};
+
+	function sprite(name, cls) {
+		var img = T.el("img", {
+			class: cls ? "tc-sprite " + cls : "tc-sprite",
+			src: SPRITES[name],
+			alt: "",
+			"aria-hidden": "true",
+			draggable: "false"
+		});
+		return img;
+	}
+
+	function framedIconBtn(cls, label, glyph, alternate) {
+		var b = T.el("button", { class: "tc-t tc-framed " + cls, "aria-label": label, type: "button" });
+		b.tabIndex = -1;
+		b.appendChild(sprite("blank"));
+		b.appendChild(glyph);
+		if (alternate) { b.appendChild(alternate); }
+		return b;
+	}
 
 	function loadSettings() {
 		var out = {
@@ -364,59 +406,6 @@
 	}
 
 	// Original pixel-style SVG glyphs (no Mojang/wiki images copied)
-	function arrowGlyph(deg, isDiag) {
-		var g = isDiag
-			? pixelIcon(["M3 3h8v2H6.4l5.1 5.1-1.4 1.4L5 6.4V11H3z"])
-			: pixelIcon(["M8 3L14 10H10.5V13H5.5V10H2z"]);
-		if (deg && g.style) { g.style.transform = "rotate(" + deg + "deg)"; }
-		return g;
-	}
-	function sneakGlyph() {
-		return pixelIcon([
-			{ x: 6, y: 2, width: 4, height: 3 },
-			{ x: 5, y: 6, width: 6, height: 4 },
-			{ x: 4, y: 10, width: 3, height: 3 },
-			{ x: 9, y: 10, width: 3, height: 3 }
-		]);
-	}
-	function sprintGlyph() {
-		return pixelIcon([
-			"M2 4l4 4-4 4h2.5l4-4-4-4z",
-			"M8 4l4 4-4 4h2.5l4-4-4-4z"
-		]);
-	}
-	function jumpGlyph() {
-		return pixelIcon(["M8 2L14 8.5H10.2V14H5.8V8.5H2z"]);
-	}
-	function attackGlyph() {
-		return pixelIcon([
-			"M12 2h2v2l-5.5 5.5-2-2L12 2z",
-			"M4.5 9.5l2 2-1 1-1.5 1.5-2-2 1.5-1.5 1-1z",
-			"M5.5 7.5l3 3-1 1-3-3 1-1z"
-		]);
-	}
-	function useGlyph() {
-		return pixelIcon([
-			{ x: 3, y: 3, width: 10, height: 2 },
-			{ x: 3, y: 11, width: 10, height: 2 },
-			{ x: 3, y: 5, width: 2, height: 6 },
-			{ x: 11, y: 5, width: 2, height: 6 },
-			{ x: 7, y: 5.5, width: 2, height: 5 },
-			{ x: 5.5, y: 7, width: 5, height: 2 }
-		]);
-	}
-	function pickGlyph() {
-		return pixelIcon([
-			"M11.5 2l2.5 2.5-2 2 1 1-1.5 1.5-4.5-4.5L8.5 3l1 1 2-2z",
-			"M6.5 6.5l3 3-5 5H2v-2.5l4.5-5.5z"
-		]);
-	}
-	function viewGlyph() {
-		return pixelIcon([
-			"M2 8s2.5-4 6-4 6 4 6 4-2.5 4-6 4-6-4-6-4z",
-			{ x: 6, y: 6, width: 4, height: 4 }
-		]);
-	}
 	function dropGlyph() {
 		return pixelIcon([
 			"M7 2h2v6h2.5L8 12 4.5 8H7V2z",
@@ -449,10 +438,11 @@
 			["dn", "Back", ["back"], 180, false],
 			["dr", "Back right", ["back", "right"], 180, true]
 		];
+		var cellSprite = { ul: "ul", up: "up", ur: "ur", lt: "left", mid: "sneak", rt: "right", dl: "dl", dn: "down", dr: "dr" };
 		var nodes = cells.map(function (c) {
 			var b = c[0] === "mid"
-				? btn("tc-sneak", "Sneak", sneakGlyph())
-				: btn("tc-dir tc-" + c[0] + (c[4] ? " tc-diag" : ""), c[1], arrowGlyph(c[3], c[4]));
+				? btn("tc-sneak", "Sneak", sprite("sneak"))
+				: btn("tc-dir tc-" + c[0] + (c[4] ? " tc-diag" : ""), c[1], sprite(cellSprite[c[0]]));
 			if (c[0] === "mid") { sneakBtns.push(b); }
 			if (c[0] === "ul" || c[0] === "ur") { b.hidden = true; upperDiagonals.push(b); }
 			if (c[0] === "dl" || c[0] === "dr") { b.hidden = true; lowerDiagonals.push(b); }
@@ -518,7 +508,8 @@
 	function buildJoystick() {
 		joy = T.el("div", { class: "tc-joy", "aria-label": "Movement joystick" });
 		var ring = T.el("div", { class: "tc-joy-ring" });
-		joyKnob = T.el("div", { class: "tc-joy-knob" });
+		ring.appendChild(sprite("joyBase", "tc-joy-base"));
+		joyKnob = sprite("joyKnob", "tc-joy-knob");
 		ring.appendChild(joyKnob);
 		joy.appendChild(ring);
 
@@ -607,20 +598,20 @@
 		root.appendChild(buildDpad());
 		root.appendChild(buildJoystick());
 
-		sprintBtn = btn("tc-sprint", "Sprint", sprintGlyph());
+		sprintBtn = btn("tc-sprint", "Sprint", sprite("sprint"));
 		sprintBtn.setAttribute("aria-pressed", "false");
 		tappable(sprintBtn, toggleSprint);
 		root.appendChild(sprintBtn);
 
 		// Right-side Bedrock action cluster
 		var actions = T.el("div", { class: "tc-actions", "aria-label": "Action buttons" });
-		var jump = btn("tc-jump", "Jump", jumpGlyph());
+		var jump = btn("tc-jump", "Jump", sprite("jump"));
 		holdable(jump, function () { key("jump", true); }, function () { key("jump", false); });
-		var attack = btn("tc-attack", "Attack or break", attackGlyph());
+		var attack = btn("tc-attack", "Attack or break", sprite("attack"));
 		holdable(attack, function () { mouse(0, true); }, function () { mouse(0, false); });
-		var use = btn("tc-use", "Use or place", useGlyph());
+		var use = btn("tc-use", "Use or place", sprite("use"));
 		holdable(use, function () { mouse(2, true); }, function () { mouse(2, false); });
-		var sideSneak = btn("tc-side-sneak", "Sneak", sneakGlyph());
+		var sideSneak = btn("tc-side-sneak", "Sneak", sprite("sneak"));
 		sideSneak.setAttribute("aria-pressed", "false");
 		tappable(sideSneak, toggleSneak);
 		sneakBtns.push(sideSneak);
@@ -632,11 +623,11 @@
 
 		// Extra PC key strip (hidden unless enabled in Touch Controls settings)
 		var extras = T.el("div", { class: "tc-extras", "aria-label": "Extra keys" });
-		var pick = btn("tc-small-btn tc-pick", "Pick block", pickGlyph());
+		var pick = btn("tc-small-btn tc-pick", "Pick block", sprite("pick"));
 		tappable(pick, function () { tapMouse(1); });
-		var drop = btn("tc-small-btn tc-drop", "Drop item", dropGlyph());
+		var drop = framedIconBtn("tc-small-btn tc-drop", "Drop item", dropGlyph());
 		tappable(drop, function () { tapKey("drop"); });
-		var swap = btn("tc-small-btn tc-swap", "Swap hand", swapGlyph());
+		var swap = framedIconBtn("tc-small-btn tc-swap", "Swap hand", swapGlyph());
 		tappable(swap, function () { tapKey("swap"); });
 		extras.appendChild(pick);
 		extras.appendChild(drop);
@@ -645,7 +636,7 @@
 
 		// Top bar: Pause/Back, Chat, Perspective (F5), Settings
 		var top = T.el("div", { class: "tc-top" });
-		var pause = btn("tc-small-btn tc-esc", "Pause or back",
+		var pause = framedIconBtn("tc-small-btn tc-esc", "Pause or back",
 			icon([svgNode("rect", { x: 4, y: 3, width: 3, height: 10 }),
 				svgNode("rect", { x: 9, y: 3, width: 3, height: 10 })], "tc-when-playing"),
 			icon("M7 3 2 8l5 5V10h7V6H7z", "tc-when-menu"));
@@ -653,11 +644,11 @@
 			if (menuVisible) { setSettingsOpen(false); return; }
 			tapKey("pause");
 		});
-		var chat = btn("tc-small-btn", "Chat", icon("M2 3h12v8H7l-3 3v-3H2z"));
+		var chat = btn("tc-small-btn tc-chat", "Chat", sprite("chat"));
 		tappable(chat, openChat);
-		var view = btn("tc-small-btn", "Perspective", viewGlyph());
+		var view = btn("tc-small-btn tc-view", "Perspective", sprite("perspective"));
 		tappable(view, function () { tapKey("perspective"); });
-		settingsBtn = btn("tc-small-btn tc-gear", "Touch settings", gearGlyph());
+		settingsBtn = framedIconBtn("tc-small-btn tc-gear", "Touch settings", gearGlyph());
 		settingsBtn.setAttribute("aria-expanded", "false");
 		tappable(settingsBtn, function () { setSettingsOpen(!menuVisible); });
 		top.appendChild(pause);
@@ -669,8 +660,8 @@
 		settingsPanel = buildSettingsPanel();
 		root.appendChild(settingsPanel);
 
-		var inv = btn("tc-inv", "Inventory", icon([3, 8, 13].map(function (x) {
-			return svgNode("circle", { cx: x, cy: 8, r: 1.6 });
+		var inv = framedIconBtn("tc-inv", "Inventory", icon([2, 6.75, 11.5].map(function (x) {
+			return svgNode("rect", { x: x, y: 6.75, width: 2.5, height: 2.5 });
 		})));
 		tappable(inv, function () { setSettingsOpen(false); tapKey("inventory"); });
 		root.appendChild(inv);
@@ -706,7 +697,7 @@
 		document.addEventListener("webkitfullscreenchange", T.layoutHotbar);
 		T.layoutHotbar();
 
-		var kb = btn("tc-small-btn tc-kb", "Keyboard", icon("M1 4h14v8H1zM3 6v1h1V6zm2 0v1h1V6zm2 0v1h1V6zm2 0v1h1V6zm2 0v1h1V6zM4 9v1h8V9z"));
+		var kb = framedIconBtn("tc-small-btn tc-kb", "Keyboard", icon("M1 4h14v8H1zM3 6v1h1V6zm2 0v1h1V6zm2 0v1h1V6zm2 0v1h1V6zm2 0v1h1V6zM4 9v1h8V9z"));
 		tappable(kb, function () { T.openKeyboard(false); });
 		root.appendChild(kb);
 

@@ -949,8 +949,11 @@ function touchControls(options = {}) {
 test("touch builds namespaced icons and hands off status tracking to the engine observer", () => {
 	const controls = touchControls();
 	const { ctx, icons, listeners } = controls;
-	assert.equal(icons.length, 24);
+	assert.equal(icons.length, 7);
 	assert.ok(icons.every(icon => icon.firstChild && icon["aria-hidden"] === "true"));
+	const sprites = controls.allNodes.filter(n => n.tag === "img");
+	assert.equal(sprites.length, 25);
+	assert.ok(sprites.every(img => /^data:image\/png;base64,/.test(img.getAttribute("src") || "") && img["aria-hidden"] === "true"));
 	const forward = { style: { display: "none" } };
 	let onChange;
 	ctx.document.querySelector = () => forward;
