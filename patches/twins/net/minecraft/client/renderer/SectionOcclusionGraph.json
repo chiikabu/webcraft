@@ -673,12 +673,12 @@
   {
     "start": 9406,
     "delete": 10,
-    "insert": "offsetFrustum;\n            try"
+    "insert": "offsetFrustum;\n            long budgetMicros = WebOcclusionProbe.budgetMicros;\n            long deadline = budgetMicros > 0L && !this.graphIsBlank ? System.nanoTime() + budgetMicros * 1000L : Long.MAX_VALUE;\n            try"
   },
   {
     "start": 9418,
     "delete": 155,
-    "insert": "\n               "
+    "insert": "\n               if (!"
   },
   {
     "start": 9641,
@@ -688,12 +688,25 @@
   {
     "start": 9694,
     "delete": 0,
-    "insert": ", Long.MAX_VALUE"
+    "insert": [
+      ", deadline)) {\n            ",
+      {
+        "copy": 12735,
+        "length": 42
+      },
+      "            state.sectionsToPropagateFrom.add(queue.poll()"
+    ]
   },
   {
     "start": 9696,
     "delete": 0,
-    "insert": "\n            } finally {\n               this.web263ActiveOffsetFrustum = null;\n            }\n         }"
+    "insert": [
+      {
+        "copy": 17806,
+        "length": 51
+      },
+      " finally {\n               this.web263ActiveOffsetFrustum = null;\n               queue.clear();\n            }\n         }"
+    ]
   },
   {
     "start": 9756,

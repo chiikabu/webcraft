@@ -760,5 +760,122 @@ class TestTickCatchupBudget {
         self.assertLess(skip_pos, light_pos, "copyBudgetSpent must short-circuit BEFORE neighbor light/chunk lookups")
 
 
+class NetherHitch261Tests(unittest.TestCase):
+    def test_section_occlusion_graph_partial_update_is_budgeted_and_requeues_remaining(self):
+        sog_patch = patch_inserted_text("patches/twins/net/minecraft/client/renderer/SectionOcclusionGraph.json")
+        self.assertIn("long budgetMicros = WebOcclusionProbe.budgetMicros;", sog_patch)
+        self.assertIn("budgetMicros > 0L && !this.graphIsBlank ? System.nanoTime() + budgetMicros * 1000L : Long.MAX_VALUE", sog_patch)
+        self.assertIn("state.sectionsToPropagateFrom.add(queue.poll()", sog_patch)
+        self.assertIn("queue.clear();", sog_patch)
+
+        sog_src_path = ROOT / "target_teavm_263/src/main/java/net/minecraft/client/renderer/SectionOcclusionGraph.java"
+        if sog_src_path.is_file():
+            src = sog_src_path.read_text(encoding="utf-8")
+            m = re.search(r"private void runPartialUpdate\(.*?\n   \}", src, re.S)
+            self.assertIsNotNone(m)
+            body = m.group(0)
+            self.assertIn("this.runUpdates(state.storage, camera.pos, queue, camera.smartCull, this.web263PartialOnAdded, this.emptySections, this.loadedChunks, deadline)", body)
+            self.assertIn("state.sectionsToPropagateFrom.add(queue.poll());", body)
+
+    def test_webgpu_pace_gpu_frame_timeout_and_low_ram_device_memory_js(self):
+        web_main = (ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web/WebMain.java").read_text(encoding="utf-8")
+        m_pace = re.search(r'@JSBody\(params = \{"cb"\}, script = """(.*?)"""\)\s*private static native void paceGpuFrame', web_main, re.S)
+        self.assertIsNotNone(m_pace)
+        pace_js = m_pace.group(1)
+        self.assertIn("gpu.paceTimer", pace_js)
+        self.assertIn("window.clearTimeout(gpu.paceTimer)", pace_js)
+        self.assertIn(", 250);", pace_js)
+
+        m_ram = re.search(r'@JSBody\(script = "([^\n]+)"\)\s*private static native boolean lowRamOrWeakGpu', web_main)
+        self.assertIsNotNone(m_ram)
+        ram_js = json.loads('"' + m_ram.group(1) + '"')
+
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node required for JS behavioral checks")
+
+        script = f"""
+const assert = require('assert');
+const paceFn = new Function('window', 'cb', {json.dumps(pace_js)});
+const ramFn = new Function('window', 'navigator', {json.dumps(ram_js)});
+
+// 1. paceGpuFrame: normal, fast-resolve, and 250ms stall-timeout with no double callback.
+let nextTimerId = 1;
+const timers = new Map();
+const resolves = [];
+const win = {{
+  __mcgpu: {{
+    errors: 0,
+    dev: {{ queue: {{ onSubmittedWorkDone: () => ({{ then: (ok, err) => {{ resolves.push(ok); }} }}) }} }}
+  }},
+  setTimeout: (fn, ms) => {{ const id = nextTimerId++; timers.set(id, {{ fn, ms }}); return id; }},
+  clearTimeout: (id) => {{ timers.delete(id); }}
+}};
+let cbCalls = 0;
+const cb = () => {{ cbCalls++; }};
+paceFn(win, cb); // inFlight 1 -> immediate
+paceFn(win, cb); // inFlight 2 -> immediate
+assert.strictEqual(cbCalls, 2);
+assert.strictEqual(timers.size, 0);
+
+// 3rd frame blocks and arms 250ms timer; fast resolve cancels timer and calls cb once.
+paceFn(win, cb); // inFlight 3 -> waits
+assert.strictEqual(cbCalls, 2);
+assert.strictEqual(timers.size, 1);
+assert.strictEqual([...timers.values()][0].ms, 250);
+resolves.shift()(); // inFlight 2 -> resumes
+assert.strictEqual(cbCalls, 3);
+assert.strictEqual(timers.size, 0);
+
+// Another 3rd frame stalls -> 250ms timer fires, resumes once, decrements inFlight, late resolve does not double-fire.
+paceFn(win, cb); // inFlight 3 -> waits
+assert.strictEqual(cbCalls, 3);
+assert.strictEqual(timers.size, 1);
+const [[tid, entry]] = [...timers.entries()];
+timers.delete(tid);
+entry.fn();
+assert.strictEqual(cbCalls, 4);
+assert.strictEqual(win.__mcgpu.inFlightCount, 2);
+while (resolves.length) resolves.shift()();
+assert.strictEqual(cbCalls, 4);
+assert.strictEqual(win.__mcgpu.inFlightCount, 0);
+
+// 2. lowRamOrWeakGpu: 8 GB CrOS with normal GPU is not locked to constrainedMemory, while weak GPU, 2-4 GB, and unknown CrOS stay constrained.
+const weakWin = {{ __minecraftWebWeakGpu: () => true }};
+const strongWin = {{ __minecraftWebWeakGpu: () => false }};
+assert.strictEqual(ramFn(strongWin, {{ deviceMemory: 8, hardwareConcurrency: 4, userAgent: 'Mozilla/5.0 (X11; CrOS x86_64)' }}), false);
+assert.strictEqual(ramFn(weakWin, {{ deviceMemory: 8, hardwareConcurrency: 4, userAgent: 'Mozilla/5.0 (X11; CrOS x86_64)' }}), true);
+assert.strictEqual(ramFn(strongWin, {{ deviceMemory: 4, hardwareConcurrency: 8, userAgent: 'Mozilla/5.0 (X11; CrOS x86_64)' }}), true);
+assert.strictEqual(ramFn({{}}, {{ deviceMemory: 2, hardwareConcurrency: 8, userAgent: 'Mozilla/5.0 (Linux; Android 14)' }}), true);
+assert.strictEqual(ramFn(strongWin, {{ hardwareConcurrency: 8, userAgent: 'Mozilla/5.0 (X11; CrOS x86_64)' }}), true);
+assert.strictEqual(ramFn(strongWin, {{ hardwareConcurrency: 8, userAgent: 'Mozilla/5.0 (Windows NT 10.0)' }}), false);
+"""
+        subprocess.run([node, "-e", script], check=True)
+
+    def test_level_renderer_offloads_vanilla_edits_and_preserves_indirect_single_exit(self):
+        lvl_patch = patch_inserted_text("patches/twins/net/minecraft/client/renderer/LevelRenderer.json")
+        self.assertIn("boolean offloadPlayerEdit = rebuildSync && net.minecraft.client.web.WebMeshWorker.isActive();", lvl_patch)
+        self.assertNotIn('"engine".equals(net.minecraft.client.web.mods.WebMods.engineMode())', lvl_patch)
+
+        lvl_src_path = ROOT / "target_teavm_263/src/main/java/net/minecraft/client/renderer/LevelRenderer.java"
+        if lvl_src_path.is_file():
+            src = lvl_src_path.read_text(encoding="utf-8")
+            m = re.search(r"public ChunkSectionsToRender prepareChunkRendersIndirect\(.*?\n   \}", src, re.S)
+            self.assertIsNotNone(m)
+            returns = re.findall(r"\breturn\b", m.group(0))
+            self.assertEqual(len(returns), 1, f"prepareChunkRendersIndirect must keep single exit for Litematica @At(TAIL), found {len(returns)}")
+
+    def test_section_render_dispatcher_uploads_all_layers_without_early_resize_break(self):
+        srd_patch = patch_inserted_text("patches/port263/net/minecraft/client/renderer/chunk/SectionRenderDispatcher.json")
+        self.assertNotIn("brokeEarly", srd_patch)
+
+        srd_src_path = ROOT / "port263/java/net/minecraft/client/renderer/chunk/SectionRenderDispatcher.java"
+        if srd_src_path.is_file():
+            src = srd_src_path.read_text(encoding="utf-8")
+            m = re.search(r"public void uploadTerrainBuffersToGpu\(\) \{.*?\n   \}", src, re.S)
+            self.assertIsNotNone(m)
+            self.assertNotIn("break;", m.group(0), "uploadTerrainBuffersToGpu must not break early on resize and strand StagingBuffer usedBufferCount > 0")
+
+
 if __name__ == "__main__":
     unittest.main()

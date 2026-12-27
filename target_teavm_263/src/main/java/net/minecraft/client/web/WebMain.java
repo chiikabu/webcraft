@@ -571,12 +571,22 @@ public class WebMain {
 		if (!gpu.paceDone) {
 			gpu.inFlightCount = 0;
 			gpu.inFlightWaiter = null;
-			gpu.paceDone = function () {
-				if (gpu.inFlightCount > 0) { gpu.inFlightCount--; }
+			gpu.paceTimer = 0;
+			gpu.paceResume = function () {
+				if (gpu.paceTimer) {
+					window.clearTimeout(gpu.paceTimer);
+					gpu.paceTimer = 0;
+				}
 				var w = gpu.inFlightWaiter;
-				if (w && gpu.inFlightCount < 3) {
+				if (w) {
 					gpu.inFlightWaiter = null;
 					w();
+				}
+			};
+			gpu.paceDone = function () {
+				if (gpu.inFlightCount > 0) { gpu.inFlightCount--; }
+				if (gpu.inFlightWaiter && gpu.inFlightCount < 3) {
+					gpu.paceResume();
 				}
 			};
 			gpu.paceErr = function (error) {
@@ -586,9 +596,22 @@ public class WebMain {
 				gpu.paceDone();
 			};
 		}
+		if (gpu.paceTimer) {
+			window.clearTimeout(gpu.paceTimer);
+			gpu.paceTimer = 0;
+		}
 		gpu.inFlightCount++;
 		gpu.dev.queue.onSubmittedWorkDone().then(gpu.paceDone, gpu.paceErr);
-		if (gpu.inFlightCount < 3) { cb(); } else { gpu.inFlightWaiter = cb; }
+		if (gpu.inFlightCount < 3) {
+			cb();
+		} else {
+			gpu.inFlightWaiter = cb;
+			gpu.paceTimer = window.setTimeout(function () {
+				gpu.paceTimer = 0;
+				if (gpu.inFlightCount > 0) { gpu.inFlightCount--; }
+				gpu.paceResume();
+			}, 250);
+		}
 		""")
 	private static native void paceGpuFrame(FrameCallback cb);
 
@@ -1109,7 +1132,7 @@ public class WebMain {
 	@JSBody(script = "try { return (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4 || /\\bCrOS\\b/.test(navigator.userAgent || '') || !!(typeof window.__minecraftWebWeakGpu === 'function' && window.__minecraftWebWeakGpu()) || !!(typeof window.__twitcraftWeakGpu === 'function' && window.__twitcraftWeakGpu()); } catch (e) { return false; }")
 	private static native boolean lowEndDevice();
 
-	@JSBody(script = "try { return ((navigator.deviceMemory || 8) <= 4) || ((navigator.hardwareConcurrency || 8) <= 4) || /\\bCrOS\\b/.test(navigator.userAgent || '') || !!(typeof window.__minecraftWebWeakGpu === 'function' && window.__minecraftWebWeakGpu()) || !!(typeof window.__twitcraftWeakGpu === 'function' && window.__twitcraftWeakGpu()); } catch (e) { return false; }")
+	@JSBody(script = "try { var mem = navigator.deviceMemory; var weakGpu = !!(typeof window.__minecraftWebWeakGpu === 'function' && window.__minecraftWebWeakGpu()) || !!(typeof window.__twitcraftWeakGpu === 'function' && window.__twitcraftWeakGpu()); if (mem > 0) { if (mem <= 4) { return true; } if (mem >= 8) { return weakGpu; } } return ((navigator.hardwareConcurrency || 8) <= 4) || /\\bCrOS\\b/.test(navigator.userAgent || '') || weakGpu; } catch (e) { return false; }")
 	private static native boolean lowRamOrWeakGpu();
 
 	@JSBody(script = "try { return ((navigator.deviceMemory || 8) <= 4) || !!(typeof window.__minecraftWebWeakGpu === 'function' && window.__minecraftWebWeakGpu()) || !!(typeof window.__twitcraftWeakGpu === 'function' && window.__twitcraftWeakGpu()); } catch (e) { return false; }")

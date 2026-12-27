@@ -182,7 +182,7 @@
   {
     "start": 6590,
     "delete": 0,
-    "insert": "      boolean anyMutated = this.web263HasStagedUploads;\n      this.web263HasStagedUploads = false;\n      boolean brokeEarly = false;\n"
+    "insert": "      boolean anyMutated = this.web263HasStagedUploads;\n      this.web263HasStagedUploads = false;\n"
   },
   {
     "start": 6925,
@@ -195,27 +195,41 @@
     "insert": " || performedIndexResize"
   },
   {
-    "start": 7028,
-    "delete": 0,
+    "start": 7044,
+    "delete": 21,
     "insert": [
-      "\n               anyMutated = true;\n            }",
+      "anyMutated = true;\n            }",
       {
         "copy": 6987,
-        "length": 57
-      },
-      "brokeEarly = true;"
+        "length": 1
+      }
     ]
   },
   {
     "start": 7076,
     "delete": 0,
     "insert": [
-      "      }\n\n      if (brokeEarly) {\n         this.web263HasStagedUploads = true;\n      }\n      if (anyMutated) {\n         CompiledSectionMesh.web263BumpGlobalMeshSeq();\n      }\n   }\n\n   private void web263DeferIndices(\n      final CompiledSectionMesh key,\n      final com.mojang.renderpearl.api.pipeline.IndexType indexType,\n      final ByteBuffer indexBuffer,\n      final UploadCallback<CompiledSectionMesh> callback\n   ) {\n      ByteBuffer copy = org.lwjgl.system.MemoryUtil.memAlloc(indexBuffer.remaining()).order(java.nio.ByteOrder.LITTLE_ENDIAN);\n      org.lwjgl.system.MemoryUtil.memCopy(indexBuffer, copy);\n      SectionRenderDispatcher.Web263PendingIndices old = this.web263PendingIndices.put(key, new SectionRenderDispatcher.Web263PendingIndices(copy, indexType, callback));\n      if (old != null) {\n         org.lwjgl.system.MemoryUtil.memFree(old.relative());\n      }\n   }\n\n   private void web263DropPendingIndices(final CompiledSectionMesh key) {\n      SectionRenderDispatcher.Web263PendingIndices old = this.web263PendingIndices.remove(key);\n      if (old != null) {\n         org.lwjgl.system.MemoryUtil.memFree(old.relative());\n      }\n   }\n\n   private void web263RefreshLayerCache(final CompiledSectionMesh mesh",
+      "      }\n\n      if (anyMutated) {\n         CompiledSectionMesh.web263BumpGlobalMeshSeq();\n      }\n   }\n\n   private void web263DeferIndices(\n      final CompiledSectionMesh key,\n      final com.mojang.renderpearl.api.pipeline.IndexType indexType,\n      final ByteBuffer indexBuffer,\n      final",
+      {
+        "copy": 15654,
+        "length": 45
+      },
+      "\n   ) {\n      ByteBuffer copy = org.lwjgl.system.MemoryUtil.memAlloc(indexBuffer.remaining()).order(java.nio.ByteOrder.LITTLE_ENDIAN);\n      org.lwjgl.system.MemoryUtil.memCopy(indexBuffer, copy);\n      SectionRenderDispatcher.Web263PendingIndices old = this.web263PendingIndices.put(key, new SectionRenderDispatcher.Web263PendingIndices(copy, indexType, callback));\n      if (old != null) {\n         org.lwjgl.system.MemoryUtil.memFree(old.relative());\n      }\n   }\n\n   private void web263DropPendingIndices(final CompiledSectionMesh key",
+      {
+        "copy": 5491,
+        "length": 34
+      },
+      "Web263PendingIndices old = this.web263PendingIndices.remove(key);\n      if (old != null) {\n         org.lwjgl.system.MemoryUtil.memFree(old.relative());\n      }\n   }\n\n   private void web263RefreshLayerCache(final CompiledSectionMesh mesh",
       {
         "copy": 5460,
         "length": 34
       },
-      "\n      int li = layer.ordinal();\n      SectionDraw draw = mesh.getSectionDraw(layer);\n      if (draw == null) {\n         mesh.web263ClearLayer(li);\n         return;\n      }",
+      "\n      int li = layer.ordinal();\n      SectionDraw draw = m",
+      {
+        "copy": 13992,
+        "length": 33
+      },
+      "if (draw == null) {\n         mesh.web263ClearLayer(li);\n         return;\n      }",
       {
         "copy": 5494,
         "length": 168
@@ -225,12 +239,22 @@
         "copy": 5673,
         "length": 45
       },
-      "mesh.web263ClearLayer(li);\n         return;\n      }\n      GpuBuffer vertexBuffer = uberBuffers.vertexBuffer.getGpuBuffer(vertexSlice);\n      ",
+      "mesh.web263ClearLayer(li);\n         return;\n      }\n      GpuBuffer vertexBuffer = ",
+      {
+        "copy": 6245,
+        "length": 50
+      },
+      ";\n      ",
       {
         "copy": 5755,
         "length": 58
       },
-      "\n      GpuBuffer indexBuffer = null;\n      com.mojang.renderpearl.api.pipeline.IndexType indexType = null;\n      int firstIndex = 0;\n      boolean absoluteIndices = false;\n      if (draw.hasCustomIndexBuffer()) {",
+      "\n",
+      {
+        "copy": 5940,
+        "length": 42
+      },
+      "com.mojang.renderpearl.api.pipeline.IndexType indexType = null;\n      int firstIndex = 0;\n      boolean absoluteIndices = false;\n      if (draw.hasCustomIndexBuffer()) {",
       {
         "copy": 5813,
         "length": 72
@@ -240,7 +264,46 @@
         "copy": 6087,
         "length": 73
       },
-      "absoluteIndices = layer == ChunkSectionLayer.TRANSLUCENT && mesh.web263AbsoluteIndices;\n         indexType = absoluteIndices ? com.mojang.renderpearl.api.pipeline.IndexType.INT : draw.indexType();\n         firstIndex = (int)(indexSlice.getOffsetFromHeap() / indexType.bytes);\n      }\n      int vertexSize = this.web263LayerVertexSizes[li];\n      int baseVertex = absoluteIndices ? 0 : (int)(vertexBufferOffset / vertexSize);\n      if (Web263RenderFlags.SODIUM_CHUNKS && indexBuffer == null && Web263RenderFlags.canRebaseQuads(baseVertex)) {\n         firstIndex = Web263RenderFlags.quadFirstIndex(baseVertex);\n         baseVertex = 0;\n      }\n      int combinedHash = 173;\n      combinedHash = 31 * combinedHash + li;\n      combinedHash = 31 * combinedHash + vertexBuffer.hashCode();\n      if (indexBuffer != null) {\n         combinedHash = 31 * combinedHash + indexBuffer.hashCode();\n         combinedHash = 31 * combinedHash + indexType.hashCode();\n      }\n      mesh.web263SetLayerCache(li, vertexBuffer, baseVertex, indexBuffer, firstIndex, indexType, draw.indexCount(), combinedHash);\n   }\n\n   /** Converts the waiting translucent index buffers whose vertex data is uploaded, and stages them. */\n   private void web263StagePendingIndices(final SectionRenderDispatcher.SectionUberBuffers buffers) {\n      int vertexSize = this.web263LayerVertexSizes[ChunkSectionLayer.TRANSLUCENT.ordinal()];\n      java.util.Iterator<Entry<CompiledSectionMesh, SectionRenderDispatcher.Web263PendingIndices>> iterator = this.web263PendingIndices.entrySet().iterator();\n\n      while (iterator.hasNext()) {\n         Entry<CompiledSectionMesh, SectionRenderDispatcher.Web263PendingIndices> entry = iterator.next();\n         Allocation vertexSlice = buffers.vertexBuffer.getAllocation(entry.getKey());\n         if (vertexSlice == null) {\n            continue;\n         }\n\n         SectionRenderDispatcher.Web263PendingIndices pending = entry.getValue();\n         int base = (int)(vertexSlice.getOffsetFromHeap() / vertexSize);\n         ByteBuffer relative = pending.relative();\n         int count = relative.remaining() / pending.indexType().bytes;\n         int neededBytes = count * 4;\n         ByteBuffer absolute = this.web263AbsIndexScratch;\n         if (absolute == null || absolute.capacity() < neededBytes) {\n            if (absolute != null) {\n               org.lwjgl.system.MemoryUtil.memFree(absolute);\n            }\n            int cap = Math.max(16384, Integer.highestOneBit(Math.max(1, neededBytes - 1)) << 1);\n            absolute = org.lwjgl.system.MemoryUtil.memAlloc(cap).order(java.nio.ByteOrder.LITTLE_ENDIAN);\n            this.web263AbsIndexScratch = absolute;\n         }\n         absolute.clear().limit(neededBytes);\n         if (pending.indexType() == com.mojang.renderpearl.api.pipeline.IndexType.SHORT) {\n            for (int i = 0; i < count; i++) {\n               absolute.putInt(i * 4, (relative.getShort(i * 2) & 0xFFFF) + base);\n            }\n         } else {\n            for (int i = 0; i < count; i++) {\n               absolute.putInt(i * 4, relative.getInt(i * 4) + base);\n            }\n         }\n\n         UploadCallback<CompiledSectionMesh> callback = pending.callback();\n         boolean staged = buffers.indexBuffer.addAllocation(entry.getKey(), mesh -> {\n            mesh.web263AbsoluteIndices = true;\n            callback.bufferHasBeenUploaded(mesh);\n         }, absolute);\n         if (!staged) {\n            break;\n         }\n\n         this.web263HasStagedUploads = true;\n         org.lwjgl.system.MemoryUtil.memFree(relative);\n         iterator.remove();\n"
+      "absoluteIndices = layer == ChunkSectionLayer.TRANSLUCENT && mesh.web263AbsoluteIndices;\n         indexType = absoluteIndices ? com.mojang.renderpearl.api.pipeline.IndexType.INT : draw.indexType();\n         firstIndex = (int)(indexSlice.getOffsetFromHeap() / indexType.bytes);\n      }\n      int vertexSize = this.web263LayerVertexSizes[li];\n      int baseVertex = absoluteIndices ? 0 : (int)(vertexBufferOffset / vertexSize);\n      if (Web263RenderFlags.SODIUM_CHUNKS && indexBuffer == null && Web263RenderFlags.canRebaseQuads(baseVertex)) {\n         firstIndex = Web263RenderFlags.quadFirstIndex(baseVertex);\n         baseVertex = 0;\n      }\n      int combinedHash = 173;\n      combinedHash = 31 * combinedHash + li;\n      combinedHash = 31 * combinedHash + vertexBuffer.hashCode();\n",
+      {
+        "copy": 15884,
+        "length": 42
+      },
+      "combinedHash = 31 * combinedHash + indexBuffer.hashCode();\n         combinedHash = 31 * combinedHash + indexType.hashCode();\n      }\n      mesh.web263SetLayerCache(li, vertexBuffer, baseVertex, indexBuffer, firstIndex, indexType, draw.indexCount(), combinedHash);\n   }\n\n   /** Converts the waiting translucent index buffers whose vertex data is uploaded, and stages them. */\n   private void web263StagePendingIndices(final",
+      {
+        "copy": 5500,
+        "length": 44
+      },
+      "buffers) {\n      int vertexSize = this.web263LayerVertexSizes[ChunkSectionLayer.TRANSLUCENT.ordinal()];\n      java.util.Iterator<Entry<CompiledSectionMesh, SectionRenderDispatcher.Web263PendingIndices>> iterator = this.web263PendingIndices.entrySet().iterator();\n\n      while (iterator.hasNext()) {\n         Entry<CompiledSectionMesh, SectionRenderDispatcher.Web263PendingIndices> entry = iterator.next();\n         Allocation vertexSlice = b",
+      {
+        "copy": 5628,
+        "length": 34
+      },
+      "entry.getKey());\n   ",
+      {
+        "copy": 5676,
+        "length": 42
+      },
+      "   continue;\n         }\n",
+      {
+        "copy": 4158,
+        "length": 34
+      },
+      "Web263PendingIndices pending = entry.getValue();\n         int base = (int)(vertexSlice.getOffsetFromHeap() / vertexSize);\n         ByteBuffer relative = pending.relative();\n         int count = relative.remaining() / pending.indexType().bytes;\n         int neededBytes = count * 4;\n         ByteBuffer absolute = this.web263AbsIndexScratch;\n         if (absolute == null || absolute.capacity() < neededBytes) {\n            if (absolute != null) {\n               org.lwjgl.system.MemoryUtil.memFree(absolute);\n            }\n            int cap = Math.max(16384, Integer.highestOneBit(Math.max(1, neededBytes - 1)) << 1);\n            absolute = org.lwjgl.system.MemoryUtil.memAlloc(cap).order(java.nio.ByteOrder.LITTLE_ENDIAN);\n            this.web263AbsIndexScratch = absolute;\n         }\n         absolute.clear().limit(neededBytes);\n         if (pending.indexType() == com.mojang.renderpearl.api.pipeline.IndexType.SHORT) {\n            for (int i = 0; i < count; i++) {\n               absolute.putInt(i * 4, (relative.getShort(i * 2) & 0xFFFF) + base);\n            }\n         } else {\n            for (int i = 0; i < count; i++) {\n               absolute.putInt(i * 4, relative.getInt(i * 4) + base",
+      {
+        "copy": 14221,
+        "length": 38
+      },
+      {
+        "copy": 15655,
+        "length": 47
+      },
+      "pending.callback();\n         boolean staged = b",
+      {
+        "copy": 16159,
+        "length": 33
+      },
+      "entry.getKey(), mesh -> {\n            mesh.web263AbsoluteIndices = true;\n            callback.bufferHasBeenUploaded(mesh);\n         }, absolute);\n         if (!staged) {\n            break;\n         }\n\n         this.web263HasStagedUploads = true;\n         org.lwjgl.system.MemoryUtil.memFree(relative);\n         iterator.remove();\n"
     ]
   },
   {
