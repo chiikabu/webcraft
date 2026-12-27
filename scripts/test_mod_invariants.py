@@ -105,6 +105,8 @@ class ModInvariants(unittest.TestCase):
             "essential-mod": "essential", "essential-container": "essential", "essential-loader": "essential",
             "sable-rapier": "sable", "valkyrienskies": "valkyrien-skies",
             "e4mc-minecraft": "e4mc", "craft-presence": "craftpresence", "simplerpc": "simple-discord-rpc",
+            "macos-input-fixes-helper": "macos-input-fixes", "windowspriorityboost": "windows-priority-boost",
+            "cwb": "cubes-without-borders", "hotwire": "irenehotwire",
         }
         for alias, slug in aliases.items():
             self.assertEqual(self.slugs[alias], self.slugs[slug], alias)

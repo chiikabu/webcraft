@@ -670,10 +670,10 @@ try {
 		name: "Omitted Env Server Pack",
 		dependencies: { minecraft: "26.3", "fabric-loader": "0.16.10" },
 		files: [{
-			path: "mods/sodium-client.jar",
+			path: "mods/lithium-client.jar",
 			hashes: { sha1: sha1Hex(modABytes), sha512: sha512Hex(modABytes) },
 			env: { client: "required" }, // NO env.server key!
-			downloads: ["https://cdn.modrinth.com/data/AANobbMI/versions/v1/sodium-client.jar"],
+			downloads: ["https://cdn.modrinth.com/data/gvQqBUqZ/versions/v1/lithium-client.jar"],
 			fileSize: modABytes.length,
 		}],
 	};
@@ -803,17 +803,17 @@ try {
 		dependencies: { minecraft: "26.3", "fabric-loader": "0.16.10" },
 		files: [
 			{
-				path: "mods/Sodium.jar",
+				path: "mods/Lithium.jar",
 				hashes: { sha1: sha1Hex(Buffer.from("OLD_V1")), sha512: sha512Hex(Buffer.from("OLD_V1")) },
 				env: { client: "required", server: "unsupported" },
-				downloads: ["https://cdn.modrinth.com/data/AANobbMI/versions/v1/Sodium.jar"],
+				downloads: ["https://cdn.modrinth.com/data/gvQqBUqZ/versions/v1/Lithium.jar"],
 				fileSize: 6,
 			},
 			{
-				path: "mods/sodium.jar",
+				path: "mods/lithium.jar",
 				hashes: { sha1: sha1Hex(modABytes), sha512: sha512Hex(modABytes) },
 				env: { client: "required", server: "unsupported" },
-				downloads: ["https://cdn.modrinth.com/data/AANobbMI/versions/v2/sodium.jar"],
+				downloads: ["https://cdn.modrinth.com/data/gvQqBUqZ/versions/v2/lithium.jar"],
 				fileSize: modABytes.length,
 			},
 		],

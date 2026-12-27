@@ -1431,10 +1431,12 @@
 					if (!requestedProfile && window.__minecraftEngineParts && window.__minecraftEngineWanted) {
 						var engineNoMods = /[?&]nomods=1(?:[&]|$)/.test(location.search || "");
 						try {
+							if (!engineNoMods) { stage("Preparing mods...", null); }
 							if (await window.__minecraftEnsureJvmMods() && typeof window.EaglerJvmTranslator.engineBegin === "function") {
 								engineMods = await window.EaglerJvmTranslator.engineBegin({
 									parts: window.__minecraftEngineParts,
-									off: engineNoMods
+									off: engineNoMods,
+									onStage: function (msg) { if (!engineNoMods && msg) stage(msg, null); }
 								});
 							} else if (!engineNoMods) {
 								throw new Error("The Java mod runtime did not load");
