@@ -86732,7 +86732,7 @@ const jpRdrK="parseReader(Ljava/io/Reader;)Lcom/google/gson/JsonElement;";
 const jpInstStrK="parse(Ljava/lang/String;)Lcom/google/gson/JsonElement;";
 const jpInstRdrK="parse(Ljava/io/Reader;)Lcom/google/gson/JsonElement;";
 const jpStrDef=mDefs[jpStrK],jpRdrDef=mDefs[jpRdrK];
-let origStrFn=null;
+let origRdrFn=null;
 const readAllForGson=function(r,reader){
 if(reader==null)throw r.makeException(_NPE,"reader");
 try{return r._readAllJavaReader(reader);}catch(ioErr){
@@ -86748,8 +86748,11 @@ if(!s.trim())return r.getStatic("com/google/gson/JsonNull","INSTANCE","Lcom/goog
 try{
 return r.invokeStatic("net/minecraft/util/StrictJsonParser","parse","(Ljava/lang/String;)Lcom/google/gson/JsonElement;",[s]);
 }catch(_eStrict){
-if(!origStrFn&&jpStrDef)origStrFn=r.compileMethod(clsObj,jpStrDef);
-if(origStrFn)return origStrFn(r,[s]);
+// Fallback must invoke original parseReader(Reader) rather than parseString(String),
+// because Gson's parseString delegates to parseReader(new StringReader(s)) which is
+// also overridden below and would infinitely recurse into parseViaWasm.
+if(!origRdrFn&&jpRdrDef)origRdrFn=r.compileMethod(clsObj,jpRdrDef);
+if(origRdrFn)return origRdrFn(r,[r.newInstance("java/io/StringReader","(Ljava/lang/String;)V",[s])]);
 throw _eStrict;}};
 if(jpStrDef){clsObj.methods[jpStrK]=_mkCompiledFn(function(r,str){return parseViaWasm(r,str);});}
 if(jpRdrDef){clsObj.methods[jpRdrK]=_mkCompiledFn(function(r,reader){return parseViaWasm(r,readAllForGson(r,reader));});}
