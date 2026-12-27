@@ -1842,10 +1842,13 @@ BOOT_SHELL = r""""use strict";
 			var engineWanted = false;
 			if (engineMeta) {
 				window.__minecraftEngineParts = {};
-				try {
-					engineWanted = engineOff || window.localStorage.getItem("minecraft.webmods.hasJavaMods") === "1"
-						|| !!window.sessionStorage.getItem("minecraft.webmods.session");
-				} catch (e) {}
+				var hasJavaModsHint = false, hasSessionHint = false;
+				try { hasJavaModsHint = window.localStorage.getItem("minecraft.webmods.hasJavaMods") === "1"; } catch (eJ) {}
+				try { hasSessionHint = !!window.sessionStorage.getItem("minecraft.webmods.session"); } catch (eS) {}
+				if (!hasSessionHint) {
+					try { hasSessionHint = !!window.localStorage.getItem("minecraft.webmods.session.fb"); } catch (eF) {}
+				}
+				engineWanted = engineOff || hasJavaModsHint || hasSessionHint;
 			}
 			window.__minecraftEngineWanted = engineWanted;
 			// Defer plain compilation on modded starts. Keep the vanilla bytes in
@@ -4228,15 +4231,22 @@ window.__minecraftBootMain = async function (__ctx) {
 							prepRec = window.EaglerJvmTranslator.engineRecoverFromFailure(enginePrepErr, "Preparing mods");
 						}
 					} catch (_pr) {}
-					if (prepRec && prepRec.action === "reload") {
+					if (prepRec && prepRec.action === "reload" && prepRec.isolated === true && prepRec.filename) {
 						if (shell && typeof shell.bootRecovery === "function") {
 							shell.bootRecovery("mods", (prepRec.culprit ? prepRec.culprit : "A mod") + " failed to load \u2014 restarting without it...");
 						}
-						setTimeout(function () {
+						var prepPersist = (prepRec.persistPromise && typeof prepRec.persistPromise.then === "function")
+							? Promise.race([
+								prepRec.persistPromise.catch(function () { return false; }),
+								new Promise(function (resolve) { setTimeout(function () { resolve(false); }, 1500); })
+							])
+							: Promise.resolve(true);
+						var prepDelay = new Promise(function (resolve) { setTimeout(resolve, 450); });
+						Promise.all([prepPersist, prepDelay]).then(function () {
 							if (window.__webcraftOtaActive) { try { window.localStorage.removeItem("webcraft.ota.pendingBoot"); } catch (e) {} }
 							if (shell && typeof shell.allowUnload === "function") { shell.allowUnload(); }
 							location.reload();
-						}, 450);
+						});
 						return;
 					}
 					if (!prepRec && shell.modBootFailure) { shell.modBootFailure("Preparing mods", enginePrepErr); }
@@ -4487,7 +4497,7 @@ window.__minecraftBootMain = async function (__ctx) {
 				});
 			}
 			// Count only unfinished mod starts. The cache flush timer is not a title event.
-			if (engineMods && typeof shell.on === "function") {
+			if (typeof shell.on === "function" && window.EaglerJvmTranslator && typeof window.EaglerJvmTranslator.engineTitle === "function") {
 				shell.on("title", window.EaglerJvmTranslator.engineTitle);
 			}
 			var offlineModRecovering = false;
@@ -4504,7 +4514,8 @@ window.__minecraftBootMain = async function (__ctx) {
 					}
 				} catch (_re) {}
 				if (!rec && shell.modBootFailure) { shell.modBootFailure("Starting game with mods", err); }
-				if (!rec || (rec.action !== "reload" && rec.persisted !== true)) {
+				var canReload = !!(rec && ((rec.action === "reload" && rec.isolated === true && rec.filename) || rec.persisted === true));
+				if (!canReload) {
 					return false;
 				}
 				var notice = (rec.culprit ? rec.culprit + " failed to load" : "A mod failed to load")
@@ -4514,11 +4525,18 @@ window.__minecraftBootMain = async function (__ctx) {
 				} else {
 					stage(notice, null);
 				}
-				setTimeout(function () {
+				var recPersist = (rec.persistPromise && typeof rec.persistPromise.then === "function")
+					? Promise.race([
+						rec.persistPromise.catch(function () { return false; }),
+						new Promise(function (resolve) { setTimeout(function () { resolve(false); }, 1500); })
+					])
+					: Promise.resolve(true);
+				var recDelay = new Promise(function (resolve) { setTimeout(resolve, 500); });
+				Promise.all([recPersist, recDelay]).then(function () {
 					clearOtaPending();
 					if (shell && typeof shell.allowUnload === "function") { shell.allowUnload(); }
 					location.reload();
-				}, 500);
+				});
 				return true;
 			}
 			var mainResult;
@@ -4787,15 +4805,23 @@ window.__minecraftBootMain = async function (__ctx) {
 					var catchRec = window.EaglerJvmTranslator && typeof window.EaglerJvmTranslator.engineRecoverFromFailure === "function"
 						? window.EaglerJvmTranslator.engineRecoverFromFailure(error, "Starting game with mods", { persistHeld: true })
 						: null;
-					if (catchRec && (catchRec.action === "reload" || catchRec.persisted === true)) {
+					var catchCanReload = !!(catchRec && ((catchRec.action === "reload" && catchRec.isolated === true && catchRec.filename) || catchRec.persisted === true));
+					if (catchCanReload) {
 						var catchNotice = (catchRec.culprit ? catchRec.culprit + " failed to load" : "A mod failed to load")
 							+ " \u2014 restarting without broken mods...";
 						if (shell && typeof shell.bootRecovery === "function") { shell.bootRecovery("mods", catchNotice); }
-						setTimeout(function () {
+						var catchPersist = (catchRec.persistPromise && typeof catchRec.persistPromise.then === "function")
+							? Promise.race([
+								catchRec.persistPromise.catch(function () { return false; }),
+								new Promise(function (resolve) { setTimeout(function () { resolve(false); }, 1500); })
+							])
+							: Promise.resolve(true);
+						var catchDelay = new Promise(function (resolve) { setTimeout(resolve, 500); });
+						Promise.all([catchPersist, catchDelay]).then(function () {
 							if (window.__webcraftOtaActive) { try { window.localStorage.removeItem("webcraft.ota.pendingBoot"); } catch (e) {} }
 							if (shell && typeof shell.allowUnload === "function") { shell.allowUnload(); }
 							location.reload();
-						}, 500);
+						});
 						console.error("[26.3-offline] modded startup failed; recovering", error);
 						return;
 					}

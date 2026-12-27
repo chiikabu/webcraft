@@ -85734,11 +85734,12 @@ const all=new Uint8Array(n);
 n=0;
 for(const x of p){all.set(x[1],n);n+=x[1].length;}
 files.set(name,all);}
-const off=new Set(),state=files.get("state.txt"),out=[];
+const off=new Set(),installed=new Set(),state=files.get("state.txt"),out=[];
 if(state)for(const l of decodeUtf8Bytes(state).split(/\r?\n/))if(l.trim().startsWith("disabled="))off.add(l.trim().slice(9).trim());
 const on=function(name){return states&&typeof states[name]==="boolean"&&_HOP.call(states,name)?states[name]:!off.has(name);};
-for(const[name,b]of files)if(name.indexOf("/")<0&&/\.jar$/i.test(name)&&on(name))out.push({filename:name,bytes:b});
+for(const[name,b]of files)if(name.indexOf("/")<0&&/\.jar$/i.test(name)){installed.add(name);if(on(name))out.push({filename:name,bytes:b});}
 out.sort(function(a,b){return a.filename<b.filename?-1:a.filename>b.filename?1:0;});
+try{Object.defineProperty(out,"_installed",{value:installed,enumerable:false,configurable:true});}catch(_eInst){}
 return out;}
 /** Game code that opens a path itself gets the files inside mod jars from here: the engine's file system has none. */
 function modJarStreams(rt){
@@ -88234,7 +88235,7 @@ return{installed:true,anyHasData};}
 // worker is given the same as text behind the engine's runtime script. parts are addresses of this site's own
 // files and nothing else: {wasm,runtime,translator,bridge,table,classes,mixins[,fabric][,simd]}; a file packed
 // with gzip is unpacked here.
-const ENGINE_SESSION_KEY="minecraft.webmods.session",ENGINE_TRIES_KEY="minecraft.webmods.engineTries",ENGINE_LAST_KEY="minecraft.webmods.engineLast",ENGINE_MAX_TRIES=3;
+const ENGINE_SESSION_KEY="minecraft.webmods.session",ENGINE_TRIES_KEY="minecraft.webmods.engineTries",ENGINE_LAST_KEY="minecraft.webmods.engineLast",ENGINE_RELOAD_COUNT_KEY="minecraft.webmods.reloadCount",ENGINE_RELOAD_TS_KEY="minecraft.webmods.reloadTs",ENGINE_MAX_TRIES=3,ENGINE_RELOAD_MAX=2,ENGINE_RELOAD_WINDOW_MS=180000;
 const engineHeldByFile=new Map();
 // Report only attributed failures. Never serialize a runtime, file, stack or configuration.
 function reportModIssue(side,mod,stage,error){
@@ -88420,11 +88421,120 @@ if(v===undefined)return Number(ls.getItem(ENGINE_TRIES_KEY))||0;
 if(v===0)ls.removeItem(ENGINE_TRIES_KEY);else ls.setItem(ENGINE_TRIES_KEY,String(v));
 }catch(_e){}
 return 0;}
+/** Tracks automatic recovery reloads across reloads (persisted in both sessionStorage and localStorage
+    so file:// origins or 60s session expiry cannot reset the loop breaker). Reset only on successful
+    boot to TitleScreen or clean unmodded/safe startup. */
+function engineReloadCount(v){
+const g=globalScope,now=Date.now();
+if(v===undefined){
+let best=0;
+for(const fallback of [false,true]){
+try{
+const storage=fallback?g.localStorage:g.sessionStorage;
+if(!storage)continue;
+const raw=storage.getItem(ENGINE_RELOAD_COUNT_KEY);
+if(!raw)continue;
+const count=Number(raw)|0;
+if(count<=0)continue;
+if(fallback){
+const ts=Number(storage.getItem(ENGINE_RELOAD_TS_KEY))||0;
+if(ts>0&&(!Number.isFinite(ts)||now-ts>=ENGINE_RELOAD_WINDOW_MS)){
+try{storage.removeItem(ENGINE_RELOAD_COUNT_KEY);storage.removeItem(ENGINE_RELOAD_TS_KEY);}catch(_ec){}
+continue;}}
+if(count>best)best=count;
+}catch(_e){}}
+return best;}
+if(v===0){
+for(const fallback of [false,true]){
+try{
+const storage=fallback?g.localStorage:g.sessionStorage;
+if(!storage)continue;
+storage.removeItem(ENGINE_RELOAD_COUNT_KEY);
+storage.removeItem(ENGINE_RELOAD_TS_KEY);
+}catch(_e){}}
+return true;}
+let ok=false;
+const val=String(v|0),tsVal=String(now);
+for(const fallback of [false,true]){
+try{
+const storage=fallback?g.localStorage:g.sessionStorage;
+if(!storage)continue;
+storage.setItem(ENGINE_RELOAD_COUNT_KEY,val);
+storage.setItem(ENGINE_RELOAD_TS_KEY,tsVal);
+ok=true;
+}catch(_e){}}
+return ok;}
+/** Persists disabled=<filename> into /config/mods/state.txt in IndexedDB so a broken/uncompilable mod
+    stays disabled across reloads even if sessionStorage is cleared or expires. Resolves true once the
+    IDB transaction commits, false when IDB is unavailable or read-only. */
+function persistDisabledModInStore(filename){
+if(!filename||typeof filename!=="string"||filename.indexOf("\n")>=0||filename.indexOf("\r")>=0)return Promise.resolve(false);
+return new Promise(function(resolve){
+const idb=globalScope.indexedDB;
+if(!idb||typeof idb.open!=="function"){resolve(false);return;}
+let rq;
+try{rq=idb.open(ENGINE_STORE);}catch(_e){resolve(false);return;}
+let settled=false;
+const done=function(ok,db){
+if(settled)return;
+settled=true;
+if(db){try{db.close();}catch(_ec){}}
+resolve(!!ok);};
+rq.onupgradeneeded=function(){try{rq.transaction.abort();}catch(_ea){}};
+rq.onerror=function(){done(false);};
+rq.onblocked=function(){done(false);};
+rq.onsuccess=function(){
+const db=rq.result;
+try{
+const tx=db.transaction("files","readwrite");
+const os=tx.objectStore("files");
+if(!os||typeof os.get!=="function"||typeof os.put!=="function"){done(false,db);return;}
+const stateKey=ENGINE_MODS+"state.txt";
+const getRq=os.get(stateKey);
+tx.oncomplete=function(){done(true,db);};
+tx.onabort=function(){done(false,db);};
+tx.onerror=function(){done(false,db);};
+getRq.onerror=function(){done(false,db);};
+getRq.onsuccess=function(){
+try{
+const raw=getRq.result;
+let text="";
+if(raw instanceof ArrayBuffer)text=decodeUtf8Bytes(new Uint8Array(raw));
+else if(raw&&raw.buffer)text=decodeUtf8Bytes(new Uint8Array(raw.buffer,raw.byteOffset||0,raw.byteLength||raw.length||0));
+const lines=text?text.split(/\r?\n/):[];
+const existing=new Set(),kept=[];
+for(let i=0;i<lines.length;i++){
+const t=lines[i].trim();
+if(!t)continue;
+if(t.startsWith("disabled=")){
+const fn=t.slice(9).trim();
+if(fn&&!existing.has(fn)){existing.add(fn);kept.push("disabled="+fn);}
+}else kept.push(t);}
+if(!existing.has(filename))kept.push("disabled="+filename);
+const outBytes=encodeUtf8Bytes(kept.join("\n")+"\n");
+const outBuf=outBytes.buffer.slice(outBytes.byteOffset,outBytes.byteOffset+outBytes.byteLength);
+os.put(outBuf,stateKey);
+}catch(_ew){try{tx.abort();}catch(_eab){}done(false,db);}};
+}catch(_et){done(false,db);}};});}
+function markSessionQuarantined(g,filename){
+if(!filename)return;
+for(const fallback of [false,true]){
+try{
+const storage=fallback?g.localStorage:g.sessionStorage,key=ENGINE_SESSION_KEY+(fallback?".fb":"");
+const raw=storage&&storage.getItem(key);
+if(!raw)continue;
+const parsed=JSON.parse(raw);
+if(!parsed||typeof parsed!=="object")continue;
+if(!parsed.quarantined||typeof parsed.quarantined!=="object")parsed.quarantined=Object.create(null);
+parsed.quarantined[filename]=true;
+storage.setItem(key,JSON.stringify(parsed));
+}catch(_e){}}}
 /** The page has come to the title screen: this start with mods worked. */
 function engineTitle(){
 const s=engineSiteNow();
 if(s!==null&&s.side==="client"){
 engineTries(0);
+engineReloadCount(0);
 try{const L=s.engine&&s.engine.runtime&&s.engine.runtime._modLoader;if(L&&L.mixins&&typeof L.mixins.flushCache==="function")L.mixins.flushCache();}catch(_eFc){}}}
 function readEngineSession(g){
 for(const fallback of [false,true]){
@@ -88444,9 +88554,10 @@ return null;}
 function writeEngineSession(g,obj){
 if(!obj||typeof obj!=="object")return false;
 const text=JSON.stringify(_OA({},obj,{_ts:Date.now()}));
+const isFile=!!(g&&g.location&&g.location.protocol==="file:");
 let ok=false;
-try{g.sessionStorage.setItem(ENGINE_SESSION_KEY,text);ok=true;try{g.localStorage.removeItem(ENGINE_SESSION_KEY+".fb");}catch(_e3){}}catch(_e){}
-if(!ok)try{g.localStorage.setItem(ENGINE_SESSION_KEY+".fb",text);ok=true;}catch(_e2){}
+try{g.sessionStorage.setItem(ENGINE_SESSION_KEY,text);ok=true;if(!isFile)try{g.localStorage.removeItem(ENGINE_SESSION_KEY+".fb");}catch(_e3){}}catch(_e){}
+if(!ok||isFile)try{g.localStorage.setItem(ENGINE_SESSION_KEY+".fb",text);ok=true;}catch(_e2){}
 return ok;}
 function clearEngineSession(g){
 try{g.sessionStorage.removeItem(ENGINE_SESSION_KEY);}catch(_e){}
@@ -88455,12 +88566,15 @@ try{g.localStorage.removeItem(ENGINE_SESSION_KEY+".fb");}catch(_e2){}}
 // Older held messages can lack filenames. Attributed failures still identify their JARs.
 function currentEngineRecovery(session,jars){
 const enabled=new Set(jars.map(function(j){return j.filename;}));
+const installed=jars&&jars._installed instanceof Set?jars._installed:enabled;
+const quarantined=session&&session.quarantined&&typeof session.quarantined==="object"?session.quarantined:null;
+const activeOrQuarantined=function(fn){return enabled.has(fn)||!!(quarantined&&quarantined[fn]===true&&installed.has(fn));};
 const origins=session.originFiles||session.jars;
-if(_IA(origins)&&!origins.some(function(fn){return enabled.has(fn);}))return null;
+if(_IA(origins)&&!origins.some(activeOrQuarantined))return null;
 const current=_OA({},session);
 if(session.failedMods){
 const failed=_OK(session.failedMods),kept=Object.create(null);
-for(const fn of failed)if(enabled.has(fn))kept[fn]=session.failedMods[fn];
+for(const fn of failed)if(activeOrQuarantined(fn))kept[fn]=session.failedMods[fn];
 if(failed.length&&!_OK(kept).length)return null;
 current.failedMods=kept;}
 if(session.set){
@@ -88501,16 +88615,40 @@ for(let p=m;p;p=p.parent){
 if(p.impossible||p.setAside||p.aside)return null;
 if(!p.parent)return p;}
 return null;}
+function matchAskedFile(name){
+if(!name||typeof name!=="string")return null;
+if(askedFiles.length===0)return name;
+if(site.asked[name]===true)return name;
+const low=name.toLowerCase();
+for(let i=0;i<askedFiles.length;i++){if(site.asked[askedFiles[i]]===true&&askedFiles[i].toLowerCase()===low)return askedFiles[i];}
+return null;}
 function rootInfo(m){
 const top=activeRoot(m);
 if(!top||!top.file||top.file==="fabric-api.jar")return null;
-if(askedFiles.length>0&&!site.asked[top.file])return null;
-return{filename:top.file,id:top.id||m.id,name:(top.json&&top.json.name)||top.id||top.file,version:top.version||""};}
+const canon=matchAskedFile(top.file);
+if(askedFiles.length>0&&!canon)return null;
+return{filename:canon||top.file,id:top.id||m.id,name:(top.json&&top.json.name)||top.id||canon||top.file,version:top.version||""};}
 const normalize=id=>String(id).toLowerCase().replace(/[._-]/g,"_");
+const recs=site.engine&&site.engine.records;
 function resolveModObj(id){
-if(!id||!L)return null;
+if(!id)return null;
+const nid=normalize(id);
+if(L){
 const m=L.byId&&L.byId.get(id);
-return rootInfo(m||mods.find(mod=>normalize(mod.id)===normalize(id)));}
+const fromLoader=rootInfo(m||mods.find(mod=>mod&&(normalize(mod.id)===nid||mod.file===id||normalize(String(mod.file||"").replace(/\.jar$/i,""))===nid)));
+if(fromLoader)return fromLoader;}
+if(_IA(recs)){
+for(let i=0;i<recs.length;i++){
+const rec=recs[i];
+if(!rec||!rec.filename||rec.filename==="fabric-api.jar"||rec.impossible||rec.setAside)continue;
+const canon=matchAskedFile(rec.filename);
+if(askedFiles.length>0&&!canon)continue;
+if(rec.id===id||normalize(rec.id)===nid||rec.filename===id||normalize(String(rec.filename).replace(/\.jar$/i,""))===nid){
+return{filename:canon||rec.filename,id:rec.id||canon||rec.filename,name:rec.name||rec.id||canon||rec.filename,version:rec.version||""};}}}
+if(/\.jar$/i.test(String(id))){
+const canon=matchAskedFile(String(id));
+if(canon&&canon!=="fabric-api.jar")return{filename:canon,id:canon.replace(/\.jar$/i,""),name:canon,version:""};}
+return null;}
 // Do not materialize pending classes while diagnosing a failed class load.
 function containsFile(dir,file){
 if(!dir)return false;
@@ -88578,7 +88716,6 @@ if(r)return r;}}}
 if(lastCFresh){
 const r=resolveModObj(lastC.userModId||lastC.modId);
 if(r)return r;}
-const recs=site.engine&&site.engine.records;
 if(_IA(recs)){
 for(let i=0;i<recs.length;i++){
 const rec=recs[i];
@@ -88625,13 +88762,19 @@ if(picked)detail=picked;}
 if(isSecondaryInitError(detail)&&g.__minecraftLastConsoleError&&!isSecondaryInitError(g.__minecraftLastConsoleError)){
 detail=scrubAuthText(String(g.__minecraftLastConsoleError)).slice(0,600);}
 detail=scrubAuthText(String(detail||"Unknown error")).slice(0,1024);
-const failedMods=_OA({},site.failedMods||{});
-const askedFiles=_OK(site.asked||{});
+const prevFailedMods=(site.failedMods&&typeof site.failedMods==="object")?site.failedMods:{};
+const failedMods=_OA({},prevFailedMods);
+const askedFiles=_OK(site.asked||{}).filter(function(fn){return site.asked[fn]===true;});
+const culpritAlreadyDisabled=!!(culprit.filename&&(_HOP.call(prevFailedMods,culprit.filename)||(site.set&&site.set[culprit.filename]===false)));
+const culpritInAsked=!!(culprit.filename&&site.asked&&site.asked[culprit.filename]===true);
+const newlyDisabled=!!(culprit.filename&&culpritInAsked&&!culpritAlreadyDisabled);
 if(culprit.filename){
 failedMods[culprit.filename]={id:culprit.id,mod:culprit.name,version:culprit.version,stage:stageStr,detail};}
 site.failedMods=failedMods;
 const remaining=askedFiles.filter(function(fn){return!failedMods[fn];});
 const recoverTries=(site.recoverTries|0);
+const prevReloads=Math.max(recoverTries,engineReloadCount());
+const reloadCapped=prevReloads>=ENGINE_RELOAD_MAX;
 // Include earlier culprits that were already isolated on this attempt.
 const originFiles=Array.from(new Set(askedFiles.concat(_OK(failedMods))));
 if(culprit.filename){
@@ -88639,24 +88782,42 @@ reportModIssue(site.side,{id:culprit.id,name:culprit.name,version:culprit.versio
 }else{
 const hm=extractHeldModName(detail)||extractProvidedByModId(error)||extractProvidedByModId(detail);
 reportModIssue(site.side,hm?{id:hm,name:hm}:null,stageStr,detail);}
-if(culprit.filename&&remaining.length>0&&recoverTries<2){
+const persistCulprit=function(markSession){
+if(!newlyDisabled)return Promise.resolve(false);
+return persistDisabledModInStore(culprit.filename).then(function(ok){
+if(ok&&markSession)markSessionQuarantined(g,culprit.filename);
+return ok;},function(){return false;});};
+if(newlyDisabled&&remaining.length>0&&!reloadCapped){
 const nextSet=_OA({},site.set||{});
 for(let i=0;i<askedFiles.length;i++)nextSet[askedFiles[i]]=true;
 for(const fn in failedMods)nextSet[fn]=false;
-const saved=writeEngineSession(g,{set:nextSet,originFiles,failedMods,recoverTries:recoverTries+1,open:site.open||""});
-if(saved){engineTries(0);return{action:"reload",isolated:true,persisted:true,culprit:culprit.name,filename:culprit.filename,detail,failedMods};}}
+const nextReloads=prevReloads+1;
+const saved=writeEngineSession(g,{set:nextSet,originFiles,failedMods,recoverTries:nextReloads,open:site.open||""});
+if(saved&&engineReloadCount(nextReloads)){
+const persistPromise=persistCulprit(true);
+engineTries(0);
+return{action:"reload",isolated:true,persisted:true,reloadCapped:false,culprit:culprit.name,filename:culprit.filename,detail,failedMods,persistPromise};}}
 const heldMsg=scrubAuthText(culprit.name?(culprit.name+" failed to start: "+detail):detail).slice(0,1024);
 engineAbandon(site,error,stageStr,true);
 site.detail=heldMsg;
 site.failedMods=failedMods;
 let persisted=false;
-if(opts&&opts.persistHeld===true){
-persisted=writeEngineSession(g,{held:heldMsg,originFiles,failedMods,recoverTries:recoverTries+1,open:site.open||""});
-if(persisted)engineTries(0);
-}else{
+let persistPromise=Promise.resolve(false);
+if(opts&&opts.persistHeld===true&&!reloadCapped){
+const nextReloads=prevReloads+1;
+const saved=writeEngineSession(g,{held:heldMsg,originFiles,failedMods,recoverTries:nextReloads,open:site.open||""});
+if(saved&&engineReloadCount(nextReloads)){
+persisted=true;
+persistPromise=persistCulprit(true);
 engineTries(0);
+}else{
+if(saved)clearEngineSession(g);
+persistPromise=persistCulprit(false);}
+}else{
+persistPromise=persistCulprit(false);
+if(!(opts&&opts.persistHeld===true&&reloadCapped))engineTries(0);
 clearEngineSession(g);}
-return{action:"vanilla",isolated:false,persisted,culprit:culprit.name||null,filename:culprit.filename||null,detail:heldMsg,failedMods};}
+return{action:"vanilla",isolated:false,persisted,reloadCapped,culprit:culprit.name||null,filename:culprit.filename||null,detail:heldMsg,failedMods,persistPromise};}
 /** Gives up an engine with mods that did not start, so that the page can go on with the plain one. */
 function engineAbandon(site,x,stage,quiet){
 const detailStr=formatErrorShort(x);
@@ -88722,8 +88883,10 @@ const last=function(on){if(!worker)try{if(on)g.localStorage.setItem(ENGINE_LAST_
 const raw=o.raw&&typeof o.raw==="object"?o.raw:null;
 // Read the JARs just once, even for a stale hold.
 const prep=(o.off===true?Promise.resolve([]):worker&&raw&&_IA(raw.jars)?Promise.resolve(raw.jars.slice()):storedMods(recovery?null:states)).then(function(jars){
-if(o.off===true){site.mode="off";site.detail="Started without mods, as the address asks";return null;}
+if(o.off===true){if(!worker)engineReloadCount(0);site.mode="off";site.detail="Started without mods, as the address asks";return null;}
+const installedNames=jars&&jars._installed instanceof Set?jars._installed:null;
 jars=jars.filter(function(j){return !isNativeLodEngineJar(j);});
+if(installedNames){try{Object.defineProperty(jars,"_installed",{value:installedNames,enumerable:false,configurable:true});}catch(_eInst2){}}
 if(recovery){
 session=currentEngineRecovery(session,jars);
 states=session&&session.set||null;
@@ -88741,7 +88904,7 @@ if(held!==null){site.mode="failed";site.detail=held;if(!site.failedMods||!_OK(si
 const hasFabric=typeof parts.fabric==="string"||!!(raw&&raw.fabric);
 if(!worker){
 for(const j of jars)site.asked[j.filename]=true;
-if(jars.length===0)return null;
+if(jars.length===0){engineReloadCount(0);return null;}
 const asks=createEngineLoader(null).lacksFabric(jars,{side:"client"})||createEngineLoader(null).lacksFabric(jars,{side:"server"});
 const willAddFabric=asks!==""&&hasFabric;
 if(!willAddFabric){
@@ -88751,10 +88914,14 @@ if(!plan.some(active)&&!createEngineLoader(null).plan(jars,{side:"server"}).some
 for(const r of plan)reportModPlan(side,r);
 return null;}}
 const n=engineTries();
-if(n>=ENGINE_MAX_TRIES){
+const rc=engineReloadCount();
+if(n>=ENGINE_MAX_TRIES||(rc>=ENGINE_RELOAD_MAX&&!session)){
 engineTries(0);
+engineReloadCount(0);
 site.mode="safe";
-site.detail="The mods did not start "+n+" times in a row, so the game started without them";
+site.detail=n>=ENGINE_MAX_TRIES
+?"The mods did not start "+n+" times in a row, so the game started without them"
+:"Mods failed to start after "+rc+" automatic reload attempts, so the game started without them";
 reportModIssue(side,null,"Repeated startup failure",site.detail);
 return null;}
 engineTries(n+1);

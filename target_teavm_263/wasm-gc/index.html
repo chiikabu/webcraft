@@ -271,10 +271,15 @@
 			var engineModsWanted = false, engineModsLikely = false;
 			try {
 				var engineNoMods = /[?&]nomods=1(?:[&]|$)/.test(location.search || "");
-				engineModsWanted = !!window.__minecraftEngineParts && (engineNoMods
-					|| window.localStorage.getItem("minecraft.webmods.hasJavaMods") === "1"
-					|| !!window.sessionStorage.getItem("minecraft.webmods.session"));
-				engineModsLikely = engineModsWanted && !engineNoMods && window.localStorage.getItem("minecraft.webmods.engineLast") === "1";
+				var hasJavaModsHint = false, hasSessionHint = false, engineLastHint = false;
+				try { hasJavaModsHint = window.localStorage.getItem("minecraft.webmods.hasJavaMods") === "1"; } catch (eJ) {}
+				try { hasSessionHint = !!window.sessionStorage.getItem("minecraft.webmods.session"); } catch (eS) {}
+				if (!hasSessionHint) {
+					try { hasSessionHint = !!window.localStorage.getItem("minecraft.webmods.session.fb"); } catch (eF) {}
+				}
+				try { engineLastHint = window.localStorage.getItem("minecraft.webmods.engineLast") === "1"; } catch (eL) {}
+				engineModsWanted = !!window.__minecraftEngineParts && (engineNoMods || hasJavaModsHint || hasSessionHint);
+				engineModsLikely = engineModsWanted && !engineNoMods && engineLastHint;
 			} catch (e) {}
 			window.__minecraftEngineWanted = engineModsWanted;
 			if (location.protocol !== "file:") {
@@ -1474,20 +1479,28 @@
 								}
 							} catch (recErr) {}
 							if (!rec && shell.modBootFailure) { shell.modBootFailure("Starting game with mods", reason, requestedProfile); }
-							if (rec && rec.action === "reload") {
+							if (rec && rec.action === "reload" && rec.isolated === true && rec.filename) {
 								var isoNotice = (rec.culprit ? rec.culprit : "A mod") + " failed to load \u2014 restarting without it...";
 								if (shell && typeof shell.bootRecovery === "function") {
 									shell.bootRecovery("mods", isoNotice);
 								} else {
 									stage(isoNotice, null);
 								}
-								setTimeout(function () {
+								var persistDone = (rec.persistPromise && typeof rec.persistPromise.then === "function")
+									? Promise.race([
+										rec.persistPromise.catch(function () { return false; }),
+										new Promise(function (resolve) { setTimeout(function () { resolve(false); }, 1500); })
+									])
+									: Promise.resolve(true);
+								var delayDone = new Promise(function (resolve) { setTimeout(resolve, 450); });
+								Promise.all([persistDone, delayDone]).then(function () {
 									if (shell && typeof shell.allowUnload === "function") { shell.allowUnload(); }
 									location.reload();
-								}, 450);
+								});
 								return "reloading";
 							}
-							var modsNotice = (rec && rec.culprit ? rec.culprit + " failed to load" : "Mods failed to start") + " \u2014 starting without broken mods...";
+							var modsNotice = (rec && rec.culprit ? rec.culprit + " failed to load" : "Mods failed to start")
+								+ (rec && rec.reloadCapped ? " (auto-restart limit reached) \u2014 starting without mods..." : " \u2014 starting without broken mods...");
 							if (shell && typeof shell.bootRecovery === "function") {
 								shell.bootRecovery("mods", modsNotice);
 							} else {
