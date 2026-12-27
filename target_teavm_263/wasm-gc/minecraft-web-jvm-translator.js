@@ -3693,20 +3693,31 @@ function spriteRolls(model,requested){
 return model&&model.__cls==="net/minecraft/client/renderer/block/dispatch/SingleVariant"?1:Math.min(requested,32);}
 
 const SOUND_PHYSICS="com/sonicether/soundphysics/";
+function ensureAcousticBatch(rt){
+if(!rt._acousticBatch){
+rt._acousticBatch=true;
+rt._acousticRemaining=16;
+rt._acousticOcclusionCount=0;
+const reset=function(){rt._acousticBatch=false;};
+if(typeof requestAnimationFrame==="function")requestAnimationFrame(reset);
+else setTimeout(reset,16);}}
 // Adapt only the values consumed by the evaluator. Config files, GUI values,
 // attenuation, absorption, and all four reverb sends remain the mod's own.
 function soundPhysicsBudget(rt,field,value){
 if(field==="soundUpdateInterval")return Math.max(value,10);
-if(field==="maxOcclusionRays")return Math.min(value,8);
+if(field==="maxOcclusionRays")return Math.min(value,rt._acousticBatch&&rt._acousticRemaining<=0?4:8);
+if(field==="strictOcclusion"){
+if(value)return 1;
+ensureAcousticBatch(rt);
+rt._acousticOcclusionCount=(rt._acousticOcclusionCount|0)+1;
+// Collapse 9-ray offset occlusion (1 center + 8 corners) to 1 center ray once
+// the per-frame acoustic budget is low (rapid burst sounds like breaking amethyst).
+if(rt._acousticRemaining<8||rt._acousticOcclusionCount>2)return 1;
+return 0;}
 if(field==="environmentEvaluationRayBounces")return Math.max(2,Math.min(value,rt._acousticRays>=8?3:2));
 // One budget per animation frame, including moving sounds. Never drop a sound:
 // subsequent sources still get direct occlusion and a coarser reflection pass.
-if(!rt._acousticBatch){
-rt._acousticBatch=true;
-rt._acousticRemaining=16;
-const reset=function(){rt._acousticBatch=false;};
-if(typeof requestAnimationFrame==="function")requestAnimationFrame(reset);
-else setTimeout(reset,16);}
+ensureAcousticBatch(rt);
 const rays=Math.max(2,Math.min(value,rt._acousticRemaining>=8?8:2));
 rt._acousticRemaining-=rays;
 rt._acousticRays=rays;
@@ -5163,12 +5174,13 @@ const unbox=(!hasInlineWeaves&&op===0xB6)?matchUnboxIntrinsic(rt,canonOwner,ref.
 if(unbox){
 const o=ia.recv;
 let expr="("+o+" != null && "+o+".__cls === '"+unbox.cls+"') ? "+unbox.expr(o)+" : H.icVirt0(rt, "+cSlot(cid)+", "+o+")";
-if(ref.name==="intValue"&&idx>=3&&insns[idx-1].op===0xC0&&insns[idx-2].op===0xB9&&insns[idx-3].op===0xB4){
+if((ref.name==="intValue"||ref.name==="booleanValue")&&idx>=3&&insns[idx-1].op===0xC0&&insns[idx-2].op===0xB9&&insns[idx-3].op===0xB4){
 const field=cp[insns[idx-3].idx];
 if(field.owner===SOUND_PHYSICS+"config/SoundPhysicsConfig"&&cp[insns[idx-2].idx].name==="get"&&
 ((field.name==="soundUpdateInterval"&&method.name.includes("tickNonPaused"))||
 (cls.name===SOUND_PHYSICS+"SoundPhysics"&&
-(field.name==="maxOcclusionRays"||field.name==="environmentEvaluationRayCount"||field.name==="environmentEvaluationRayBounces")))){
+(field.name==="maxOcclusionRays"||field.name==="environmentEvaluationRayCount"||field.name==="environmentEvaluationRayBounces"||
+(field.name==="strictOcclusion"&&method.name==="calculateOcclusion"))))){
 expr=cSlot(addConst(soundPhysicsBudget))+"(rt,'"+field.name+"',("+expr+"))";}}
 _bp(ia.setup?("{ "+ia.setup+" "+emitStoreRetExpr(pd.ret,expr)+" }"):emitStoreRetExpr(pd.ret,expr));
 break;}
@@ -83753,7 +83765,38 @@ const lo=r.invokeVirtual(ignore,"get"+axis.toUpperCase(),"()I",_EA);
 exit=Math.min(exit,(lo+(d>0?1:0)-x)/d);}}
 const t=Math.min(1,Math.max(0,exit)+2e-7);
 const next=t<1?r.newInstance(vec,"(DDD)V",start.map((x,i)=>x+t*delta[i])):to;
-return clip(r,world,next,to);});}
+return clip(r,world,next,to);});
+// Memoize BlockSoundConfigBase.getBlockDefinitionValue(BlockState) per config
+// instance so repeated ray hits on amethyst/calcite/stone do not rescan all
+// block tags in BuiltInRegistries.REGISTRY; drop the cache on invalidateCaches().
+const configBase=SOUND_PHYSICS+"config/blocksound/BlockSoundConfigBase";
+if(rt._classExists(configBase)){
+const getValKey="getBlockDefinitionValue(Lnet/minecraft/world/level/block/state/BlockState;)F";
+const invKey="invalidateCaches()V";
+const stateCaches=new WeakMap();
+let origGetVal,origInv;
+engine.answer(configBase,getValKey,function(r,self,state){
+let cache;
+if(self&&typeof self==="object"&&state&&typeof state==="object"){
+cache=stateCaches.get(self);
+if(cache){
+const hit=cache.get(state);
+if(hit!==undefined)return hit;}}
+if(!origGetVal){
+const cls=r.loadClass(configBase);
+origGetVal=compileJvmMethod(r,cls,cls.methodDefs[getValKey]);}
+const val=origGetVal(r,[self,state]);
+if(self&&typeof self==="object"&&state&&typeof state==="object"){
+if(!cache){cache=new WeakMap();stateCaches.set(self,cache);}
+cache.set(state,val);}
+return val;});
+engine.answer(configBase,invKey,function(r,self){
+if(self&&typeof self==="object")stateCaches.delete(self);
+if(!origInv){
+const cls=r.loadClass(configBase);
+const md=cls&&cls.methodDefs&&cls.methodDefs[invKey];
+if(md)origInv=compileJvmMethod(r,cls,md);}
+return origInv?origInv(r,[self]):undefined;});}}
 /*engine-fabric-v1*/
 // Fabric API writes the classes that call an event's listeners with the JDK's class-file generator. Here the same
 // classes are put together directly; everything else of its event code runs as it is.

@@ -232,25 +232,39 @@ const ALC_NUM_HRTF_SPECIFIERS_SOFT = 0x1994, ALC_OUTPUT_LIMITER_SOFT = 0x199a;
 let nextHandle = 1;
 const clamp = (x, min, max) => Math.min(max, Math.max(min, x));
 
-function smooth(ctx, param, value, initial) {
+const paramTargets = new WeakMap();
+function smooth(ctx, param, value, initial, eps = 0) {
+	const prev = paramTargets.get(param);
+	if (!initial && prev !== undefined && (value === prev || (value !== 0 && Math.abs(value - prev) <= eps))) return false;
+	paramTargets.set(param, value);
 	if (initial || !param.setTargetAtTime) param.value = value;
-	if (param.setTargetAtTime) param.setTargetAtTime(value, ctx.currentTime, 0.015);
+	if (param.setTargetAtTime) {
+		if (!initial && param.cancelScheduledValues) param.cancelScheduledValues(ctx.currentTime);
+		param.setTargetAtTime(value, ctx.currentTime, 0.015);
+	}
+	return true;
 }
 
 // Each bind copies the current filter properties. Mods reuse a small number of
 // filter names as scratch space, even for simultaneously playing sounds.
 function tune(ctx, route, initial, amount, hf) {
 	const f = route.filter, node = route.biquad;
-	smooth(ctx, route.gain.gain, amount * (f ? f.gain : 1), initial);
+	const gain = amount * (f ? f.gain : 1);
+	smooth(ctx, route.gain.gain, gain, initial, gain === 1 ? 0 : 0.001);
 	if (!node) return;
-	node.type = ["", "lowpass", "highpass", "bandpass"][f.type];
+	const nextType = ["", "lowpass", "highpass", "bandpass"][f.type];
+	if (node.type !== nextType) node.type = nextType;
 	const high = Math.min(20000, ctx.sampleRate * 0.49);
 	// Log-frequency interpolation, with unity at the edge of the audible band.
 	const upper = 20 * Math.pow(high / 20, Math.sqrt(f.hf * hf));
 	const lower = 20 * Math.pow(high / 20, 1 - Math.sqrt(f.lf));
-	const cutoff = f.type === 1 ? upper : f.type === 2 ? lower : Math.sqrt(lower * upper);
-	smooth(ctx, node.frequency, clamp(cutoff, 20, high), initial);
-	if (node.Q) smooth(ctx, node.Q, f.type === 3 ? clamp(cutoff / Math.max(1, upper - lower), 0.01, 30) : -3, initial);
+	const cutoff = clamp(f.type === 1 ? upper : f.type === 2 ? lower : Math.sqrt(lower * upper), 20, high);
+	const freqEps = (cutoff === 20 || cutoff === high) ? 0 : Math.max(1, cutoff * 0.002);
+	smooth(ctx, node.frequency, cutoff, initial, freqEps);
+	if (node.Q) {
+		const q = f.type === 3 ? clamp(cutoff / Math.max(1, upper - lower), 0.01, 30) : -3;
+		if (initial || Math.abs(node.Q.value - q) > 0.005) node.Q.value = q;
+	}
 }
 
 function disconnect(route) {
@@ -259,13 +273,23 @@ function disconnect(route) {
 	route.biquad = route.gain = route.applied = null;
 }
 
+function maxImpulseSeconds() {
+	if (typeof root.__minecraftWebWeakGpu === "function" && root.__minecraftWebWeakGpu()) return 2;
+	const nav = root.navigator;
+	if (!nav) return 4;
+	if (/\bCrOS\b/i.test(String(nav.userAgent || ""))) return 2;
+	if (typeof nav.deviceMemory === "number" && nav.deviceMemory > 0 && nav.deviceMemory <= 4) return 2;
+	if (typeof nav.hardwareConcurrency === "number" && nav.hardwareConcurrency > 0 && nav.hardwareConcurrency <= 4) return 2;
+	return 4;
+}
+
 // Synthesize diffuse stereo reflections with separate low, mid and high
 // frequency RT60 envelopes. No per-sample allocation or transcendental decay.
 function impulse(ctx, p) {
 	const rate = ctx.sampleRate;
 	const early = Math.round(rate * p.REFLECTIONS_DELAY);
 	const late = early + Math.round(rate * p.LATE_REVERB_DELAY);
-	const length = Math.min(Math.floor(rate * 4), late + Math.ceil(rate * p.DECAY_TIME));
+	const length = Math.min(Math.floor(rate * maxImpulseSeconds()), late + Math.ceil(rate * p.DECAY_TIME));
 	const buffer = ctx.createBuffer(2, length, rate);
 	const hf = 1 - Math.exp(-2 * Math.PI * p.HFREFERENCE / rate);
 	const lf = 1 - Math.exp(-2 * Math.PI * p.LFREFERENCE / rate);
@@ -283,7 +307,7 @@ function impulse(ctx, p) {
 		const pan = v => Math.sqrt(1 + side * clamp(v[0], -1, 1)) / (1 + 0.25 * Math.hypot(v[1], v[2]));
 		const reflections = p.REFLECTIONS_GAIN * p.GAIN * pan(p.REFLECTIONS_PAN);
 		const tail = p.LATE_REVERB_GAIN * amplitude * pan(p.LATE_REVERB_PAN);
-		data[early] = reflections;
+		if (early < length) data[early] = reflections;
 		for (let tap = 1; tap <= 6; tap++) {
 			const t = early + Math.round(rate * (0.001 + tap * (0.0017 + ch * 0.00013)) / (0.5 + density));
 			if (t < length) data[t] += side * reflections * p.DIFFUSION / (tap + 1);
@@ -340,6 +364,7 @@ function createDevice(ctx, implicit) {
 	let contextId = implicit ? nextHandle++ : 0, current = contextId;
 	let next = 1, error = 0, alcError = 0, sends = SENDS;
 	let model = A.AL_INVERSE_DISTANCE_CLAMPED, perSource = false;
+	let lastListenerX = NaN, lastListenerY = NaN, lastListenerZ = NaN;
 	function fail(code) { recordError(code); if (!error) error = code; return []; }
 	function deviceFail(code) { recordError(code); if (!alcError) alcError = code; return []; }
 	const invalid = () => fail(A.AL_INVALID_VALUE);
@@ -480,16 +505,44 @@ function createDevice(ctx, implicit) {
 	function bindRoute(s, r, id, slotId) {
 		const filter = filters.get(id);
 		const type = filter ? filter.type : 0;
-		const hadFilter = !!r.filter;
-		r.filterId = id;
-		r.filter = type ? {type, gain: filter.values[1],
+		const nextFilter = type ? {type, gain: filter.values[1],
 			lf: type === 1 ? 1 : filter.values[2],
 			hf: type === 2 ? 1 : filter.values[type === 3 ? 3 : 2]} : null;
-		if (r.gain && r.slot === slotId && hadFilter === !!type) {
+		const isDirect = r === s.direct;
+		const hadFilter = !!r.filter;
+		const hasFilter = !!nextFilter;
+		r.filterId = id;
+		r.filter = nextFilter;
+		if (isDirect) {
+			r.slot = 0;
+			if (!hadFilter && !hasFilter) return;
+			if (r.gain && hadFilter === hasFilter) {
+				tuneRoute(s, r, false);
+				return;
+			}
+			disconnect(r);
+			rewire(s);
+			return;
+		}
+		const slot = slots.get(slotId);
+		const active = !!(slot && (!nextFilter || nextFilter.gain > 0.001));
+		if (r.gain && r.slot === slotId && !!r.biquad === hasFilter && slot) {
 			tuneRoute(s, r, false);
 			return;
 		}
 		r.slot = slotId;
+		if (!r.gain) {
+			if (!active || !s.gain || !ctx) return;
+			if (!slot.bus) { slot.referenced = true; applySlot(slot); }
+			if (!slot.bus) return;
+			const wantTap = s.panner && !s.relative ? s.panner : s.gain;
+			if (s.wired && s.tap === wantTap) {
+				wire(s, s.tap, r, slot.bus);
+				return;
+			}
+			rewire(s);
+			return;
+		}
 		disconnect(r);
 		rewire(s);
 	}
@@ -511,21 +564,30 @@ function createDevice(ctx, implicit) {
 	// bypass the panner. Neither input can bypass the channel's volume control.
 	function rewire(s) {
 		if (!s.gain || !ctx) return;
-		s.gain.disconnect();
-		if (s.panner) s.panner.disconnect();
-		let input = s.gain;
-		if (s.panner && !s.relative) {
-			s.gain.connect(s.panner);
-			input = s.panner;
+		const wantPanner = !!(s.panner && !s.relative);
+		const input = wantPanner ? s.panner : s.gain;
+		if (wantPanner) {
+			if (!s.gainToPanner) {
+				s.gain.disconnect();
+				s.gain.connect(s.panner);
+				s.gainToPanner = true;
+			}
+			s.panner.disconnect();
+		} else {
+			s.gain.disconnect();
+			s.gainToPanner = false;
+			if (s.panner && s.tap === s.panner) s.panner.disconnect();
 		}
 		if (s.direct.filter) wire(s, input, s.direct, ctx.destination);
 		else input.connect(ctx.destination);
 		for (const r of s.sends) {
 			const slot = slots.get(r.slot);
-			if (!slot) continue;
+			if (!slot || (!r.gain && r.filter && r.filter.gain <= 0.001)) continue;
 			if (!slot.bus) { slot.referenced = true; applySlot(slot); }
 			if (slot.bus) wire(s, input, r, slot.bus);
 		}
+		s.wired = true;
+		s.tap = input;
 	}
 
 	function clearRoutes(s, keepBindings = false) {
@@ -537,10 +599,14 @@ function createDevice(ctx, implicit) {
 		}
 		if (s.gain) s.gain.disconnect();
 		if (s.panner) s.panner.disconnect();
+		s.wired = false;
+		s.tap = null;
+		s.gainToPanner = false;
 	}
 
 	function makeSource(id, gain, panner, control) {
 		const s = {id, gain, panner, control, relative: 0, state: A.AL_INITIAL, direct: route(),
+			wired: !!gain, tap: gain ? (panner || gain) : null, gainToPanner: !!(gain && panner),
 			model: panner ? AL11.AL_LINEAR_DISTANCE : A.AL_INVERSE_DISTANCE_CLAMPED,
 			sends: Array.from({length: SENDS}, route), lastSend: 0, values: {
 				[A.AL_POSITION]: [0, 0, 0], [A.AL_DIRECTION]: [0, 0, 0], [A.AL_VELOCITY]: [0, 0, 0],
@@ -728,7 +794,7 @@ function createDevice(ctx, implicit) {
 			} else if (p === E.AL_EFFECTSLOT_GAIN && float) {
 				if (x < 0 || x > 1) return invalid();
 				o.gain = x;
-				if (o.wet) smooth(ctx, o.wet.gain, x, false);
+				if (o.wet) smooth(ctx, o.wet.gain, x, false, x === 1 ? 0 : 0.001);
 			} else if (p === E.AL_EFFECTSLOT_AUXILIARY_SEND_AUTO && !float) {
 				if (x !== 0 && x !== 1) return invalid();
 				o.auto = x;
@@ -884,14 +950,25 @@ function createDevice(ctx, implicit) {
 				s.gain = s.panner = null;
 			}
 			ctx = context;
+			lastListenerX = lastListenerY = lastListenerZ = NaN;
 			for (const e of effects.values()) e.ir = null;
 			for (const slot of slots.values()) { destroyBus(slot); applySlot(slot); }
 			for (const s of sources.values()) if (!s.control) standalone(s);
 		},
 		listenerMoved() {
+			if (ctx && ctx.listener && ctx.listener.positionX) {
+				const lx = ctx.listener.positionX.value;
+				const ly = ctx.listener.positionY.value;
+				const lz = ctx.listener.positionZ.value;
+				if (Math.abs(lx - lastListenerX) < 0.01 && Math.abs(ly - lastListenerY) < 0.01 && Math.abs(lz - lastListenerZ) < 0.01) return;
+				lastListenerX = lx;
+				lastListenerY = ly;
+				lastListenerZ = lz;
+			}
 			for (const s of sources.values()) retune(s);
 		},
 		dispose() {
+			lastListenerX = lastListenerY = lastListenerZ = NaN;
 			for (const s of sources.values()) clearRoutes(s);
 			for (const slot of slots.values()) destroyBus(slot);
 			for (const map of Object.values(names)) map.clear();
