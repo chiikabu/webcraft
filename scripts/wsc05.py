@@ -47,6 +47,7 @@ if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
 import wsc04
+import wsc_native
 from wsc04 import (
     ESC_BE_LEB,
     ESC_LEN_PLANE,
@@ -328,8 +329,12 @@ def pack_wsc05_parts(wasm_bytes, bpe_k=80, ppmd_encode=None, ppmd_decode=None,
     enable_unified_types = is_big
     enable_inline_be = is_big
 
-    t_counts = collections.Counter(); call_counts = collections.Counter()
-    if is_big:
+    counts = wsc_native.scan(code_sec) if is_big else None
+    if counts is not None:
+        t_counts, call_counts = counts
+    else:
+        t_counts = collections.Counter(); call_counts = collections.Counter()
+    if is_big and counts is None:
         for bs, be in body_spans:
             q = bs
             while q < be:
@@ -365,7 +370,9 @@ def pack_wsc05_parts(wasm_bytes, bpe_k=80, ppmd_encode=None, ppmd_decode=None,
                     sub, q = wsc04._uleb(code_sec, q)
                     if sub in (6,7,11,12,13,14,16): tv, q = wsc04._uleb(code_sec, q); t_counts[tv] += 1
                     elif sub in (8,9,10,17,18,19): tv, q = wsc04._uleb(code_sec, q); q = wsc04._skip_leb(code_sec, q); t_counts[tv] += 1
-                    else: q = wsc04._skip_fb_imms(code_sec, q, sub)
+                    else:
+                        q = wsc04._skip_fb_imms(code_sec, q, sub)
+                        if q < 0: return None, None, ()
                 elif op == 0xFC:
                     sub, q = wsc04._uleb(code_sec, q)
                     if sub <= 7: pass

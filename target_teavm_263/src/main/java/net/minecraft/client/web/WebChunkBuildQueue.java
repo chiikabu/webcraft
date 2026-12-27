@@ -15,6 +15,10 @@ public final class WebChunkBuildQueue implements Executor {
 	public static final double LOADING_BUDGET_MS = 50.0;
 	private static double maxBudgetMs = MAX_BUDGET_MS;
 	private static double fixedBudgetMs;
+	private static final int SAMPLE_FRAMES = 8;
+	private static int sampledFrames;
+	private static long sampleStart;
+	private static int observedRate;
 	private static int churnBacklogFrames;
 	private static int churnMaxQueueDepth;
 
@@ -29,6 +33,31 @@ public final class WebChunkBuildQueue implements Executor {
 
 	public static WebChunkBuildQueue instance() {
 		return INSTANCE;
+	}
+
+	// Only the chunk work deadline follows the observed cadence. FramePacer still
+	// controls presentation. Average several frame starts to absorb timer jitter.
+	static int frameBudgetRate(int limit, long startNanos, boolean foreground) {
+		boolean capped = limit > 0 && limit < 260;
+		if (capped || !foreground || maxBudgetMs == LOW_END_MAX_BUDGET_MS || fixedBudgetMs > 0.0) {
+			sampledFrames = 0;
+			return capped ? limit : 60;
+		}
+		if (sampledFrames == 0 || startNanos <= sampleStart) {
+			sampleStart = startNanos;
+			sampledFrames = 0;
+			observedRate = 60;
+		} else if (sampledFrames == SAMPLE_FRAMES) {
+			long elapsed = startNanos - sampleStart;
+			long rate = (SAMPLE_FRAMES * 1_000_000_000L + elapsed / 2) / elapsed;
+			// Keep the existing 60 Hz allowance on slow frames and leave at
+			// least a 6 ms window even on very fast uncapped clients.
+			observedRate = (int)Math.max(60L, Math.min(144L, rate));
+			sampleStart = startNanos;
+			sampledFrames = 0;
+		}
+		sampledFrames++;
+		return observedRate;
 	}
 
 	public static long frameBudgetNanos(final int limit, final long otherNanos) {

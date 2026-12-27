@@ -71,6 +71,7 @@ UGLIFY_BIN = REPO / "build" / "teavm" / "source" / "core" / "node_modules" / "ug
 sys.path.insert(0, str(HERE))
 from buildlib import artifacts, io_utils, tools
 from buildlib.io_utils import bytes_sha256
+from class_guard import inject_class_guard
 import asset_pack as ap
 from bake_shaders_263 import library_classpath
 import encode_relays
@@ -907,6 +908,11 @@ def stage_page(args, jar, out, work):
         if name == "minecraft-web-net.js":
             data, rcount, rsrc, _ = _apply_relays_to_net_js(args, data)
             relay_info = (rcount, rsrc)
+        elif name == "minecraft-web-jvm-translator.js":
+            # Both the minifier cache and the hosted/offline script hashes must
+            # reflect the selected implementation.
+            data = inject_class_guard(data.decode("utf-8"),
+                                      cache_dir=STAGE_CACHE if use_cache else None).encode("utf-8")
         if do_minify and name.endswith(".js"):
             js_jobs.append((name, data))
         elif minify_enabled and name.endswith(".css"):

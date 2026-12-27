@@ -99,6 +99,7 @@ class CacheInvalidationTests(unittest.TestCase):
                 )
                 with patch.object(stage_site, "TEMPLATES", templates), \
                         patch.object(stage_site, "HERE", root), \
+                        patch.object(stage_site, "inject_class_guard", side_effect=lambda src, **kw: src), \
                         patch.object(stage_site, "page_images",
                                      side_effect=lambda _jar, o: (
                                          (o / "boot-logo.png").write_bytes(b"\x89PNG"),

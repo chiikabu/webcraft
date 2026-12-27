@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: Apache-2.0
+// One-shot UUTF4 (mode 0) and XUTF3 (mode 1) decode for the size comparison.
+namespace transport
+
+// Inverse of the two ASCII alphabets in scripts/uutf4.c. 128 means invalid.
+@overflow(wrap)
+priv fn digit(c: u64, xml: bool, base: u64) -> u64 {
+    if c >= 128 { return 128 }
+    let d = c - 1
+    if xml {
+        if c == 9 || c == 10 { return c - 9 }
+        if c < 32 { return 128 }
+        d = c - 30
+    } else {
+        if c == 0 || c == 13 { return 128 }
+        if c > 13 { d -= 1 }
+    }
+    if c == 60 { return base }
+    if c == 93 { return base + 1 }
+    if c == 62 { return base + 2 }
+    if c == 47 { return base + 3 }
+    if c == 33 { return base + 4 }
+    if c > 33 { d -= 1 }
+    if c > 47 { d -= 1 }
+    if c > 60 { d -= 1 }
+    if c > 62 { d -= 1 }
+    if c > 93 { d -= 1 }
+    d
+}
+
+// Use unsigned arithmetic with the same truncation as the C range coder.
+@overflow(wrap)
+@export("decode")
+pub fn decode(mode: i32, src: [u8], mut dst: [u8]) -> i32 {
+    if src.len() < 5 || mode < 0 || mode > 1 { return -1 }
+    let xml = mode == 1
+    let base = if xml { 93u64 } else { 121u64 }
+    let f1 = if xml { 9020817u64 } else { 7515665u64 }
+    let f2 = if xml { 75721u64 } else { 52643u64 }
+    let f3 = if xml { 636u64 } else { 367u64 }
+    let f4 = if xml { 5u64 } else { 3u64 }
+    let b1 = (base + 5) * f1
+    let b2 = b1 + 1920 * f2
+    let b3 = b2 + 61438 * f3
+
+    let target = 0u64
+    let pos = 0u64
+    while pos < 5 {
+        let d = digit(src[pos].to_u64(), xml, base)
+        if d >= base { return -1 }
+        target = target * base + d
+        pos += 1
+    }
+    if target > 0x7FFFFFFF || target > dst.len() { return -1 }
+    let w = 0u64
+    let low = 0u64
+    let width = 1u64 << 56
+    let last = 0u64
+    let prev = 0u64
+    let pending = 0u64
+    // A leading deferred 0xff must flush as 0xff plus the first carry.
+    let cache = 255u64
+    while pos < src.len() {
+        if w >= target { return -5 }
+        let cp = src[pos].to_u64()
+        pos += 1
+        if cp >= 128 {
+            if cp < 194 || cp > 244 { return -1 }
+            let n = if cp < 224 { 1u64 } else if cp < 240 { 2u64 } else { 3u64 }
+            if pos + n > src.len() { return -1 }
+            cp = cp & (63u64 >> n)
+            let k = 0u64
+            while k < n {
+                let next = src[pos].to_u64()
+                if (next & 192) != 128 { return -1 }
+                cp = (cp << 6) | (next & 63)
+                pos += 1
+                k += 1
+            }
+            if (n == 2 && cp < 2048) || (n == 3 && cp < 65536) { return -1 }
+            if (cp >= 0xD800 && cp < 0xE000) || cp == 65534 || cp == 65535 { return -1 }
+            if cp > 0x10FFFF || (xml && cp > 0x10FFFD) { return -1 }
+        }
+        let ban = if last == 60 || (prev == 93 && last == 93) { 3u64 } else { 0u64 }
+        let cut = ban * f1
+        let total = (1u64 << 30) - cut
+        let start = 0u64
+        let freq = f1
+        if cp < 128 {
+            let d = digit(cp, xml, base)
+            if d >= base + 5 - ban { return -2 }
+            start = d * f1
+        } else if cp < 2048 {
+            start = b1 - cut + (cp - 128) * f2
+            freq = f2
+        } else if cp < 65536 {
+            let offset = if cp < 0xD800 { 2048u64 } else { 4096u64 }
+            start = b2 - cut + (cp - offset) * f3
+            freq = f3
+        } else {
+            start = b3 - cut + (cp - 65536) * f4
+            freq = f4
+        }
+        prev = last
+        last = cp
+        let step = width / total
+        let delta = start * step
+        low += delta
+        width = if start + freq == total { width - delta } else { freq * step }
+        while width < (1u64 << 48) {
+            if (low >> 48) != 255 {
+                let carry = low >> 56
+                if pending > 0 && w < target {
+                    dst[w] = (cache + carry).to_u8()
+                    w += 1
+                }
+                while pending > 1 && w < target {
+                    dst[w] = (255 + carry).to_u8()
+                    w += 1
+                    pending -= 1
+                }
+                cache = (low >> 48) & 255
+                pending = 1
+            } else {
+                pending += 1
+            }
+            low = (low & ((1u64 << 48) - 1)) << 8
+            width = width << 8
+        }
+    }
+    if w != target { return -4 }
+    w.to_i32()
+}

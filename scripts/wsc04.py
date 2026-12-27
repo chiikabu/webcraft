@@ -30,7 +30,9 @@ CLI selfcheck:
     python scripts/wsc04.py --selfcheck
 """
 import argparse
+import array
 import collections
+import threading
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import lzma
@@ -1491,16 +1493,85 @@ def _decode_loc_col_v4(loc_main, ht_e):
 def _apply_ops_bpe(func_tok_lists, free_ops, max_active=36):
     if not free_ops or max_active <= 0:
         return b"".join(b"".join(fl) for fl in func_tok_lists), []
+    if __package__:
+        from . import wsc_native
+    else:
+        import wsc_native
+    binary = wsc_native.executable("bpe")
+    if binary is not None:
+        try:
+            with subprocess.Popen([binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as worker:
+                # A pipe read can block before wait() is reached. Cover the
+                # entire exchange and close the pipes before retrying in Python.
+                watchdog = threading.Timer(180, worker.kill)
+                watchdog.start()
+                try:
+                    result = _apply_ops_bpe_impl(func_tok_lists, free_ops, max_active, worker)
+                    worker.stdin.close()
+                    if worker.wait() != 0:
+                        raise OSError("WSC pair worker failed")
+                    return result
+                finally:
+                    watchdog.cancel()
+                    if worker.poll() is None:
+                        worker.kill()
+        except (OSError, struct.error) as exc:
+            if wsc_native.required():
+                raise RuntimeError(f"WSC pair worker failed: {exc}") from exc
+    return _apply_ops_bpe_impl(func_tok_lists, free_ops, max_active, None)
+
+
+def _bpe_exchange(worker, request, response_bytes):
+    worker.stdin.write(request)
+    worker.stdin.flush()
+    response = worker.stdout.read(response_bytes)
+    if len(response) != response_bytes:
+        raise OSError("short WSC pair worker response")
+    return response
+
+
+def _bpe_top_pairs(worker, sflat, hot):
+    if worker is None:
+        it_a = iter(sflat); it_b = iter(sflat); next(it_b, None)
+        counts = collections.Counter((a << 24) | b for a, b in zip(it_a, it_b) if a in hot and b in hot)
+        return [(key >> 24, key & 0xFFFFFF, n) for key, n in counts.most_common(64)]
+    request = struct.pack(f"=cI{len(hot)}I", b"P", len(hot), *hot)
+    size, = struct.unpack("=I", _bpe_exchange(worker, request, 4))
+    if size > 64:
+        raise OSError("invalid WSC pair count")
+    pairs = list(struct.iter_unpack("=III", worker.stdout.read(size * 12)))
+    if len(pairs) != size or any(a not in hot or b not in hot or not n for a, b, n in pairs):
+        raise OSError("invalid WSC pair table")
+    return pairs
+
+
+def _bpe_merge(worker, a, b, new_tid):
+    request = struct.pack("=cIiI", b"M", a, b, new_tid)
+    count, = struct.unpack("=I", _bpe_exchange(worker, request, 4))
+    return count
+
+
+def _apply_ops_bpe_impl(func_tok_lists, free_ops, max_active, worker):
     nf = len(func_tok_lists)
     stride = max(1, nf // 16000)
     sample_fls = func_tok_lists[::stride]
-    tok_to_id = {}; id_to_bytes = []; sflat = []; tok_cnt = collections.Counter()
+    tok_to_id = {}; id_to_bytes = []; tok_cnt = collections.Counter()
+    sflat = [] if worker is None else array.array("i")
     for fl in sample_fls:
         for t in fl:
             tid = tok_to_id.get(t)
             if tid is None: tid = len(id_to_bytes); tok_to_id[t] = tid; id_to_bytes.append(t)
             sflat.append(tid); tok_cnt[tid] += 1
         sflat.append(-1)
+
+    if worker is not None:
+        # One transfer per module. The worker owns the sample until EOF.
+        # Both processes use host-endian 32-bit words, with -1 separating functions.
+        if sflat.itemsize != 4:
+            raise OSError("WSC pair worker requires 32-bit ints")
+        worker.stdin.write(struct.pack("=I", len(sflat)))
+        worker.stdin.write(sflat)
+        sflat = None
 
     avail = list(free_ops); active_rules = {}; id_is_rule = set()
     min_cnt = max(200, 4000 // stride); min_sav = max(1000, 20000 // stride)
@@ -1516,13 +1587,9 @@ def _apply_ops_bpe(func_tok_lists, free_ops, max_active=36):
             if blen > 1:
                 sav = tok_cnt[tid] * (blen - 1)
                 if sav > best1_s: best1_s = sav; best1_id = tid
-        hot = hot_ids
-        it_a = iter(sflat); it_b = iter(sflat); next(it_b, None)
-        p_cnt = collections.Counter((a << 24) | b for a, b in zip(it_a, it_b) if a in hot and b in hot)
         best2_s = 0; best2_pair = None
-        for k, cnt in p_cnt.most_common(64):
+        for a, b, cnt in _bpe_top_pairs(worker, sflat, hot_ids):
             if cnt < min_cnt // 2: break
-            a = k >> 24; b = k & 0xFFFFFF
             la = 1 if a in id_is_rule else len(id_to_bytes[a])
             lb = 1 if b in id_is_rule else len(id_to_bytes[b])
             sav = cnt * (la + lb - 1)
@@ -1535,7 +1602,10 @@ def _apply_ops_bpe(func_tok_lists, free_ops, max_active=36):
             active_rules[new_tid] = (code_byte, exp_b); id_is_rule.add(new_tid)
             merges.append((1, best1_id, new_tid))
             cnt_new = tok_cnt[best1_id]
-            sflat = [new_tid if x == best1_id else x for x in sflat]
+            if worker is None:
+                sflat = [new_tid if x == best1_id else x for x in sflat]
+            elif _bpe_merge(worker, best1_id, -1, new_tid) != cnt_new:
+                raise OSError("invalid WSC single replacement count")
             tok_cnt[best1_id] = 0; hot_ids.discard(best1_id); tok_cnt[new_tid] = cnt_new
             if cnt_new >= min_cnt: hot_ids.add(new_tid)
         else:
@@ -1545,11 +1615,16 @@ def _apply_ops_bpe(func_tok_lists, free_ops, max_active=36):
             id_to_bytes.append(exp_b)
             active_rules[new_tid] = (code_byte, exp_b); id_is_rule.add(new_tid)
             merges.append((2, a, b, new_tid))
-            nxt = []; i = 0; L = len(sflat); cnt_new = 0
-            while i < L:
-                if sflat[i] == a and i + 1 < L and sflat[i + 1] == b: nxt.append(new_tid); i += 2; cnt_new += 1
-                else: nxt.append(sflat[i]); i += 1
-            sflat = nxt
+            if worker is None:
+                nxt = []; i = 0; L = len(sflat); cnt_new = 0
+                while i < L:
+                    if sflat[i] == a and i + 1 < L and sflat[i + 1] == b: nxt.append(new_tid); i += 2; cnt_new += 1
+                    else: nxt.append(sflat[i]); i += 1
+                sflat = nxt
+            else:
+                cnt_new = _bpe_merge(worker, a, b, new_tid)
+                if not 0 < cnt_new <= min(tok_cnt[a], tok_cnt[b]) // (2 if a == b else 1):
+                    raise OSError("invalid WSC pair replacement count")
             tok_cnt[a] -= cnt_new; tok_cnt[b] -= cnt_new; tok_cnt[new_tid] = cnt_new
             if cnt_new >= min_cnt: hot_ids.add(new_tid)
             for cand in (a, b):

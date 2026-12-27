@@ -1324,6 +1324,18 @@ q+=len;}
 if(q!==prefix||raw!==entry.litEnd)throw new Error("Truncated class pack output");
 out.set(b.subarray(entry.dataStart,entry.dataEnd),q);
 return out;}
+// ZIP members are complete raw DEFLATE streams. Keep streaming Inflater on
+// inflateRaw for its consumed-byte count. Bound the reusable Wasm arena to
+// class-sized inputs and let JS handle absent kernels and imprecise ZIP sizes.
+function inflateJarEntry(src,size){
+if(size>0&&size<=4194304&&src.length<=4194304){
+const simd=globalScope&&globalScope.__mcWebSimd;
+if(simd&&typeof simd.inflateJs==="function"){
+try{
+const bytes=simd.inflateJs(src,0,src.length,2,size);
+if(bytes&&bytes.byteLength===size)return new Uint8Array(bytes.buffer,bytes.byteOffset,size);
+}catch(_e){/* Retry with the original decoder and its ZIP diagnostics. */}}}
+return inflateRaw(src,size);}
 function extractZipEntry(dir,entry,copy){
 if(!entry)return null;
 if(entry.method===0){
@@ -1337,7 +1349,7 @@ let ic=dir._infCache;
 if(ic){
 const hit=ic.get(entry.dataStart);
 if(hit!==undefined)return copy?hit.slice():hit;}
-const out=inflateRaw(dir.bytes.subarray(entry.dataStart,entry.dataEnd),uSize);
+const out=inflateJarEntry(dir.bytes.subarray(entry.dataStart,entry.dataEnd),uSize);
 if(!ic){ic=new Map();dir._infCache=ic;dir._infCacheBytes=0;}
 while(dir._infCacheBytes+out.length>8388608&&ic.size>0){
 const fk=ic.keys().next().value;
@@ -1348,7 +1360,7 @@ if(dir._infCacheBytes+out.length<=8388608){
 ic.set(entry.dataStart,out);
 dir._infCacheBytes+=out.length;}
 return copy?out.slice():out;}
-return inflateRaw(dir.bytes.subarray(entry.dataStart,entry.dataEnd),entry.uncompSize);}
+return inflateJarEntry(dir.bytes.subarray(entry.dataStart,entry.dataEnd),entry.uncompSize);}
 let MC_CLASS_PACK;
 function readMcClassPackUrl(url){
 if(typeof XMLHttpRequest==="undefined")return null;
@@ -1550,12 +1562,64 @@ if(v)return base+"vertex"+sep+v;
 if(s)return s==="GpuDevice"?base+"device"+sep+"GpuDevice":base+"commands"+sep+s;
 return _m;});}
 return out;}
+// One pass over each class instead of a separate full search for every
+// compatibility marker. Staging can embed tools/class-guard/lib.rs here.
+const CLASS_GUARD_WASM="";
+let classGuard;
+function createClassGuard(){
+const indexSize=65536+64*64;
+let table,scan,input;
+if(CLASS_GUARD_WASM){
+try{
+const raw=Uint8Array.from(atob(CLASS_GUARD_WASM),c=>c.charCodeAt(0));
+const wasm=new WebAssembly.Instance(new WebAssembly.Module(raw)).exports;
+const base=wasm.base();
+table=new Uint8Array(wasm.memory.buffer,base,indexSize);
+input=new Uint8Array(wasm.memory.buffer,base+indexSize,65536);
+scan=wasm.scan;
+}catch(_e){/* WebAssembly unavailable or disabled. */}}
+if(!table)table=new Uint8Array(indexSize);
+// Prefix table maps the first two bytes to a chain of 64-byte slots.
+// Each slot contains the next index, mode bit, total length and suffix.
+let n=0;
+function add(flag,list){
+for(const s of list.split(" ")){
+if(s.length<2||s.length>63||++n>=64)throw new Error("Invalid class marker");
+const key=s.charCodeAt(0)|(s.charCodeAt(1)<<8),p=65536+n*64;
+table[p]=table[key];
+table[key]=n;
+table[p+1]=flag;
+table[p+2]=s.length;
+for(let j=2;j<s.length;j++)table[p+j+1]=s.charCodeAt(j);}}
+add(1,"com/mojang/blaze3d/ com.mojang.blaze3d. class_ BlockPathTypes ResourceLocation GuiGraphics itemgroup keybinding EntityModelLayerRegistry TooltipComponentCallback ParticleFactoryRegistry LootTableEvents screenhandler ServerEntityWorldChangeEvents ClientCommandManager FabricServerConfigurationNetworkHandler AbstractPackResources CompositePackResources MetadataSectionSerializer ItemTransform FastColor LightTexture BlockAndTintGetter criterion HolderSetCodec InteractionMap RenderType SimpleCraftingRecipeSerializer ModConfigEvents");
+add(2,"method_ field_ comp_ registerKeyBinding modifyEntries playS2C playC2S configurationS2C configurationC2S createModelData AFTER_ENTITY_CHANGE_WORLD AFTER_PLAYER_CHANGE_WORLD afterChangeWorld");
+add(4,"m_ f_");
+return function(b,mask){
+if(scan&&b.length<=input.length){
+try{input.set(b);return scan(b.length,mask);}
+catch(_e){scan=null;}}
+// Larger classes stay in JS. A later SRG marker takes priority over a
+// common or 1.21 marker when both mappings apply.
+let found=0;
+for(let i=0;i+1<b.length;i++){
+let id=table[b[i]|(b[i+1]<<8)];
+while(id){
+const p=65536+id*64,flag=table[p+1],len=table[p+2];
+if((flag&mask)&&i+len<=b.length){
+let j=2;
+while(j<len&&b[i+j]===table[p+j+1])j++;
+if(j===len){
+if(flag===4)return 4;
+if(!(mask&4))return 1;
+found=1;}}
+id=table[p];}}
+return found;};}
 function remap262ClassBytes(b,is121,isSrg){
 if(!b||b.length<12||b[0]!==0xCA||b[1]!==0xFE||b[2]!==0xBA||b[3]!==0xBE)return b;
-const has262=bytesContainAscii(b,"com/mojang/blaze3d/")||bytesContainAscii(b,"com.mojang.blaze3d.");
-const hasSrg=!!isSrg&&SRG_METHODS.size>0&&(bytesContainAscii(b,"m_")||bytesContainAscii(b,"f_"));
-const has121=bytesContainAscii(b,"class_")||bytesContainAscii(b,"BlockPathTypes")||bytesContainAscii(b,"ResourceLocation")||bytesContainAscii(b,"GuiGraphics")||bytesContainAscii(b,"itemgroup")||bytesContainAscii(b,"keybinding")||bytesContainAscii(b,"EntityModelLayerRegistry")||bytesContainAscii(b,"TooltipComponentCallback")||bytesContainAscii(b,"ParticleFactoryRegistry")||bytesContainAscii(b,"LootTableEvents")||bytesContainAscii(b,"screenhandler")||bytesContainAscii(b,"ServerEntityWorldChangeEvents")||bytesContainAscii(b,"ClientCommandManager")||bytesContainAscii(b,"FabricServerConfigurationNetworkHandler")||bytesContainAscii(b,"AbstractPackResources")||bytesContainAscii(b,"CompositePackResources")||bytesContainAscii(b,"MetadataSectionSerializer")||bytesContainAscii(b,"ItemTransform")||bytesContainAscii(b,"FastColor")||bytesContainAscii(b,"LightTexture")||bytesContainAscii(b,"BlockAndTintGetter")||bytesContainAscii(b,"criterion")||bytesContainAscii(b,"HolderSetCodec")||bytesContainAscii(b,"InteractionMap")||bytesContainAscii(b,"RenderType")||bytesContainAscii(b,"SimpleCraftingRecipeSerializer")||bytesContainAscii(b,"ModConfigEvents")||(is121&&(bytesContainAscii(b,"method_")||bytesContainAscii(b,"field_")||bytesContainAscii(b,"comp_")||bytesContainAscii(b,"registerKeyBinding")||bytesContainAscii(b,"modifyEntries")||bytesContainAscii(b,"playS2C")||bytesContainAscii(b,"playC2S")||bytesContainAscii(b,"configurationS2C")||bytesContainAscii(b,"configurationC2S")||bytesContainAscii(b,"createModelData")||bytesContainAscii(b,"AFTER_ENTITY_CHANGE_WORLD")||bytesContainAscii(b,"AFTER_PLAYER_CHANGE_WORLD")||bytesContainAscii(b,"afterChangeWorld")));
-if(!has262&&!has121&&!hasSrg)return b;
+if(!classGuard)classGuard=createClassGuard();
+const match=classGuard(b,1|(is121?2:0)|(isSrg&&SRG_METHODS.size>0?4:0));
+if(!match)return b;
+const hasSrg=match===4;
 const count=(b[8]<<8)|b[9];
 let pos=10,changed=false;
 const chunks=[];
@@ -1602,7 +1666,7 @@ if(entry._remapped)return entry._remapped;
 let out;
 if(entry.classPack)out=extractZipEntry(entry.classPack,entry.meta,false);
 else if(entry.method===0)out=entry.comp;
-else out=inflateRaw(entry.comp,entry.uncompSize);
+else out=inflateJarEntry(entry.comp,entry.uncompSize);
 if((entry.remap263===true||entry.remap121===true||entry.remapSrg===true)&&out){
 const r=remap262ClassBytes(out,entry.remap121===true,entry.remapSrg===true);
 if(r!==out){entry._remapped=r;return r;}}

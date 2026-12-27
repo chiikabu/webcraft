@@ -106,6 +106,9 @@ With builds stopped, the generated outputs below can be removed and recreated by
 **Optional inputs**
 
 - Staging attempts `tools/wgsl-translator/` with Cargo and `wasm32-unknown-unknown`, falling back to a prebuilt module or skipping it. Run `python build.py wgsl-translator` to require it.
+- With `rustc` and the `wasm32-unknown-unknown` target, staging embeds the class marker scanner from `tools/class-guard/` into the translator before minification. Hosted and offline builds use the same script. The JavaScript scanner handles classes over 64 KiB and clients where Wasm initialization fails. Set `WEBCRAFT_CLASS_GUARD=0` for JS only or `WEBCRAFT_CLASS_GUARD=1` to require a successful Wasm build.
+- On a packing cache miss, WSC05 can use the Rust instruction scanner and both WSC04 and WSC05 can use the Rust opcode pair counter. The host executables are cached in `build/wsc-native/` and stay out of the browser payload. Set `WEBCRAFT_WSC_NATIVE=0` for the Python implementation or `WEBCRAFT_WSC_NATIVE=1` to require native tools. Use `--no-cache` when comparing full archive runs. The same byte-for-byte validation runs in both modes.
+- The [Blood decoder experiment](../scripts/bench/blood/README.md) compares standalone transport decoder sizes. It runs separately from staging and packaging.
 - For Java mods, [link the mod engine and prepare matching packs](../scripts/mod_engine/README.md#build-a-matching-set-of-files) with `scripts/mod_engine/prepare.py`. Stage alongside the plain engine with `python build.py site --mod-engine build/mod-engine`.
 
 ## Gradle modules

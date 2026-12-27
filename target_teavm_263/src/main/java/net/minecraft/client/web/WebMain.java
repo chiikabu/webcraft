@@ -778,11 +778,11 @@ public class WebMain {
 			}
 			updateServerDebug();
 			WebWorkerLifecycle.updateDistances(minecraft.options.getEffectiveClientRenderDistance(), minecraft.options.simulationDistance().get());
-			int limit = trackedFramerateLimit();
+			int chunkRate = WebChunkBuildQueue.frameBudgetRate(trackedFramerateLimit(), mark[0], framePaced);
 			// Reserve the last render and save cost until this frame's actual cost is known.
-			long frameDeadline = mark[0] + 920_000_000L / (limit > 0 && limit < 260 ? limit : 60);
+			long frameDeadline = mark[0] + 920_000_000L / chunkRate;
 			long meshDeadline = Math.min(frameDeadline - lastRenderAndSaveNanos,
-				mark[0] + WebChunkBuildQueue.frameBudgetNanos(limit, 0L));
+				mark[0] + WebChunkBuildQueue.frameBudgetNanos(chunkRate, 0L));
 			drainDeferredWork(throughput ? Long.MAX_VALUE : meshDeadline - System.nanoTime());
 			mark[1] = System.nanoTime();
 			if (throughput) {

@@ -482,9 +482,20 @@ class Packaging(Workspace):
             self.assertEqual(offline._packed_net_js(None, False, shared), b"clean")
             self.assertEqual(resolve.call_count, 2)
 
-    def test_relay_minification_obeys_stage_cache_flag(self):
+    def test_class_guard_requires_a_unique_placeholder_in_strict_mode(self):
+        marker = 'const CLASS_GUARD_WASM="";'
+        for source in ("no placeholder", marker + marker):
+            with patch.dict(os.environ, WEBCRAFT_CLASS_GUARD="1"):
+                with self.assertRaisesRegex(RuntimeError, "exactly one class guard placeholder"):
+                    stage_site.inject_class_guard(source)
+            with patch.dict(os.environ, WEBCRAFT_CLASS_GUARD="auto"):
+                self.assertEqual(stage_site.inject_class_guard(source), source)
+
+    def test_relay_and_class_guard_injection_precede_minification_and_obey_cache_flag(self):
         self.write("index.html", b'id="boot" __minecraftInstallWebStore ' + stage_site.ENGINE_PARTS_MARK.encode())
         self.write("minecraft-web-net.js")
+        translator = "minecraft-web-jvm-translator.js"
+        self.write(translator, b"translator")
         self.write("minecraft_blobstore.js")
         out = self.root / "out"
         out.mkdir()
@@ -492,14 +503,17 @@ class Packaging(Workspace):
         def minify(node, cli, name, data, work, use_cache):
             if name == "minecraft-web-net.js":
                 calls.append((data, use_cache))
-            return name, data, True
+            return name, data + b"-min", True
         with patch.object(stage_site, "TEMPLATES", self.root), patch.object(stage_site, "HERE", self.root), \
-                patch.object(stage_site, "PAGE_FILES", ("index.html", "minecraft-web-net.js")), \
+                patch.object(stage_site, "PAGE_FILES", ("index.html", "minecraft-web-net.js", translator)), \
                 patch.object(stage_site, "UGLIFY_BIN", self.write("uglify")), patch("shutil.which", return_value="node"), \
                 patch.object(stage_site, "page_images"), patch.object(stage_site, "_minify_js_one", side_effect=minify), \
+                patch.object(stage_site, "inject_class_guard", return_value="embedded") as inject, \
                 patch.object(stage_site, "_apply_relays_to_net_js", return_value=(b"patched", 1, "local", True)):
             for flag in (False, True):
                 stage_site.stage_page(SimpleNamespace(no_cache=flag, engine=self.root), None, out, self.root)
+                inject.assert_called_with("translator", cache_dir=None if flag else stage_site.STAGE_CACHE)
+                self.assertEqual((out / translator).read_bytes(), b"embedded-min")
         self.assertEqual(calls, [(b"patched", True), (b"patched", False)])
 
     def reuse_inputs(self):

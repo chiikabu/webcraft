@@ -29,11 +29,11 @@ Task = Callable[[], list[str] | None]
 EXCLUDED_MOD_FIXTURES = {"run_packs": "Binds an HTTP server and writes build/."}
 MOD_FIXTURES = """
 access_widener animals area_tools armor atomic_fields attachments campaign canopy
-check_table class_pack compare_terrain compat_120 compatibility compiled_calls compressed_stack
+check_table class_guard class_pack compare_terrain compat_120 compatibility compiled_calls compressed_stack
 computer crafting crops crosshair_compat cursor decay display engine_arrays engine_download engine_enum
 engine_init engine_time entrypoints exhibit face_storage factories fancymenu_compat feature_checks
 field_slots food frame_capture gallery game_data game_input generated_blocks gson_output habitat
-handling harvest hidden_class_and_executor initializer_readers inspect_actions inspector_pipe key_options
+handling harvest hidden_class_and_executor initializer_readers inspect_actions inspector_pipe jar_inflate key_options
 key_trials ladder lambda_fast landscape litematica_schematic_render live_log loader_evidence market market_evidence
 menus migrations mixin_arguments mixin_capture mixin_md_and_unsafe mod_ui_compat modpack_compile_perf movement open_dir openal_efx oneconfig_compat orbs pairs pasture
 pipeline_capture portable portal prewarm profile_cost recording recovery registry_check
@@ -253,6 +253,7 @@ def checks(files: list[str], workers: int = DEFAULT_WORKERS, timeout: float = DE
             partial(node, "scripts/modrinth_deps_selfcheck.mjs"),
             partial(node, "--test", "--test-reporter=tap", "scripts/jdk_parity/results.test.mjs"),
             partial(node, "--test", "--test-reporter=tap", "scripts/test_runtime_js_fixes.mjs"),
+            partial(node, "--test", "--test-reporter=tap", "scripts/test_mesh_transport.mjs"),
         ],
         "mod-engine-node-tests": [partial(run_mod_batch, fixtures[i::batches], files, timeout)
                                   for i in range(batches)],

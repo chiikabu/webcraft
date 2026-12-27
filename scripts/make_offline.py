@@ -5183,6 +5183,8 @@ def _pack_wasm(wasm, preset, extreme, zig, cache_dir, source_sha=None):
     entry = artifacts.Entry(cache_dir, "wasm", [
         source_sha or digest, digest, preset, extreme, 64, 128, wsc05.PPMD7_DEFAULT_SPEC, wsc04.PPMD7_DEFAULT_SPEC,
         artifacts.sources(__file__, wsc05.__file__, wsc04.__file__, wsc03.__file__, minecraft_xz.__file__,
+                          scripts / "wsc_native.py", scripts.parent / "tools/wsc-native/scan.rs",
+                          scripts.parent / "tools/wsc-native/bpe.rs",
                           scripts / "ppmd7.c", scripts / "optimize_engine.py",
                           scripts.parent / "port263/split_huge_wasm.py", codec, _lzma.__file__),
     ])

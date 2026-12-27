@@ -122,7 +122,11 @@ final class WebLodMesher {
 	private final int[] waterCL = new int[MAX_CELLS];
 	private final byte[] waterAlpha = new byte[MAX_CELLS];
 	private final boolean[] borderCell = new boolean[MAX_CELLS];
-	private final boolean[] visited = new boolean[MAX_CELLS];
+	// Greedy tops sweep in row order. Only a rectangle's first column needs a marker:
+	// a later row jumps straight to its exclusive end X. A clear run on this row is
+	// also clear of earlier rectangles on all subsequent rows. Pack end Z and X
+	// in two bytes (each at most MAX_DIM), and skip markers for single-row quads.
+	private final int[] activeSpans = new int[MAX_DIM];
 
 	// Reusable growable vertex staging arrays (int32 = 4 bytes; package-private for self-tests)
 	int[] opaqueInts = new int[16384];
@@ -2395,23 +2399,25 @@ final class WebLodMesher {
 	// ---- Mid/Far Greedy-Merged Emitters (Tileable 64x64 Minecraft Pixel-Grain Sampler0) ----
 
 	private void emitGreedySolidTops(final int dim, final int pad, final int cellSize, final boolean anyBorderCell) {
-		final int total = dim * dim;
-		final boolean[] vis = this.visited;
+		final int[] spans = this.activeSpans;
 		final short[] pSY = this.padSolidY;
 		final int[] mKey = this.solidMergeKey;
 		final boolean[] bCell = this.borderCell;
-		Arrays.fill(vis, 0, total, false);
+		Arrays.fill(spans, 0, dim, 0);
 
 		for (int gz = 0; gz < dim; gz++) {
 			final int row = gz * dim;
 			final int padRow = (gz + 1) * pad + 1;
-			for (int gx = 0; gx < dim; gx++) {
-				final int idx = row + gx;
-				if (vis[idx]) {
+			for (int gx = 0; gx < dim;) {
+				final int span = spans[gx];
+				if ((span >>> 8) > gz) {
+					gx = span & 255;
 					continue;
 				}
+				final int idx = row + gx;
 				final short sy = pSY[padRow + gx];
 				if (sy <= VANILLA_SKIP_Y) {
+					gx++;
 					continue;
 				}
 				final int key = mKey[idx];
@@ -2422,7 +2428,7 @@ final class WebLodMesher {
 				if (!anyBorderCell) {
 					while (gx + w < dim) {
 						int nIdx = idx + w;
-						if (vis[nIdx] || pSY[padRow + gx + w] != sy || mKey[nIdx] != key) {
+						if ((spans[gx + w] >>> 8) > gz || pSY[padRow + gx + w] != sy || mKey[nIdx] != key) {
 							break;
 						}
 						w++;
@@ -2430,7 +2436,7 @@ final class WebLodMesher {
 				} else {
 					while (gx + w < dim) {
 						int nIdx = idx + w;
-						if (vis[nIdx] || pSY[padRow + gx + w] != sy || mKey[nIdx] != key || bCell[nIdx] != sink) {
+						if ((spans[gx + w] >>> 8) > gz || pSY[padRow + gx + w] != sy || mKey[nIdx] != key || bCell[nIdx] != sink) {
 							break;
 						}
 						w++;
@@ -2446,7 +2452,7 @@ final class WebLodMesher {
 						int nextPadRow = (gz + h + 1) * pad + 1 + gx;
 						for (int k = 0; k < w; k++) {
 							int nIdx = nextRow + k;
-							if (vis[nIdx] || pSY[nextPadRow + k] != sy || mKey[nIdx] != key) {
+							if (pSY[nextPadRow + k] != sy || mKey[nIdx] != key) {
 								break outerZFast;
 							}
 						}
@@ -2459,7 +2465,7 @@ final class WebLodMesher {
 						int nextPadRow = (gz + h + 1) * pad + 1 + gx;
 						for (int k = 0; k < w; k++) {
 							int nIdx = nextRow + k;
-							if (vis[nIdx] || pSY[nextPadRow + k] != sy || mKey[nIdx] != key || bCell[nIdx] != sink) {
+							if (pSY[nextPadRow + k] != sy || mKey[nIdx] != key || bCell[nIdx] != sink) {
 								break outerZBorder;
 							}
 						}
@@ -2467,11 +2473,8 @@ final class WebLodMesher {
 					}
 				}
 
-				for (int dz = 0; dz < h; dz++) {
-					int vRow = (gz + dz) * dim + gx;
-					for (int dx = 0; dx < w; dx++) {
-						vis[vRow + dx] = true;
-					}
+				if (h > 1) {
+					spans[gx] = ((gz + h) << 8) | (gx + w);
 				}
 
 				float x0 = (float) (gx * cellSize);
@@ -2484,6 +2487,7 @@ final class WebLodMesher {
 				emitTopQuadOpaque(x0, x1, y, z0, z1,
 					x0 * GRAIN_UV_SCALE, z0 * GRAIN_UV_SCALE, x1 * GRAIN_UV_SCALE, z1 * GRAIN_UV_SCALE,
 					abgr, light);
+				gx += w;
 			}
 		}
 	}
@@ -3105,19 +3109,22 @@ final class WebLodMesher {
 	}
 
 	private void emitGreedyWaterTops(final int dim, final int pad, final int cellSize) {
-		final int total = dim * dim;
-		Arrays.fill(this.visited, 0, total, false);
+		final int[] spans = this.activeSpans;
+		Arrays.fill(spans, 0, dim, 0);
 
 		for (int gz = 0; gz < dim; gz++) {
 			final int row = gz * dim;
 			final int padRow = (gz + 1) * pad + 1;
-			for (int gx = 0; gx < dim; gx++) {
-				final int idx = row + gx;
-				if (this.visited[idx]) {
+			for (int gx = 0; gx < dim;) {
+				final int span = spans[gx];
+				if ((span >>> 8) > gz) {
+					gx = span & 255;
 					continue;
 				}
+				final int idx = row + gx;
 				final short wy = this.padWaterY[padRow + gx];
 				if (wy <= WATER_SKIP_Y) {
+					gx++;
 					continue;
 				}
 				final int cl = this.waterCL[idx];
@@ -3126,7 +3133,7 @@ final class WebLodMesher {
 				int w = 1;
 				while (gx + w < dim) {
 					int nIdx = idx + w;
-					if (this.visited[nIdx]
+					if ((spans[gx + w] >>> 8) > gz
 						|| this.padWaterY[padRow + gx + w] != wy
 						|| this.waterCL[nIdx] != cl
 						|| this.waterAlpha[nIdx] != alpha) {
@@ -3142,8 +3149,7 @@ final class WebLodMesher {
 					int nextPadRow = (gz + h + 1) * pad + 1;
 					for (int k = 0; k < w; k++) {
 						int nIdx = nextRow + gx + k;
-						if (this.visited[nIdx]
-							|| this.padWaterY[nextPadRow + gx + k] != wy
+						if (this.padWaterY[nextPadRow + gx + k] != wy
 							|| this.waterCL[nIdx] != cl
 							|| this.waterAlpha[nIdx] != alpha) {
 							break outerZ;
@@ -3152,11 +3158,8 @@ final class WebLodMesher {
 					h++;
 				}
 
-				for (int dz = 0; dz < h; dz++) {
-					int vRow = (gz + dz) * dim + gx;
-					for (int dx = 0; dx < w; dx++) {
-						this.visited[vRow + dx] = true;
-					}
+				if (h > 1) {
+					spans[gx] = ((gz + h) << 8) | (gx + w);
 				}
 
 				float x0 = (float) (gx * cellSize);
@@ -3170,6 +3173,7 @@ final class WebLodMesher {
 				emitTopQuadWater(x0, x1, y, z0, z1,
 					x0 * GRAIN_UV_SCALE, z0 * GRAIN_UV_SCALE, x1 * GRAIN_UV_SCALE, z1 * GRAIN_UV_SCALE,
 					abgr, light);
+				gx += w;
 			}
 		}
 	}

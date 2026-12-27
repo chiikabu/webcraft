@@ -63,15 +63,23 @@
 		if (minIdx >= 0) { bufPool[minIdx] = buf; }
 	}
 
-	function acquireBuf(need) {
-		var bestIdx = -1, bestSize = Infinity;
+	function acquireBuf(need, lastOutput) {
+		// Both kernels write into the input slab when it fits. Otherwise the small
+		// input comes back alongside a larger result and can starve it of reuse.
+		// Prefer a recycled slab fitting both, but never grow a fresh allocation.
+		var target = Math.max(need, lastOutput);
+		var bestIdx = -1, bestSize = Infinity, fallbackIdx = -1;
 		for (var i = 0; i < bufPool.length; i++) {
 			var sz = bufPool[i].byteLength;
-			if (sz >= need && sz < bestSize) {
+			if (sz >= target && sz < bestSize) {
 				bestSize = sz;
 				bestIdx = i;
+				if (sz === target) { break; }
+			} else if (bestIdx < 0 && sz >= need && (fallbackIdx < 0 || sz < bufPool[fallbackIdx].byteLength)) {
+				fallbackIdx = i;
 			}
 		}
+		if (bestIdx < 0) { bestIdx = fallbackIdx; }
 		if (bestIdx >= 0) {
 			var got = bufPool[bestIdx];
 			var last = bufPool.length - 1;
@@ -127,6 +135,7 @@
 		stats.roundTripMs += performance.now() - job.t0;
 		stats.resultBytes += len;
 		if (h[3] !== 0) { stats.declined++; }
+		else { slot.lastOutput = len <= MAX_POOL_BYTES ? len : 0; }
 		if (job.verify) {
 			var ref = references.get(jobId);
 			if (ref) {
@@ -154,7 +163,7 @@
 	}
 
 	function start(index) {
-		var slot = { w: null, inflight: 0, outCredit: 0, ready: false, dead: false, sendNames: verify && index === 0 };
+		var slot = { w: null, inflight: 0, outCredit: 0, lastOutput: 0, ready: false, dead: false, sendNames: verify && index === 0 };
 		try {
 			var meshWorkerPath = (typeof window !== "undefined" && typeof window.__minecraftAssetUrl === "function")
 				? window.__minecraftAssetUrl("minecraft-web-mesh-worker.js")
@@ -409,6 +418,7 @@
 					for (i = 0; i < workers.length; i++) {
 						workers[i].inflight = 0;
 						workers[i].outCredit = 0;
+						workers[i].lastOutput = 0;
 					}
 				}
 				var defBytes = cachedMemU8.slice(address, address + length).buffer;
@@ -422,7 +432,7 @@
 			}
 			stats.jobBytes += length;
 			if (best === null) { if (!verify) { pushResult(declineResult(jobId, epoch), 64); } return; }
-			var bytes = acquireBuf(length);
+			var bytes = acquireBuf(length, best.lastOutput);
 			new Uint8Array(bytes, 0, length).set(cachedMemU8.subarray(address, address + length));
 			var verifyCopy = verify ? cachedMemU8.slice(address, address + length).buffer : null;
 			var job = { slot: best, t0: performance.now(), verify: verify, epoch: epoch, bytes: verifyCopy, result: null };
@@ -489,6 +499,7 @@
 			for (var i = 0; i < workers.length; i++) {
 				workers[i].inflight = 0;
 				workers[i].outCredit = 0;
+				workers[i].lastOutput = 0;
 				if (!workers[i].dead) {
 					var resetBuf = new ArrayBuffer(16);
 					var resetView = new Int32Array(resetBuf);
