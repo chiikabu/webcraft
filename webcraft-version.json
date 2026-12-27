@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.91",
+  "version": "26.3.3-beta.92",
   "minecraftVersion": "26.3",
-  "releaseDate": "2026-12-26",
+  "releaseDate": "2026-12-27",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
   "downloadUrl": "https://chiikabu.moe/minecraft/download",
   "offlineHtmlUrl": "https://chiikabu.moe/minecraft/download",
@@ -10,6 +10,18 @@
   "otaManifestUrl": "https://chiikabu.moe/dl/ota/manifest.json",
   "githubUrl": "https://github.com/chiikabu/webcraft",
   "releases": [
+    {
+      "version": "26.3.3-beta.92",
+      "date": "2026-12-27",
+      "changes": [
+        "Fixed Nether 2-second frame hitches by budgeting occlusion updates and GPU frame pacing.",
+        "Fixed Sound Physics Remastered burst lag and audio dropouts when breaking amethyst blocks.",
+        "Fixed OneClient modpack fetch failing the 12 MB limit by filtering 26.3 versions first.",
+        "Enabled spark and Tekst in OneClient and blocked PolyPlus before download.",
+        "Fixed infinite reload loops when a broken mod fails to compile.",
+        "Optimized mod compilation and mixin reuse, cutting warm modded startup by about 30%."
+      ]
+    },
     {
       "version": "26.3.3-beta.91",
       "date": "2026-12-26",
