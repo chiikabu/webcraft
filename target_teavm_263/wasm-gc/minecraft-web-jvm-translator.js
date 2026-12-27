@@ -1592,7 +1592,7 @@ table[p+1]=flag;
 table[p+2]=s.length;
 for(let j=2;j<s.length;j++)table[p+j+1]=s.charCodeAt(j);}}
 add(1,"com/mojang/blaze3d/ com.mojang.blaze3d. class_ BlockPathTypes ResourceLocation GuiGraphics itemgroup keybinding EntityModelLayerRegistry TooltipComponentCallback ParticleFactoryRegistry LootTableEvents screenhandler ServerEntityWorldChangeEvents ClientCommandManager FabricServerConfigurationNetworkHandler AbstractPackResources CompositePackResources MetadataSectionSerializer ItemTransform FastColor LightTexture BlockAndTintGetter criterion HolderSetCodec InteractionMap RenderType SimpleCraftingRecipeSerializer ModConfigEvents");
-add(2,"method_ field_ comp_ registerKeyBinding modifyEntries playS2C playC2S configurationS2C configurationC2S createModelData AFTER_ENTITY_CHANGE_WORLD AFTER_PLAYER_CHANGE_WORLD afterChangeWorld");
+add(2,"method_ field_ comp_ registerKeyBinding modifyEntries MODIFY_ENTRIES_ALL playS2C playC2S configurationS2C configurationC2S createModelData AFTER_ENTITY_CHANGE_WORLD AFTER_PLAYER_CHANGE_WORLD afterChangeWorld");
 add(4,"m_ f_");
 return function(b,mask){
 if(scan&&b.length<=input.length){
@@ -1614,30 +1614,81 @@ if(!(mask&4))return 1;
 found=1;}}
 id=table[p];}}
 return found;};}
+function buildAsciiAc(patterns){
+const go=[new Int32Array(128)],out=[0];
+for(let pi=0;pi<patterns.length;pi++){
+const s=patterns[pi];
+let st=0;
+for(let ci=0;ci<s.length;ci++){
+const ch=s.charCodeAt(ci)&127;
+let nx=go[st][ch];
+if(nx===0){nx=go.length;go[st][ch]=nx;go.push(new Int32Array(128));out.push(0);}
+st=nx;}
+out[st]=1;}
+const fail=new Int32Array(go.length),q=[];
+for(let ch=0;ch<128;ch++){const nx=go[0][ch];if(nx!==0)q.push(nx);}
+for(let qi=0;qi<q.length;qi++){
+const r=q[qi],fr=fail[r],row=go[r],frow=go[fr];
+for(let ch=0;ch<128;ch++){
+const u=row[ch];
+if(u!==0){q.push(u);const f=frow[ch];fail[u]=f;if(out[f])out[u]=1;}
+else{row[ch]=frow[ch];}}}
+const n=go.length,trans=new Int32Array(n*128);
+for(let i=0;i<n;i++)trans.set(go[i],i*128);
+return{trans,out:new Uint8Array(out)};}
+const REMAP_BASE_PATTERNS=[
+"blaze3d","class_","BlockPathTypes","ResourceLocation","GuiGraphics","itemgroup","keybinding",
+"EntityModelLayerRegistry","TooltipComponentCallback","ParticleFactoryRegistry","LootTableEvents",
+"screenhandler","ServerEntityWorldChangeEvents","ClientCommandManager",
+"FabricServerConfigurationNetworkHandler","AbstractPackResources","CompositePackResources",
+"MetadataSectionSerializer","ItemTransform","FastColor","LightTexture","BlockAndTintGetter",
+"criterion","HolderSetCodec","InteractionMap","RenderType","SimpleCraftingRecipeSerializer","ModConfigEvents"];
+const REMAP_121_PATTERNS=REMAP_BASE_PATTERNS.concat([
+"method_","field_","comp_","registerKeyBinding","modifyEntries","MODIFY_ENTRIES_ALL",
+"playS2C","playC2S","configurationS2C","configurationC2S","createModelData",
+"AFTER_ENTITY_CHANGE_WORLD","AFTER_PLAYER_CHANGE_WORLD","afterChangeWorld"]);
+const REMAP_AC_BASE=buildAsciiAc(REMAP_BASE_PATTERNS);
+const REMAP_AC_121=buildAsciiAc(REMAP_121_PATTERNS);
+function acMatchesRange(ac,b,start,end,checkSrg){
+const trans=ac.trans,out=ac.out;
+let st=0,prev=0;
+for(let i=start;i<end;i++){
+const c=b[i];
+if(checkSrg&&c===95&&(prev===109||prev===102))return true;
+prev=c;
+if(c<128){
+st=trans[(st<<7)|c];
+if(out[st])return true;
+}else{st=0;}}
+return false;}
 function remap262ClassBytes(b,is121,isSrg){
 if(!b||b.length<12||b[0]!==0xCA||b[1]!==0xFE||b[2]!==0xBA||b[3]!==0xBE)return b;
 if(!classGuard)classGuard=createClassGuard();
 const match=classGuard(b,1|(is121?2:0)|(isSrg&&SRG_METHODS.size>0?4:0));
 if(!match)return b;
 const hasSrg=match===4;
+const ac=is121?REMAP_AC_121:REMAP_AC_BASE;
+const minLen=hasSrg?2:6;
 const count=(b[8]<<8)|b[9];
+const bLen=b.length;
 let pos=10,changed=false;
-const chunks=[];
+let chunks=null;
 let segStart=0;
 for(let i=1;i<count;i++){
-if(pos>=b.length)return b;
+if(pos>=bLen)return b;
 const tag=b[pos];
 if(tag===1){
-if(pos+3>b.length)return b;
+if(pos+3>bLen)return b;
 const len=(b[pos+1]<<8)|b[pos+2];
-const end=pos+3+len;
-if(end>b.length)return b;
-const raw=decodeUtf8Bytes(b.subarray(pos+3,end));
-if(raw.indexOf("blaze3d")>=0||raw.indexOf("class_")>=0||raw.indexOf("BlockPathTypes")>=0||raw.indexOf("ResourceLocation")>=0||raw.indexOf("GuiGraphics")>=0||raw.indexOf("itemgroup")>=0||raw.indexOf("keybinding")>=0||raw.indexOf("EntityModelLayerRegistry")>=0||raw.indexOf("TooltipComponentCallback")>=0||raw.indexOf("ParticleFactoryRegistry")>=0||raw.indexOf("LootTableEvents")>=0||raw.indexOf("screenhandler")>=0||raw.indexOf("ServerEntityWorldChangeEvents")>=0||raw.indexOf("ClientCommandManager")>=0||raw.indexOf("FabricServerConfigurationNetworkHandler")>=0||raw.indexOf("AbstractPackResources")>=0||raw.indexOf("CompositePackResources")>=0||raw.indexOf("MetadataSectionSerializer")>=0||raw.indexOf("ItemTransform")>=0||raw.indexOf("FastColor")>=0||raw.indexOf("LightTexture")>=0||raw.indexOf("BlockAndTintGetter")>=0||raw.indexOf("criterion")>=0||raw.indexOf("HolderSetCodec")>=0||raw.indexOf("InteractionMap")>=0||raw.indexOf("RenderType")>=0||raw.indexOf("SimpleCraftingRecipeSerializer")>=0||raw.indexOf("ModConfigEvents")>=0||(is121&&(raw.indexOf("method_")>=0||raw.indexOf("field_")>=0||raw.indexOf("comp_")>=0||REMAP_121_FAPI_MEM_RE.test(raw)))||(hasSrg&&(raw.indexOf("m_")>=0||raw.indexOf("f_")>=0))){
+const start=pos+3,end=start+len;
+if(end>bLen)return b;
+if(len>=minLen&&acMatchesRange(ac,b,start,end,hasSrg)){
+const raw=decodeUtf8Bytes(b.subarray(start,end));
 const rep=remapCompatUtf8(raw,!!is121,hasSrg);
 if(rep!==raw){
 const enc=encodeUtf8Bytes(rep);
 if(enc.length<=65535){
+if(!chunks)chunks=[];
 if(pos>segStart)chunks.push(b.subarray(segStart,pos));
 const hdr=new Uint8Array(3+enc.length);
 hdr[0]=1;hdr[1]=(enc.length>>8)&255;hdr[2]=enc.length&255;
@@ -1652,7 +1703,7 @@ else if(tag===7||tag===8||tag===16||tag===19||tag===20){pos+=3;}
 else if(tag===15){pos+=4;}
 else return b;}
 if(!changed)return b;
-if(segStart<b.length)chunks.push(b.subarray(segStart));
+if(segStart<bLen)chunks.push(b.subarray(segStart));
 let total=0;
 for(let i=0;i<chunks.length;i++)total+=chunks[i].length;
 const out=new Uint8Array(total);
@@ -1667,9 +1718,10 @@ let out;
 if(entry.classPack)out=extractZipEntry(entry.classPack,entry.meta,false);
 else if(entry.method===0)out=entry.comp;
 else out=inflateJarEntry(entry.comp,entry.uncompSize);
-if((entry.remap263===true||entry.remap121===true||entry.remapSrg===true)&&out){
+if(!entry._remapChecked&&(entry.remap263===true||entry.remap121===true||entry.remapSrg===true)&&out){
 const r=remap262ClassBytes(out,entry.remap121===true,entry.remapSrg===true);
-if(r!==out){entry._remapped=r;return r;}}
+if(r!==out){entry._remapped=r;return r;}
+entry._remapChecked=true;}
 return out;}
 function inflateGzip(input){
 const b=toUint8Array(input);
@@ -1706,7 +1758,7 @@ return entries;}
 function decodeAsciiFast(bytes,offset,length){
 if(length===0)return"";
 const end=offset+length;
-if(length>24){
+if(length>112){
 for(let k=offset;k<end;k++){
 if(bytes[k]>=0x80)return null;}
 if(utf8Decoder)return utf8Decoder.decode(bytes.subarray(offset,end));
@@ -1876,18 +1928,25 @@ throw new Error("Unsupported class file major version: "+majorVersion);}
 const cpCount=u2();
 const cp=new Array(cpCount);
 cp[0]=null;
+const bLen=bytes.length;
 let hasMethodHandle=false;
 for(let i=1;i<cpCount;i++){
-const tag=u1();
+if(pos>=bLen)throw new Error("Truncated class file");
+const tag=bytes[pos++];
 switch(tag){
 case 1:{
-const strLen=u2();
+if(pos+2>bLen)throw new Error("Truncated class file");
+const strLen=(bytes[pos]<<8)|bytes[pos+1];
+pos+=2;
+if(pos+strLen>bLen)throw new Error("Truncated class file");
 cp[i]=decodeModifiedUtf8(bytes,pos,strLen);
 pos+=strLen;
 break;}
-case 3:
-cp[i]={tag:3,value:i4()};
-break;
+case 3:{
+if(pos+4>bLen)throw new Error("Truncated class file");
+cp[i]={tag:3,value:(bytes[pos]<<24)|(bytes[pos+1]<<16)|(bytes[pos+2]<<8)|bytes[pos+3]};
+pos+=4;
+break;}
 case 4:
 cp[i]={tag:4,value:f4()};
 break;
@@ -1899,35 +1958,51 @@ case 6:
 cp[i]={tag:6,value:f8()};
 cp[++i]=null;
 break;
-case 7:
-cp[i]={tag:7,nameIndex:u2(),name:null};
-break;
-case 8:
-cp[i]={tag:8,stringIndex:u2(),value:null};
-break;
+case 7:{
+if(pos+2>bLen)throw new Error("Truncated class file");
+cp[i]={tag:7,nameIndex:(bytes[pos]<<8)|bytes[pos+1],name:null};
+pos+=2;
+break;}
+case 8:{
+if(pos+2>bLen)throw new Error("Truncated class file");
+cp[i]={tag:8,stringIndex:(bytes[pos]<<8)|bytes[pos+1],value:null};
+pos+=2;
+break;}
 case 9:
 case 10:
-case 11:
-cp[i]={tag,classIndex:u2(),nameAndTypeIndex:u2(),owner:null,name:null,descriptor:null};
-break;
-case 12:
-cp[i]={tag:12,nameIndex:u2(),descriptorIndex:u2(),name:null,descriptor:null};
-break;
-case 15:
+case 11:{
+if(pos+4>bLen)throw new Error("Truncated class file");
+cp[i]={tag,classIndex:(bytes[pos]<<8)|bytes[pos+1],nameAndTypeIndex:(bytes[pos+2]<<8)|bytes[pos+3],owner:null,name:null,descriptor:null};
+pos+=4;
+break;}
+case 12:{
+if(pos+4>bLen)throw new Error("Truncated class file");
+cp[i]={tag:12,nameIndex:(bytes[pos]<<8)|bytes[pos+1],descriptorIndex:(bytes[pos+2]<<8)|bytes[pos+3],name:null,descriptor:null};
+pos+=4;
+break;}
+case 15:{
+if(pos+3>bLen)throw new Error("Truncated class file");
 hasMethodHandle=true;
-cp[i]={tag:15,referenceKind:u1(),referenceIndex:u2(),ref:null,owner:null,name:null,descriptor:null};
-break;
-case 16:
-cp[i]={tag:16,descriptorIndex:u2(),descriptor:null};
-break;
+cp[i]={tag:15,referenceKind:bytes[pos],referenceIndex:(bytes[pos+1]<<8)|bytes[pos+2],ref:null,owner:null,name:null,descriptor:null};
+pos+=3;
+break;}
+case 16:{
+if(pos+2>bLen)throw new Error("Truncated class file");
+cp[i]={tag:16,descriptorIndex:(bytes[pos]<<8)|bytes[pos+1],descriptor:null};
+pos+=2;
+break;}
 case 17:
-case 18:
-cp[i]={tag,bootstrapMethodAttrIndex:u2(),nameAndTypeIndex:u2(),name:null,descriptor:null};
-break;
+case 18:{
+if(pos+4>bLen)throw new Error("Truncated class file");
+cp[i]={tag,bootstrapMethodAttrIndex:(bytes[pos]<<8)|bytes[pos+1],nameAndTypeIndex:(bytes[pos+2]<<8)|bytes[pos+3],name:null,descriptor:null};
+pos+=4;
+break;}
 case 19:
-case 20:
-cp[i]={tag,nameIndex:u2(),name:null};
-break;
+case 20:{
+if(pos+2>bLen)throw new Error("Truncated class file");
+cp[i]={tag,nameIndex:(bytes[pos]<<8)|bytes[pos+1],name:null};
+pos+=2;
+break;}
 default:
 throw new Error("Unknown constant pool tag "+tag+" at index "+i);}}
 function cpUtf8(idx){
@@ -2435,17 +2510,15 @@ if(x<=-9223372036854775808)return LONG_MIN;
 return BigInt(Math.trunc(x));}
 // A JVM keeps a string's hash in the string. Here the last strings hashed are remembered by a few of their
 // characters instead, so hashing the same string again costs a comparison and not a pass over all of it.
-const _SH_KEYS=new Array(16384).fill("");
-const _SH_VALS=new Int32Array(16384);
+const _SH_KEYS=new Array(65536).fill("");
+const _SH_VALS=new Int32Array(65536);
 function javaStringHashCode(str){
 const n=str.length;
 let h=0,i=0;
 if(n<9){
 for(;i<n;i++)h=(Math.imul(31,h)+str.charCodeAt(i))|0;
 return h;}
-const q=n>>2,m=n>>1;
-const slot=(n+Math.imul(str.charCodeAt(0),7)+Math.imul(str.charCodeAt(n-1),131)+Math.imul(str.charCodeAt(n-3),1031)
-+Math.imul(str.charCodeAt(m),8209)+Math.imul(str.charCodeAt(m+q),257)+Math.imul(str.charCodeAt(q),2053))&16383;
+const slot=(n*31+(str.charCodeAt(0)<<7)+(str.charCodeAt(n>>1)<<3)+(str.charCodeAt(n-3)<<5)+str.charCodeAt(n-1))&65535;
 if(_SH_KEYS[slot]===str)return _SH_VALS[slot];
 for(const e=n&~3;i<e;i+=4){
 h=(Math.imul(h,923521)+Math.imul(str.charCodeAt(i),29791)+Math.imul(str.charCodeAt(i+1),961)+Math.imul(str.charCodeAt(i+2),31)+str.charCodeAt(i+3))|0;}
@@ -4696,20 +4769,35 @@ break;}
 case 0x4F:case 0x51:case 0x53:case 0x54:case 0x55:case 0x56:{
 const hName=op===0x4F?"iastore":op===0x51?"fastore":op===0x53?"aastore":op===0x54?"bastore":op===0x55?"castore":"sastore";
 if(trackEx)_bp("epc = "+pc+";");
-const inlineStore=rt._engine===null&&(op===0x4F||op===0x51||op===0x55||op===0x56);
-if(inlineStore){
+const noEng=rt._engine===null;
+const engGuard=noEng?"":" && t0.__e === undefined";
+if(op===0x4F||op===0x51||op===0x54||op===0x55||op===0x56){
 const rhs=function(v){
 if(op===0x4F)return"("+v+" | 0)";
 if(op===0x51)return"Math.fround("+v+")";
+if(op===0x54)return"(("+v+" << 24) >> 24)";
 if(op===0x55)return"("+v+" & 65535)";
 return"(("+v+" << 16) >> 16)";};
+const byteGuard=op===0x54?" && __A__.__elemType === \"B\"":"";
 if(scalarStackMode){
 const vVar=popExpr1();
 const iVar=popExpr1();
 const aVar=popExpr1();
-_bp("if ("+aVar+" != null && ("+iVar+" >>> 0) < "+aVar+".length) "+aVar+"["+iVar+"] = "+rhs(vVar)+"; else H."+hName+"(rt, "+aVar+", "+iVar+", "+vVar+");");
+const eg=noEng?"":(" && "+aVar+".__e === undefined");
+const bg=byteGuard?byteGuard.replace("__A__",aVar):"";
+_bp("if ("+aVar+" != null"+eg+bg+" && ("+iVar+" >>> 0) < "+aVar+".length) "+aVar+"["+iVar+"] = "+rhs(vVar)+"; else H."+hName+"(rt, "+aVar+", "+iVar+", "+vVar+");");
 }else{
-_bp("t2 = S[--sp]; t1 = S[--sp]; t0 = S[--sp]; if (t0 != null && (t1 >>> 0) < t0.length) t0[t1] = "+rhs("t2")+"; else H."+hName+"(rt, t0, t1, t2);");}
+const bg=byteGuard?byteGuard.replace("__A__","t0"):"";
+_bp("t2 = S[--sp]; t1 = S[--sp]; t0 = S[--sp]; if (t0 != null"+engGuard+bg+" && (t1 >>> 0) < t0.length) t0[t1] = "+rhs("t2")+"; else H."+hName+"(rt, t0, t1, t2);");}
+}else if(op===0x53){
+if(scalarStackMode){
+const vVar=popExpr1();
+const iVar=popExpr1();
+const aVar=popExpr1();
+const eg=noEng?"":(" && "+aVar+".__e === undefined");
+_bp("if ("+aVar+" != null"+eg+" && ("+iVar+" >>> 0) < "+aVar+".length && ("+vVar+" === null || "+aVar+".__elemType === \"java/lang/Object\" || (typeof "+vVar+" === \"object\" && "+vVar+".__cls === "+aVar+".__elemType) || (typeof "+vVar+" === \"string\" && "+aVar+".__elemType === \"java/lang/String\"))) "+aVar+"["+iVar+"] = "+vVar+"; else H.aastore(rt, "+aVar+", "+iVar+", "+vVar+");");
+}else{
+_bp("t2 = S[--sp]; t1 = S[--sp]; t0 = S[--sp]; if (t0 != null"+engGuard+" && (t1 >>> 0) < t0.length && (t2 === null || t0.__elemType === \"java/lang/Object\" || (typeof t2 === \"object\" && t2.__cls === t0.__elemType) || (typeof t2 === \"string\" && t0.__elemType === \"java/lang/String\"))) t0[t1] = t2; else H.aastore(rt, t0, t1, t2);");}
 }else if(scalarStackMode){
 const vVar=popExpr1();
 const iVar=popExpr1();
@@ -51905,6 +51993,7 @@ const accessWideners={classes:new Set(),methods:new Set(),fields:new Set()};
 // Only walk members of named owners. Bit 1 covers fields, bit 2 methods.
 const wideMembers=new Map();
 const resolvedNameCache=new Map();
+const objArrayMetaCache=new Map();
 const canonDescCache=new Map();
 const assignCache=new Map();
 let assignCacheCount=0;
@@ -52772,14 +52861,15 @@ const mid=modId||this.currentModId||null;
 if(bytes&&mid){
 bytes.modId=mid;}
 pendingClassBuffers.set(internalName,bytes);
-if(bytes&&!isAuthProtectedClassName(internalName,this)){
+const authProt=bytes?isAuthProtectedClassName(internalName,this):false;
+if(bytes&&!authProt){
 classResourceSlices.set(internalName,bytes);}
 stubClasses.delete(internalName);
 if(mid){
 const mo=getModOwned(mid);
 if(mo){
 mo.pending.add(internalName);
-if(mo.classResources&&bytes&&!isAuthProtectedClassName(internalName,this))mo.classResources.add(internalName);}}},
+if(mo.classResources&&bytes&&!authProt)mo.classResources.add(internalName);}}},
 _registerFacadeJarSlice(internalName,slice){
 if(!internalName||!slice||facadeJarSlices.has(internalName)||isAuthProtectedClassName(internalName,this))return;
 facadeJarSlices.set(internalName,slice);
@@ -53531,6 +53621,7 @@ aliases.set(from,to);
 // Class and descriptor mappings only depend on class aliases. Update even
 // in a batch so a subsequent member mapping sees the new owner immediately.
 if(resolvedNameCache.size)resolvedNameCache.clear();
+if(objArrayMetaCache.size)objArrayMetaCache.clear();
 if(canonDescCache.size)canonDescCache.clear();
 if(!this._deferInvalidate)invalidateCaches();}},
 registerMemberAlias(owner,fromName,toName,desc){
@@ -55401,10 +55492,15 @@ return arr;},
 _newObjectArray(elemName,count){
 const n=count|0;
 if(n<0)throw this.makeException(_JL+"NegativeArraySizeException",String(n));
+let meta=objArrayMetaCache.get(elemName);
+if(meta===undefined){
 const canonElem=this.resolveClassName(elemName);
+meta={elem:canonElem,cls:canonElem.charCodeAt(0)===91?("["+canonElem):("[L"+canonElem+";")};
+if(objArrayMetaCache.size>=4096)objArrayMetaCache.clear();
+objArrayMetaCache.set(elemName,meta);}
 const arr=new Array(n).fill(null);
-arr.__cls=canonElem.charCodeAt(0)===91?("["+canonElem):("[L"+canonElem+";");
-arr.__elemType=canonElem;
+arr.__cls=meta.cls;
+arr.__elemType=meta.elem;
 return arr;},
 createArray(descriptor,count){
 if(descriptor==="[Z")return this._newPrimitiveArray(4,count);
@@ -76609,9 +76705,14 @@ for(const name of int.nativeClasses.keys())if(ownFile(name)&&int.nativeClasses.g
 for(const name of names)int.nativeClasses.delete(name);
 if(names.length&&typeof rt._invalidateCaches==="function")rt._invalidateCaches();
 return names.length;}
+const packFileCache=createBoundedBytesCache(2048,24*1024*1024);
 const packFile=function(path){
+const hit=packFileCache.get(path);
+if(hit!==undefined)return hit;
 const pack=getMcClassPack(),meta=pack?pack.dir.entries.get(path):null;
-return meta?extractZipEntry(pack.dir,meta,false):null;};
+const res=meta?extractZipEntry(pack.dir,meta,false):null;
+if(res!==null)packFileCache.set(path,res);
+return res;};
 /** The class file mods were made for, also where the port changed the class. */
 const officialBytes=opts.officialBytes||function(name){return packFile(name+".class");};
 /** What the port changed, by class: the methods with its body, the methods only it has, its own names of lambdas, and 0
@@ -81382,7 +81483,7 @@ else if(typeof console!=="undefined"&&console.warn)console.warn("[mods] The engi
 return{
 lacking,lacks,
 initialize:makeReady,
-options:opts,classBytes,madeClassBytes,officialBytes,portOf,mixins,hasFile,generated,
+options:opts,classBytes,madeClassBytes,officialBytes,portOf,mixins,hasFile,generated,clearPackCache:function(){packFileCache.clear();},
 isTable,owns,resolve,compile,compileSplit,given,allocFor,sampleIs,arraySet,arrayPut,redirect,restoreCallers,replace,relayout,answer,watchCall,preWatch,postWatch,wakeDormant,drain,imports,
 /** The engine's own body of a method, to call as (rt, [self,] ...arguments), or null if it has none for calls from here. */
 own(name,key){
@@ -82293,6 +82394,173 @@ for(let i=0;i<list.length;i++){
 const it=list[i];
 if(!pkgPrefix||it.key.startsWith(pkgPrefix))return it;}
 return null;}
+function installAsmFastPaths(rt){
+if(!rt||rt._asmFastPathsInstalled)return;
+rt._asmFastPathsInstalled=true;
+const mkDir=function(directFn){
+const w=function(r,args){return directFn(r,args[0],args[1],args[2],args[3]);};
+w.__isCompiled=true;
+w.__direct=directFn;
+return w;};
+const u8OfCr=function(o){
+const b=o.classFileBuffer;
+if(!b||!b.buffer)return null;
+if(o._u8Buf!==b){o._u8Buf=b;o._u8=new Uint8Array(b.buffer,b.byteOffset,b.byteLength);}
+return o._u8;};
+const crReadUtfDirect=function(r,o,utfOff,utfLen){
+const u8=u8OfCr(o);
+if(!u8)throw r.makeException(_NPE,"ClassReader.classFileBuffer is null");
+const off=utfOff|0,len=utfLen|0;
+if(off<0||len<0||off+len>u8.length)throw r.makeException(_JL+"ArrayIndexOutOfBoundsException","offset="+off+" len="+len);
+return decodeModifiedUtf8(u8,off,len);};
+const crReadUtfIdxDirect=function(r,o,cpIdx){
+const idx=cpIdx|0,vals=o.constantUtf8Values;
+if(vals==null)throw r.makeException(_NPE,"constantUtf8Values is null");
+if(idx<0||idx>=vals.length)throw r.makeException(_JL+"ArrayIndexOutOfBoundsException",String(idx));
+let s=vals[idx];
+if(s!=null)return s;
+const u8=u8OfCr(o),off=o.cpInfoOffsets[idx]|0;
+const len=(u8[off]<<8)|u8[off+1];
+s=decodeModifiedUtf8(u8,off+2,len);
+vals[idx]=s;
+return s;};
+const crReadUTF8Direct=function(r,o,offset){
+const i=offset|0,u8=u8OfCr(o);
+if(!u8)throw r.makeException(_NPE,"ClassReader.classFileBuffer is null");
+if(i<0||i+1>=u8.length)throw r.makeException(_JL+"ArrayIndexOutOfBoundsException",String(i));
+const cpIdx=(u8[i]<<8)|u8[i+1];
+if(i===0||cpIdx===0)return null;
+const vals=o.constantUtf8Values;
+let s=vals[cpIdx];
+if(s!=null)return s;
+const off=o.cpInfoOffsets[cpIdx]|0;
+const len=(u8[off]<<8)|u8[off+1];
+s=decodeModifiedUtf8(u8,off+2,len);
+vals[cpIdx]=s;
+return s;};
+const crReadStringishDirect=function(r,o,offset){
+const i=offset|0,u8=u8OfCr(o);
+if(!u8)throw r.makeException(_NPE,"ClassReader.classFileBuffer is null");
+if(i<0||i+1>=u8.length)throw r.makeException(_JL+"ArrayIndexOutOfBoundsException",String(i));
+const idx=(u8[i]<<8)|u8[i+1];
+const nameOff=o.cpInfoOffsets[idx]|0;
+const cpIdx=(u8[nameOff]<<8)|u8[nameOff+1];
+if(nameOff===0||cpIdx===0)return null;
+const vals=o.constantUtf8Values;
+let s=vals[cpIdx];
+if(s!=null)return s;
+const off=o.cpInfoOffsets[cpIdx]|0;
+const len=(u8[off]<<8)|u8[off+1];
+s=decodeModifiedUtf8(u8,off+2,len);
+vals[cpIdx]=s;
+return s;};
+const bvEnlarge=function(r,o,size){
+const len=o.length|0,data=o.data;
+if(len>data.length)throw r.makeException(_JL+"AssertionError","Internal error");
+const d2=data.length<<1,m2=len+(size|0);
+const next=r._newPrimitiveArray(8,d2>m2?d2:m2);
+if(len>0)next.set(data.subarray(0,len),0);
+o.data=next;
+return next;};
+const prevDefer=rt._deferInvalidate;
+rt._deferInvalidate=true;
+try{
+const crName="org/objectweb/asm/ClassReader";
+if(rt._classExists(crName)){
+rt._resolveClassNoInit(crName);
+rt.addMethod(crName,"readByte","(I)I",mkDir(function(r,o,off){
+const u8=u8OfCr(o),i=off|0;
+if(!u8||i<0||i>=u8.length)throw r.makeException(_JL+"ArrayIndexOutOfBoundsException",String(i));
+return u8[i];}));
+rt.addMethod(crName,"readUnsignedShort","(I)I",mkDir(function(r,o,off){
+const u8=u8OfCr(o),i=off|0;
+if(!u8||i<0||i+1>=u8.length)throw r.makeException(_JL+"ArrayIndexOutOfBoundsException",String(i));
+return(u8[i]<<8)|u8[i+1];}));
+rt.addMethod(crName,"readShort","(I)S",mkDir(function(r,o,off){
+const u8=u8OfCr(o),i=off|0;
+if(!u8||i<0||i+1>=u8.length)throw r.makeException(_JL+"ArrayIndexOutOfBoundsException",String(i));
+return(((u8[i]<<8)|u8[i+1])<<16)>>16;}));
+rt.addMethod(crName,"readInt","(I)I",mkDir(function(r,o,off){
+const u8=u8OfCr(o),i=off|0;
+if(!u8||i<0||i+3>=u8.length)throw r.makeException(_JL+"ArrayIndexOutOfBoundsException",String(i));
+return(u8[i]<<24)|(u8[i+1]<<16)|(u8[i+2]<<8)|u8[i+3];}));
+rt.addMethod(crName,"readUtf","(II[C)Ljava/lang/String;",mkDir(crReadUtfDirect));
+rt.addMethod(crName,"readUtf","(I[C)Ljava/lang/String;",mkDir(crReadUtfIdxDirect));
+rt.addMethod(crName,"readUTF8","(I[C)Ljava/lang/String;",mkDir(crReadUTF8Direct));
+const strish=mkDir(crReadStringishDirect);
+rt.addMethod(crName,"readStringish","(I[C)Ljava/lang/String;",strish);
+rt.addMethod(crName,"readClass","(I[C)Ljava/lang/String;",strish);
+rt.addMethod(crName,"readModule","(I[C)Ljava/lang/String;",strish);
+rt.addMethod(crName,"readPackage","(I[C)Ljava/lang/String;",strish);}
+const bvName="org/objectweb/asm/ByteVector";
+if(rt._classExists(bvName)){
+rt._resolveClassNoInit(bvName);
+rt.addMethod(bvName,"enlarge","(I)V",mkDir(function(r,o,sz){bvEnlarge(r,o,sz);}));
+rt.addMethod(bvName,"putByte","(I)Lorg/objectweb/asm/ByteVector;",mkDir(function(r,o,b){
+const len=o.length|0;
+let data=o.data;
+if(len+1>data.length)data=bvEnlarge(r,o,1);
+data[len]=b;
+o.length=len+1;
+return o;}));
+rt.addMethod(bvName,"put11","(II)Lorg/objectweb/asm/ByteVector;",mkDir(function(r,o,b1,b2){
+const len=o.length|0;
+let data=o.data;
+if(len+2>data.length)data=bvEnlarge(r,o,2);
+data[len]=b1;data[len+1]=b2;
+o.length=len+2;
+return o;}));
+rt.addMethod(bvName,"putShort","(I)Lorg/objectweb/asm/ByteVector;",mkDir(function(r,o,s){
+const len=o.length|0;
+let data=o.data;
+if(len+2>data.length)data=bvEnlarge(r,o,2);
+data[len]=s>>>8;data[len+1]=s;
+o.length=len+2;
+return o;}));
+rt.addMethod(bvName,"put12","(II)Lorg/objectweb/asm/ByteVector;",mkDir(function(r,o,b,s){
+const len=o.length|0;
+let data=o.data;
+if(len+3>data.length)data=bvEnlarge(r,o,3);
+data[len]=b;data[len+1]=s>>>8;data[len+2]=s;
+o.length=len+3;
+return o;}));
+rt.addMethod(bvName,"putInt","(I)Lorg/objectweb/asm/ByteVector;",mkDir(function(r,o,v){
+const len=o.length|0;
+let data=o.data;
+if(len+4>data.length)data=bvEnlarge(r,o,4);
+data[len]=v>>>24;data[len+1]=v>>>16;data[len+2]=v>>>8;data[len+3]=v;
+o.length=len+4;
+return o;}));
+rt.addMethod(bvName,"putByteArray","([BII)Lorg/objectweb/asm/ByteVector;",mkDir(function(r,o,arr,off,n){
+const len=o.length|0,cnt=n|0;
+let data=o.data;
+if(len+cnt>data.length)data=bvEnlarge(r,o,cnt);
+if(arr!=null){
+const srcOff=off|0;
+if(srcOff<0||cnt<0||srcOff+cnt>arr.length)throw r.makeException(_JL+"ArrayIndexOutOfBoundsException","offset="+srcOff+" len="+cnt);
+if(cnt>0)data.set(arr.subarray(srcOff,srcOff+cnt),len);}
+o.length=len+cnt;
+return o;}));
+rt.addMethod(bvName,"putUTF8","(Ljava/lang/String;)Lorg/objectweb/asm/ByteVector;",mkDir(function(r,o,str){
+if(str==null)throw r.makeException(_NPE,"putUTF8(null)");
+const s=typeof str==="string"?str:r.asJsString(str);
+const charLen=s.length;
+if(charLen>65535)throw r.makeException(_JL+"IllegalArgumentException","UTF8 string too large");
+let curLen=o.length|0;
+let data=o.data;
+if(curLen+2+charLen>data.length)data=bvEnlarge(r,o,2+charLen);
+data[curLen++]=charLen>>>8;
+data[curLen++]=charLen;
+for(let i=0;i<charLen;i++){
+const c=s.charCodeAt(i);
+if(c>=1&&c<=127){data[curLen++]=c;}
+else{
+o.length=curLen;
+return r.invokeSpecial(o,bvName,"encodeUtf8","(Ljava/lang/String;II)Lorg/objectweb/asm/ByteVector;",[s,i,65535]);}}
+o.length=curLen;
+return o;}));}
+}catch(_eAsm){/* Fall back cleanly to bytecode ASM methods if absent. */}
+finally{rt._deferInvalidate=prevDefer;rt._invalidateCaches();}}
 /** o: {configs:[{name,mod,level}], side, say(text,error), mixinCache?:{key,hit,save}} */
 function createEngineMixins(rt,o){
 const EM=rt._engine,WM=MIXIN_NS+"WebMixin",HN=MIXIN_NS+"JsHost",pack=getMixinPack();
@@ -82534,13 +82802,32 @@ function readMixinConfig(c){
 if(c.json!==undefined)return c.json;
 const m=c.mod,b=rt.getResourceBytes(c.name)||(m&&m.dir&&m.dir.entries.has(c.name)?extractZipEntry(m.dir,m.dir.entries.get(c.name),false):null);
 return c.json=b?JSON.parse(decodeUtf8Bytes(b)):null;}
+function readMixinConfigByName(cfgName,mod){
+const b=rt.getResourceBytes(cfgName)||(mod&&mod.dir&&mod.dir.entries.has(cfgName)?extractZipEntry(mod.dir,mod.dir.entries.get(cfgName),false):null);
+return b?JSON.parse(decodeUtf8Bytes(b)):null;}
+// Resolves static parent mixin configs (e.g. adventure-platform-mod-shared.parent.mixins.json)
+// that only provide default settings without plugins or extra mixin lists.
+function staticParentSafe(cfg,mod,allowPurePlugin,seen){
+if(!cfg||!cfg.parent)return true;
+if(typeof cfg.parent!=="string"||!cfg.parent.trim())return false;
+const pName=cfg.parent.trim();
+if(seen.has(pName)||seen.size>=8)return false;
+seen.add(pName);
+try{
+const pCfg=readMixinConfigByName(pName,mod);
+if(!pCfg)return false;
+if((_IA(pCfg.mixins)&&pCfg.mixins.length>0)||(_IA(pCfg.client)&&pCfg.client.length>0)||(_IA(pCfg.server)&&pCfg.server.length>0))return false;
+const pl=typeof pCfg.plugin==="string"?pCfg.plugin.trim().replace(/\./g,"/"):"";
+if(pl&&(!allowPurePlugin||!isPureDecisionPlugin(pl)))return false;
+return staticParentSafe(pCfg,mod,allowPurePlugin,seen);
+}catch(_e){return false;}}
 // A plugin can initialize mod state, add mixins or change its decisions between launches.
 // Even a plugin scoped to one config can affect a class shared with other configs.
 function pluginFree(){
 try{
 for(const c of o.configs){
 const cfg=readMixinConfig(c);
-if(!cfg||cfg.parent||typeof cfg.plugin==="string"&&cfg.plugin.trim())return false;}
+if(!cfg||(typeof cfg.plugin==="string"&&cfg.plugin.trim())||!staticParentSafe(cfg,c.mod,false,new Set()))return false;}
 return true;
 }catch(_e){return false;}}
 const PURE_PLUGIN_SAFE_OWNERS=new Set([
@@ -82592,7 +82879,7 @@ function fullCacheSafe(){
 try{
 for(const c of o.configs){
 const cfg=readMixinConfig(c);
-if(!cfg||cfg.parent)return false;
+if(!cfg||!staticParentSafe(cfg,c.mod,true,new Set()))return false;
 const pl=typeof cfg.plugin==="string"?cfg.plugin.trim().replace(/\./g,"/"):"";
 if(pl&&!isPureDecisionPlugin(pl))return false;}
 return true;
@@ -83199,7 +83486,7 @@ if(!extrasMap.has(name))extrasMap.set(name,new Uint8Array(v.buffer,v.byteOffset,
 }catch(_e){}
 try{
 for(const[owner,v]of cachedMap){
-if(reusedTargets.has(owner)||!v||!v.bytes||v.bytes.length<10)continue;
+if(reusedTargets.has(owner)||!v||!v.bytes||v.bytes.length<10||!bytesContainAscii(v.bytes,"org/spongepowered/asm/synthetic/"))continue;
 const parsed=parseClass(v.bytes);
 if(!parsed||!_IA(parsed.cp))continue;
 for(let ci=1;ci<parsed.cp.length;ci++){
@@ -83264,7 +83551,8 @@ for(const config of arrayOf(rt.getStatic(WM,"CONFIGS","Ljava/util/List;"))){
 const name=rt.invokeInterface(config,ext+"IMixinConfig","getName",_DS,_EA);
 const c=configs.get(name),cfg=c&&readMixinConfig(c);
 const plugin=cfg&&typeof cfg.plugin==="string"?cfg.plugin.trim().replace(/\./g,"/"):"";
-const mutates=!cfg||cfg.parent||failedConfigs.has(name)||plugin&&hasApplyHook(plugin,new Set());
+const parentUnsafe=!!(cfg&&cfg.parent&&!staticParentSafe(cfg,c&&c.mod,true,new Set()));
+const mutates=!cfg||parentUnsafe||failedConfigs.has(name)||plugin&&hasApplyHook(plugin,new Set());
 for(const dot of arrayOf(rt.invokeInterface(config,ext+"IMixinConfig","getTargets","()Ljava/util/Set;",_EA))){
 const tn=dot.replace(/\./g,"/");
 const active=arrayOf(rt.invokeVirtual(config,"getMixinsFor","(Ljava/lang/String;)Ljava/util/List;",[dot]));
@@ -83471,6 +83759,7 @@ saveTimer=setTimeout(function(){saveTimer=null;flushCache();},5000);}
 function ensureLiveMixin(){
 if(liveReady)return;
 liveReady=true;
+installAsmFastPaths(rt);
 java("start","(L"+WM+"$Host;Z)V",[rt.newInstance(HN,_EA),o.side==="client"?1:0]);
 const seen=new Set();
 for(let i=0;i<o.configs.length;i++){
@@ -83647,7 +83936,7 @@ if(typeof console!=="undefined"&&console.log)console.log("[mods] "+o.side+" mixi
 if(fullCacheable)scheduleSaveCache(true);
 else if(incSigByTarget)for(const n of incSigByTarget.keys()){
 if(!reusedTargets.has(n)&&cachedMap.has(n)){scheduleSaveCache(true);break;}}
-}finally{inArm=false;rt.currentModId=mod;rawBytesCache.clear();signedBytesCache.clear();}}
+}finally{inArm=false;rt.currentModId=mod;rawBytesCache.clear();signedBytesCache.clear();if(typeof EM.clearPackCache==="function")EM.clearPackCache();}}
 function wants(n){
 if(targets.has(n))return true;
 for(let i=0;i<owned.length;i++)if(n.startsWith(owned[i]))return true;
@@ -84296,9 +84585,19 @@ for(const rawName of entryNames||[]){
 if(!rawName)continue;
 const norm=String(rawName).replace(/\\/g,"/").replace(/^\/+/,"");
 const low=norm.toLowerCase();
-for(let i=0;i<ENGINE_NATIVE_NAMED_RULES.length;i++){
+const mayBeNamed=low.indexOf("sable")>=0||low.indexOf("essential")>=0;
+if(low.endsWith(".class")){
+if(!mayBeNamed)continue;
+if(ENGINE_NATIVE_NAMED_RULES[0][0].test(low))return ENGINE_NATIVE_NAMED_RULES[0][1];
+if(ENGINE_NATIVE_NAMED_RULES[1][0].test(low))return ENGINE_NATIVE_NAMED_RULES[1][1];
+continue;}
+if(mayBeNamed){
+if(ENGINE_NATIVE_NAMED_RULES[0][0].test(low))return ENGINE_NATIVE_NAMED_RULES[0][1];
+if(ENGINE_NATIVE_NAMED_RULES[1][0].test(low))return ENGINE_NATIVE_NAMED_RULES[1][1];}
+if(!ENGINE_NATIVE_BINARY_RE.test(low))continue;
+for(let i=2;i<ENGINE_NATIVE_NAMED_RULES.length;i++){
 if(ENGINE_NATIVE_NAMED_RULES[i][0].test(low))return ENGINE_NATIVE_NAMED_RULES[i][1];}
-if(!firstGeneric&&ENGINE_NATIVE_BINARY_RE.test(low)){
+if(!firstGeneric){
 if(ENGINE_NATIVE_OPTIONAL_PATH_RE.test(low))continue;
 const slash=norm.lastIndexOf("/");
 const base=slash>=0?norm.slice(slash+1):norm;
@@ -84433,6 +84732,40 @@ const custom=m.json&&m.json.custom;
 if(custom&&typeof custom==="object"&&custom["fabric-api:module-lifecycle"]!=null)return true;
 const low=String(m.id||"").trim().toLowerCase(),dash=low.replace(/_/g,"-");
 return ENGINE_FABRIC_API_MODULE_IDS.has(low)||ENGINE_FABRIC_API_MODULE_IDS.has(dash);}
+const CLIENT_ONLY_EP_KEYS=new Set(["client","modmenu","rei_client","emi","jei_mod_plugin"]);
+function modHasServerActivity(m){
+if(!m||!m.json)return true;
+const env=String(m.json.environment||"*").toLowerCase();
+if(env==="server"||env==="dedicated_server")return true;
+if(env==="client")return false;
+if(m.json.languageAdapters&&typeof m.json.languageAdapters==="object"&&_OK(m.json.languageAdapters).length>0)return true;
+if(m.dir&&m.dir.entries){
+for(const name of m.dir.entries.keys()){
+if(name.startsWith("data/")&&!name.endsWith("/"))return true;}}
+let hasClientHook=false;
+const ep=m.json.entrypoints;
+if(ep&&typeof ep==="object"){
+for(const k of _OK(ep)){
+const v=ep[k];
+const nonEmpty=_IA(v)?v.length>0:!!v;
+if(!nonEmpty)continue;
+if(CLIENT_ONLY_EP_KEYS.has(k)){hasClientHook=true;continue;}
+return true;}}
+const mxList=_IA(m.json.mixins)?m.json.mixins:[];
+for(let i=0;i<mxList.length;i++){
+const entry=mxList[i],cfgName=typeof entry==="string"?entry:(entry&&typeof entry.config==="string"?entry.config:null);
+if(!cfgName)continue;
+const cfgEnv=entry&&typeof entry==="object"&&entry.environment?String(entry.environment).toLowerCase():"*";
+if(cfgEnv==="client"){hasClientHook=true;continue;}
+const meta=m.dir&&m.dir.entries&&m.dir.entries.get(cfgName.replace(/^\/+/,""));
+if(!meta)return true;
+try{
+const parsed=JSON.parse(decodeUtf8Bytes(extractZipEntry(m.dir,meta,false)));
+if(parsed.parent||(typeof parsed.plugin==="string"&&parsed.plugin.trim()))return true;
+if((_IA(parsed.mixins)&&parsed.mixins.length>0)||(_IA(parsed.server)&&parsed.server.length>0))return true;
+if(_IA(parsed.client)&&parsed.client.length>0)hasClientHook=true;
+}catch(_e){return true;}}
+return !hasClientHook;}
 /** True when at least one active resolved server mod (including nested JiJ) needs the server mod engine. */
 function engineJarsNeedServer(jars){
 if(!jars||jars.length===0)return false;
@@ -84451,6 +84784,7 @@ const custom=m.json&&m.json.custom;
 const hasEp=m.json&&m.json.entrypoints&&Object.keys(m.json.entrypoints).length>0;
 const hasMx=m.json&&_IA(m.json.mixins)&&m.json.mixins.length>0;
 if(custom&&custom["fabric-loom:generated"]===true&&!hasEp&&!hasMx)continue;
+if(!modHasServerActivity(m))continue;
 return true;}
 return false;}
 const ENGINE_RESTART="Reload to start this mod";
@@ -84614,6 +84948,8 @@ if(inner===undefined)ENGINE_READ.set(meta,inner=extractZipEntry(m.dir,meta,false
 const n=read(inner,path.slice(path.lastIndexOf("/")+1),m,m.bundled);
 if(n!==null){n.inside=path;m.nested.push(n);}}
 return m.nested;}
+const _CO_AC=buildAsciiAc([
+"net/minecraft/","net/fabricmc/fabric/api/","com/mojang/blaze3d/platform/cursor/","org/lwjgl/"]);
 function isDetectedClientOnlyMod(m){
 if(!m||!m.json||!m.dir||!m.dir.entries)return false;
 if(m._detectedClientOnly!==undefined)return m._detectedClientOnly;
@@ -84643,7 +84979,7 @@ if(cfgEnv==="client")continue;
 const meta=m.dir.entries.get(cfgName.replace(/^\/+/,""));
 if(!meta)continue;
 try{
-const parsed=JSON.parse(new TextDecoder("utf-8").decode(extractZipEntry(m.dir,meta,false)));
+const parsed=JSON.parse(decodeUtf8Bytes(extractZipEntry(m.dir,meta,false)));
 if((_IA(parsed.mixins)&&parsed.mixins.length>0)||(_IA(parsed.server)&&parsed.server.length>0))
 return finish(false);
 }catch(_e){return finish(false);}}
@@ -84659,8 +84995,10 @@ for(let i=1;i<count&&p<b.length;i++){
 const tag=b[p];
 if(tag===1){
 const len=(b[p+1]<<8)|b[p+2];
-const s=decodeUtf8Bytes(b.subarray(p+3,p+3+len));
-p+=3+len;
+const st0=p+3,ed0=st0+len;
+p=ed0;
+if(len<19||ed0>b.length||!acMatchesRange(_CO_AC,b,st0,ed0,false))continue;
+const s=decodeUtf8Bytes(b.subarray(st0,ed0));
 if(s.indexOf("net/minecraft/world/level/")>=0||s.indexOf("net/minecraft/world/entity/")>=0
 ||s.indexOf("net/minecraft/world/item/")>=0||s.indexOf("net/minecraft/world/inventory/")>=0
 ||s.indexOf("net/minecraft/world/effect/")>=0||s.indexOf("net/minecraft/commands/")>=0
@@ -84694,6 +85032,8 @@ if(m._nativeReason!==undefined)return m._nativeReason;
 let why="";
 const d=m.dir;
 const idKey=String(m.id||"").trim().toLowerCase().replace(/_/g,"-");
+if(idKey&&(ENGINE_NATIVE_SAFE_MODS.has(idKey)||ENGINE_FABRIC_API_RE.test(idKey))){
+return m._nativeReason="";}
 if(d&&d.entries){
 let cache=d._nativeReasonById;
 if(!cache||d._nativeReasonEntries!==d.entries||d._nativeReasonSize!==d.entries.size){
@@ -84736,7 +85076,7 @@ const best=new Map(),all=[],queue=roots.slice();
 for(let i=0;i<queue.length;i++){
 const m=queue[i];
 if(ENGINE_PROVIDED[m.id]===1||typeof m.aside==="string")continue;
-const imp=getEngineImpossibleModReason(m.id)||detectEngineNativeModReason(m);
+const imp=getEngineImpossibleModReason(m.id);
 if(imp){
 m.impossible=imp;
 m.aside=imp;
@@ -84747,6 +85087,13 @@ if(!loads(m)){
 // Made for the other side only: it is there for the mods that need it, on its own side.
 elsewhere.add(m.id);
 if(_IA(m.json.provides))for(const p of m.json.provides)elsewhere.add(String(p));
+continue;}
+const natImp=detectEngineNativeModReason(m);
+if(natImp){
+m.impossible=natImp;
+m.aside=natImp;
+m.blocked=true;
+aside.set(m.id,m);
 continue;}
 all.push(m);
 const b=best.get(m.id);
@@ -88385,14 +88732,16 @@ for(let i=MIXIN_CACHE_PER_BUCKET-1;i<list.length;i++)os.delete(list[i].k);};};
 }catch(e){
 db.close();
 if(typeof console!=="undefined"&&console.warn)console.warn("[mods] Could not save Mixin cache: "+formatErrorShort(e));}});}
-async function prepareMixinCache(g,side,tableU8,classesU8,mixinsU8,jars,givenDigests){
+async function prepareMixinCache(g,side,tableU8,classesU8,mixinsU8,jars,givenDigests,givenJarHashes){
 const q=String(g.__minecraftQuery||(g.location&&g.location.search)||"");
 if(!g.indexedDB||/[?&]nomixincache=1(?:[&]|$)/.test(q))return{cache:null,digests:null};
 try{
 const pd=givenDigests||(await Promise.all([sha256Hex(tableU8),sha256Hex(classesU8),sha256Hex(mixinsU8)]));
 if(!pd||!pd[0]||!pd[1]||!pd[2])return{cache:null,digests:null};
 const sorted=jars.slice().sort(function(a,b){return a.filename<b.filename?-1:a.filename>b.filename?1:0;});
-const jarHashes=await Promise.all(sorted.map(function(j){return sha256Hex(toUint8Array(j.bytes));}));
+const jarHashes=await Promise.all(sorted.map(function(j){
+const prev=givenJarHashes&&typeof givenJarHashes[j.filename]==="string"?givenJarHashes[j.filename]:null;
+return prev!==null?Promise.resolve(prev):sha256Hex(toUint8Array(j.bytes));}));
 if(jarHashes.some(function(h){return!h;}))return{cache:null,digests:pd};
 const rtParts=g.__minecraftEngineParts;
 const runtimeStampParts=[
@@ -88860,6 +89209,41 @@ const name=String(desc.name||"").toLowerCase();
 return id==="distanthorizons"||id==="distant_horizons"||id==="distant-horizons"||id==="bobby"
 ||name.indexOf("distant horizons")>=0||name==="bobby";
 }catch(_eLod){return false;}}
+async function preInflateNestedJars(jars){
+if(typeof DecompressionStream!=="function"||typeof Response!=="function"||typeof Blob!=="function"||!_IA(jars)||jars.length===0)return 0;
+const jobs=[];
+for(let i=0;i<jars.length;i++){
+const j=jars[i];
+if(!j||!j.bytes)continue;
+let dir;
+try{dir=engineZipDir(j.bytes);}catch(_e){continue;}
+if(!dir||!dir.entries)continue;
+for(const[p,meta]of dir.entries){
+if(!meta||meta.method!==8||meta.uncompSize<32768||meta.uncompSize>24*1024*1024)continue;
+const low=p.toLowerCase();
+if(low.indexOf("meta-inf/jars/")!==0||!low.endsWith(".jar"))continue;
+if(ENGINE_READ.has(meta))continue;
+jobs.push({dir,meta});}}
+if(jobs.length===0)return 0;
+let idx=0,done=0;
+const nWorkers=Math.min(6,jobs.length);
+const run=async function(){
+while(idx<jobs.length){
+const item=jobs[idx++];
+const meta=item.meta;
+if(ENGINE_READ.has(meta))continue;
+try{
+const slice=item.dir.bytes.subarray(meta.dataStart,meta.dataEnd);
+const resp=new Response(new Blob([slice]).stream().pipeThrough(new DecompressionStream("deflate-raw")));
+const out=new Uint8Array(await resp.arrayBuffer());
+if(out.length>0&&(!meta.uncompSize||out.length===meta.uncompSize)){
+ENGINE_READ.set(meta,out);
+done++;}
+}catch(_eInf){/* Sync inflateRaw fallback will handle it if needed. */}}};
+const ps=[];
+for(let w=0;w<nWorkers;w++)ps.push(run());
+await Promise.all(ps);
+return done;}
 function engineBegin(o){
 const g=globalScope,worker=o.worker===true,side=worker?"server":"client",parts={};
 // Addresses a worker can use as well.
@@ -88882,7 +89266,7 @@ let states=session&&session.set&&typeof session.set==="object"?session.set:null;
 const last=function(on){if(!worker)try{if(on)g.localStorage.setItem(ENGINE_LAST_KEY,"1");else g.localStorage.removeItem(ENGINE_LAST_KEY);}catch(_e){}};
 const raw=o.raw&&typeof o.raw==="object"?o.raw:null;
 // Read the JARs just once, even for a stale hold.
-const prep=(o.off===true?Promise.resolve([]):worker&&raw&&_IA(raw.jars)?Promise.resolve(raw.jars.slice()):storedMods(recovery?null:states)).then(function(jars){
+const prep=(o.off===true?Promise.resolve([]):worker&&raw&&_IA(raw.jars)?Promise.resolve(raw.jars.slice()):storedMods(recovery?null:states)).then(async function(jars){
 if(o.off===true){if(!worker)engineReloadCount(0);site.mode="off";site.detail="Started without mods, as the address asks";return null;}
 const installedNames=jars&&jars._installed instanceof Set?jars._installed:null;
 jars=jars.filter(function(j){return !isNativeLodEngineJar(j);});
@@ -88902,9 +89286,22 @@ if(fm&&fm.detail)reportModIssue(side,{id:fm.id||fn,name:fm.mod||fn,version:fm.ve
 const held=!worker&&session&&typeof session.held==="string"?session.held:null;
 if(held!==null){site.mode="failed";site.detail=held;if(!site.failedMods||!_OK(site.failedMods).length){const hm=extractHeldModName(held);reportModIssue(side,hm?{id:hm,name:hm}:null,"Mod failed to load",held);}return null;}
 const hasFabric=typeof parts.fabric==="string"||!!(raw&&raw.fabric);
+// Overlap engine pack fetches + gunzip + config IDB read + JAR SHA-256 + native C++ deflate-raw nested JAR pre-inflation.
+const prefetch=worker||jars.length>0;
+const pTable=prefetch?(raw&&raw.table?engineRawBytes(raw.table,sizes.table):enginePartBytes(parts.table,sizes.table)):null;
+const pClasses=prefetch?(raw&&raw.classes?engineRawBytes(raw.classes,sizes.classes):enginePartBytes(parts.classes,sizes.classes)):null;
+const pMixins=prefetch?(raw&&raw.mixins?engineRawBytes(raw.mixins,sizes.mixins):enginePartBytes(parts.mixins,sizes.mixins)):null;
+const pConfigs=prefetch?(worker&&raw&&_IA(raw.configs)?Promise.resolve(raw.configs):storedConfigs()):null;
+const pBaseJarHashes=(jars.length>0&&!(raw&&raw.jarHashes))?Promise.all(jars.map(function(j){return sha256Hex(toUint8Array(j.bytes));})).then(function(hs){
+if(hs.some(function(h){return!h;}))return null;
+const m=Object.create(null);
+for(let i=0;i<jars.length;i++)m[jars[i].filename]=hs[i];
+return m;}).catch(function(){return null;}):Promise.resolve(raw&&raw.jarHashes||null);
+const dropPrefetch=function(){if(pTable)pTable.catch(_NOOP);if(pClasses)pClasses.catch(_NOOP);if(pMixins)pMixins.catch(_NOOP);if(pConfigs)pConfigs.catch(_NOOP);};
+if(!worker&&jars.length>0){await preInflateNestedJars(jars);}
 if(!worker){
 for(const j of jars)site.asked[j.filename]=true;
-if(jars.length===0){engineReloadCount(0);return null;}
+if(jars.length===0){engineReloadCount(0);dropPrefetch();return null;}
 const asks=createEngineLoader(null).lacksFabric(jars,{side:"client"})||createEngineLoader(null).lacksFabric(jars,{side:"server"});
 const willAddFabric=asks!==""&&hasFabric;
 if(!willAddFabric){
@@ -88912,6 +89309,7 @@ const plan=createEngineLoader(null).plan(jars,{side});
 const active=function(r){return r.status==="active";};
 if(!plan.some(active)&&!createEngineLoader(null).plan(jars,{side:"server"}).some(active)){
 for(const r of plan)reportModPlan(side,r);
+dropPrefetch();
 return null;}}
 const n=engineTries();
 const rc=engineReloadCount();
@@ -88923,6 +89321,7 @@ site.detail=n>=ENGINE_MAX_TRIES
 ?"The mods did not start "+n+" times in a row, so the game started without them"
 :"Mods failed to start after "+rc+" automatic reload attempts, so the game started without them";
 reportModIssue(side,null,"Repeated startup failure",site.detail);
+dropPrefetch();
 return null;}
 engineTries(n+1);
 site.fabric=willAddFabric;
@@ -88930,10 +89329,6 @@ if(asks!=="")say(site.fabric?"adding Fabric API: "+asks:"Fabric API is missing a
 }else site.fabric=o.fabric===true&&hasFabric;
 const baseJars=jars.slice();
 const forceServerMods=!worker&&/[?&]servermods=1(?:[&]|$)/.test(String(g.__minecraftQuery||(g.location&&g.location.search)||""));
-const pTable=raw&&raw.table?engineRawBytes(raw.table,sizes.table):enginePartBytes(parts.table,sizes.table);
-const pClasses=raw&&raw.classes?engineRawBytes(raw.classes,sizes.classes):enginePartBytes(parts.classes,sizes.classes);
-const pMixins=raw&&raw.mixins?engineRawBytes(raw.mixins,sizes.mixins):enginePartBytes(parts.mixins,sizes.mixins);
-const pConfigs=worker&&raw&&_IA(raw.configs)?Promise.resolve(raw.configs):storedConfigs();
 const pFabric=site.fabric?(raw&&raw.fabric?engineRawBytes(raw.fabric):enginePartBytes(parts.fabric)):Promise.resolve(null);
 const hasInterm=typeof parts.intermediary==="string"||!!(raw&&raw.intermediary);
 const wantsInterm=hasInterm&&baseJars.some(function(j){
@@ -88952,7 +89347,7 @@ return false;});
 const pInterm=wantsInterm?(raw&&raw.intermediary?engineRawBytes(raw.intermediary):enginePartBytes(parts.intermediary)):Promise.resolve(null);
 // Hash compressed engine packs concurrently with gunzip (~3.5x smaller SHA-256 input).
 const pEarlyDigests=raw&&raw.digests?Promise.resolve(raw.digests):(raw&&raw.table&&raw.classes&&raw.mixins?Promise.all([sha256Hex(toUint8Array(raw.table)),sha256Hex(toUint8Array(raw.classes)),sha256Hex(toUint8Array(raw.mixins))]).catch(function(){return null;}):Promise.resolve(null));
-return Promise.all([pTable,pClasses,pMixins,pConfigs,pFabric,pEarlyDigests,pInterm]).then(async function(v){
+return Promise.all([pTable,pClasses,pMixins,pConfigs,pFabric,pEarlyDigests,pInterm,pBaseJarHashes]).then(async function(v){
 if(v[6]!==null){loadIntermediaryPack(v[6]);say("loaded 1.20/1.21 compat mappings ("+INTERMEDIARY_CLASSES.size+" classes, "+SRG_METHODS.size+" SRG methods)");}
 const tableObj=JSON.parse(new TextDecoder("utf-8").decode(v[0]));
 g.__minecraftMcClassPack=v[1];
@@ -88960,9 +89355,13 @@ g.__minecraftMixinPack=v[2];
 if(v[4]!==null)jars.push({filename:"fabric-api.jar",bytes:v[4],bundled:true});
 const needServerMods=worker?true:(forceServerMods||engineJarsNeedServer(jars));
 if(!worker)site.serverMods=needServerMods;
-const mx=await prepareMixinCache(g,side,v[0],v[1],v[2],jars,v[5]||null);
-if(!worker&&raw&&needServerMods){
-g.__minecraftWorkerEngineData={translator:raw.translator,bridge:raw.bridge,table:raw.table,classes:raw.classes,mixins:raw.mixins,fabric:site.fabric?raw.fabric:null,intermediary:wantsInterm?raw.intermediary:null,jars:baseJars,configs:v[3],digests:mx.digests};}
+const mx=await prepareMixinCache(g,side,v[0],v[1],v[2],jars,v[5]||null,v[7]||null);
+if(!worker&&needServerMods){
+const jh=mx.cache&&mx.cache.jarHashes||null;
+if(raw){
+g.__minecraftWorkerEngineData={translator:raw.translator,bridge:raw.bridge,table:raw.table,classes:raw.classes,mixins:raw.mixins,fabric:site.fabric?raw.fabric:null,intermediary:wantsInterm?raw.intermediary:null,jars:baseJars,configs:v[3],digests:mx.digests,jarHashes:jh};
+}else{
+g.__minecraftWorkerEngineData={table:v[0],classes:v[1],mixins:v[2],fabric:v[4],intermediary:v[6],jars:baseJars,configs:v[3],digests:mx.digests,jarHashes:jh};}}
 else if(worker&&g.__minecraftWorkerEngineData){g.__minecraftWorkerEngineData=null;}
 modBootProgress(g,worker,1);
 say("parts are here, "+jars.length+" mod file(s)"+(v[4]!==null?", Fabric API added":""));
@@ -89128,6 +89527,11 @@ createBoundedBytesCache,
 buildDroppedMixinSuffixIndex,
 lookupDroppedMixinEntry,
 readClassAccessFlags,
+buildAsciiAc,
+acMatchesRange,
+installAsmFastPaths,
+preInflateNestedJars,
+modHasServerActivity,
 ENGINE_CLASS_BYTES_CACHE_MAX_ENTRIES,
 ENGINE_CLASS_BYTES_CACHE_MAX_BYTES}};
 if(globalScope){
