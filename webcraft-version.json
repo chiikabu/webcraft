@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "26.3.3-beta.90",
+  "version": "26.3.3-beta.91",
   "minecraftVersion": "26.3",
   "releaseDate": "2026-12-26",
   "feedUrl": "https://raw.githubusercontent.com/chiikabu/webcraft/main/webcraft-version.json",
@@ -10,6 +10,15 @@
   "otaManifestUrl": "https://chiikabu.moe/dl/ota/manifest.json",
   "githubUrl": "https://github.com/chiikabu/webcraft",
   "releases": [
+    {
+      "version": "26.3.3-beta.91",
+      "date": "2026-12-26",
+      "changes": [
+        "Sped up large modpack loading with bounded 32K-entry/96 MB LRU class byte caches, lazy dropped-mixin indexing, and shared directory-level mod metadata caching.",
+        "Added 7 desktop/native-only mods (polydium, gla, macos-input-fixes, windows-priority-boost, cubes-without-borders, slipstream, irenehotwire) to blocklists and skipped blocked mods before .mrpack download.",
+        "Added Preparing mods and Applying mixins boot stage labels."
+      ]
+    },
     {
       "version": "26.3.3-beta.90",
       "date": "2026-12-26",
