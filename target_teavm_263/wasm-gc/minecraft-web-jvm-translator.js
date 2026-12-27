@@ -84190,7 +84190,8 @@ const ENGINE_IMPOSSIBLE_MODS=new Map([
 ["cwb","Cubes Without Borders controls native desktop borderless windows, which do not exist in a browser"],
 ["slipstream","Slipstream hooks native macOS Metal/OpenGL frame presentation, which cannot run in a browser"],
 ["irenehotwire","Hotwire live-hotswaps desktop JVM classes and hooks native mod loading, which browsers cannot run"],
-["hotwire","Hotwire live-hotswaps desktop JVM classes and hooks native mod loading, which browsers cannot run"]]);
+["hotwire","Hotwire live-hotswaps desktop JVM classes and hooks native mod loading, which browsers cannot run"],
+["polyplus","PolyPlus bundles native desktop EOS, voice (RNNoise), and FFI cosmetic renderer binaries that cannot run in a browser"]]);
 function getEngineImpossibleModReason(id){
 const raw=String(id||"").trim().toLowerCase();
 if(!raw)return"";
@@ -84207,7 +84208,7 @@ const ENGINE_NATIVE_SAFE_MODS=new Set([
 "yet-another-config-lib-v3","yacl","malilib"]);
 const ENGINE_NATIVE_BINARY_RE=/\.(?:dll|so|dylib|jnilib|exe)(?:\.\d+)*$/;
 const ENGINE_NATIVE_OPTIONAL_PATH_RE=/(?:^|\/)(?:org\/sqlite\/native\/|com\/sun\/jna\/|org\/fusesource\/jansi\/|org\/lwjgl\/|io\/netty\/|meta-inf\/native\/libnetty_(?!quiche)|win32-x86|linux-x86|darwin\/libjnidispatch)/;
-const ENGINE_NATIVE_OPTIONAL_BASE_RE=/^(?:lib)?(?:jnidispatch|sqlitejdbc|jansi|jcocoa|zstd-jni|libzstd|lz4-java|snappyjava|brotli|openal|soft_oal|openvr_api|lwjgl)/;
+const ENGINE_NATIVE_OPTIONAL_BASE_RE=/^(?:lib)?(?:jnidispatch|sqlitejdbc|jansi|jcocoa|zstd-jni|libzstd|lz4-java|snappyjava|brotli|openal|soft_oal|openvr_api|lwjgl|asyncprofiler)/;
 const ENGINE_NATIVE_NAMED_RULES=[
 [/(?:^|\/)(?:natives\/)?(?:lib)?sable[_-]?rapier(?:\.|\/|$)|(?:^|\/)natives\/sable(?:\/|$)/,"Bundles native desktop Rust physics binaries (sable_rapier) that browsers block"],
 [/(?:^|\/)(?:essential-container|gg\/essential\/loader\/stage\d|essential[_-]loader[^/]*\.jar)/,"Downloads the PC-only Essential desktop app, which cannot run in a browser"],
@@ -84287,7 +84288,7 @@ return s.length>88?(s.slice(0,85)+"..."):s;}
 // Renderer replacements that are themselves impossible, but whose dependents (e.g. visual/particle
 // or connected-texture mods not explicitly listed as Sodium-only renderer addons) should still try
 // to load and run on Webcraft's renderer with FabricLoader.isModLoaded("sodium") === false.
-const ENGINE_SOFT_SKIPPED_RENDERER_DEPS=new Set(["sodium","indium","embeddium","rubidium"]);
+const ENGINE_SOFT_SKIPPED_RENDERER_DEPS=new Set(["sodium","indium","embeddium","rubidium","polydium"]);
 function isEngineSoftSkippedRendererDep(id){
 const raw=String(id||"").trim().toLowerCase().replace(/_/g,"-");
 return ENGINE_SOFT_SKIPPED_RENDERER_DEPS.has(raw);}
@@ -87701,6 +87702,14 @@ markSpriteActive:_NOOP,
 "markSpriteActive(Lnet/minecraft/client/renderer/texture/TextureAtlasSprite;)V":_NOOP}});}
 if(!rt.nativeClasses.has("net/caffeinemc/mods/sodium/api/config/ConfigEntryPoint")){
 rt.registerNativeClass("net/caffeinemc/mods/sodium/api/config/ConfigEntryPoint",{isInterface:true});}
+if(!rt.nativeClasses.has("net/caffeinemc/mods/sodium/api/vertex/buffer/VertexBufferWriter")){
+rt.registerNativeClass("net/caffeinemc/mods/sodium/api/vertex/buffer/VertexBufferWriter",{isInterface:true});}
+if(!rt.nativeClasses.has("org/polyfrost/polydium/api/PolydiumText")){
+const _ptInst={__cls:"org/polyfrost/polydium/api/PolydiumText",
+"advance$org_polyfrost_polydium_api()V":_NOOP};
+rt.registerNativeClass("org/polyfrost/polydium/api/PolydiumText",{staticFields:{INSTANCE:_ptInst},staticMethods:{
+generation:function(){return 0;},
+"generation()I":function(){return 0;}}});}
 if(!rt.nativeClasses.has("net/caffeinemc/mods/sodium/client/services/PlatformRuntimeInformation")){
 const _priInst={__cls:"net/caffeinemc/mods/sodium/client/services/PlatformRuntimeInformation",
 isDevelopmentEnvironment:function(){return 0;},

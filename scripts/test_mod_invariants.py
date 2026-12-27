@@ -116,7 +116,7 @@ class ModInvariants(unittest.TestCase):
             self.assertRegex(pid, r"^[A-Za-z0-9]{8}$")
 
     def test_soft_renderer_dependencies(self):
-        expected = {"sodium", "indium", "embeddium", "rubidium"}
+        expected = {"sodium", "indium", "embeddium", "rubidium", "polydium"}
         self.assertCountEqual(array(self.engine["ENGINE_SOFT_SKIPPED_RENDERER_DEPS"]), expected)
         self.assertEqual(obj(self.catalog["SOFT_SKIPPED_RENDERER_SLUGS"]), dict.fromkeys(expected, True))
         ids = {pid: True for pid, slug in self.ids.items() if slug in expected}
