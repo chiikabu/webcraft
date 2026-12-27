@@ -832,43 +832,124 @@ test("XHR cache hits deliver handler properties and respect listener removal", (
 	assert.deepEqual(calls, ["state property", "readystatechange", "load property", "load"]);
 });
 
-function touchControls() {
-	const icons = [], listeners = new Set();
+function touchControls(options = {}) {
+	const icons = [], listeners = new Set(), allNodes = [], docEvents = new Map(), winEvents = new Map();
+	const keyEvents = [], mouseEvents = [];
+	const ls = new Map(Object.entries(options.storage || {}));
 	let tick;
-	function element() {
+	function makeClassList() {
+		const set = new Set();
 		return {
-			style: {}, classList: { add: noop, toggle: noop }, addEventListener: noop,
-			setAttribute(name, value) { this[name] = value; },
-			appendChild(child) { this.firstChild ??= child; return child; }
+			add: c => { if (c) set.add(c); },
+			remove: c => set.delete(c),
+			toggle: (c, force) => {
+				const next = force === undefined ? !set.has(c) : !!force;
+				if (next) set.add(c); else set.delete(c);
+				return next;
+			},
+			contains: c => set.has(c)
 		};
 	}
+	function element(tag = "div") {
+		const ev = new Map();
+		const styleMap = new Map();
+		const style = {
+			setProperty(k, v) { styleMap.set(k, v); },
+			getPropertyValue(k) { return styleMap.get(k) || ""; }
+		};
+		const node = {
+			tag, style, attrs: {}, children: [], classList: makeClassList(), hidden: false,
+			setAttribute(name, value) {
+				this[name] = value;
+				this.attrs[name] = String(value);
+			},
+			getAttribute(name) { return this.attrs[name] ?? null; },
+			appendChild(child) {
+				this.children.push(child);
+				this.firstChild ??= child;
+				return child;
+			},
+			addEventListener(type, fn) {
+				(ev.get(type) || ev.set(type, []).get(type)).push(fn);
+			},
+			emit(type, e = {}) {
+				const evt = Object.assign({
+					type, preventDefault: noop, stopPropagation: noop,
+					pointerType: "touch", pointerId: 1
+				}, e);
+				for (const fn of (ev.get(type) || [])) fn(evt);
+			},
+			setPointerCapture: noop,
+			getBoundingClientRect() {
+				return this._rect || { left: 0, top: 0, width: 120, height: 120 };
+			}
+		};
+		allNodes.push(node);
+		return node;
+	}
+	const canvas = Object.assign(element("canvas"), {
+		isConnected: true, clientWidth: 640, clientHeight: 360,
+		_rect: { left: 0, top: 0, width: 640, height: 360 },
+		dispatchEvent(e) { mouseEvents.push(e); }
+	});
 	const ctx = browser({
-		location: new URL("file:///webcraft.html?touch=1"),
+		location: new URL(options.url || "file:///webcraft.html?touch=1"),
+		navigator: { maxTouchPoints: 5 },
+		localStorage: {
+			getItem: k => ls.has(k) ? ls.get(k) : null,
+			setItem: (k, v) => ls.set(k, String(v))
+		},
+		addEventListener(type, fn) { (winEvents.get(type) || winEvents.set(type, []).get(type)).push(fn); },
 		setInterval(fn, ms) { assert.equal(ms, 500); tick = fn; return 1; },
 		clearInterval(id) { assert.equal(id, 1); tick = null; },
+		KeyboardEvent: class { constructor(type, init) { this.type = type; Object.assign(this, init); } },
+		MouseEvent: class { constructor(type, init) { this.type = type; Object.assign(this, init); } },
 		MinecraftWeb: {
-			el: element, ready: fn => fn(),
+			el(tag, attrs) {
+				const n = element(tag);
+				for (const [k, v] of Object.entries(attrs || {})) {
+					if (k === "text") n.textContent = v;
+					else n.setAttribute(k, v);
+				}
+				return n;
+			},
+			ready: fn => fn(),
+			guiUnit: (w, h) => Math.max(1, Math.floor(Math.min(w / 320, h / 240))),
+			openKeyboard: noop,
 			on: (_, fn) => listeners.add(fn), off: (_, fn) => listeners.delete(fn)
 		}
 	});
 	Object.assign(ctx.document, {
-		body: element(), documentElement: element(),
+		body: element("body"), documentElement: element("html"),
+		getElementById: id => id === "game_frame" ? canvas : null,
+		addEventListener(type, fn) { (docEvents.get(type) || docEvents.set(type, []).get(type)).push(fn); },
+		removeEventListener(type, fn) {
+			const list = docEvents.get(type);
+			if (list) { const i = list.indexOf(fn); if (i >= 0) list.splice(i, 1); }
+		},
+		dispatchEvent(e) { keyEvents.push(e); },
 		createElementNS(ns, tag) {
 			assert.equal(ns, "http://www.w3.org/2000/svg");
-			const node = element();
+			const node = element(tag);
 			if (tag === "svg") icons.push(node);
 			return node;
 		}
 	});
 	run(ctx, "touch");
 	assert.equal(listeners.size, 1);
-	return { ctx, icons, listeners, get tick() { return tick; } };
+	const findByLabel = label => allNodes.find(n => n.getAttribute("aria-label") === label);
+	const findByText = text => allNodes.find(n => n.textContent === text);
+	return {
+		ctx, icons, listeners, allNodes, docEvents, winEvents, keyEvents, mouseEvents, canvas, ls,
+		findByLabel, findByText,
+		get tick() { return tick; }
+	};
 }
 
 test("touch builds namespaced icons and hands off status tracking to the engine observer", () => {
 	const controls = touchControls();
 	const { ctx, icons, listeners } = controls;
-	assert.equal(icons.length, 13);
+	assert.equal(icons.length, 24);
 	assert.ok(icons.every(icon => icon.firstChild && icon["aria-hidden"] === "true"));
 	const forward = { style: { display: "none" } };
 	let onChange;
@@ -884,6 +965,96 @@ test("touch builds namespaced icons and hands off status tracking to the engine 
 	forward.style.display = "";
 	onChange();
 	assert.equal(ctx.MinecraftWeb.touchPlaying, true);
+});
+
+test("touch supports D-pad diagonals, joystick toggle with persistence, centered mouse actions, and latch mutual exclusion", () => {
+	const controls = touchControls();
+	const { ctx, keyEvents, mouseEvents, ls, findByLabel, findByText, winEvents } = controls;
+	const root = controls.allNodes.find(n => n.getAttribute("id") === "tc-touch");
+	assert.equal(root.getAttribute("data-move-mode"), "dpad");
+	assert.equal(root.getAttribute("data-extras"), "0");
+
+	// D-pad forward -> slide into forward-right diagonal -> release
+	const pad = findByLabel("Directional pad");
+	pad._rect = { left: 0, top: 0, width: 120, height: 120 };
+	pad.emit("pointerdown", { pointerId: 10, clientX: 60, clientY: 20 }); // up
+	pad.emit("pointermove", { pointerId: 10, clientX: 100, clientY: 20 }); // up-right diagonal
+	assert.ok(keyEvents.some(e => e.type === "keydown" && e.code === "KeyW"));
+	assert.ok(keyEvents.some(e => e.type === "keydown" && e.code === "KeyD"));
+	pad.emit("pointerup", { pointerId: 10, clientX: 100, clientY: 20 });
+	assert.ok(keyEvents.some(e => e.type === "keyup" && e.code === "KeyW"));
+	assert.ok(keyEvents.some(e => e.type === "keyup" && e.code === "KeyD"));
+
+	// D-pad back -> slide into back-left diagonal (Java crouch-bridging)
+	keyEvents.length = 0;
+	pad.emit("pointerdown", { pointerId: 11, clientX: 60, clientY: 100 }); // down
+	pad.emit("pointermove", { pointerId: 11, clientX: 20, clientY: 100 }); // down-left
+	assert.ok(keyEvents.some(e => e.type === "keydown" && e.code === "KeyS"));
+	assert.ok(keyEvents.some(e => e.type === "keydown" && e.code === "KeyA"));
+	pad.emit("pointerup", { pointerId: 11, clientX: 20, clientY: 100 });
+
+	// Sneak & Sprint latches are mutually exclusive and clear on blur
+	keyEvents.length = 0;
+	pad.emit("pointerdown", { pointerId: 12, clientX: 60, clientY: 60 }); // center sneak toggle
+	assert.equal(keyEvents.at(-1).code, "ShiftLeft");
+	assert.equal(keyEvents.at(-1).type, "keydown");
+	const sprint = findByLabel("Sprint");
+	sprint.emit("pointerdown", { pointerId: 13 });
+	sprint.emit("pointerup", { pointerId: 13 });
+	assert.ok(keyEvents.some(e => e.type === "keyup" && e.code === "ShiftLeft"));
+	assert.ok(keyEvents.some(e => e.type === "keydown" && e.code === "ControlLeft"));
+	for (const fn of (winEvents.get("blur") || [])) fn();
+	assert.ok(keyEvents.some(e => e.type === "keyup" && e.code === "ControlLeft"));
+
+	// Open settings -> switch to Joystick + show extra keys -> persisted
+	findByLabel("Touch settings").emit("pointerdown", { pointerId: 14 });
+	findByLabel("Touch settings").emit("pointerup", { pointerId: 14 });
+	const joyChoice = findByText("Joystick");
+	joyChoice.emit("pointerdown", { pointerId: 15 });
+	joyChoice.emit("pointerup", { pointerId: 15 });
+	assert.equal(root.getAttribute("data-move-mode"), "joystick");
+	const showExtras = findByText("Show");
+	showExtras.emit("pointerdown", { pointerId: 16 });
+	showExtras.emit("pointerup", { pointerId: 16 });
+	assert.equal(root.getAttribute("data-extras"), "1");
+	const saved = JSON.parse(ls.get("webcraft.touch.settings.v1"));
+	assert.equal(saved.mode, "joystick");
+	assert.equal(saved.extras, true);
+
+	// Joystick deadzone + diagonal NW sector + release
+	keyEvents.length = 0;
+	const joy = findByLabel("Movement joystick");
+	joy._rect = { left: 0, top: 0, width: 120, height: 120 };
+	joy.emit("pointerdown", { pointerId: 20, clientX: 60, clientY: 60 }); // deadzone
+	assert.equal(keyEvents.length, 0);
+	joy.emit("pointermove", { pointerId: 20, clientX: 25, clientY: 25 }); // NW = W + A
+	assert.ok(keyEvents.some(e => e.type === "keydown" && e.code === "KeyW"));
+	assert.ok(keyEvents.some(e => e.type === "keydown" && e.code === "KeyA"));
+	joy.emit("pointerup", { pointerId: 20, clientX: 25, clientY: 25 });
+	assert.ok(keyEvents.some(e => e.type === "keyup" && e.code === "KeyW"));
+	assert.ok(keyEvents.some(e => e.type === "keyup" && e.code === "KeyA"));
+
+	// Dedicated Attack & Use buttons work independently with multi-touch and centered coordinates
+	const attack = findByLabel("Attack or break");
+	const use = findByLabel("Use or place");
+	attack.emit("pointerdown", { pointerId: 30 });
+	use.emit("pointerdown", { pointerId: 31 });
+	assert.equal(mouseEvents.length, 2);
+	assert.equal(mouseEvents[0].button, 0);
+	assert.equal(mouseEvents[0].clientX, 320);
+	assert.equal(mouseEvents[0].clientY, 180);
+	assert.equal(mouseEvents[1].button, 2);
+	attack.emit("pointerup", { pointerId: 30 });
+	assert.equal(mouseEvents.at(-1).type, "mouseup");
+	assert.equal(mouseEvents.at(-1).button, 0);
+	use.emit("pointerup", { pointerId: 31 });
+	assert.equal(mouseEvents.at(-1).type, "mouseup");
+	assert.equal(mouseEvents.at(-1).button, 2);
+
+	// Reload settings persisted check
+	const reloaded = touchControls({ storage: { "webcraft.touch.settings.v1": ls.get("webcraft.touch.settings.v1") } });
+	assert.equal(reloaded.ctx.MinecraftWeb.getTouchSettings().mode, "joystick");
+	assert.equal(reloaded.ctx.MinecraftWeb.getTouchSettings().extras, true);
 });
 
 test("touch stops polling after 121 retries and still follows gameplay status", () => {

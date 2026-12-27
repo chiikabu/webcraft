@@ -9,8 +9,65 @@
 
 	var HOLD_MS = 280;
 	var MOVE_SLOP = 10;
+	var JOY_DEADZONE = 0.2;
+	var STORE_KEY = "webcraft.touch.settings.v1";
 
-	var root, pad, playing = false, shown = false;
+	var DEFAULT_SETTINGS = {
+		mode: "dpad",       // "dpad" | "joystick"
+		size: "m",          // "s" | "m" | "l"
+		opacity: "m",       // "l" (40%) | "m" (65%) | "h" (85%)
+		canvasTap: true,    // allow tap=use / hold=break on canvas
+		extras: false       // show extra PC keys (Pick, Drop, Swap)
+	};
+
+	var SIZE_SCALES = { s: "0.84", m: "1", l: "1.18" };
+	var OPACITY_VALS = { l: "0.38", m: "0.58", h: "0.78" };
+
+	function loadSettings() {
+		var out = {
+			mode: DEFAULT_SETTINGS.mode,
+			size: DEFAULT_SETTINGS.size,
+			opacity: DEFAULT_SETTINGS.opacity,
+			canvasTap: DEFAULT_SETTINGS.canvasTap,
+			extras: DEFAULT_SETTINGS.extras
+		};
+		try {
+			var raw = window.localStorage && window.localStorage.getItem(STORE_KEY);
+			if (!raw) { return out; }
+			var parsed = JSON.parse(raw);
+			if (parsed && typeof parsed === "object") {
+				if (parsed.mode === "dpad" || parsed.mode === "joystick") { out.mode = parsed.mode; }
+				if (parsed.size === "s" || parsed.size === "m" || parsed.size === "l") { out.size = parsed.size; }
+				if (parsed.opacity === "l" || parsed.opacity === "m" || parsed.opacity === "h") { out.opacity = parsed.opacity; }
+				if (typeof parsed.canvasTap === "boolean") { out.canvasTap = parsed.canvasTap; }
+				if (typeof parsed.extras === "boolean") { out.extras = parsed.extras; }
+			}
+		} catch (e) {}
+		return out;
+	}
+
+	function saveSettings() {
+		try {
+			if (window.localStorage) {
+				window.localStorage.setItem(STORE_KEY, JSON.stringify(settings));
+			}
+		} catch (e) {}
+	}
+
+	var settings = loadSettings();
+	T.getTouchSettings = function () {
+		return {
+			mode: settings.mode,
+			size: settings.size,
+			opacity: settings.opacity,
+			canvasTap: settings.canvasTap,
+			extras: settings.extras
+		};
+	};
+
+	var root, pad, joy, joyKnob, settingsPanel, settingsBtn;
+	var sneakBtns = [], sprintBtn = null;
+	var playing = false, shown = false, menuVisible = false;
 	var cachedCanvas = null;
 	var canvas = function () {
 		if (cachedCanvas && cachedCanvas.isConnected) { return cachedCanvas; }
@@ -21,11 +78,12 @@
 
 	var KEYS = {
 		forward: ["KeyW", "w"], left: ["KeyA", "a"], back: ["KeyS", "s"], right: ["KeyD", "d"],
-		jump: ["Space", " "], sneak: ["ShiftLeft", "Shift"], inventory: ["KeyE", "e"],
-		chat: ["KeyT", "t"],
-		pause: ["Escape", "Escape"]
+		jump: ["Space", " "], sneak: ["ShiftLeft", "Shift"], sprint: ["ControlLeft", "Control"],
+		inventory: ["KeyE", "e"], chat: ["KeyT", "t"], pause: ["Escape", "Escape"],
+		perspective: ["F5", "F5"], drop: ["KeyQ", "q"], swap: ["KeyF", "f"]
 	};
 	var down = {};
+	var mouseDown = {};
 
 	function key(name, isDown) {
 		var k = KEYS[name];
@@ -33,30 +91,89 @@
 		down[name] = isDown;
 		document.dispatchEvent(new KeyboardEvent(isDown ? "keydown" : "keyup", { code: k[0], key: k[1], bubbles: true, cancelable: true }));
 	}
-	function tapKey(name) { key(name, true); setTimeout(function () { key(name, false); }, 60); }
+	function tapKey(name) {
+		key(name, true);
+		setTimeout(function () { key(name, false); }, 60);
+	}
 
 	function openChat() {
+		setSettingsOpen(false);
 		tapKey("chat");
 		T.openKeyboard(true);
 	}
 
 	function mouse(button, isDown) {
 		var c = canvas();
-		if (c) { c.dispatchEvent(new MouseEvent(isDown ? "mousedown" : "mouseup", { button: button, bubbles: true, cancelable: true })); }
+		if (isDown) { mouseDown[button] = true; }
+		else { delete mouseDown[button]; }
+		if (!c) { return; }
+		var opts = { button: button, bubbles: true, cancelable: true };
+		if (typeof c.getBoundingClientRect === "function") {
+			var r = c.getBoundingClientRect();
+			if (r && r.width > 0 && r.height > 0) {
+				opts.clientX = r.left + r.width / 2;
+				opts.clientY = r.top + r.height / 2;
+			}
+		}
+		c.dispatchEvent(new MouseEvent(isDown ? "mousedown" : "mouseup", opts));
+	}
+
+	function tapMouse(button) {
+		mouse(button, true);
+		setTimeout(function () { mouse(button, false); }, 50);
+	}
+
+	function syncLatchUI() {
+		var sn = !!down.sneak;
+		for (var i = 0; i < sneakBtns.length; i++) {
+			sneakBtns[i].classList.toggle("latched", sn);
+			sneakBtns[i].setAttribute("aria-pressed", sn ? "true" : "false");
+		}
+		if (sprintBtn) {
+			var sp = !!down.sprint;
+			sprintBtn.classList.toggle("latched", sp);
+			sprintBtn.setAttribute("aria-pressed", sp ? "true" : "false");
+		}
+	}
+
+	function toggleSneak() {
+		var next = !down.sneak;
+		if (next && down.sprint) { key("sprint", false); }
+		key("sneak", next);
+		syncLatchUI();
+	}
+
+	function toggleSprint() {
+		var next = !down.sprint;
+		if (next && down.sneak) { key("sneak", false); }
+		key("sprint", next);
+		syncLatchUI();
 	}
 
 	var resetPad = function () {};
+	var resetJoy = function () {};
 	var resetPress = function () {};
-	function releaseAll() {
+	var resetActions = [];
+	function releaseAll(includeToggles) {
 		resetPad();
+		resetJoy();
 		resetPress();
+		for (var ai = 0; ai < resetActions.length; ai++) { resetActions[ai](); }
 		var ks = Object.keys(down);
 		for (var i = 0; i < ks.length; i++) {
 			var name = ks[i];
-			if (down[name] && name !== "sneak") { key(name, false); }
+			if (!down[name]) { continue; }
+			if (!includeToggles && (name === "sneak" || name === "sprint")) { continue; }
+			key(name, false);
+		}
+		var ms = Object.keys(mouseDown);
+		for (var mi = 0; mi < ms.length; mi++) {
+			var mb = Number(ms[mi]);
+			if (mouseDown[mb]) { mouse(mb, false); }
 		}
 		if (breaking) { mouse(0, false); breaking = false; }
-		setDiagonals(false);
+		setDiagonals("none");
+		syncLatchUI();
 	}
 
 	function svgNode(tag, attrs) {
@@ -65,8 +182,22 @@
 		return node;
 	}
 
+	function pixelIcon(rects, cls) {
+		var svg = svgNode("svg", { viewBox: "0 0 16 16", "aria-hidden": "true", "shape-rendering": "crispEdges" });
+		if (cls) { svg.setAttribute("class", cls); }
+		for (var i = 0; i < rects.length; i++) {
+			var r = rects[i];
+			if (typeof r === "string") {
+				svg.appendChild(svgNode("path", { d: r }));
+			} else {
+				svg.appendChild(svgNode("rect", r));
+			}
+		}
+		return svg;
+	}
+
 	function icon(shapes, cls) {
-		var svg = svgNode("svg", { viewBox: "0 0 16 16", "aria-hidden": "true" });
+		var svg = svgNode("svg", { viewBox: "0 0 16 16", "aria-hidden": "true", "shape-rendering": "crispEdges" });
 		if (cls) { svg.setAttribute("class", cls); }
 		if (typeof shapes === "string") { svg.appendChild(svgNode("path", { d: shapes })); }
 		else { shapes.forEach(function (shape) { svg.appendChild(shape); }); }
@@ -75,89 +206,290 @@
 
 	function btn(cls, label, glyph, alternate) {
 		var b = T.el("button", { class: "tc-t " + cls, "aria-label": label, type: "button" });
+		b.tabIndex = -1;
 		b.appendChild(glyph);
 		if (alternate) { b.appendChild(alternate); }
 		return b;
 	}
 
 	function holdable(b, onDown, onUp) {
+		var activeId = null;
+		function release() {
+			if (activeId === null) { return; }
+			activeId = null;
+			b.classList.remove("on");
+			onUp();
+		}
 		b.addEventListener("pointerdown", function (e) {
+			if (e.pointerType !== "touch" && !forced) { return; }
 			e.preventDefault();
+			e.stopPropagation();
+			if (activeId !== null) { return; }
+			activeId = e.pointerId;
 			try { b.setPointerCapture(e.pointerId); } catch (x) {}
 			b.classList.add("on");
 			onDown(e);
 		});
 		var up = function (e) {
-			if (!b.classList.contains("on")) { return; }
-			b.classList.remove("on");
-			onUp(e);
+			if (e.pointerId !== activeId) { return; }
+			e.preventDefault();
+			release();
 		};
 		b.addEventListener("pointerup", up);
 		b.addEventListener("pointercancel", up);
 		b.addEventListener("lostpointercapture", up);
+		resetActions.push(release);
 	}
 
 	function tappable(b, fn) {
-		b.addEventListener("pointerdown", function (e) { e.preventDefault(); b.classList.add("on"); });
-		b.addEventListener("pointerup", function (e) { e.preventDefault(); b.classList.remove("on"); fn(); });
-		b.addEventListener("pointercancel", function () { b.classList.remove("on"); });
+		var activeId = null;
+		function clear() {
+			activeId = null;
+			b.classList.remove("on");
+		}
+		b.addEventListener("pointerdown", function (e) {
+			e.preventDefault();
+			e.stopPropagation();
+			activeId = e.pointerId;
+			b.classList.add("on");
+		});
+		b.addEventListener("pointerup", function (e) {
+			if (e.pointerId !== activeId) { return; }
+			e.preventDefault();
+			e.stopPropagation();
+			clear();
+			fn();
+		});
+		b.addEventListener("pointercancel", clear);
+		resetActions.push(clear);
 	}
 
-	var diagonals = [];
-	function setDiagonals(on) {
-		for (var i = 0; i < diagonals.length; i++) { diagonals[i].hidden = !on; }
+	var upperDiagonals = [], lowerDiagonals = [];
+	function setDiagonals(which) {
+		var showUp = which === "up" || which === "all";
+		var showDn = which === "down" || which === "all";
+		for (var i = 0; i < upperDiagonals.length; i++) { upperDiagonals[i].hidden = !showUp; }
+		for (var j = 0; j < lowerDiagonals.length; j++) { lowerDiagonals[j].hidden = !showDn; }
 	}
 
-	function build() {
-		root = T.el("div", { id: "tc-touch", "aria-label": "Phone controls" });
+	function applyDirs(want) {
+		for (var di = 0; di < 4; di++) {
+			var k = DIRS[di];
+			key(k, !!want && want.indexOf(k) >= 0);
+		}
+	}
 
-		pad = T.el("div", { class: "tc-pad" });
+	function setSettingsOpen(open) {
+		menuVisible = !!open;
+		if (settingsPanel) { settingsPanel.hidden = !menuVisible; }
+		if (settingsBtn) {
+			settingsBtn.classList.toggle("on", menuVisible);
+			settingsBtn.setAttribute("aria-expanded", menuVisible ? "true" : "false");
+		}
+	}
+
+	function applySettings() {
+		if (!root) { return; }
+		root.setAttribute("data-move-mode", settings.mode);
+		root.setAttribute("data-extras", settings.extras ? "1" : "0");
+		if (root.style && typeof root.style.setProperty === "function") {
+			root.style.setProperty("--tc-scale", SIZE_SCALES[settings.size] || "1");
+			root.style.setProperty("--tc-alpha", OPACITY_VALS[settings.opacity] || "0.58");
+		}
+		if (settings.mode === "dpad") { resetJoy(); }
+		else { resetPad(); }
+		if (T.layoutHotbar) { T.layoutHotbar(); }
+		syncSettingsPanel();
+	}
+
+	var optionButtons = [];
+	function syncSettingsPanel() {
+		for (var i = 0; i < optionButtons.length; i++) {
+			var item = optionButtons[i];
+			var on = settings[item.key] === item.val;
+			item.el.classList.toggle("active", on);
+			item.el.setAttribute("aria-pressed", on ? "true" : "false");
+		}
+	}
+
+	function makeOptionRow(label, optKey, choices) {
+		var row = T.el("div", { class: "tc-opt-row" });
+		row.appendChild(T.el("span", { class: "tc-opt-label", text: label }));
+		var group = T.el("div", { class: "tc-opt-group" });
+		for (var i = 0; i < choices.length; i++) {
+			(function (choice) {
+				var b = T.el("button", { class: "tc-opt-btn", type: "button", text: choice.label });
+				b.tabIndex = -1;
+				tappable(b, function () {
+					settings[optKey] = choice.val;
+					saveSettings();
+					applySettings();
+				});
+				optionButtons.push({ key: optKey, val: choice.val, el: b });
+				group.appendChild(b);
+			})(choices[i]);
+		}
+		row.appendChild(group);
+		return row;
+	}
+
+	function buildSettingsPanel() {
+		var panel = T.el("div", { class: "tc-settings", role: "dialog", "aria-label": "Touch control settings" });
+		panel.hidden = true;
+		panel.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
+		panel.appendChild(T.el("div", { class: "tc-settings-title", text: "Touch Controls" }));
+		panel.appendChild(makeOptionRow("Move", "mode", [
+			{ label: "D-pad", val: "dpad" },
+			{ label: "Joystick", val: "joystick" }
+		]));
+		panel.appendChild(makeOptionRow("Size", "size", [
+			{ label: "S", val: "s" },
+			{ label: "M", val: "m" },
+			{ label: "L", val: "l" }
+		]));
+		panel.appendChild(makeOptionRow("Opacity", "opacity", [
+			{ label: "40%", val: "l" },
+			{ label: "65%", val: "m" },
+			{ label: "85%", val: "h" }
+		]));
+		panel.appendChild(makeOptionRow("Canvas tap", "canvasTap", [
+			{ label: "On", val: true },
+			{ label: "Off", val: false }
+		]));
+		panel.appendChild(makeOptionRow("Extra keys", "extras", [
+			{ label: "Hide", val: false },
+			{ label: "Show", val: true }
+		]));
+		return panel;
+	}
+
+	// Original pixel-style SVG glyphs (no Mojang/wiki images copied)
+	function arrowGlyph(deg, isDiag) {
+		var g = isDiag
+			? pixelIcon(["M3 3h8v2H6.4l5.1 5.1-1.4 1.4L5 6.4V11H3z"])
+			: pixelIcon(["M8 3L14 10H10.5V13H5.5V10H2z"]);
+		if (deg && g.style) { g.style.transform = "rotate(" + deg + "deg)"; }
+		return g;
+	}
+	function sneakGlyph() {
+		return pixelIcon([
+			{ x: 6, y: 2, width: 4, height: 3 },
+			{ x: 5, y: 6, width: 6, height: 4 },
+			{ x: 4, y: 10, width: 3, height: 3 },
+			{ x: 9, y: 10, width: 3, height: 3 }
+		]);
+	}
+	function sprintGlyph() {
+		return pixelIcon([
+			"M2 4l4 4-4 4h2.5l4-4-4-4z",
+			"M8 4l4 4-4 4h2.5l4-4-4-4z"
+		]);
+	}
+	function jumpGlyph() {
+		return pixelIcon(["M8 2L14 8.5H10.2V14H5.8V8.5H2z"]);
+	}
+	function attackGlyph() {
+		return pixelIcon([
+			"M12 2h2v2l-5.5 5.5-2-2L12 2z",
+			"M4.5 9.5l2 2-1 1-1.5 1.5-2-2 1.5-1.5 1-1z",
+			"M5.5 7.5l3 3-1 1-3-3 1-1z"
+		]);
+	}
+	function useGlyph() {
+		return pixelIcon([
+			{ x: 3, y: 3, width: 10, height: 2 },
+			{ x: 3, y: 11, width: 10, height: 2 },
+			{ x: 3, y: 5, width: 2, height: 6 },
+			{ x: 11, y: 5, width: 2, height: 6 },
+			{ x: 7, y: 5.5, width: 2, height: 5 },
+			{ x: 5.5, y: 7, width: 5, height: 2 }
+		]);
+	}
+	function pickGlyph() {
+		return pixelIcon([
+			"M11.5 2l2.5 2.5-2 2 1 1-1.5 1.5-4.5-4.5L8.5 3l1 1 2-2z",
+			"M6.5 6.5l3 3-5 5H2v-2.5l4.5-5.5z"
+		]);
+	}
+	function viewGlyph() {
+		return pixelIcon([
+			"M2 8s2.5-4 6-4 6 4 6 4-2.5 4-6 4-6-4-6-4z",
+			{ x: 6, y: 6, width: 4, height: 4 }
+		]);
+	}
+	function dropGlyph() {
+		return pixelIcon([
+			"M7 2h2v6h2.5L8 12 4.5 8H7V2z",
+			{ x: 3, y: 12, width: 10, height: 2 }
+		]);
+	}
+	function swapGlyph() {
+		return pixelIcon([
+			"M3 5h7V3l3 3-3 3V7H3V5z",
+			"M13 11H6v2l-3-3 3-3v2h7v2z"
+		]);
+	}
+	function gearGlyph() {
+		return pixelIcon([
+			"M6.5 1.5h3v2l1.4.6 1.4-1.4 2.1 2.1-1.4 1.4.6 1.4h2v3h-2l-.6 1.4 1.4 1.4-2.1 2.1-1.4-1.4-1.4.6v2h-3v-2l-1.4-.6-1.4 1.4-2.1-2.1 1.4-1.4-.6-1.4h-2v-3h2l.6-1.4-1.4-1.4 2.1-2.1 1.4 1.4 1.4-.6v-2z",
+			{ x: 6, y: 6, width: 4, height: 4 }
+		]);
+	}
+
+	function buildDpad() {
+		pad = T.el("div", { class: "tc-pad", "aria-label": "Directional pad" });
 		var cells = [
-			["ul", "Forward left", ["forward", "left"], -45], ["up", "Forward", ["forward"], 0], ["ur", "Forward right", ["forward", "right"], 45],
-			["lt", "Left", ["left"], -90], ["mid", "Sneak", [], 0], ["rt", "Right", ["right"], 90],
-			null, ["dn", "Back", ["back"], 180], null
+			["ul", "Forward left", ["forward", "left"], 0, true],
+			["up", "Forward", ["forward"], 0, false],
+			["ur", "Forward right", ["forward", "right"], 90, true],
+			["lt", "Left", ["left"], -90, false],
+			["mid", "Sneak", [], 0, false],
+			["rt", "Right", ["right"], 90, false],
+			["dl", "Back left", ["back", "left"], -90, true],
+			["dn", "Back", ["back"], 180, false],
+			["dr", "Back right", ["back", "right"], 180, true]
 		];
 		var nodes = cells.map(function (c) {
-			if (!c) { return pad.appendChild(T.el("span")); }
 			var b = c[0] === "mid"
-				? btn("tc-sneak", "Sneak", icon([svgNode("rect", { x: 4, y: 4, width: 8, height: 8, rx: 1 })]))
-				: btn("tc-dir tc-" + c[0], c[1], icon("M8 3 14 11H2z"));
-			if (c[0] !== "mid") { b.firstChild.style.transform = "rotate(" + c[3] + "deg)"; }
-			if (c[0] === "ul" || c[0] === "ur") { b.hidden = true; diagonals.push(b); }
-			b.tabIndex = -1;
+				? btn("tc-sneak", "Sneak", sneakGlyph())
+				: btn("tc-dir tc-" + c[0] + (c[4] ? " tc-diag" : ""), c[1], arrowGlyph(c[3], c[4]));
+			if (c[0] === "mid") { sneakBtns.push(b); }
+			if (c[0] === "ul" || c[0] === "ur") { b.hidden = true; upperDiagonals.push(b); }
+			if (c[0] === "dl" || c[0] === "dr") { b.hidden = true; lowerDiagonals.push(b); }
 			return pad.appendChild(b);
 		});
 		var padFinger = null, active = -1, padRect = null;
 		function cellAt(e) {
 			var r = padRect || (padRect = pad.getBoundingClientRect());
+			if (!r || !r.width || !r.height) { return -1; }
 			var col = Math.floor((e.clientX - r.left) / (r.width / 3));
 			var row = Math.floor((e.clientY - r.top) / (r.height / 3));
 			if (col < 0 || col > 2 || row < 0 || row > 2) { return -1; }
 			var i = row * 3 + col;
-			if (!cells[i]) { return -1; }
-			if ((i === 0 || i === 2) && active !== 1 && active !== 0 && active !== 2) { return 1; }
+			// Only engage diagonals while sliding from forward/back or already in a diagonal corner
+			if ((i === 0 || i === 2) && active !== 1 && active !== 0 && active !== 2 && active !== 3 && active !== 5) { return 1; }
+			if ((i === 6 || i === 8) && active !== 7 && active !== 6 && active !== 8 && active !== 3 && active !== 5) { return 7; }
 			return i;
 		}
 		function select(i) {
 			if (i === active) { return; }
 			var want = i >= 0 ? cells[i][2] : null;
-			for (var di = 0; di < 4; di++) {
-				var k = DIRS[di];
-				key(k, !!want && want.indexOf(k) >= 0);
-			}
-			if (active >= 0) { nodes[active].classList.remove("on"); }
+			applyDirs(want);
+			if (active >= 0 && active !== 4) { nodes[active].classList.remove("on"); }
 			if (i >= 0 && i !== 4) { nodes[i].classList.add("on"); }
 			active = i;
-			setDiagonals(i === 0 || i === 1 || i === 2);
+			if (i === 0 || i === 1 || i === 2) { setDiagonals("up"); }
+			else if (i === 6 || i === 7 || i === 8) { setDiagonals("down"); }
+			else { setDiagonals("none"); }
 		}
 		pad.addEventListener("pointerdown", function (e) {
 			e.preventDefault();
+			e.stopPropagation();
 			if (padFinger !== null) { return; }
 			padRect = pad.getBoundingClientRect();
 			var i = cellAt(e);
 			if (i === 4) {
-				key("sneak", !down.sneak);
-				nodes[4].classList.toggle("latched", !!down.sneak);
+				toggleSneak();
 				return;
 			}
 			padFinger = e.pointerId;
@@ -180,33 +512,173 @@
 		pad.addEventListener("pointercancel", padUp);
 		pad.addEventListener("lostpointercapture", padUp);
 		resetPad = function () { padFinger = null; padRect = null; select(-1); };
-		root.appendChild(pad);
+		return pad;
+	}
 
-		var jump = btn("tc-jump", "Jump", icon("M8 2 14 9H10v5H6V9H2z"));
+	function buildJoystick() {
+		joy = T.el("div", { class: "tc-joy", "aria-label": "Movement joystick" });
+		var ring = T.el("div", { class: "tc-joy-ring" });
+		joyKnob = T.el("div", { class: "tc-joy-knob" });
+		ring.appendChild(joyKnob);
+		joy.appendChild(ring);
+
+		var joyFinger = null, joyRect = null, lastSector = -1;
+		function sectorToDirs(sector) {
+			// 0=E, 1=SE, 2=S, 3=SW, 4=W, 5=NW, 6=N, 7=NE
+			switch (sector) {
+				case 0: return ["right"];
+				case 1: return ["back", "right"];
+				case 2: return ["back"];
+				case 3: return ["back", "left"];
+				case 4: return ["left"];
+				case 5: return ["forward", "left"];
+				case 6: return ["forward"];
+				case 7: return ["forward", "right"];
+				default: return null;
+			}
+		}
+		function updateStick(e) {
+			var r = joyRect || (joyRect = joy.getBoundingClientRect());
+			if (!r || !r.width || !r.height) { return; }
+			var cx = r.left + r.width / 2;
+			var cy = r.top + r.height / 2;
+			var maxR = Math.min(r.width, r.height) * 0.36;
+			var dx = e.clientX - cx;
+			var dy = e.clientY - cy;
+			var dist = Math.sqrt(dx * dx + dy * dy);
+			var clamped = Math.min(dist, maxR);
+			var ox = dist > 0 ? (dx / dist) * clamped : 0;
+			var oy = dist > 0 ? (dy / dist) * clamped : 0;
+			if (joyKnob.style) {
+				joyKnob.style.transform = "translate(" + ox.toFixed(1) + "px, " + oy.toFixed(1) + "px)";
+			}
+			var norm = maxR > 0 ? dist / maxR : 0;
+			var sector = -1;
+			if (norm >= JOY_DEADZONE) {
+				var ang = Math.atan2(dy, dx); // -PI..PI, 0=right, PI/2=down
+				if (ang < 0) { ang += Math.PI * 2; }
+				sector = Math.round(ang / (Math.PI / 4)) % 8;
+			}
+			if (sector !== lastSector) {
+				lastSector = sector;
+				applyDirs(sectorToDirs(sector));
+			}
+		}
+		function clearStick() {
+			joyFinger = null;
+			joyRect = null;
+			joy.classList.remove("on");
+			if (joyKnob.style) { joyKnob.style.transform = ""; }
+			if (lastSector !== -1) {
+				lastSector = -1;
+				applyDirs(null);
+			}
+		}
+		joy.addEventListener("pointerdown", function (e) {
+			e.preventDefault();
+			e.stopPropagation();
+			if (joyFinger !== null) { return; }
+			joyFinger = e.pointerId;
+			joyRect = joy.getBoundingClientRect();
+			joy.classList.add("on");
+			try { joy.setPointerCapture(e.pointerId); } catch (x) {}
+			updateStick(e);
+		});
+		joy.addEventListener("pointermove", function (e) {
+			if (e.pointerId !== joyFinger) { return; }
+			e.preventDefault();
+			updateStick(e);
+		});
+		var joyUp = function (e) {
+			if (e.pointerId !== joyFinger) { return; }
+			clearStick();
+		};
+		joy.addEventListener("pointerup", joyUp);
+		joy.addEventListener("pointercancel", joyUp);
+		joy.addEventListener("lostpointercapture", joyUp);
+		resetJoy = clearStick;
+		return joy;
+	}
+
+	function build() {
+		root = T.el("div", { id: "tc-touch", "aria-label": "Phone controls" });
+
+		// Movement cluster (D-pad or Joystick + Sprint toggle above)
+		root.appendChild(buildDpad());
+		root.appendChild(buildJoystick());
+
+		sprintBtn = btn("tc-sprint", "Sprint", sprintGlyph());
+		sprintBtn.setAttribute("aria-pressed", "false");
+		tappable(sprintBtn, toggleSprint);
+		root.appendChild(sprintBtn);
+
+		// Right-side Bedrock action cluster
+		var actions = T.el("div", { class: "tc-actions", "aria-label": "Action buttons" });
+		var jump = btn("tc-jump", "Jump", jumpGlyph());
 		holdable(jump, function () { key("jump", true); }, function () { key("jump", false); });
-		root.appendChild(jump);
+		var attack = btn("tc-attack", "Attack or break", attackGlyph());
+		holdable(attack, function () { mouse(0, true); }, function () { mouse(0, false); });
+		var use = btn("tc-use", "Use or place", useGlyph());
+		holdable(use, function () { mouse(2, true); }, function () { mouse(2, false); });
+		var sideSneak = btn("tc-side-sneak", "Sneak", sneakGlyph());
+		sideSneak.setAttribute("aria-pressed", "false");
+		tappable(sideSneak, toggleSneak);
+		sneakBtns.push(sideSneak);
+		actions.appendChild(attack);
+		actions.appendChild(use);
+		actions.appendChild(jump);
+		actions.appendChild(sideSneak);
+		root.appendChild(actions);
 
+		// Extra PC key strip (hidden unless enabled in Touch Controls settings)
+		var extras = T.el("div", { class: "tc-extras", "aria-label": "Extra keys" });
+		var pick = btn("tc-small-btn tc-pick", "Pick block", pickGlyph());
+		tappable(pick, function () { tapMouse(1); });
+		var drop = btn("tc-small-btn tc-drop", "Drop item", dropGlyph());
+		tappable(drop, function () { tapKey("drop"); });
+		var swap = btn("tc-small-btn tc-swap", "Swap hand", swapGlyph());
+		tappable(swap, function () { tapKey("swap"); });
+		extras.appendChild(pick);
+		extras.appendChild(drop);
+		extras.appendChild(swap);
+		root.appendChild(extras);
+
+		// Top bar: Pause/Back, Chat, Perspective (F5), Settings
 		var top = T.el("div", { class: "tc-top" });
 		var pause = btn("tc-small-btn tc-esc", "Pause or back",
 			icon([svgNode("rect", { x: 4, y: 3, width: 3, height: 10 }),
 				svgNode("rect", { x: 9, y: 3, width: 3, height: 10 })], "tc-when-playing"),
 			icon("M7 3 2 8l5 5V10h7V6H7z", "tc-when-menu"));
-		tappable(pause, function () { tapKey("pause"); });
+		tappable(pause, function () {
+			if (menuVisible) { setSettingsOpen(false); return; }
+			tapKey("pause");
+		});
 		var chat = btn("tc-small-btn", "Chat", icon("M2 3h12v8H7l-3 3v-3H2z"));
 		tappable(chat, openChat);
+		var view = btn("tc-small-btn", "Perspective", viewGlyph());
+		tappable(view, function () { tapKey("perspective"); });
+		settingsBtn = btn("tc-small-btn tc-gear", "Touch settings", gearGlyph());
+		settingsBtn.setAttribute("aria-expanded", "false");
+		tappable(settingsBtn, function () { setSettingsOpen(!menuVisible); });
 		top.appendChild(pause);
 		top.appendChild(chat);
+		top.appendChild(view);
+		top.appendChild(settingsBtn);
 		root.appendChild(top);
+
+		settingsPanel = buildSettingsPanel();
+		root.appendChild(settingsPanel);
 
 		var inv = btn("tc-inv", "Inventory", icon([3, 8, 13].map(function (x) {
 			return svgNode("circle", { cx: x, cy: 8, r: 1.6 });
 		})));
-		tappable(inv, function () { tapKey("inventory"); });
+		tappable(inv, function () { setSettingsOpen(false); tapKey("inventory"); });
 		root.appendChild(inv);
 
 		var hotbar = T.el("div", { class: "tc-hotbar", "aria-label": "Hotbar" });
 		hotbar.addEventListener("pointerdown", function (e) {
 			e.preventDefault();
+			e.stopPropagation();
 			var r = hotbar.getBoundingClientRect();
 			var slot = Math.max(0, Math.min(8, Math.floor((e.clientX - r.left) / (r.width / 9))));
 			var code = "Digit" + (slot + 1);
@@ -214,9 +686,9 @@
 			document.dispatchEvent(new KeyboardEvent("keyup", { code: code, key: String(slot + 1), bubbles: true }));
 		});
 		root.appendChild(hotbar);
+
 		var lastW = -1, lastH = -1, lastUnit = -1;
 		T.layoutHotbar = function () {
-			padRect = null;
 			var c = canvas();
 			if (!c) { return; }
 			var w = c.clientWidth, h = c.clientHeight;
@@ -238,9 +710,16 @@
 		tappable(kb, function () { T.openKeyboard(false); });
 		root.appendChild(kb);
 
-		var rotate = T.el("div", { class: "tc-rotate", text: "Turn your phone sideways to play" });
+		var rotate = T.el("div", { class: "tc-rotate" });
+		rotate.appendChild(T.el("div", { class: "tc-rotate-text", text: "Turn your phone sideways to play" }));
+		var dismissRotate = T.el("button", { class: "tc-btn tc-small tc-rotate-dismiss", type: "button", text: "Play anyway" });
+		tappable(dismissRotate, function () {
+			root.classList.add("allow-portrait");
+		});
+		rotate.appendChild(dismissRotate);
 		root.appendChild(rotate);
 
+		applySettings();
 		document.body.appendChild(root);
 		setPlaying(playing);
 	}
@@ -255,6 +734,8 @@
 		var press = null;
 		gameViewDown = function (e) {
 			if (!playing || !shown || e.pointerType !== "touch" || e.target !== canvas()) { return; }
+			if (menuVisible) { setSettingsOpen(false); }
+			if (!settings.canvasTap) { return; }
 			if (press) { return; }
 			press = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
 			press.timer = setTimeout(function () {
@@ -269,7 +750,7 @@
 			if (!press || e.pointerId !== press.id) { return; }
 			clearTimeout(press.timer);
 			if (breaking) { mouse(0, false); breaking = false; }
-			else if (!press.moved && e.type === "pointerup") { mouse(2, true); setTimeout(function () { mouse(2, false); }, 50); }
+			else if (!press.moved && e.type === "pointerup") { tapMouse(2); }
 			press = null;
 		};
 		resetPress = function () {
@@ -296,7 +777,10 @@
 	}
 
 	function setPlaying(value) {
-		if (playing !== value) { releaseAll(); }
+		if (playing !== value) {
+			setSettingsOpen(false);
+			releaseAll(true);
+		}
 		playing = value;
 		T.touchPlaying = shown && value;
 		if (root) { root.classList.toggle("playing", value); }
@@ -319,8 +803,9 @@
 	function hide() {
 		if (!shown || forced) { return; }
 		shown = false;
+		setSettingsOpen(false);
 		detachGameViewWatch();
-		releaseAll();
+		releaseAll(true);
 		T.touchPlaying = false;
 		window.__minecraftTouchActive = false;
 		document.documentElement.classList.remove("tc-touch-on");
@@ -378,7 +863,7 @@
 			onFirstTouch = function (e) { if (e.pointerType === "touch") { show(); } };
 			document.addEventListener("pointerdown", onFirstTouch, true);
 		}
-		window.addEventListener("blur", releaseAll);
-		document.addEventListener("visibilitychange", function () { if (document.hidden) { releaseAll(); } });
+		window.addEventListener("blur", function () { releaseAll(true); });
+		document.addEventListener("visibilitychange", function () { if (document.hidden) { releaseAll(true); } });
 	});
 })();

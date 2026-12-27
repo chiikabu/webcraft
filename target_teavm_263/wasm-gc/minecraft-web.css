@@ -168,49 +168,245 @@ html, body {
 [aria-label="Touch controls"] > button { display: none !important; }
 
 #tc-touch {
-	--u: clamp(46px, 10.5vmin, 66px);
+	--tc-scale: 1;
+	--tc-alpha: 0.58;
+	--u: calc(clamp(42px, 11vmin, 60px) * var(--tc-scale));
 	position: fixed; inset: 0; z-index: 1001; pointer-events: none;
 	font-family: var(--mc-font);
 }
 #tc-touch > * { pointer-events: auto; }
-#tc-touch .tc-pad, #tc-touch .tc-jump, #tc-touch .tc-inv, #tc-touch .tc-hotbar, #tc-touch .tc-top > .tc-t:nth-child(2) { display: none; }
-#tc-touch.playing .tc-pad { display: grid; }
-#tc-touch.playing .tc-jump, #tc-touch.playing .tc-inv, #tc-touch.playing .tc-hotbar { display: block; }
-#tc-touch.playing .tc-top > .tc-t:nth-child(2) { display: flex; }
+#tc-touch .tc-pad,
+#tc-touch .tc-joy,
+#tc-touch .tc-sprint,
+#tc-touch .tc-actions,
+#tc-touch .tc-extras,
+#tc-touch .tc-inv,
+#tc-touch .tc-hotbar,
+#tc-touch .tc-top > .tc-t:nth-child(2),
+#tc-touch .tc-top > .tc-t:nth-child(3),
+#tc-touch .tc-top > .tc-t:nth-child(4) { display: none; }
+
+#tc-touch.playing[data-move-mode="dpad"] .tc-pad { display: grid; }
+#tc-touch.playing[data-move-mode="joystick"] .tc-joy { display: flex; }
+#tc-touch.playing .tc-sprint { display: flex; }
+#tc-touch.playing .tc-actions { display: block; }
+#tc-touch.playing[data-extras="1"] .tc-extras { display: flex; }
+#tc-touch.playing .tc-inv, #tc-touch.playing .tc-hotbar { display: block; }
+#tc-touch.playing .tc-top > .tc-t:nth-child(2),
+#tc-touch.playing .tc-top > .tc-t:nth-child(3),
+#tc-touch.playing .tc-top > .tc-t:nth-child(4) { display: flex; }
 #tc-touch.playing .tc-kb { display: none; }
 #tc-touch .tc-when-playing, #tc-touch.playing .tc-when-menu { display: none; }
 #tc-touch.playing .tc-when-playing { display: block; }
 #tc-touch:not(.playing) .tc-top { left: max(10px, env(safe-area-inset-left)); transform: none; }
+#tc-touch[data-move-mode="dpad"] .tc-side-sneak { display: none; }
 
 .tc-t {
 	box-sizing: border-box; margin: 0; padding: 0;
 	display: flex; align-items: center; justify-content: center;
-	color: #fff; background: rgba(32, 32, 32, .42);
-	border: 2px solid rgba(255, 255, 255, .45);
+	color: #fff;
+	background: rgba(34, 34, 38, var(--tc-alpha));
+	border: 2px solid rgba(10, 10, 12, 0.72);
+	box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.28), inset -2px -2px 0 rgba(0, 0, 0, 0.45);
+	border-radius: 3px;
 	touch-action: none; -webkit-user-select: none; user-select: none; cursor: pointer;
 }
-.tc-t svg { width: 46%; height: 46%; fill: rgba(255, 255, 255, .9); pointer-events: none; }
-.tc-t.on, .tc-t.latched { background: rgba(255, 255, 255, .38); border-color: #fff; }
+.tc-t svg { width: 52%; height: 52%; fill: rgba(255, 255, 255, 0.92); pointer-events: none; filter: drop-shadow(1px 1px 0 rgba(0, 0, 0, 0.65)); }
+.tc-t.on {
+	background: rgba(220, 224, 232, calc(var(--tc-alpha) * 0.85));
+	box-shadow: inset 2px 2px 0 rgba(0, 0, 0, 0.4), inset -2px -2px 0 rgba(255, 255, 255, 0.25);
+	border-color: rgba(255, 255, 255, 0.9);
+}
+.tc-t.latched {
+	background: rgba(82, 168, 88, 0.78);
+	border-color: #c8ffc8;
+	box-shadow: inset 2px 2px 0 rgba(200, 255, 200, 0.42), inset -2px -2px 0 rgba(20, 70, 24, 0.6);
+}
 .tc-t[hidden] { visibility: hidden; display: flex !important; }
 
+/* Left cluster: Bedrock D-pad */
 .tc-pad {
 	position: absolute;
-	left: max(14px, env(safe-area-inset-left)); bottom: max(14px, env(safe-area-inset-bottom));
-	grid-template-columns: repeat(3, var(--u)); grid-template-rows: repeat(3, var(--u));
-	gap: 3px; touch-action: none;
+	left: max(12px, env(safe-area-inset-left));
+	bottom: max(12px, env(safe-area-inset-bottom));
+	grid-template-columns: repeat(3, var(--u));
+	grid-template-rows: repeat(3, var(--u));
+	gap: 2px;
+	touch-action: none;
 }
-.tc-pad .tc-sneak { border-radius: 50%; transform: scale(.72); }
-.tc-jump {
+.tc-pad .tc-diag {
+	background: rgba(26, 26, 30, calc(var(--tc-alpha) * 0.78));
+}
+.tc-pad .tc-diag svg { width: 42%; height: 42%; opacity: 0.9; }
+.tc-pad .tc-sneak {
+	border-radius: 50%;
+	transform: scale(0.76);
+}
+.tc-pad .tc-sneak svg { width: 54%; height: 54%; }
+
+/* Left cluster: Bedrock Joystick */
+.tc-joy {
 	position: absolute;
-	right: max(18px, env(safe-area-inset-right)); bottom: calc(max(14px, env(safe-area-inset-bottom)) + var(--u) * .6);
-	width: calc(var(--u) * 1.35); height: calc(var(--u) * 1.35); border-radius: 50%;
+	left: max(14px, env(safe-area-inset-left));
+	bottom: max(14px, env(safe-area-inset-bottom));
+	width: calc(var(--u) * 2.9);
+	height: calc(var(--u) * 2.9);
+	align-items: center;
+	justify-content: center;
+	touch-action: none;
 }
-.tc-jump svg { width: 42%; height: 42%; }
+.tc-joy-ring {
+	position: relative;
+	width: 100%; height: 100%;
+	border-radius: 50%;
+	display: flex; align-items: center; justify-content: center;
+	background: rgba(24, 24, 28, calc(var(--tc-alpha) * 0.68));
+	border: 2px solid rgba(10, 10, 12, 0.68);
+	box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.22), inset 0 0 18px rgba(0, 0, 0, 0.45);
+	pointer-events: none;
+}
+.tc-joy.on .tc-joy-ring {
+	border-color: rgba(255, 255, 255, 0.72);
+}
+.tc-joy-knob {
+	width: 44%; height: 44%;
+	border-radius: 50%;
+	background: rgba(210, 214, 222, calc(var(--tc-alpha) * 0.95));
+	border: 2px solid rgba(12, 12, 14, 0.75);
+	box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.45), inset -2px -2px 0 rgba(0, 0, 0, 0.35);
+	pointer-events: none;
+	will-change: transform;
+}
+
+/* Sprint toggle tucked above left movement cluster */
+.tc-sprint {
+	position: absolute;
+	left: max(14px, env(safe-area-inset-left));
+	bottom: calc(max(12px, env(safe-area-inset-bottom)) + var(--u) * 3.12);
+	width: calc(var(--u) * 0.86);
+	height: calc(var(--u) * 0.86);
+	border-radius: 50%;
+}
+.tc-sprint svg { width: 54%; height: 54%; }
+
+/* Right cluster: Bedrock thumb arc */
+.tc-actions {
+	position: absolute;
+	right: max(12px, env(safe-area-inset-right));
+	bottom: max(10px, env(safe-area-inset-bottom));
+	width: calc(var(--u) * 2.8);
+	height: calc(var(--u) * 2.95);
+	pointer-events: none;
+}
+.tc-actions > button { pointer-events: auto; position: absolute; }
+.tc-jump {
+	right: 0;
+	bottom: calc(var(--u) * 0.25);
+	width: calc(var(--u) * 1.24);
+	height: calc(var(--u) * 1.24);
+	border-radius: 50%;
+}
+.tc-jump svg { width: 48%; height: 48%; }
+.tc-use {
+	right: calc(var(--u) * 0.08);
+	bottom: calc(var(--u) * 1.66);
+	width: calc(var(--u) * 1.04);
+	height: calc(var(--u) * 1.04);
+	border-radius: 50%;
+}
+.tc-attack {
+	right: calc(var(--u) * 1.42);
+	bottom: calc(var(--u) * 1.02);
+	width: calc(var(--u) * 1.08);
+	height: calc(var(--u) * 1.08);
+	border-radius: 50%;
+}
+.tc-side-sneak {
+	right: calc(var(--u) * 1.42);
+	bottom: 0;
+	width: calc(var(--u) * 0.88);
+	height: calc(var(--u) * 0.88);
+	border-radius: 50%;
+}
+
+/* Extra PC keys strip (Pick Block, Drop, Swap) at top-right */
+.tc-extras {
+	position: absolute;
+	top: max(8px, env(safe-area-inset-top));
+	right: max(12px, env(safe-area-inset-right));
+	gap: 6px;
+}
+
+/* Top bar: Pause, Chat, Perspective, Settings */
 .tc-top {
-	position: absolute; top: max(8px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
-	display: flex; gap: 8px;
+	position: absolute;
+	top: max(8px, env(safe-area-inset-top));
+	left: 50%;
+	transform: translateX(-50%);
+	display: flex;
+	gap: 6px;
 }
-.tc-small-btn { width: calc(var(--u) * .74); height: calc(var(--u) * .74); }
+.tc-small-btn { width: calc(var(--u) * 0.78); height: calc(var(--u) * 0.78); }
+
+/* Floating Touch Settings popover */
+.tc-settings {
+	position: absolute;
+	top: calc(max(8px, env(safe-area-inset-top)) + var(--u) * 0.86);
+	left: 50%;
+	transform: translateX(-50%);
+	box-sizing: border-box;
+	width: min(300px, calc(100vw - 24px));
+	padding: 10px 12px;
+	background: rgba(24, 24, 28, 0.94);
+	border: 2px solid #000;
+	box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.2), inset -2px -2px 0 rgba(0, 0, 0, 0.6), 0 6px 20px rgba(0, 0, 0, 0.55);
+	display: flex;
+	flex-direction: column;
+	gap: 7px;
+	z-index: 6;
+}
+.tc-settings[hidden] { display: none; }
+.tc-settings-title {
+	color: var(--mc-yellow);
+	font-size: 13px;
+	text-align: center;
+	text-shadow: 2px 2px 0 #000;
+	margin-bottom: 2px;
+}
+.tc-opt-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+.tc-opt-label {
+	color: #e8e8ec;
+	font-size: 12px;
+	text-shadow: 1px 1px 0 #000;
+	white-space: nowrap;
+}
+.tc-opt-group {
+	display: flex;
+	gap: 4px;
+}
+.tc-opt-btn {
+	font: 11px/1 var(--mc-font);
+	color: #ddd;
+	background: #44444a;
+	border: 2px solid #000;
+	box-shadow: inset 1px 1px 0 #707078, inset -1px -1px 0 #26262a;
+	padding: 5px 8px;
+	cursor: pointer;
+	touch-action: manipulation;
+	text-shadow: 1px 1px 0 #000;
+}
+.tc-opt-btn.active {
+	color: #fff;
+	background: #3d7e42;
+	border-color: #c8ffc8;
+	box-shadow: inset 1px 1px 0 #7ed684, inset -1px -1px 0 #1f4d22;
+}
+
 .tc-kb { position: absolute; left: max(10px, env(safe-area-inset-left)); bottom: max(10px, env(safe-area-inset-bottom)); }
 .tc-inv { position: absolute; bottom: max(2px, env(safe-area-inset-bottom)); width: 34px; height: 34px; }
 .tc-hotbar {
@@ -224,12 +420,13 @@ html, body {
 	font-size: 16px; -webkit-user-select: text; user-select: text;
 }
 .tc-rotate {
-	display: none; position: absolute; inset: 0; z-index: 5;
+	display: none; position: absolute; inset: 0; z-index: 7;
+	flex-direction: column; gap: 14px;
 	align-items: center; justify-content: center; text-align: center; padding: 24px;
-	background: rgba(0, 0, 0, .78); font-size: 18px; text-shadow: 2px 2px 0 var(--mc-shadow);
+	background: rgba(0, 0, 0, .82); font-size: 18px; text-shadow: 2px 2px 0 var(--mc-shadow);
 }
 @media (orientation: portrait) and (max-width: 700px) {
-	#tc-touch.playing .tc-rotate { display: flex; }
+	#tc-touch.playing:not(.allow-portrait) .tc-rotate { display: flex; }
 }
 
 #boot-notice {
