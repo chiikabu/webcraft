@@ -643,13 +643,13 @@ public final class WorldModsScreen extends Screen {
 	public boolean mouseClicked(final MouseButtonEvent event, final boolean doubleClick) {
 		if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT
 				&& this.modpackButton != null
-				&& this.modpackButton.visible
+				&& this.modpackButton.isVisible()
 				&& this.modpackButton.active
 				&& this.modpackButton.isMouseOver(event.x(), event.y())) {
 			this.cycleModpack(-1);
 			if (this.minecraft != null) {
 				this.minecraft.getSoundManager().play(
-					SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+					SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK));
 			}
 			return true;
 		}
@@ -666,8 +666,8 @@ public final class WorldModsScreen extends Screen {
 	}
 
 	@Override
-	public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-		super.extractRenderState(graphics, mouseX, mouseY, a);
+	public void extractRenderState(final GuiGraphicsExtractor graphics) {
+		super.extractRenderState(graphics);
 		int maxLineW = Math.max(120, this.width - 24);
 		graphics.centeredText(this.font, this.fitText(this.cachedHeaderTitle, maxLineW), this.width / 2, 8, COLOR_WHITE);
 	}
@@ -909,8 +909,9 @@ public final class WorldModsScreen extends Screen {
 			}
 
 			@Override
-			public void extractContent(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY,
-					final boolean hovered, final float a) {
+			public void extractContent(final GuiGraphicsExtractor graphics, final boolean hovered) {
+				int mouseX = graphics.mouseX();
+				int mouseY = graphics.mouseY();
 				int x = this.getContentX();
 				int y = this.getContentY();
 				int w = this.getContentWidth();
@@ -1058,7 +1059,7 @@ public final class WorldModsScreen extends Screen {
 			private void playClick() {
 				if (WorldModsScreen.this.minecraft != null) {
 					WorldModsScreen.this.minecraft.getSoundManager().play(
-						SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+						SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK));
 				}
 			}
 

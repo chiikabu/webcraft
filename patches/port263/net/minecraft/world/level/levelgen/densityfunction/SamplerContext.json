@@ -1,131 +1,178 @@
 [
   {
-    "start": 1049,
+    "start": 1124,
     "delete": 0,
-    "insert": "   }\n\n   public static float[] web263RawValues(final DensityBuffer buffer) {\n      return buffer.values;\n   }\n\n   public static DensityVolume web263SliceY(final DensityVolume volume, final int minYIndex, final int sliceSizeY) {\n      return new DensityVolume(\n         volume.sizeX(),\n         sliceSizeY,\n         volume.sizeZ(),\n         volume.minBlockX(),\n         volume.minBlockY() + minYIndex * volume.stepBlockY(),\n         volume.minBlockZ(),\n         volume.stepBlockX(),\n         volume.stepBlockY(),\n         volume.stepBlockZ()\n      );\n   }\n\n   public static void web263CopyYSlice(\n      final DensityBuffer src,\n      final int srcSizeY,\n      final int srcYOff,\n      final DensityBuffer dst,\n      final int dstSizeY,\n      final int dstYOff,\n      final int cols,\n      final int countY\n   ) {\n      if (countY <= 0 || cols <= 0) {\n         return;\n      }\n      float[] srcArr = src.values;\n      float[] dstArr = dst.values;\n      if (srcSizeY == dstSizeY && srcYOff == 0 && dstYOff == 0 && countY == srcSizeY) {\n         System.arraycopy(srcArr, 0, dstArr, 0, cols * countY);\n         return;\n      }\n      for (int c = 0, srcIdx = srcYOff, dstIdx = dstYOff; c < cols; c++, srcIdx += srcSizeY, dstIdx += dstSizeY) {\n         System.arraycopy(srcArr, srcIdx, dstArr, dstIdx, countY);\n      }\n"
+    "insert": "   public static float[] web263RawValues(final DensityBuffer buffer) {\n      return buffer.values;\n   }\n\n   public static DensityVolume web263SliceY(final DensityVolume volume, final int minYIndex, final int sliceSizeY) {\n      return new DensityVolume(\n         volume.sizeX(),\n         sliceSizeY,\n         volume.sizeZ(),\n         volume.minBlockX(),\n         volume.minBlockY() + minYIndex * volume.stepBlockY(),\n         volume.minBlockZ(),\n         volume.stepBlockX(),\n         volume.stepBlockY(),\n         volume.stepBlockZ()\n      );\n   }\n\n   public static void web263CopyYSlice(\n      final DensityBuffer src,\n      final int srcSizeY,\n      final int srcYOff,\n      final DensityBuffer dst,\n      final int dstSizeY,\n      final int dstYOff,\n      final int cols,\n      final int countY\n   ) {\n      if (countY <= 0 || cols <= 0) {\n         return;\n      }\n      float[] srcArr = src.values;\n      float[] dstArr = dst.values;\n      if (srcSizeY == dstSizeY && srcYOff == 0 && dstYOff == 0 && countY == srcSizeY) {\n         System.arraycopy(srcArr, 0, dstArr, 0, cols * countY);\n         return;\n      }\n      for (int c = 0, srcIdx = srcYOff, dstIdx = dstYOff; c < cols; c++, srcIdx += srcSizeY, dstIdx += dstSizeY) {\n         System.arraycopy(srcArr, srcIdx, dstArr, dstIdx, countY);\n      }\n   }\n\n"
   },
   {
-    "start": 1479,
+    "start": 1548,
     "delete": 0,
-    "insert": [
-      "   }\n\n   public void web263CloseCaches(",
-      {
-        "copy": 2191,
-        "length": 34
-      },
-      "[] cells = this.cacheCells;\n      if (cells != null) {\n         for (int i = 0; i < cells.length; i++) {\n            ",
-      {
-        "copy": 2201,
-        "length": 32
-      },
-      "cells[i];\n            if (cell != null) {\n               ScopedDensityBuffer buf = cell.buffer;\n               if (buf != null) {\n                  cell.buffer = null;\n                  cell.volume = null;\n                  buf.close(",
-      {
-        "copy": 3440,
-        "length": 32
-      },
-      "   cell.valueKey = 0L;\n               cell.value = Float.NaN;\n            }\n         }\n      }\n"
-    ]
+    "insert": "   }\n\n   public void web263CloseCaches() {\n      this.clearCaches();\n"
   },
   {
-    "start": 2350,
+    "start": 2419,
     "delete": 0,
     "insert": "} else if (volume.size() == 0) {\n         return;\n      "
   },
   {
-    "start": 2368,
+    "start": 2437,
     "delete": 0,
     "insert": "DensityVolume cv = cell.volume;\n         ScopedDensityBuffer cb = cell.buffer;\n         "
   },
   {
-    "start": 2372,
+    "start": 2441,
     "delete": 11,
     "insert": "cb"
   },
   {
-    "start": 2384,
+    "start": 2453,
     "delete": 1,
     "insert": "!"
   },
   {
-    "start": 2392,
+    "start": 2461,
     "delete": 2,
     "insert": "&&"
   },
   {
-    "start": 2395,
-    "delete": 58,
+    "start": 2464,
+    "delete": 163,
     "insert": "cv"
   },
   {
-    "start": 2464,
+    "start": 2638,
     "delete": 0,
-    "insert": "\n            if (volume.equals(cv)) {"
+    "insert": "\n            if (volume.equals(cv)) {\n               outputBuffer.copyFrom(cb);\n               return;\n            }\n            int stepY = cv.stepBlockY();\n            if (stepY > 0\n               && volume.sizeX() == cv.sizeX()\n               && volume.sizeZ() == cv.sizeZ()\n               && volume.minBlockX() == cv.minBlockX()\n               && volume.minBlockZ() == cv.minBlockZ()\n               && volume.stepBlockX() == cv.stepBlockX()\n               && volume.stepBlockY() == stepY\n               && volume.stepBlockZ() == cv.stepBlockZ()) {\n               int diffBlocks = volume.minBlockY() - cv.minBlockY();\n               if (stepY == 1 || Math.floorMod(diffBlocks, stepY) == 0) {\n                  int relStart = stepY == 1 ? diffBlocks : Math.floorDiv(diffBlocks, stepY);\n                  int relEnd = relStart + volume.sizeY();\n                  int cvSizeY = cv.sizeY();\n                  int cols = volume.sizeX() * volume.sizeZ();"
   },
   {
-    "start": 2480,
+    "start": 2661,
+    "delete": 11,
+    "insert": "relStart"
+  },
+  {
+    "start": 2673,
+    "delete": 1,
+    "insert": ">"
+  },
+  {
+    "start": 2676,
     "delete": 4,
-    "insert": "outputBuffer"
+    "insert": "0 && relEnd <= cvSizeY"
   },
   {
-    "start": 2485,
+    "start": 2705,
+    "delete": 12,
+    "insert": "web263CopyYSlice"
+  },
+  {
+    "start": 2718,
+    "delete": 4,
+    "insert": "cb, cvSizeY, relStart, outputBuffer,"
+  },
+  {
+    "start": 2729,
+    "delete": 1,
+    "insert": ".sizeY(),"
+  },
+  {
+    "start": 2731,
+    "delete": 1,
+    "insert": "0, cols, volume.sizeY());\n                     return;\n                  }\n                  int overlapStart = Math.max(0, relStart);\n                  int overlapEnd = Math.min(cvSizeY, relEnd);\n                  if (overlapEnd >= overlapStart) {\n                     int unionStart = Math.min(0, relStart);\n                     int unionEnd = Math.max(cvSizeY, relEnd);\n                     int unionSizeY = unionEnd - unionStart;\n                     int unionMinBlockY = cv.minBlockY()"
+  },
+  {
+    "start": 2735,
+    "delete": 12,
+    "insert": "unionStart * stepY"
+  },
+  {
+    "start": 2748,
+    "delete": 61,
+    "insert": "\n                     DensityVolume"
+  },
+  {
+    "start": 2810,
+    "delete": 156,
+    "insert": "unionVol"
+  },
+  {
+    "start": 2969,
+    "delete": 0,
+    "insert": "new DensityVolume(\n                        "
+  },
+  {
+    "start": 2975,
+    "delete": 0,
+    "insert": ".sizeX(),\n                        unionSizeY,\n                        volume.sizeZ(),\n                        volume.minBlockX(),\n                        unionMinBlockY,\n                        volume.minBlockZ(),\n                        volume.stepBlockX(),\n                        stepY,\n                        volume.stepBlockZ()\n                     )"
+  },
+  {
+    "start": 2976,
+    "delete": 27,
+    "insert": "\n                     ScopedDensityBuffer unionBuf"
+  },
+  {
+    "start": 3025,
     "delete": 6,
-    "insert": "copyFrom(cb);\n               return;\n            }\n            int stepY = cv.stepBlockY();\n            if (stepY > 0\n               && volume.sizeX() == cv.sizeX()\n               && volume.sizeZ() == cv.sizeZ()\n               && volume.minBlockX() == cv.minBlockX()\n               && volume.minBlockZ() == cv.minBlockZ()\n               && volume.stepBlockX() == cv.stepBlockX()\n               && volume.stepBlockY() == stepY\n               && volume.stepBlockZ() == cv.stepBlockZ()) {\n               int diffBlocks = volume.minBlockY() - cv.minBlockY();\n               if (stepY == 1 || Math.floorMod(diffBlocks, stepY) == 0) {\n                  int relStart = stepY == 1 ? diffBlocks : Math.floorDiv(diffBlocks, stepY);\n                  int relEnd = relStart + volume.sizeY();\n                  int cvSizeY = cv.sizeY();\n                  int cols = volume.sizeX() * volume.sizeZ();\n                  if (relStart >= 0 && relEnd <= cvSizeY) {\n                     web263CopyYSlice(cb, cvSizeY, relStart, outputBuffer, volume.sizeY(), 0, cols, volume.sizeY());\n                     return;\n                  }\n                  int overlapStart = Math.max(0, relStart);\n                  int overlapEnd = Math.min(cvSizeY, relEnd);\n                  if (overlapEnd >= overlapStart) {\n                     int unionStart = Math.min(0, relStart);\n                     int unionEnd = Math.max(cvSizeY, relEnd);\n                     int unionSizeY = unionEnd - unionStart;\n                     int unionMinBlockY = cv.minBlockY() + unionStart * stepY;\n                     DensityVolume unionVol = new DensityVolume(\n                        volume.sizeX(),\n                        unionSizeY,\n                        volume.sizeZ(),\n                        volume.minBlockX(),\n                        unionMinBlockY,\n                        volume.minBlockZ(),\n                        volume.stepBlockX(),\n                        stepY,\n                        volume.stepBlockZ()\n                     );\n                     ScopedDensityBuffer unionBuf = this.acquireBuffer(unionVol);\n                     try {\n                        web263CopyYSlice(cb, cvSizeY, 0, unionBuf, unionSizeY, -unionStart, cols, cvSizeY);\n                        if (unionStart < 0) {\n                           int lowSizeY = -unionStart;\n                           DensityVolume lowVol = new DensityVolume(\n                              volume.sizeX(),\n                              lowSizeY,\n                              volume.sizeZ(),\n                              volume.minBlockX(),\n                              unionMinBlockY,\n                              volume.minBlockZ(),\n                              volume.stepBlockX(),\n                              stepY,\n                              volume.stepBlockZ()\n                           );\n                           try (ScopedDensityBuffer lowBuf = this.acquireBuffer(lowVol)) {\n                              input.sampleVolume(this, lowBuf, lowVol);\n                              web263CopyYSlice(lowBuf, lowSizeY, 0, unionBuf, unionSizeY, 0, cols, lowSizeY);\n                           }\n                        }\n                        if (unionEnd > cvSizeY) {\n                           int highSizeY = unionEnd - cvSizeY;\n                           DensityVolume highVol = new DensityVolume(\n                              volume.sizeX(),\n                              highSizeY,\n                              volume.sizeZ(),\n                              volume.minBlockX(),\n                              cv.minBlockY() + cvSizeY * stepY,\n                              volume.minBlockZ(),\n                              volume.stepBlockX(),\n                              stepY,\n                              volume.stepBlockZ()\n                           );\n                           try (ScopedDensityBuffer highBuf = this.acquireBuffer(highVol)) {\n                              input.sampleVolume(this, highBuf, highVol);\n                              web263CopyYSlice(highBuf, highSizeY, 0, unionBuf, unionSizeY, cvSizeY - unionStart, cols, highSizeY);\n                           }\n                        }\n                     } catch (Throwable t) {\n                        unionBuf"
+    "insert": "unionVol"
   },
   {
-    "start": 2500,
-    "delete": 13,
-    "insert": "\n                        throw t;\n                     "
+    "start": 3033,
+    "delete": 16,
+    "insert": "\n                     try {\n                        web263CopyYSlice(cb, cvSizeY, 0, unionBuf, unionSizeY, -unionStart, cols, cvSizeY);\n                        if (unionStart < 0) {\n                           int lowSizeY = -unionStart;\n                           DensityVolume lowVol = new DensityVolume(\n                              volume.sizeX(),\n                              lowSizeY,\n                              volume.sizeZ(),\n                              volume.minBlockX(),\n                              unionMinBlockY,\n                              volume.minBlockZ(),\n                              volume.stepBlockX(),\n                              stepY,\n                              volume.stepBlockZ()\n                           );\n                           try (ScopedDensityBuffer lowBuf = this.acquireBuffer(lowVol)) {\n                              "
   },
   {
-    "start": 2514,
-    "delete": 14,
-    "insert": "\n                     cb.close();\n                     "
-  },
-  {
-    "start": 2542,
+    "start": 3074,
     "delete": 0,
-    "insert": "unionVol;\n                     cell.buffer = unionBuf;\n                     web263CopyYSlice(unionBuf, unionSizeY, relStart - unionStart, outputBuffer, "
+    "insert": "lowBuf, lowVol);\n                              web263CopyYSlice(lowBuf, lowSizeY, 0, unionBuf, unionSizeY, 0, cols, lowSizeY);\n                           }\n                        }\n                        if (unionEnd > cvSizeY) {\n                           int highSizeY = unionEnd - cvSizeY;\n                           DensityVolume highVol = new DensityVolume(\n                              volume.sizeX(),\n                              highSizeY,\n                              volume.sizeZ(),\n                              volume.minBlockX(),\n                              cv.minBlockY() + cvSizeY * stepY,\n                              volume.minBlockZ(),\n                              volume.stepBlockX(),\n                              stepY,\n                              volume.stepBlockZ()\n                           );\n                           try (ScopedDensityBuffer highBuf = this.acquireBuffer(highVol)) {\n                              input.sampleVolume(this, highBuf, highVol);\n                              web263CopyYSlice(highBuf, highSizeY, 0, unionBuf, unionSizeY, cvSizeY - unionStart, cols, highSizeY);\n                           }\n                        }\n                     } catch (Throwable t) {\n                        unionBuf.close();\n                        throw t;\n                     }\n                     cb.close();\n                     cell.volume = unionVol;\n                     "
   },
   {
-    "start": 2548,
+    "start": 3085,
     "delete": 0,
-    "insert": ".sizeY(), 0, cols, volume.sizeY());\n                     return;\n                  }\n               }\n            }\n            cb.close()"
+    "insert": " = unionBuf;\n                     web263CopyYSlice(unionBuf, unionSizeY, relStart - unionStart, outputBuffer"
   },
   {
-    "start": 2576,
-    "delete": 26,
-    "insert": "null"
+    "start": 3093,
+    "delete": 0,
+    "insert": ".sizeY(), 0, cols, volume.sizeY()"
   },
   {
-    "start": 2616,
-    "delete": 25,
-    "insert": ""
+    "start": 3095,
+    "delete": 0,
+    "insert": "\n                     return;\n                  }\n               }"
   },
   {
-    "start": 2646,
-    "delete": 7,
-    "insert": "volume"
-  },
-  {
-    "start": 2654,
-    "delete": 7,
-    "insert": "= null"
-  },
-  {
-    "start": 2684,
+    "start": 3131,
     "delete": 0,
     "insert": [
-      "ScopedDensityBuffer fresh = this.acquireBuffer(volume);\n         try {",
       {
-        "copy": 2603,
-        "length": 38
+        "copy": 2507,
+        "length": 96
       },
-      "fresh, volume);\n         } catch (Throwable t) {\n            fresh.close();\n            throw t;\n         }\n         cell.volume = volume;\n         cell.buffer = fresh;\n         "
+      "\n            if (zone != null) {\n               if (cb != null) {\n                  zone.addText(\"Old volume: \" + cv);\n               }\n\n               ",
+      {
+        "copy": 2788,
+        "length": 34
+      },
+      "\n            }\n\n            if (cb != null) {\n               cb.close();\n               cell.buffer = null;\n               cell.volume = null;\n            }\n\n            ScopedDensityBuffer fresh = this.acquireBuffer(volume);\n            try {",
+      {
+        "copy": 3033,
+        "length": 41
+      },
+      "fresh, volume);\n            } catch (Throwable t) {\n               fresh.close();\n               throw t;\n            }\n            cell.volume = volume;\n            cell.buffer = fresh;\n            "
     ]
   },
   {
-    "start": 2706,
+    "start": 3153,
     "delete": 11,
     "insert": "fresh"
+  },
+  {
+    "start": 3166,
+    "delete": 0,
+    "insert": "\n         }"
+  },
+  {
+    "start": 5456,
+    "delete": 0,
+    "insert": "         this.volume = null;\n         this.valueKey = 0L;\n"
   }
 ]

@@ -22,6 +22,10 @@ val hostJavac by extra(javaToolchains.compilerFor {
 	languageVersion.set(JavaLanguageVersion.of(25))
 })
 
+val hostLauncher by extra(javaToolchains.launcherFor {
+	languageVersion.set(JavaLanguageVersion.of(25))
+})
+
 tasks.withType<JavaCompile>().configureEach {
 	options.release.set(24)
 	options.encoding = "UTF-8"
@@ -91,11 +95,11 @@ dependencies {
 	implementation("com.google.guava:failureaccess:1.0.3")
 	implementation("com.mojang:brigadier:1.3.11")
 	implementation("com.mojang:logging:1.7.12")
-	implementation("commons-codec:commons-codec:1.22.0")
-	implementation("commons-io:commons-io:2.20.0")
-	implementation("org.apache.commons:commons-lang3:3.20.0")
-	implementation("it.unimi.dsi:fastutil:8.5.18")
-	implementation("org.jspecify:jspecify:1.0.0")
+	implementation("commons-codec:commons-codec:1.23.0")
+	implementation("commons-io:commons-io:2.22.0")
+	implementation("org.apache.commons:commons-lang3:3.22.0")
+	implementation("it.unimi.dsi:fastutil:8.5.19")
+	implementation("org.jspecify:jspecify:1.0.1")
 }
 
 fun buildFlag(name: String, default: Boolean = false) =

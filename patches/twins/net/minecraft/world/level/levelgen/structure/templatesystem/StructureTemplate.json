@@ -1,1 +1,697 @@
-[{"start":1068,"delete":0,"insert":"import net.minecraft.nbt.Tag;\n"},{"start":7267,"delete":0,"insert":["   private static final ",{"copy":7571,"length":49},"BLOCK_INFO_COMPARATOR = new Comparator<StructureTemplate.StructureBlockInfo>() {\n      @Override\n      public int compare(final StructureTemplate.StructureBlockInfo a, final StructureTemplate.StructureBlockInfo b) {\n         BlockPos pa = a.pos;\n         BlockPos pb = b.pos;\n         int c = Integer.compare(pa.getY(), pb.getY());\n         if (c != 0) {\n            return c;\n         }\n         c = Integer.compare(pa.getX(), pb.getX());\n         if (c != 0) {\n            return c;\n         }\n         return Integer.compare(pa.getZ(), pb.getZ());\n      }\n   };\n\n   private static void sortIfNeeded",{"copy":37991,"length":50},"list) {\n      int n = list.size();\n      if (n <= 1) {\n         return;\n      }\n      ",{"copy":38504,"length":36}," prev = list.get(0);\n      for (int i = 1; i < n; i++) {\n         StructureTemplate.StructureBlockInfo cur = list.get(i);\n         if (BLOCK_INFO_COMPARATOR.compare(prev, cur) > 0) {\n            list.sort(BLOCK_INFO_COMPARATOR);\n            return;\n         }\n         prev = cur;\n      }\n   }\n\n"]},{"start":7571,"delete":48,"insert":"sortIfNeeded(fullBlockList);\n      sortIfNeeded(otherBlocksList);\n      sortIfNeeded(blockEntitiesList);\n      int"},{"start":7620,"delete":10,"insert":"total"},{"start":7633,"delete":10,"insert":"fullBlockList"},{"start":7644,"delete":66,"insert":"size"},{"start":7712,"delete":11,"insert":" + otherBlocksList"},{"start":7724,"delete":32,"insert":"size"},{"start":7758,"delete":30,"insert":""},{"start":7789,"delete":2,"insert":"+"},{"start":7792,"delete":99,"insert":""},{"start":7909,"delete":4,"insert":"size"},{"start":7914,"delete":10,"insert":""},{"start":7992,"delete":18,"insert":"new ArrayList<>"},{"start":8011,"delete":0,"insert":"total"},{"start":32519,"delete":7,"insert":"Tag"},{"start":32527,"delete":7,"insert":"rawSize"},{"start":32541,"delete":14,"insert":"get"},{"start":32571,"delete":0,"insert":"if (rawSize instanceof ListTag sizeTag) {\n         "},{"start":32672,"delete":0,"insert":"} else {\n         this.size = Vec3i.ZERO;\n      }\n      "},{"start":32696,"delete":14,"insert":"get"},{"start":32720,"delete":17,"insert":" instanceof "},{"start":32744,"delete":1,"insert":""},{"start":32746,"delete":15,"insert":"bl"},{"start":32762,"delete":1,"insert":"?"},{"start":32764,"delete":11,"insert":"bl : new ListTag"},{"start":32776,"delete":10,"insert":""},{"start":32799,"delete":0,"insert":"tag.get(\"palettes\") instanceof ListTag "},{"start":32814,"delete":12,"insert":""},{"start":32853,"delete":0,"insert":", pn = paletteListList.size()"},{"start":32859,"delete":28,"insert":"pn"},{"start":32954,"delete":6,"insert":""},{"start":33026,"delete":0,"insert":"ListTag singlePalette = tag.get(\"palette\") instanceof ListTag pl ? pl : new ListTag();\n         "},{"start":33056,"delete":29,"insert":"singlePalette"},{"start":33114,"delete":0,"insert":"if ("},{"start":33118,"delete":14,"insert":"get"},{"start":33144,"delete":16,"insert":" instanceof ListTag entitiesList"},{"start":33161,"delete":21,"insert":""},{"start":33194,"delete":7,"insert":"for"},{"start":33202,"delete":6,"insert":"(int i = 0, n = entitiesList.size(); i < n; i++) {\n            Tag rawEntity = entitiesList.get(i);\n            if (rawEntity instanceof CompoundTag entityTag) {\n               Tag rawNbt"},{"start":33221,"delete":14,"insert":"get(\"nbt\");\n               if (rawNbt instanceof CompoundTag nbt) {\n                  Vec3 pos;\n                  if (entityTag.get"},{"start":33242,"delete":15,"insert":""},{"start":33258,"delete":0,"insert":"instanceof ListTag posTag) {\n                     "},{"start":33357,"delete":17,"insert":"\n                  }"},{"start":33375,"delete":11,"insert":"else {\n                     pos"},{"start":33389,"delete":0,"insert":["Vec3.ZERO;\n                  }",{"copy":13501,"length":36},";\n                  if ("]},{"start":33399,"delete":14,"insert":"get"},{"start":33425,"delete":19,"insert":""},{"start":33445,"delete":0,"insert":"instanceof ListTag blockPosTag) {\n                     "},{"start":33553,"delete":19,"insert":"\n                  } else {\n                     blockPos = BlockPos"},{"start":33573,"delete":36,"insert":"ZERO;\n                  }\n                  "},{"start":33695,"delete":1,"insert":""},{"start":33697,"delete":0,"insert":"\n               }\n            }\n         }"},{"start":33705,"delete":2,"insert":""},{"start":33841,"delete":17,"insert":"int paletteSize = paletteList"},{"start":33859,"delete":13,"insert":"size();\n      BlockState[]"},{"start":33873,"delete":7,"insert":"paletteStates"},{"start":33887,"delete":33,"insert":"BlockState[paletteSize];\n      boolean[] paletteIsFull = new boolean[paletteSize]"},{"start":33949,"delete":18,"insert":"paletteSize"},{"start":33985,"delete":7,"insert":"Tag entry = paletteList"},{"start":33993,"delete":10,"insert":"get"},{"start":34004,"delete":0,"insert":"i);\n         CompoundTag stateTag = entry instanceof CompoundTag ct ? ct : new CompoundTag();\n         BlockState state = "},{"start":34041,"delete":11,"insert":"stateTag);\n         paletteStates[i] = state;\n         paletteIsFull[i] = !state"},{"start":34053,"delete":18,"insert":"getBlock"},{"start":34072,"delete":1,"insert":""},{"start":34074,"delete":0,"insert":".hasDynamicShape("},{"start":34075,"delete":0,"insert":[" && ",{"copy":7091,"length":57}]},{"start":34077,"delete":1,"insert":"BlockPos.ZERO"},{"start":34096,"delete":0,"insert":"int blockCount = blockList.size();\n      int initialCap = blockCount > 16 ? blockCount >> 1 : blockCount;\n      "},{"start":34155,"delete":18,"insert":"new ArrayList<>"},{"start":34174,"delete":0,"insert":"initialCap"},{"start":34246,"delete":18,"insert":"new ArrayList<>"},{"start":34335,"delete":18,"insert":"new ArrayList<>"},{"start":34354,"delete":0,"insert":"initialCap"},{"start":34356,"delete":31,"insert":"\n\n      for "},{"start":34388,"delete":0,"insert":"int i = 0; i < blockCount; i++"},{"start":34389,"delete":20,"insert":""},{"start":34421,"delete":7,"insert":"Tag"},{"start":34429,"delete":6,"insert":"rawBlock"},{"start":34438,"delete":0,"insert":"blockList.get(i);\n         if (rawBlock instanceof CompoundTag blockTag) {\n            BlockPos pos;\n            if ("},{"start":34447,"delete":14,"insert":"get"},{"start":34468,"delete":19,"insert":""},{"start":34488,"delete":0,"insert":"instanceof ListTag posTag) {\n               "},{"start":34576,"delete":20,"insert":"\n            }"},{"start":34597,"delete":5,"insert":"else {\n               pos"},{"start":34605,"delete":7,"insert":"BlockPos"},{"start":34613,"delete":9,"insert":"ZERO;\n            }\n            int stateId = "},{"start":34651,"delete":0,"insert":[";\n            BlockState state;\n            boolean isFull;\n            if (stateId >= 0 && stateId < paletteSize) {\n               state = paletteStates[stateId];\n               isFull = paletteIsFull[stateId]",{"copy":6539,"length":38},"state = StructureTemplate.SimplePalette.DEFAULT_BLOCK_STATE;\n               isFull = false;\n            }\n            Tag rawNbt = blockTag.get(\"nbt\""]},{"start":34653,"delete":10,"insert":"\n            "},{"start":34681,"delete":35,"insert":"rawNbt instanceof CompoundTag ct ? ct : "},{"start":34720,"delete":1,"insert":""},{"start":34722,"delete":10,"insert":"\n            "},{"start":34834,"delete":20,"insert":"\n            if (nbt != null) {\n               blockEntitiesList.add"},{"start":34859,"delete":51,"insert":""},{"start":34912,"delete":0,"insert":["\n            } else if (isFull) {\n               fullBlockList.add(info",{"copy":6538,"length":39},"otherBlocksList.add(info);\n            }\n         }"]},{"start":34920,"delete":3,"insert":"\n\n"},{"start":38211,"delete":4,"insert":"List<StructureTemplate"},{"start":38216,"delete":13,"insert":"StructureBlockInfo> jigsawBlocks"},{"start":38258,"delete":0,"insert":";\n            int n = jigsawBlocks"},{"start":38259,"delete":6,"insert":"size"},{"start":38267,"delete":0,"insert":";\n            if (n == 0) {\n               this"},{"start":38268,"delete":3,"insert":["cachedJigsaws = List.of(",{"copy":6538,"length":39},{"copy":9436,"length":40},"parsed = new ArrayList<>(n);\n               for (int i = 0; i < n; i++) {\n                  parsed.add"]},{"start":38305,"delete":2,"insert":"."},{"start":38312,"delete":0,"insert":"(jigsawBlocks.get(i"},{"start":38313,"delete":8,"insert":")"},{"start":38323,"delete":0,"insert":"\n               }\n               this.cachedJigsaws = List.copyOf(parsed);\n            }"},{"start":38580,"delete":6,"insert":["List",{"copy":10422,"length":47}]},{"start":38598,"delete":15,"insert":"get"},{"start":38620,"delete":1,"insert":");\n         if"},{"start":38622,"delete":5,"insert":"(result"},{"start":38628,"delete":1,"insert":"== null) {\n            result = new ArrayList<"},{"start":38630,"delete":0,"insert":["(",{"copy":6180,"length":58},"all ="]},{"start":38642,"delete":0,"insert":";\n            for (int i = 0, n = all"},{"start":38643,"delete":6,"insert":"size"},{"start":38651,"delete":0,"insert":["; i < n; i++) {",{"copy":30648,"length":33}]},{"start":38652,"delete":7,"insert":"StructureBlockInfo "},{"start":38661,"delete":2,"insert":"="},{"start":38664,"delete":0,"insert":"all.get(i);\n               if ("},{"start":38675,"delete":5,"insert":"filter"},{"start":38682,"delete":0,"insert":" {\n                  result"},{"start":38683,"delete":7,"insert":"add"},{"start":38691,"delete":20,"insert":"b"},{"start":38713,"delete":0,"insert":"\n               }\n            }\n            this.cache.put(filter, result);\n         }\n         return result;"}]
+[
+  {
+    "start": 1117,
+    "delete": 0,
+    "insert": "import net.minecraft.nbt.Tag;\n"
+  },
+  {
+    "start": 7841,
+    "delete": 0,
+    "insert": [
+      "   private static final ",
+      {
+        "copy": 8145,
+        "length": 49
+      },
+      "BLOCK_INFO_COMPARATOR = new Comparator<StructureTemplate.StructureBlockInfo>() {\n      @Override\n      public int compare(final StructureTemplate.StructureBlockInfo a, final StructureTemplate.StructureBlockInfo b) {\n         BlockPos pa = a.pos;\n         BlockPos pb = b.pos;\n         int c = Integer.compare(pa.getY(), pb.getY());\n         if (c != 0) {\n            return c;\n         }\n         c = Integer.compare(pa.getX(), pb.getX());\n         if (c != 0) {\n            return c;\n         }\n         return Integer.compare(pa.getZ(), pb.getZ());\n      }\n   };\n\n   private static void sortIfNeeded",
+      {
+        "copy": 38889,
+        "length": 50
+      },
+      "list) {\n      int n = list.size();\n      if (n <= 1) {\n         return;\n      }\n      ",
+      {
+        "copy": 39117,
+        "length": 36
+      },
+      " prev = list.get(0);\n      for (int i = 1; i < n; i++) {\n         ",
+      {
+        "copy": 39222,
+        "length": 36
+      },
+      " cur = list.get(i);\n         if (BLOCK_INFO_COMPARATOR.compare(prev, cur) > 0) {\n            list.sort(BLOCK_INFO_COMPARATOR);\n            return;\n         }\n         prev = cur;\n      }\n   }\n\n"
+    ]
+  },
+  {
+    "start": 8145,
+    "delete": 48,
+    "insert": "sortIfNeeded(fullBlockList);\n      sortIfNeeded(otherBlocksList);\n      sortIfNeeded(blockEntitiesList);\n      int"
+  },
+  {
+    "start": 8194,
+    "delete": 10,
+    "insert": "total"
+  },
+  {
+    "start": 8207,
+    "delete": 10,
+    "insert": "fullBlockList"
+  },
+  {
+    "start": 8218,
+    "delete": 66,
+    "insert": "size"
+  },
+  {
+    "start": 8286,
+    "delete": 11,
+    "insert": " + otherBlocksList"
+  },
+  {
+    "start": 8298,
+    "delete": 32,
+    "insert": "size"
+  },
+  {
+    "start": 8332,
+    "delete": 30,
+    "insert": ""
+  },
+  {
+    "start": 8363,
+    "delete": 2,
+    "insert": "+"
+  },
+  {
+    "start": 8366,
+    "delete": 99,
+    "insert": ""
+  },
+  {
+    "start": 8483,
+    "delete": 4,
+    "insert": "size"
+  },
+  {
+    "start": 8488,
+    "delete": 10,
+    "insert": ""
+  },
+  {
+    "start": 8582,
+    "delete": 0,
+    "insert": "total"
+  },
+  {
+    "start": 33283,
+    "delete": 7,
+    "insert": "Tag"
+  },
+  {
+    "start": 33291,
+    "delete": 7,
+    "insert": "rawSize"
+  },
+  {
+    "start": 33305,
+    "delete": 14,
+    "insert": "get"
+  },
+  {
+    "start": 33335,
+    "delete": 0,
+    "insert": "if (rawSize instanceof ListTag sizeTag) {\n         "
+  },
+  {
+    "start": 33436,
+    "delete": 0,
+    "insert": "} else {\n         this.size = Vec3i.ZERO;\n      }\n      "
+  },
+  {
+    "start": 33460,
+    "delete": 14,
+    "insert": "get"
+  },
+  {
+    "start": 33484,
+    "delete": 17,
+    "insert": " instanceof "
+  },
+  {
+    "start": 33508,
+    "delete": 1,
+    "insert": ""
+  },
+  {
+    "start": 33510,
+    "delete": 15,
+    "insert": "bl"
+  },
+  {
+    "start": 33526,
+    "delete": 1,
+    "insert": "?"
+  },
+  {
+    "start": 33528,
+    "delete": 11,
+    "insert": "bl : new ListTag"
+  },
+  {
+    "start": 33540,
+    "delete": 10,
+    "insert": ""
+  },
+  {
+    "start": 33563,
+    "delete": 0,
+    "insert": "tag.get(\"palettes\") instanceof ListTag "
+  },
+  {
+    "start": 33578,
+    "delete": 12,
+    "insert": ""
+  },
+  {
+    "start": 33617,
+    "delete": 0,
+    "insert": ", pn = paletteListList.size()"
+  },
+  {
+    "start": 33623,
+    "delete": 28,
+    "insert": "pn"
+  },
+  {
+    "start": 33718,
+    "delete": 6,
+    "insert": ""
+  },
+  {
+    "start": 33790,
+    "delete": 0,
+    "insert": "ListTag singlePalette = tag.get(\"palette\") instanceof ListTag pl ? pl : new ListTag();\n         "
+  },
+  {
+    "start": 33820,
+    "delete": 29,
+    "insert": "singlePalette"
+  },
+  {
+    "start": 33878,
+    "delete": 0,
+    "insert": "if ("
+  },
+  {
+    "start": 33882,
+    "delete": 14,
+    "insert": "get"
+  },
+  {
+    "start": 33908,
+    "delete": 16,
+    "insert": " instanceof ListTag entitiesList"
+  },
+  {
+    "start": 33925,
+    "delete": 21,
+    "insert": ""
+  },
+  {
+    "start": 33958,
+    "delete": 7,
+    "insert": "for"
+  },
+  {
+    "start": 33966,
+    "delete": 6,
+    "insert": "(int i = 0, n = entitiesList.size(); i < n; i++) {\n            Tag rawEntity = entitiesList.get(i);\n            if (rawEntity instanceof CompoundTag entityTag) {\n               Tag rawNbt"
+  },
+  {
+    "start": 33985,
+    "delete": 14,
+    "insert": "get(\"nbt\");\n               if (rawNbt instanceof CompoundTag nbt) {\n                  Vec3 pos;\n                  if (entityTag.get"
+  },
+  {
+    "start": 34006,
+    "delete": 15,
+    "insert": ""
+  },
+  {
+    "start": 34022,
+    "delete": 0,
+    "insert": "instanceof ListTag posTag) {\n                     "
+  },
+  {
+    "start": 34121,
+    "delete": 17,
+    "insert": "\n                  }"
+  },
+  {
+    "start": 34139,
+    "delete": 11,
+    "insert": "else {\n                     pos"
+  },
+  {
+    "start": 34153,
+    "delete": 0,
+    "insert": [
+      "Vec3.ZERO;\n                  }",
+      {
+        "copy": 14027,
+        "length": 36
+      },
+      ";\n                  if ("
+    ]
+  },
+  {
+    "start": 34163,
+    "delete": 14,
+    "insert": "get"
+  },
+  {
+    "start": 34189,
+    "delete": 19,
+    "insert": ""
+  },
+  {
+    "start": 34209,
+    "delete": 0,
+    "insert": "instanceof ListTag blockPosTag) {\n                     "
+  },
+  {
+    "start": 34317,
+    "delete": 19,
+    "insert": "\n                  } else {\n                     blockPos = BlockPos"
+  },
+  {
+    "start": 34337,
+    "delete": 36,
+    "insert": "ZERO;\n                  }\n                  "
+  },
+  {
+    "start": 34459,
+    "delete": 1,
+    "insert": ""
+  },
+  {
+    "start": 34461,
+    "delete": 0,
+    "insert": "\n               }\n            }\n         }"
+  },
+  {
+    "start": 34469,
+    "delete": 2,
+    "insert": ""
+  },
+  {
+    "start": 34605,
+    "delete": 17,
+    "insert": "int paletteSize = paletteList"
+  },
+  {
+    "start": 34623,
+    "delete": 13,
+    "insert": "size();\n      BlockState[]"
+  },
+  {
+    "start": 34637,
+    "delete": 7,
+    "insert": "paletteStates"
+  },
+  {
+    "start": 34651,
+    "delete": 33,
+    "insert": "BlockState[paletteSize];\n      boolean[] paletteIsFull = new boolean[paletteSize]"
+  },
+  {
+    "start": 34713,
+    "delete": 18,
+    "insert": "paletteSize"
+  },
+  {
+    "start": 34749,
+    "delete": 7,
+    "insert": "Tag entry = paletteList"
+  },
+  {
+    "start": 34757,
+    "delete": 10,
+    "insert": "get"
+  },
+  {
+    "start": 34768,
+    "delete": 0,
+    "insert": "i);\n         CompoundTag stateTag = entry instanceof CompoundTag ct ? ct : new CompoundTag();\n         BlockState state = "
+  },
+  {
+    "start": 34805,
+    "delete": 11,
+    "insert": "stateTag);\n         paletteStates[i] = state;\n         paletteIsFull[i] = !state"
+  },
+  {
+    "start": 34817,
+    "delete": 18,
+    "insert": "getBlock"
+  },
+  {
+    "start": 34836,
+    "delete": 1,
+    "insert": ""
+  },
+  {
+    "start": 34838,
+    "delete": 0,
+    "insert": ".hasDynamicShape("
+  },
+  {
+    "start": 34839,
+    "delete": 0,
+    "insert": [
+      " && ",
+      {
+        "copy": 7665,
+        "length": 57
+      }
+    ]
+  },
+  {
+    "start": 34841,
+    "delete": 1,
+    "insert": "BlockPos.ZERO"
+  },
+  {
+    "start": 34860,
+    "delete": 0,
+    "insert": "int blockCount = blockList.size();\n      int initialCap = blockCount > 16 ? blockCount >> 1 : blockCount;\n      "
+  },
+  {
+    "start": 34935,
+    "delete": 0,
+    "insert": "initialCap"
+  },
+  {
+    "start": 35109,
+    "delete": 0,
+    "insert": "initialCap"
+  },
+  {
+    "start": 35111,
+    "delete": 31,
+    "insert": "\n\n      for "
+  },
+  {
+    "start": 35143,
+    "delete": 0,
+    "insert": "int i = 0; i < blockCount; i++"
+  },
+  {
+    "start": 35144,
+    "delete": 20,
+    "insert": ""
+  },
+  {
+    "start": 35176,
+    "delete": 7,
+    "insert": "Tag"
+  },
+  {
+    "start": 35184,
+    "delete": 6,
+    "insert": "rawBlock"
+  },
+  {
+    "start": 35193,
+    "delete": 0,
+    "insert": "blockList.get(i);\n         if (rawBlock instanceof CompoundTag blockTag) {\n            BlockPos pos;\n            if ("
+  },
+  {
+    "start": 35202,
+    "delete": 14,
+    "insert": "get"
+  },
+  {
+    "start": 35223,
+    "delete": 19,
+    "insert": ""
+  },
+  {
+    "start": 35243,
+    "delete": 0,
+    "insert": "instanceof ListTag posTag) {\n               "
+  },
+  {
+    "start": 35331,
+    "delete": 20,
+    "insert": "\n            }"
+  },
+  {
+    "start": 35352,
+    "delete": 5,
+    "insert": "else {\n               pos"
+  },
+  {
+    "start": 35360,
+    "delete": 7,
+    "insert": "BlockPos"
+  },
+  {
+    "start": 35368,
+    "delete": 9,
+    "insert": "ZERO;\n            }\n            int stateId = "
+  },
+  {
+    "start": 35406,
+    "delete": 0,
+    "insert": [
+      ";\n            BlockState state;\n            boolean isFull;\n            if (stateId >= 0 && stateId < paletteSize) {\n               state = paletteStates[stateId];\n               isFull = paletteIsFull[stateId]",
+      {
+        "copy": 7113,
+        "length": 38
+      },
+      "state = StructureTemplate.SimplePalette.DEFAULT_BLOCK_STATE;\n               isFull = false;\n            }\n            Tag rawNbt = blockTag.get(\"nbt\""
+    ]
+  },
+  {
+    "start": 35408,
+    "delete": 10,
+    "insert": "\n            "
+  },
+  {
+    "start": 35436,
+    "delete": 35,
+    "insert": "rawNbt instanceof CompoundTag ct ? ct : "
+  },
+  {
+    "start": 35475,
+    "delete": 1,
+    "insert": ""
+  },
+  {
+    "start": 35477,
+    "delete": 10,
+    "insert": "\n            "
+  },
+  {
+    "start": 35589,
+    "delete": 20,
+    "insert": "\n            if (nbt != null) {\n               blockEntitiesList.add"
+  },
+  {
+    "start": 35614,
+    "delete": 51,
+    "insert": ""
+  },
+  {
+    "start": 35667,
+    "delete": 0,
+    "insert": [
+      "\n            } else if (isFull) {\n               fullBlockList.add(info",
+      {
+        "copy": 7112,
+        "length": 39
+      },
+      "otherBlocksList.add(info);\n            }\n         }"
+    ]
+  },
+  {
+    "start": 35675,
+    "delete": 2,
+    "insert": ""
+  },
+  {
+    "start": 38751,
+    "delete": 10,
+    "insert": ""
+  },
+  {
+    "start": 38766,
+    "delete": 0,
+    "insert": [
+      {
+        "copy": 12701,
+        "length": 55
+      },
+      "jigsawBlocks ="
+    ]
+  },
+  {
+    "start": 38793,
+    "delete": 0,
+    "insert": ";\n         int n = jigsawBlocks"
+  },
+  {
+    "start": 38794,
+    "delete": 6,
+    "insert": "size"
+  },
+  {
+    "start": 38802,
+    "delete": 0,
+    "insert": ";\n         if (n == 0) {\n            return List"
+  },
+  {
+    "start": 38803,
+    "delete": 3,
+    "insert": [
+      "of(",
+      {
+        "copy": 9558,
+        "length": 33
+      },
+      {
+        "copy": 10007,
+        "length": 40
+      },
+      "parsed = new ArrayList<>(n);\n            for (int i = 0; i < n; i++) {\n               parsed.add"
+    ]
+  },
+  {
+    "start": 38840,
+    "delete": 2,
+    "insert": "."
+  },
+  {
+    "start": 38847,
+    "delete": 0,
+    "insert": "(jigsawBlocks.get(i"
+  },
+  {
+    "start": 38848,
+    "delete": 0,
+    "insert": "));\n            }\n            return List"
+  },
+  {
+    "start": 38849,
+    "delete": 6,
+    "insert": "copyOf"
+  },
+  {
+    "start": 38856,
+    "delete": 0,
+    "insert": "parsed"
+  },
+  {
+    "start": 38857,
+    "delete": 0,
+    "insert": ";\n         }"
+  },
+  {
+    "start": 38864,
+    "delete": 0,
+    "insert": "}"
+  },
+  {
+    "start": 39298,
+    "delete": 6,
+    "insert": [
+      "List",
+      {
+        "copy": 10993,
+        "length": 47
+      }
+    ]
+  },
+  {
+    "start": 39316,
+    "delete": 15,
+    "insert": "get"
+  },
+  {
+    "start": 39338,
+    "delete": 1,
+    "insert": ");\n         if"
+  },
+  {
+    "start": 39340,
+    "delete": 5,
+    "insert": "(result"
+  },
+  {
+    "start": 39346,
+    "delete": 1,
+    "insert": "== null) {\n            result = new ArrayList<"
+  },
+  {
+    "start": 39348,
+    "delete": 0,
+    "insert": [
+      "(",
+      {
+        "copy": 6753,
+        "length": 58
+      },
+      "all ="
+    ]
+  },
+  {
+    "start": 39360,
+    "delete": 0,
+    "insert": ";\n            for (int i = 0, n = all"
+  },
+  {
+    "start": 39361,
+    "delete": 6,
+    "insert": "size"
+  },
+  {
+    "start": 39369,
+    "delete": 0,
+    "insert": [
+      "; i < n; i++) {",
+      {
+        "copy": 31171,
+        "length": 33
+      }
+    ]
+  },
+  {
+    "start": 39370,
+    "delete": 7,
+    "insert": "StructureBlockInfo "
+  },
+  {
+    "start": 39379,
+    "delete": 2,
+    "insert": "="
+  },
+  {
+    "start": 39382,
+    "delete": 0,
+    "insert": "all.get(i);\n               if ("
+  },
+  {
+    "start": 39393,
+    "delete": 5,
+    "insert": "filter"
+  },
+  {
+    "start": 39400,
+    "delete": 0,
+    "insert": " {\n                  result"
+  },
+  {
+    "start": 39401,
+    "delete": 7,
+    "insert": "add"
+  },
+  {
+    "start": 39409,
+    "delete": 20,
+    "insert": "b"
+  },
+  {
+    "start": 39431,
+    "delete": 0,
+    "insert": "\n               }\n            }\n            this.cache.put(filter, result);\n         }\n         return result;"
+  }
+]

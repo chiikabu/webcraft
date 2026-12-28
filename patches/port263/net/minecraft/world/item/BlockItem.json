@@ -1,1 +1,24 @@
-[{"start":1570,"delete":0,"insert":"   public interface WebBlockPlaceHook {\n      boolean onBlockPlace(Level level, @Nullable Player player, BlockPos pos, BlockState state, net.minecraft.world.InteractionHand hand, net.minecraft.core.Direction face, net.minecraft.world.phys.Vec3 hitPos);\n   }\n   public static @Nullable WebBlockPlaceHook webBlockPlaceHook;\n"},{"start":2938,"delete":0,"insert":["               ",{"copy":2953,"length":54},"webBlockPlaceHook != null && webBlockPlaceHook.onBlockPlace(updatedPlaceContext.getLevel(), updatedPlaceContext.getPlayer(), updatedPlaceContext",{"copy":6583,"length":34},"updatedPlaceContext.getHand(), updatedPlaceContext.getClickedFace(), updatedPlaceContext.getClickLocation())) {\n"]}]
+[
+  {
+    "start": 1615,
+    "delete": 0,
+    "insert": "   public interface WebBlockPlaceHook {\n      boolean onBlockPlace(Level level, @Nullable Player player, BlockPos pos, BlockState state, net.minecraft.world.InteractionHand hand, net.minecraft.core.Direction face, net.minecraft.world.phys.Vec3 hitPos);\n   }\n   public static @Nullable WebBlockPlaceHook webBlockPlaceHook;\n"
+  },
+  {
+    "start": 2983,
+    "delete": 0,
+    "insert": [
+      "               ",
+      {
+        "copy": 2998,
+        "length": 54
+      },
+      "webBlockPlaceHook != null && webBlockPlaceHook.onBlockPlace(updatedPlaceContext.getLevel(), updatedPlaceContext.getPlayer(), updatedPlaceContext",
+      {
+        "copy": 6750,
+        "length": 34
+      },
+      "updatedPlaceContext.getHand(), updatedPlaceContext.getClickedFace(), updatedPlaceContext.getClickLocation())) {\n"
+    ]
+  }
+]

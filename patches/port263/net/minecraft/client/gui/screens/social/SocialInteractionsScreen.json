@@ -1,1 +1,17 @@
-[{"start":656,"delete":44,"insert":""},{"start":12310,"delete":283,"insert":""},{"start":13282,"delete":13,"insert":"hasSingleplayerServer"}]
+[
+  {
+    "start": 9965,
+    "delete": 159,
+    "insert": ""
+  },
+  {
+    "start": 10237,
+    "delete": 8,
+    "insert": ""
+  },
+  {
+    "start": 12220,
+    "delete": 13,
+    "insert": "hasSingleplayerServer"
+  }
+]

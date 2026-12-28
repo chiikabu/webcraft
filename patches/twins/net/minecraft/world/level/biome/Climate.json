@@ -1,1 +1,1129 @@
-[{"start":7049,"delete":0,"insert":"@SuppressWarnings(\"unchecked\")\n      "},{"start":7153,"delete":0,"insert":"(Climate.DistanceMetric<T>)"},{"start":7167,"delete":14,"insert":"DEFAULT_DISTANCE_METRIC"},{"start":7193,"delete":0,"insert":["      public T findValueDirect(final long t0, final long t1, final long t2, final long t3, final long t4, final long t5",{"copy":7306,"length":37},"Direct(t0, t1, t2, t3, t4, t5);\n      }\n\n"]},{"start":9301,"delete":0,"insert":["\n      Climate.Parameter[] parameterSpaceArray(",{"copy":6033,"length":32},"Parameter[]{",{"copy":9123,"length":167},"};\n      }\n"]},{"start":9405,"delete":0,"insert":"      private static final Climate.DistanceMetric<Object> DEFAULT_DISTANCE_METRIC = Climate.RTree.Node::distance;\n      private static final Comparator<Climate.RTree.Node<?>>[] COMPARATORS_SIGNED = createComparators(false);\n      private static final Comparator<Climate.RTree.Node<?>>[] COMPARATORS_ABS = createComparators(true);\n      private static final Comparator<Climate.RTree.Node<?>> MAGNITUDE_COMPARATOR_7 = new Comparator<Climate.RTree.Node<?>>() {\n         @Override\n         public int compare(final Climate.RTree.Node<?> a, final Climate.RTree.Node<?> b) {\n            return Long.compare(totalMagnitude7(a.parameterSpace), totalMagnitude7(b.parameterSpace));\n         }\n      };\n\n"},{"start":9467,"delete":18,"insert":""},{"start":9516,"delete":1,"insert":""},{"start":9528,"delete":22,"insert":""},{"start":9552,"delete":0,"insert":["\n      @SuppressWarnings(\"unchecked\")\n      private static Comparator<Climate.RTree.Node<?>>[] createComparators(",{"copy":12684,"length":65},"?>>[] comparators = new Comparator[7];\n         for (int d = 0; d < 7; d++) {\n            comparators[d] = new DimensionComparator(7, d, absolute);\n         }\n         return comparators;\n      }\n\n      private static long totalMagnitude7(final Climate.Parameter[] ps) {\n         return Math.abs((ps[0].min() + ps[0].max()) / 2L)\n            + Math.abs((ps[1].min() + ps[1].max()) / 2L)\n            + Math.abs((ps[2].min() + ps[2].max()) / 2L)\n            + Math.abs((ps[3].min() + ps[3].max()) / 2L)\n            + Math.abs((ps[4].min() + ps[4].max()) / 2L)\n            + Math.abs((ps[5].min() + ps[5].max()) / 2L)\n            + Math.abs((ps[6].min() + ps[6].max()) / 2L)",{"copy":15582,"length":44},"DimensionComparator implements Comparator<Climate.RTree.Node<?>> {\n         private final int dimensions;\n         private final int startDimension;\n         private final boolean absolute;\n\n         DimensionComparator(final int dimensions, final int startDimension, final boolean absolute) {\n            this.dimensions = dimensions;\n            this.startDimension = startDimension;\n            this.absolute = absolute",{"copy":15865,"length":42},"public int compare(final Climate.RTree.Node<?> a, final Climate.RTree.Node<?> b) {\n            Climate.Parameter[] pa = a.parameterSpace;\n            Climate.Parameter[] pb = b.parameterSpace;\n            int dims = this.dimensions;\n            int d = this.startDimension;\n            if (this.absolute) {\n               for (int i = 0; i < dims; i++) {\n                  Climate.Parameter p1 = pa[d];\n                  Climate.Parameter p2 = pb[d];\n                  long c1 = Math.abs((p1.min() + p1.max()) / 2L);\n                  long c2 = Math.abs((p2.min() + p2.max()) / 2L);\n                  if (c1 != c2) {\n                     return c1 < c2 ? -1 : 1;\n                  }\n                  if (++d == dims) {\n                     d = 0",{"copy":18503,"length":52}," else {\n               for (int i = 0; i < dims; i++) {\n                  Climate.Parameter p1 = pa[d];\n                  Climate.Parameter p2 = pb[d];\n                  long c1 = (p1.min() + p1.max()) / 2L;\n                  long c2 = (p2.min() + p2.max()) / 2L;\n                  if (c1 != c2) {\n                     return c1 < c2 ? -1 : 1;\n                  }\n                  if (++d == dims) {\n                     d = 0;\n                  }\n               }\n            }\n            return 0;\n         }\n      }\n"]},{"start":9930,"delete":0,"insert":"int n = values.size();\n         "},{"start":9934,"delete":16,"insert":"n == 0"},{"start":10102,"delete":48,"insert":"7"},{"start":10164,"delete":163,"insert":""},{"start":10364,"delete":0,"insert":"new ArrayList<>(n);\n            for (int i = 0; i < n; i++) {\n               Pair<Climate.ParameterPoint, T> p = "},{"start":10371,"delete":6,"insert":"get"},{"start":10378,"delete":0,"insert":"i"},{"start":10379,"delete":19,"insert":";\n               leaves"},{"start":10399,"delete":3,"insert":"add"},{"start":10403,"delete":5,"insert":""},{"start":10430,"delete":0,"insert":"<>"},{"start":10460,"delete":68,"insert":""},{"start":10529,"delete":16,"insert":"\n            }\n            "},{"start":10616,"delete":14,"insert":""},{"start":10657,"delete":0,"insert":"@SuppressWarnings(\"unchecked\")\n      "},{"start":10818,"delete":0,"insert":"int size = children.size();\n         "},{"start":10822,"delete":18,"insert":"size == 0"},{"start":10952,"delete":9,"insert":""},{"start":10965,"delete":2,"insert":""},{"start":11055,"delete":9,"insert":""},{"start":11068,"delete":2,"insert":""},{"start":11105,"delete":0,"insert":"if (dimensions == 7) {\n               "},{"start":11119,"delete":0,"insert":"("},{"start":11129,"delete":0,"insert":"<? super Climate"},{"start":11130,"delete":13,"insert":["RTree.Node<T>>)MAGNITUDE_COMPARATOR_7",{"copy":10288,"length":39},"children.sort"]},{"start":11144,"delete":4,"insert":"(a, b)"},{"start":11153,"delete":16,"insert":"\n                  "},{"start":11174,"delete":14,"insert":"m1"},{"start":11194,"delete":17,"insert":"\n                  long m2 = 0L;\n                  "},{"start":11252,"delete":19,"insert":"\n                     "},{"start":11289,"delete":9,"insert":"p1"},{"start":11301,"delete":4,"insert":"a"},{"start":11325,"delete":33,"insert":"\n                     Climate.Parameter p2 = b.parameterSpace[dx];\n                     m1"},{"start":11372,"delete":9,"insert":"p1"},{"start":11390,"delete":9,"insert":"p1"},{"start":11413,"delete":0,"insert":"\n                     m2 += Math.abs((p2.min() + p2.max()) / 2L);\n                  }\n                  return Long.compare(m1, m2);"},{"start":11430,"delete":38,"insert":")"},{"start":11483,"delete":3,"insert":""},{"start":11703,"delete":0,"insert":["            int expectedChildrenCount = Math.max(\n               1,",{"copy":13721,"length":52},"size",{"copy":13785,"length":38},"\n            );\n"]},{"start":11823,"delete":94,"insert":""},{"start":11934,"delete":23,"insert":"bucketizedCost(children,"},{"start":11958,"delete":103,"insert":"expectedChildrenCount"},{"start":12063,"delete":19,"insert":"\n"},{"start":12230,"delete":7,"insert":"bucketize(children, expectedChildrenCount)"},{"start":12345,"delete":0,"insert":"int bucketCount = minBuckets.size();\n            List<Climate.RTree.Node<T>> builtChildren = new ArrayList<>(bucketCount);\n            for (int i = 0; i < bucketCount; i++) {\n               builtChildren.add(build(dimensions, Arrays.asList(minBuckets.get(i).children), childrenPerNode));\n            }\n            "},{"start":12380,"delete":149,"insert":"builtChildren"},{"start":12558,"delete":0,"insert":"@SuppressWarnings(\"unchecked\")\n      "},{"start":12749,"delete":1,"insert":"?"},{"start":12763,"delete":0,"insert":";\n         if (dimensions"},{"start":12765,"delete":55,"insert":""},{"start":12822,"delete":22,"insert":"7"},{"start":12873,"delete":0,"insert":["(absolute ? COMPARATORS_ABS : COMPARATORS_SIGNED)[dimension]",{"copy":3794,"length":32}]},{"start":12883,"delete":14,"insert":" = new DimensionComparator"},{"start":12898,"delete":12,"insert":"dimensions, "},{"start":12919,"delete":18,"insert":""},{"start":12948,"delete":1,"insert":""},{"start":12961,"delete":11,"insert":"\n         "},{"start":12986,"delete":0,"insert":"(Comparator<? super Climate.RTree.Node<T>>)"},{"start":13033,"delete":10,"insert":"long bucketizedCost(final List"},{"start":13044,"delete":0,"insert":"? extends "},{"start":13067,"delete":11,"insert":"nodes, "},{"start":13088,"delete":33,"insert":"expectedChildrenCount"},{"start":13134,"delete":6,"insert":"int"},{"start":13141,"delete":10,"insert":"n = nodes"},{"start":13152,"delete":13,"insert":"size"},{"start":13166,"delete":4,"insert":");\n         long"},{"start":13171,"delete":2,"insert":"totalCost = 0L;\n         for (int start = 0; start < n; start += expectedChildrenCount)"},{"start":13175,"delete":0,"insert":"\n            int end = Math.min(start + expectedChildrenCount, n);"},{"start":13205,"delete":0,"insert":"[]"},{"start":13206,"delete":9,"insert":"firstSpace"},{"start":13218,"delete":4,"insert":"nodes.get(start)"},{"start":13237,"delete":11,"insert":""},{"start":13267,"delete":6,"insert":"min0"},{"start":13276,"delete":0,"insert":"firstSpace[0].min"},{"start":13277,"delete":9,"insert":"), max0 = firstSpace[0].max();\n            long min1 = firstSpace[1].min(), max1 = firstSpace[1].max();\n            long min2 = firstSpace[2].min(), max2 = firstSpace[2].max();\n            long min3 = firstSpace[3].min(), max3 = firstSpace[3].max();\n            long min4 = firstSpace[4].min(), max4 = firstSpace[4].max();\n            long min5 = firstSpace[5].min(), max5 = firstSpace[5].max();\n            long min6 = firstSpace[6].min(), max6 = firstSpace[6].max();\n            for (int i = start + 1; i < end; i++) {\n               Climate.Parameter[] s = nodes.get(i).parameterSpace;\n               Climate.Parameter p;\n               p = s[0]; if (p"},{"start":13293,"delete":1,"insert":"<"},{"start":13295,"delete":9,"insert":"min0) min0 = p.min(); if (p"},{"start":13310,"delete":0,"insert":" > max0"},{"start":13312,"delete":1,"insert":"max0"},{"start":13314,"delete":2,"insert":"= p.max();\n               p = s[1]; if (p.min() < min1) min1 = p.min(); if (p.max() > max1) max1 = p.max();\n               p = s[2]; if (p.min() < min2) min2 = p.min(); if (p.max() > max2) max2 = p.max();\n               p = s[3]; if (p.min() < min3) min3 = p.min(); if (p.max() > max3) max3 = p.max();\n               p = s[4]; if (p.min() < min4) min4 = p.min(); if (p.max() > max4) max4 = p.max();\n               p = s[5]; if (p.min() < min5) min5 = p.min(); if (p.max() > max5) max5 = p.max();\n               p = s[6]; if (p.min() < min6) min6 = p.min(); if (p.max() > max6) max6 = p.max()"},{"start":13330,"delete":6,"insert":"}\n            totalCost"},{"start":13337,"delete":10,"insert":"+="},{"start":13357,"delete":6,"insert":"max0 - min0"},{"start":13364,"delete":0,"insert":"\n               +"},{"start":13365,"delete":1,"insert":"Math.abs(max1"},{"start":13367,"delete":6,"insert":"- min1)\n               + Math.abs(max2 - min2)\n               + Math.abs(max3 - min3)\n               + Math.abs(max4 - min4)\n               + Math.abs(max5 - min5)\n               + Math.abs(max6 - min6)"},{"start":13385,"delete":1,"insert":"\n         return totalCost"},{"start":13524,"delete":15,"insert":"expectedChildrenCount"},{"start":13542,"delete":0,"insert":"\n         int n = nodes.size();\n         int bucketCount = (n + expectedChildrenCount - 1) / expectedChildrenCount;"},{"start":13593,"delete":18,"insert":"new ArrayList<>"},{"start":13612,"delete":210,"insert":"bucketCount"},{"start":13840,"delete":18,"insert":"int start = 0; start "},{"start":13859,"delete":2,"insert":""},{"start":13862,"delete":5,"insert":"n;"},{"start":13868,"delete":1,"insert":"start"},{"start":13870,"delete":75,"insert":"+"},{"start":13971,"delete":31,"insert":"\n            int"},{"start":14003,"delete":59,"insert":"end"},{"start":14065,"delete":5,"insert":"Math"},{"start":14071,"delete":12,"insert":"min"},{"start":14084,"delete":0,"insert":"start + expectedChildrenCount, n"},{"start":14086,"delete":62,"insert":""},{"start":14201,"delete":8,"insert":"nodes, start, end"},{"start":14265,"delete":277,"insert":""},{"start":14561,"delete":5,"insert":""},{"start":14583,"delete":1,"insert":"[]"},{"start":14605,"delete":0,"insert":"\n         "},{"start":14657,"delete":0,"insert":", final int from, final int to\n      "},{"start":14674,"delete":18,"insert":"from >= to"},{"start":14810,"delete":3,"insert":"Climate.Parameter[]"},{"start":14814,"delete":10,"insert":"firstSpace"},{"start":14827,"delete":1,"insert":"children.get(from).parameterSpace"},{"start":14842,"delete":23,"insert":"long"},{"start":14866,"delete":6,"insert":"min0"},{"start":14875,"delete":5,"insert":"firstSpace[0]"},{"start":14881,"delete":12,"insert":"min(), max0 = firstSpace[0].max();\n            long min1 = firstSpace[1].min(), max1 = firstSpace[1].max();\n            long min2 = firstSpace[2].min(), max2 = firstSpace[2].max();\n            long min3 = firstSpace[3].min(), max3 = firstSpace[3].max();\n            long min4 = firstSpace[4].min(), max4 = firstSpace[4].max();\n            long min5 = firstSpace[5].min(), max5 = firstSpace[5].max();\n            long min6 = firstSpace[6].min(), max6 = firstSpace[6].max"},{"start":14919,"delete":1,"insert":"i"},{"start":14923,"delete":1,"insert":"from + 1"},{"start":14926,"delete":1,"insert":"i"},{"start":14930,"delete":1,"insert":"to"},{"start":14933,"delete":1,"insert":"i"},{"start":14955,"delete":6,"insert":"Climate"},{"start":14962,"delete":3,"insert":"Parameter[] s = children.get"},{"start":14966,"delete":4,"insert":"i).parameterSpace;\n               Climate.Parameter p;\n               p = s[0]; if (p.min() < min0) min0 = p.min(); if (p.max() > max0) max0 = p.max();\n               p = s[1]; if (p.min() < min1) min1 = p.min(); if (p.max() > max1) max1 = p.max();\n               p = s[2]; if (p.min() < min2) min2 = p.min(); if (p.max() > max2) max2 = p.max();\n               p = s[3]; if (p.min() < min3) min3 = p.min(); if (p.max() > max3) max3 = p.max();\n               p = s[4]; if (p.min() < min4) min4 = p.min(); if (p.max() > max4) max4 = p.max();\n               p = s[5]; if (p.min() < min5) min5 = p.min(); if (p.max() > max5) max5 = p.max();\n               p = s[6]; if (p.min() < min6) min6 = p.min(); if (p.max() > max6) max6 = p.max("},{"start":15000,"delete":3,"insert":"return"},{"start":15004,"delete":1,"insert":"new "},{"start":15013,"delete":32,"insert":"Parameter[]"},{"start":15062,"delete":3,"insert":"new"},{"start":15066,"delete":0,"insert":"Climate.Parameter"},{"start":15067,"delete":55,"insert":"min0"},{"start":15124,"delete":5,"insert":"max0),\n               new Climate"},{"start":15130,"delete":17,"insert":"Parameter(min1, max1),\n               new Climate"},{"start":15148,"delete":4,"insert":"Parameter"},{"start":15153,"delete":6,"insert":"min2, max2),\n               new Climate"},{"start":15160,"delete":3,"insert":"Parameter"},{"start":15164,"delete":1,"insert":"min3, max3"},{"start":15166,"delete":0,"insert":",\n               new Climate.Parameter(min4, max4"},{"start":15167,"delete":0,"insert":",\n               new Climate.Parameter(min5, max5"},{"start":15168,"delete":1,"insert":","},{"start":15185,"delete":1,"insert":"new Climate.Parameter(min6, max6)"},{"start":15200,"delete":27,"insert":""},{"start":15364,"delete":0,"insert":"if (distanceMetric == DEFAULT_DISTANCE_METRIC) {\n            return this.searchDirect(\n               target.temperature, target.humidity, target.continentalness, target.erosion, target.depth, target.weirdness\n            );\n         }\n         "},{"start":15411,"delete":32,"insert":"\n         Climate.RTree.Leaf<T> "},{"start":15495,"delete":6,"insert":""},{"start":15519,"delete":0,"insert":["\n         this.lastResult = leaf",{"copy":15554,"length":45},"public T searchDirect(final long t0, final long t1, final long t2, final long t3, final long t4, final long t5) {\n",{"copy":17909,"length":32},"andidate = this.lastResult;\n         long minDistance;\n         if (candidate != null) {\n            minDistance = candidate.distanceDirect(t0, t1, t2, t3, t4, t5);\n            if (minDistance == 0L) {\n               return candidate.value;\n            }\n            long rootDist = this.root.distanceDirect(t0, t1, t2, t3, t4, t5);\n            if (minDistance <= rootDist) {\n               return candidate.value;\n            }",{"copy":17905,"length":35},"leaf = this.root.searchDirect(t0, t1, t2, t3, t4, t5, candidate, minDistance, rootDist);\n            this.lastResult = leaf;\n   ",{"copy":15556,"length":34},"   }\n         long rootDist = this.root.distanceDirect(t0, t1, t2, t3, t4, t5);\n",{"copy":18165,"length":38},"this.root.searchDirect(t0, t1, t2, t3, t4, t5, null, Long.MAX_VALUE, rootDist);"]},{"start":15544,"delete":5,"insert":" = "},{"start":15553,"delete":1,"insert":""},{"start":15816,"delete":14,"insert":"parameterSpaceArray"},{"start":16076,"delete":0,"insert":[{"copy":16076,"length":36},{"copy":15865,"length":74},"searchDirect(\n            final long t0,\n            final long t1,\n            final long t2,\n            final long t3,\n            final long t4,\n            final long t5,\n            ",{"copy":15980,"length":47},",\n            final long minDistance,\n            final long nodeDist\n"]},{"start":16258,"delete":0,"insert":"         protected final long min0;\n         protected final long max0;\n         protected final long min1;\n         protected final long max1;\n         protected final long min2;\n         protected final long max2;\n         protected final long min3;\n         protected final long max3;\n         protected final long min4;\n         protected final long max4;\n         protected final long min5;\n         protected final long max5;\n         protected final long offsetDistSq;\n"},{"start":16347,"delete":18,"insert":"("},{"start":16413,"delete":0,"insert":")"},{"start":16427,"delete":0,"insert":["         protected Node",{"copy":14289,"length":44},{"copy":16330,"length":49},";\n            this.min0 = parameterSpace[0].min();\n            this.max0 = parameterSpace[0].max();\n            this.min1 = parameterSpace[1].min();\n            this.max1 = parameterSpace[1].max();\n            this.min2 = parameterSpace[2].min();\n            this.max2 = parameterSpace[2].max();\n            this.min3 = parameterSpace[3].min();\n            this.max3 = parameterSpace[3].max();\n            this.min4 = parameterSpace[4].min();\n            this.max4 = parameterSpace[4].max();\n            this.min5 = parameterSpace[5].min();\n            this.max5 = parameterSpace[5].max();\n            long d6 = parameterSpace[6].distance(0L);\n            this.offsetDistSq = d6 * d6;\n         }\n\n"]},{"start":16636,"delete":0,"insert":[{"copy":16436,"length":41},"searchDirect(\n            final long t0,\n            final long t1,\n            final long t2,\n            final long t3,\n            final long t4,\n            final long t5,\n            ",{"copy":15980,"length":47},",\n            final long minDistance,\n            final long nodeDist\n         );\n\n         "]},{"start":16695,"delete":4,"insert":"long"},{"start":16700,"delete":8,"insert":"t0"},{"start":16711,"delete":2,"insert":"target[0];\n            long t1 = target[1];\n            long t2 = target[2];\n            long t3 = target[3];\n            long t4 = target[4];\n            long t5 = target[5]"},{"start":16714,"delete":17,"insert":"\n            long"},{"start":16732,"delete":6,"insert":"d0"},{"start":16741,"delete":77,"insert":"t0 > this"},{"start":16819,"delete":8,"insert":"max0 ? t0 - this.max0 : "},{"start":16829,"delete":9,"insert":"0 < this.min0 ? this.min0 - t0 : 0L"},{"start":16853,"delete":15,"insert":"long d1 = t1 > this.max1 ? t1 - this.max1 : (t1 < this.min1 ? this.min1 - t1 : 0L);\n            long d2 = t2 > this.max2 ? t2 - this.max2 : (t2 < this.min2 ? this.min2 - t2 : 0L);\n            long d3 = t3 > this.max3 ? t3 - this.max3 : (t3 < this.min3 ? this.min3 - t3 : 0L);\n            long d4 = t4 > this.max4 ? t4 - this.max4 : (t4 < this.min4 ? this.min4 - t4 : 0L);\n            long d5 = t5 > this.max5 ? t5 - this.max5 : (t5 < this.min5 ? this.min5 - t5 : 0L);\n            long d6 = this.parameterSpace[6].distance(target[6]);\n            "},{"start":16876,"delete":7,"insert":["0 * d0 + d1 * d1 + d2 * d2 + d3 * d3 + d4 * d4 + d5 * d5 + d6 * d6",{"copy":16413,"length":32}," final",{"copy":16445,"length":1},"long distanceDirect(final long t0, final long t1, final long t2, final long t3, final long t4, final long t5) {\n            long d0 = t0 > this.max0 ? t0 - this.max0 : (t0 < this.min0 ? this.min0 - t0 : 0L);\n            long d1 = t1 > this.max1 ? t1 - this.max1 : (t1 < this.min1 ? this.min1 - t1 : 0L);\n            long d2 = t2 > this.max2 ? t2 - this.max2 : (t2 < this.min2 ? this.min2 - t2 : 0L);\n            long d3 = t3 > this.max3 ? t3 - this.max3 : (t3 < this.min3 ? this.min3 - t3 : 0L);\n            long d4 = t4 > this.max4 ? t4 - this.max4 : (t4 < this.min4 ? this.min4 - t4 : 0L);\n            long d5 = t5 > this.max5 ? t5 - this.max5 : (t5 < this.min5 ? this.min5 - t5 : 0L);\n            return d0 * d0 + d1 * d1 + d2 * d2 + d3 * d3 + d4 * d4 + d5 * d5 + this.offsetDistSq"]},{"start":17269,"delete":0,"insert":["(children, 0, children.size());\n         }\n\n         @SuppressWarnings(\"unchecked\")\n         public SubTree",{"copy":12586,"length":65},"from, final int to) {\n            super"]},{"start":17312,"delete":1,"insert":""},{"start":17315,"delete":8,"insert":"from, to)"},{"start":17325,"delete":0,"insert":"\n            int count = to - from;\n            Climate.RTree.Node<T>[] array = new Climate.RTree.Node[count];\n            for (int i = 0; i < count; i++) {\n               array[i] = children.get(from + i);\n            }\n            this.children = array;"},{"start":17965,"delete":13,"insert":"            Climate.RTree.Node<T>[] kids = this.children;\n\n            "},{"start":17983,"delete":0,"insert":"int i = 0, n = kids.length; i < n; i++) {\n               "},{"start":18011,"delete":1,"insert":"="},{"start":18013,"delete":16,"insert":"kids[i];"},{"start":18381,"delete":0,"insert":[{"copy":18381,"length":218},{"copy":15877,"length":62},"searchDirect(\n            final long t0,\n            final long t1,\n            final long t2,\n            final long t3,\n            final long t4,\n            final long t5,\n            ",{"copy":15980,"length":48},"\n            long minDistance,\n            final long nodeDist\n         ) {",{"copy":17905,"length":59},"\n            Climate.RTree.Node<T>[] kids = this.children;\n\n            for (int i = 0, n = kids.length; i < n; i++) {\n               Climate.RTree.Node<T> child = kids[i];",{"copy":18029,"length":37},"child.distanceDirect(t0, t1, t2, t3, t4, t5",{"copy":18103,"length":71},"if (child instanceof Climate.RTree.Leaf<T> leaf",{"copy":18411,"length":39},"child",{"copy":18454,"length":69},"   if (minDistance <= nodeDist) {\n            ",{"copy":18557,"length":41},"            }\n      ",{"copy":10291,"length":36},"      ",{"copy":18174,"length":35},"searchDirect(t0, t1, t2, t3, t4, t5, closestLeaf, minDistance, childDistance);\n                     if (leaf != closestLeaf) {\n      ",{"copy":18254,"length":38},"leaf.distanceDirect(t0, t1, t2, t3, t4, t5);\n                        "]},{"start":18436,"delete":0,"insert":"      "},{"start":18485,"delete":0,"insert":"      "},{"start":18504,"delete":0,"insert":["\n         ",{"copy":18363,"length":34},"<= nodeDist) {\n                  ",{"copy":18557,"length":41},{"copy":18505,"length":35},"         }\n                     }"]}]
+[
+  {
+    "start": 9133,
+    "delete": 0,
+    "insert": "@SuppressWarnings(\"unchecked\")\n      "
+  },
+  {
+    "start": 9237,
+    "delete": 0,
+    "insert": "(Climate.DistanceMetric<T>)"
+  },
+  {
+    "start": 9251,
+    "delete": 14,
+    "insert": "DEFAULT_DISTANCE_METRIC);\n      }\n\n      public T findValueDirect(final long t0, final long t1, final long t2, final long t3, final long t4, final long t5) {\n         return this.index.searchDirect(t0, t1, t2, t3, t4, t5"
+  },
+  {
+    "start": 11385,
+    "delete": 0,
+    "insert": [
+      "\n      Climate.Parameter[] parameterSpaceArray(",
+      {
+        "copy": 8117,
+        "length": 32
+      },
+      "Parameter[]{",
+      {
+        "copy": 11207,
+        "length": 167
+      },
+      "};\n      }\n"
+    ]
+  },
+  {
+    "start": 11495,
+    "delete": 0,
+    "insert": "private static final Climate.DistanceMetric<Object> DEFAULT_DISTANCE_METRIC = Climate.RTree.Node::distance;\n      private static final Comparator<Climate.RTree.Node<?>>[] COMPARATORS_SIGNED = createComparators(false);\n      private static final Comparator<Climate.RTree.Node<?>>[] COMPARATORS_ABS = createComparators(true);\n      private static final Comparator<Climate.RTree.Node<?>> MAGNITUDE_COMPARATOR_7 = new Comparator<Climate.RTree.Node<?>>() {\n         @Override\n         public int compare(final Climate.RTree.Node<?> a, final Climate.RTree.Node<?> b) {\n            return Long.compare(totalMagnitude7(a.parameterSpace), totalMagnitude7(b.parameterSpace));\n         }\n      };\n\n      "
+  },
+  {
+    "start": 11551,
+    "delete": 18,
+    "insert": ""
+  },
+  {
+    "start": 11600,
+    "delete": 1,
+    "insert": ""
+  },
+  {
+    "start": 11612,
+    "delete": 0,
+    "insert": [
+      ";\n\n      @SuppressWarnings(\"unchecked\")\n      private static Comparator<Climate.RTree.Node<?>>[] createComparators(",
+      {
+        "copy": 14768,
+        "length": 65
+      },
+      "?>>[] comparators"
+    ]
+  },
+  {
+    "start": 11619,
+    "delete": 11,
+    "insert": "Comparator[7];\n         for (int d = 0; d "
+  },
+  {
+    "start": 11631,
+    "delete": 1,
+    "insert": [
+      " 7; d++) {\n            comparators[d] = new DimensionComparator(7, d, absolute);\n         }\n         return comparators",
+      {
+        "copy": 17654,
+        "length": 32
+      },
+      "long totalMagnitude7(final Climate.Parameter[] ps) {\n         return Math.abs((ps[0].min"
+    ]
+  },
+  {
+    "start": 11634,
+    "delete": 0,
+    "insert": " + ps[0].max()) / 2L)\n            + Math.abs((ps[1].min() + ps[1].max()) / 2L)\n            + Math.abs((ps[2].min() + ps[2].max()) / 2L)\n            + Math.abs((ps[3].min() + ps[3].max()) / 2L)\n            + Math.abs((ps[4].min() + ps[4].max()) / 2L)\n            + Math.abs((ps[5].min() + ps[5].max()) / 2L)\n            + Math.abs((ps[6].min() + ps[6].max()) / 2L)"
+  },
+  {
+    "start": 11635,
+    "delete": 0,
+    "insert": [
+      {
+        "copy": 17655,
+        "length": 43
+      },
+      "DimensionComparator implements Comparator<Climate.RTree.Node<?>> {\n         private final int dimensions;\n         private final int startDimension;\n         private final boolean absolute;\n\n         DimensionComparator(final int dimensions, final int startDimension, final boolean absolute) {\n            this.dimensions = dimensions;\n            this.startDimension = startDimension;\n            this.absolute = absolute",
+      {
+        "copy": 17937,
+        "length": 42
+      },
+      "public int compare(final Climate.RTree.Node<?> a, final Climate.RTree.Node<?> b) {\n            Climate.Parameter[] pa = a.parameterSpace;\n            Climate.Parameter[] pb = b.parameterSpace;\n            int dims = this.dimensions;\n            int d = this.startDimension;\n            if (this.absolute) {\n               for (int i = 0; i < dims; i++) {\n                  Climate.Parameter p1 = pa[d];\n                  Climate.Parameter p2 = pb[d];\n                  long c1 = Math.abs((p1.min() + p1.max()) / 2L);\n                  long c2 = Math.abs((p2.min() + p2.max()) / 2L);\n                  if (c1 != c2) {\n                     return c1 < c2 ? -1 : 1;\n                  }\n                  if (++d == dims) {\n                     d = 0",
+      {
+        "copy": 20575,
+        "length": 52
+      },
+      " else {\n               for (int i = 0; i < dims; i++) {\n                  Climate.Parameter p1 = pa[d];\n                  Climate.Parameter p2 = pb[d];\n                  long c1 = (p1.min() + p1.max()) / 2L;\n                  long c2 = (p2.min() + p2.max()) / 2L;\n                  if (c1 != c2) {\n                     return c1 < c2 ? -1 : 1;\n                  }\n                  if (++d == dims) {\n                     d = 0;\n                  }\n               }\n            }\n            return 0;\n         }\n      }"
+    ]
+  },
+  {
+    "start": 12014,
+    "delete": 0,
+    "insert": "int n = values.size();\n         "
+  },
+  {
+    "start": 12018,
+    "delete": 16,
+    "insert": "n == 0"
+  },
+  {
+    "start": 12186,
+    "delete": 48,
+    "insert": "7"
+  },
+  {
+    "start": 12248,
+    "delete": 163,
+    "insert": ""
+  },
+  {
+    "start": 12448,
+    "delete": 0,
+    "insert": "new ArrayList<>(n);\n            for (int i = 0; i < n; i++) {\n               Pair<Climate.ParameterPoint, T> p = "
+  },
+  {
+    "start": 12455,
+    "delete": 6,
+    "insert": "get"
+  },
+  {
+    "start": 12462,
+    "delete": 0,
+    "insert": "i"
+  },
+  {
+    "start": 12463,
+    "delete": 19,
+    "insert": ";\n               leaves"
+  },
+  {
+    "start": 12483,
+    "delete": 3,
+    "insert": "add"
+  },
+  {
+    "start": 12487,
+    "delete": 5,
+    "insert": ""
+  },
+  {
+    "start": 12514,
+    "delete": 0,
+    "insert": "<>"
+  },
+  {
+    "start": 12544,
+    "delete": 68,
+    "insert": ""
+  },
+  {
+    "start": 12613,
+    "delete": 16,
+    "insert": "\n            }\n            "
+  },
+  {
+    "start": 12700,
+    "delete": 14,
+    "insert": ""
+  },
+  {
+    "start": 12741,
+    "delete": 0,
+    "insert": "@SuppressWarnings(\"unchecked\")\n      "
+  },
+  {
+    "start": 12902,
+    "delete": 0,
+    "insert": "int size = children.size();\n         "
+  },
+  {
+    "start": 12906,
+    "delete": 18,
+    "insert": "size == 0"
+  },
+  {
+    "start": 13036,
+    "delete": 9,
+    "insert": ""
+  },
+  {
+    "start": 13049,
+    "delete": 2,
+    "insert": ""
+  },
+  {
+    "start": 13139,
+    "delete": 9,
+    "insert": ""
+  },
+  {
+    "start": 13152,
+    "delete": 2,
+    "insert": ""
+  },
+  {
+    "start": 13189,
+    "delete": 0,
+    "insert": "if (dimensions == 7) {\n               "
+  },
+  {
+    "start": 13203,
+    "delete": 0,
+    "insert": "("
+  },
+  {
+    "start": 13213,
+    "delete": 0,
+    "insert": "<? super Climate"
+  },
+  {
+    "start": 13214,
+    "delete": 13,
+    "insert": [
+      "RTree.Node<T>>)MAGNITUDE_COMPARATOR_7",
+      {
+        "copy": 12372,
+        "length": 39
+      },
+      "children.sort"
+    ]
+  },
+  {
+    "start": 13228,
+    "delete": 4,
+    "insert": "(a, b)"
+  },
+  {
+    "start": 13237,
+    "delete": 16,
+    "insert": "\n                  "
+  },
+  {
+    "start": 13258,
+    "delete": 14,
+    "insert": "m1"
+  },
+  {
+    "start": 13278,
+    "delete": 17,
+    "insert": "\n                  long m2 = 0L;\n                  "
+  },
+  {
+    "start": 13336,
+    "delete": 19,
+    "insert": "\n                     "
+  },
+  {
+    "start": 13373,
+    "delete": 9,
+    "insert": "p1"
+  },
+  {
+    "start": 13385,
+    "delete": 4,
+    "insert": "a"
+  },
+  {
+    "start": 13409,
+    "delete": 33,
+    "insert": "\n                     Climate.Parameter p2 = b.parameterSpace[dx];\n                     m1"
+  },
+  {
+    "start": 13456,
+    "delete": 9,
+    "insert": "p1"
+  },
+  {
+    "start": 13474,
+    "delete": 9,
+    "insert": "p1"
+  },
+  {
+    "start": 13497,
+    "delete": 0,
+    "insert": "\n                     m2 += Math.abs((p2.min() + p2.max()) / 2L);\n                  }\n                  return Long.compare(m1, m2);"
+  },
+  {
+    "start": 13514,
+    "delete": 38,
+    "insert": ")"
+  },
+  {
+    "start": 13567,
+    "delete": 3,
+    "insert": ""
+  },
+  {
+    "start": 13787,
+    "delete": 0,
+    "insert": [
+      "            int expectedChildrenCount = Math.max(\n               1,",
+      {
+        "copy": 15799,
+        "length": 52
+      },
+      "size",
+      {
+        "copy": 15863,
+        "length": 38
+      },
+      "\n            );\n"
+    ]
+  },
+  {
+    "start": 13907,
+    "delete": 94,
+    "insert": ""
+  },
+  {
+    "start": 14018,
+    "delete": 23,
+    "insert": "bucketizedCost(children,"
+  },
+  {
+    "start": 14042,
+    "delete": 103,
+    "insert": "expectedChildrenCount"
+  },
+  {
+    "start": 14147,
+    "delete": 19,
+    "insert": "\n"
+  },
+  {
+    "start": 14314,
+    "delete": 7,
+    "insert": "bucketize(children, expectedChildrenCount)"
+  },
+  {
+    "start": 14429,
+    "delete": 0,
+    "insert": "int bucketCount = minBuckets.size();\n            List<Climate.RTree.Node<T>> builtChildren = new ArrayList<>(bucketCount);\n            for (int i = 0; i < bucketCount; i++) {\n               builtChildren.add(build(dimensions, Arrays.asList(minBuckets.get(i).children), childrenPerNode));\n            }\n            "
+  },
+  {
+    "start": 14464,
+    "delete": 149,
+    "insert": "builtChildren"
+  },
+  {
+    "start": 14642,
+    "delete": 0,
+    "insert": "@SuppressWarnings(\"unchecked\")\n      "
+  },
+  {
+    "start": 14833,
+    "delete": 1,
+    "insert": "?"
+  },
+  {
+    "start": 14847,
+    "delete": 0,
+    "insert": ";\n         if (dimensions"
+  },
+  {
+    "start": 14849,
+    "delete": 55,
+    "insert": ""
+  },
+  {
+    "start": 14906,
+    "delete": 22,
+    "insert": "7"
+  },
+  {
+    "start": 14957,
+    "delete": 0,
+    "insert": [
+      "(absolute ? COMPARATORS_ABS : COMPARATORS_SIGNED)[dimension]",
+      {
+        "copy": 3754,
+        "length": 32
+      }
+    ]
+  },
+  {
+    "start": 14967,
+    "delete": 14,
+    "insert": " = new DimensionComparator"
+  },
+  {
+    "start": 14982,
+    "delete": 12,
+    "insert": "dimensions, "
+  },
+  {
+    "start": 15003,
+    "delete": 18,
+    "insert": ""
+  },
+  {
+    "start": 15032,
+    "delete": 1,
+    "insert": ""
+  },
+  {
+    "start": 15045,
+    "delete": 11,
+    "insert": "\n         "
+  },
+  {
+    "start": 15070,
+    "delete": 0,
+    "insert": "(Comparator<? super Climate.RTree.Node<T>>)"
+  },
+  {
+    "start": 15117,
+    "delete": 10,
+    "insert": "long bucketizedCost(final List"
+  },
+  {
+    "start": 15128,
+    "delete": 0,
+    "insert": "? extends "
+  },
+  {
+    "start": 15151,
+    "delete": 11,
+    "insert": "nodes, "
+  },
+  {
+    "start": 15172,
+    "delete": 33,
+    "insert": "expectedChildrenCount"
+  },
+  {
+    "start": 15218,
+    "delete": 6,
+    "insert": "int"
+  },
+  {
+    "start": 15225,
+    "delete": 10,
+    "insert": "n = nodes"
+  },
+  {
+    "start": 15236,
+    "delete": 13,
+    "insert": "size"
+  },
+  {
+    "start": 15250,
+    "delete": 4,
+    "insert": ");\n         long"
+  },
+  {
+    "start": 15255,
+    "delete": 2,
+    "insert": "totalCost = 0L;\n         for (int start = 0; start < n; start += expectedChildrenCount)"
+  },
+  {
+    "start": 15259,
+    "delete": 0,
+    "insert": "\n            int end = Math.min(start + expectedChildrenCount, n);"
+  },
+  {
+    "start": 15289,
+    "delete": 0,
+    "insert": "[]"
+  },
+  {
+    "start": 15290,
+    "delete": 9,
+    "insert": "firstSpace"
+  },
+  {
+    "start": 15302,
+    "delete": 4,
+    "insert": "nodes.get(start)"
+  },
+  {
+    "start": 15321,
+    "delete": 11,
+    "insert": ""
+  },
+  {
+    "start": 15351,
+    "delete": 6,
+    "insert": "min0"
+  },
+  {
+    "start": 15360,
+    "delete": 0,
+    "insert": "firstSpace[0].min"
+  },
+  {
+    "start": 15361,
+    "delete": 9,
+    "insert": "), max0 = firstSpace[0].max();\n            long min1 = firstSpace[1].min(), max1 = firstSpace[1].max();\n            long min2 = firstSpace[2].min(), max2 = firstSpace[2].max();\n            long min3 = firstSpace[3].min(), max3 = firstSpace[3].max();\n            long min4 = firstSpace[4].min(), max4 = firstSpace[4].max();\n            long min5 = firstSpace[5].min(), max5 = firstSpace[5].max();\n            long min6 = firstSpace[6].min(), max6 = firstSpace[6].max();\n            for (int i = start + 1; i < end; i++) {\n               Climate.Parameter[] s = nodes.get(i).parameterSpace;\n               Climate.Parameter p;\n               p = s[0]; if (p"
+  },
+  {
+    "start": 15377,
+    "delete": 1,
+    "insert": "<"
+  },
+  {
+    "start": 15379,
+    "delete": 9,
+    "insert": "min0) min0 = p.min(); if (p"
+  },
+  {
+    "start": 15394,
+    "delete": 0,
+    "insert": " > max0"
+  },
+  {
+    "start": 15396,
+    "delete": 1,
+    "insert": "max0"
+  },
+  {
+    "start": 15398,
+    "delete": 2,
+    "insert": "= p.max();\n               p = s[1]; if (p.min() < min1) min1 = p.min(); if (p.max() > max1) max1 = p.max();\n               p = s[2]; if (p.min() < min2) min2 = p.min(); if (p.max() > max2) max2 = p.max();\n               p = s[3]; if (p.min() < min3) min3 = p.min(); if (p.max() > max3) max3 = p.max();\n               p = s[4]; if (p.min() < min4) min4 = p.min(); if (p.max() > max4) max4 = p.max();\n               p = s[5]; if (p.min() < min5) min5 = p.min(); if (p.max() > max5) max5 = p.max();\n               p = s[6]; if (p.min() < min6) min6 = p.min(); if (p.max() > max6) max6 = p.max()"
+  },
+  {
+    "start": 15414,
+    "delete": 6,
+    "insert": "}\n            totalCost"
+  },
+  {
+    "start": 15421,
+    "delete": 10,
+    "insert": "+="
+  },
+  {
+    "start": 15441,
+    "delete": 6,
+    "insert": "max0 - min0"
+  },
+  {
+    "start": 15448,
+    "delete": 0,
+    "insert": "\n               +"
+  },
+  {
+    "start": 15449,
+    "delete": 1,
+    "insert": "Math.abs(max1"
+  },
+  {
+    "start": 15451,
+    "delete": 6,
+    "insert": "- min1)\n               + Math.abs(max2 - min2)\n               + Math.abs(max3 - min3)\n               + Math.abs(max4 - min4)\n               + Math.abs(max5 - min5)\n               + Math.abs(max6 - min6)"
+  },
+  {
+    "start": 15469,
+    "delete": 1,
+    "insert": "\n         return totalCost"
+  },
+  {
+    "start": 15608,
+    "delete": 15,
+    "insert": "expectedChildrenCount"
+  },
+  {
+    "start": 15626,
+    "delete": 0,
+    "insert": "\n         int n = nodes.size();\n         int bucketCount = (n + expectedChildrenCount - 1) / expectedChildrenCount;"
+  },
+  {
+    "start": 15693,
+    "delete": 207,
+    "insert": "bucketCount"
+  },
+  {
+    "start": 15918,
+    "delete": 18,
+    "insert": "int start = 0; start "
+  },
+  {
+    "start": 15937,
+    "delete": 2,
+    "insert": ""
+  },
+  {
+    "start": 15940,
+    "delete": 5,
+    "insert": "n;"
+  },
+  {
+    "start": 15946,
+    "delete": 1,
+    "insert": "start"
+  },
+  {
+    "start": 15948,
+    "delete": 75,
+    "insert": "+"
+  },
+  {
+    "start": 16049,
+    "delete": 31,
+    "insert": "\n            int"
+  },
+  {
+    "start": 16081,
+    "delete": 59,
+    "insert": "end"
+  },
+  {
+    "start": 16143,
+    "delete": 3,
+    "insert": "Math.min(start"
+  },
+  {
+    "start": 16147,
+    "delete": 12,
+    "insert": "+ expectedChildrenCount, n"
+  },
+  {
+    "start": 16161,
+    "delete": 62,
+    "insert": ""
+  },
+  {
+    "start": 16276,
+    "delete": 8,
+    "insert": "nodes, start, end"
+  },
+  {
+    "start": 16340,
+    "delete": 277,
+    "insert": ""
+  },
+  {
+    "start": 16636,
+    "delete": 5,
+    "insert": ""
+  },
+  {
+    "start": 16658,
+    "delete": 1,
+    "insert": "[]"
+  },
+  {
+    "start": 16680,
+    "delete": 0,
+    "insert": "\n         "
+  },
+  {
+    "start": 16732,
+    "delete": 0,
+    "insert": ", final int from, final int to\n      "
+  },
+  {
+    "start": 16749,
+    "delete": 18,
+    "insert": "from >= to"
+  },
+  {
+    "start": 16885,
+    "delete": 3,
+    "insert": "Climate.Parameter[]"
+  },
+  {
+    "start": 16889,
+    "delete": 10,
+    "insert": "firstSpace"
+  },
+  {
+    "start": 16902,
+    "delete": 1,
+    "insert": "children.get(from).parameterSpace"
+  },
+  {
+    "start": 16917,
+    "delete": 23,
+    "insert": "long"
+  },
+  {
+    "start": 16941,
+    "delete": 6,
+    "insert": "min0"
+  },
+  {
+    "start": 16950,
+    "delete": 3,
+    "insert": "firstSpace[0].min(),"
+  },
+  {
+    "start": 16954,
+    "delete": 11,
+    "insert": "max0 = firstSpace[0].max();\n            long min1 = firstSpace[1].min(), max1 = firstSpace[1].max();\n            long min2 = firstSpace[2].min(), max2 = firstSpace[2].max();\n            long min3 = firstSpace[3].min(), max3 = firstSpace[3].max();\n            long min4 = firstSpace[4].min(), max4 = firstSpace[4].max();\n            long min5 = firstSpace[5].min(), max5 = firstSpace[5].max();\n            long min6 = firstSpace[6].min(), max6 = firstSpace[6].max"
+  },
+  {
+    "start": 16991,
+    "delete": 1,
+    "insert": "i"
+  },
+  {
+    "start": 16995,
+    "delete": 1,
+    "insert": "from + 1"
+  },
+  {
+    "start": 16998,
+    "delete": 1,
+    "insert": "i"
+  },
+  {
+    "start": 17002,
+    "delete": 1,
+    "insert": "to"
+  },
+  {
+    "start": 17005,
+    "delete": 1,
+    "insert": "i"
+  },
+  {
+    "start": 17027,
+    "delete": 6,
+    "insert": "Climate"
+  },
+  {
+    "start": 17034,
+    "delete": 3,
+    "insert": "Parameter[] s = children.get"
+  },
+  {
+    "start": 17038,
+    "delete": 4,
+    "insert": "i).parameterSpace;\n               Climate.Parameter p;\n               p = s[0]; if (p.min() < min0) min0 = p.min(); if (p.max() > max0) max0 = p.max();\n               p = s[1]; if (p.min() < min1) min1 = p.min(); if (p.max() > max1) max1 = p.max();\n               p = s[2]; if (p.min() < min2) min2 = p.min(); if (p.max() > max2) max2 = p.max();\n               p = s[3]; if (p.min() < min3) min3 = p.min(); if (p.max() > max3) max3 = p.max();\n               p = s[4]; if (p.min() < min4) min4 = p.min(); if (p.max() > max4) max4 = p.max();\n               p = s[5]; if (p.min() < min5) min5 = p.min(); if (p.max() > max5) max5 = p.max();\n               p = s[6]; if (p.min() < min6) min6 = p.min(); if (p.max() > max6) max6 = p.max("
+  },
+  {
+    "start": 17072,
+    "delete": 3,
+    "insert": "return"
+  },
+  {
+    "start": 17076,
+    "delete": 1,
+    "insert": "new "
+  },
+  {
+    "start": 17085,
+    "delete": 32,
+    "insert": "Parameter[]"
+  },
+  {
+    "start": 17134,
+    "delete": 3,
+    "insert": "new"
+  },
+  {
+    "start": 17138,
+    "delete": 0,
+    "insert": "Climate.Parameter"
+  },
+  {
+    "start": 17139,
+    "delete": 55,
+    "insert": "min0"
+  },
+  {
+    "start": 17196,
+    "delete": 5,
+    "insert": "max0),\n               new Climate"
+  },
+  {
+    "start": 17202,
+    "delete": 17,
+    "insert": "Parameter(min1, max1),\n               new Climate"
+  },
+  {
+    "start": 17220,
+    "delete": 4,
+    "insert": "Parameter"
+  },
+  {
+    "start": 17225,
+    "delete": 6,
+    "insert": "min2, max2),\n               new Climate"
+  },
+  {
+    "start": 17232,
+    "delete": 3,
+    "insert": "Parameter"
+  },
+  {
+    "start": 17236,
+    "delete": 1,
+    "insert": "min3, max3"
+  },
+  {
+    "start": 17238,
+    "delete": 0,
+    "insert": ",\n               new Climate.Parameter(min4, max4"
+  },
+  {
+    "start": 17239,
+    "delete": 0,
+    "insert": ",\n               new Climate.Parameter(min5, max5"
+  },
+  {
+    "start": 17240,
+    "delete": 1,
+    "insert": ","
+  },
+  {
+    "start": 17257,
+    "delete": 1,
+    "insert": "new Climate.Parameter(min6, max6)"
+  },
+  {
+    "start": 17272,
+    "delete": 27,
+    "insert": ""
+  },
+  {
+    "start": 17436,
+    "delete": 0,
+    "insert": "if (distanceMetric == DEFAULT_DISTANCE_METRIC) {\n            return this.searchDirect(\n               target.temperature, target.humidity, target.continentalness, target.erosion, target.depth, target.weirdness\n            );\n         }\n         "
+  },
+  {
+    "start": 17567,
+    "delete": 6,
+    "insert": ""
+  },
+  {
+    "start": 17616,
+    "delete": 0,
+    "insert": " = leaf;\n         return leaf"
+  },
+  {
+    "start": 17617,
+    "delete": 3,
+    "insert": "value;\n      }\n\n      public T searchDirect"
+  },
+  {
+    "start": 17621,
+    "delete": 4,
+    "insert": [
+      "final long t0, final long t1, final long t2, final long t3, final long t4, final long t5) {",
+      {
+        "copy": 17483,
+        "length": 32
+      },
+      "candidate = this.lastResult;\n         long minDistance;\n         if (candidate != null) {\n            minDistance = candidate.distanceDirect(t0, t1, t2, t3, t4, t5"
+    ]
+  },
+  {
+    "start": 17627,
+    "delete": 0,
+    "insert": [
+      "\n            if (minDistance == 0L) {\n               return candidate.value;\n            }\n            long rootDist = this.root.distanceDirect(t0, t1, t2, t3, t4, t5);\n            if (minDistance <= rootDist) {\n               return candidate.value;\n            }\n            Climate.RTree.Leaf<T> leaf = this.root.searchDirect(t0, t1, t2, t3, t4, t5, candidate, minDistance, rootDist);\n            this.lastResult = leaf;\n            return leaf.value;\n         }\n         long rootDist = this.root.distanceDirect(t0, t1, t2, t3, t4, t5",
+      {
+        "copy": 17481,
+        "length": 51
+      },
+      "searchDirect(t0, t1, t2, t3, t4, t5, null, Long.MAX_VALUE, rootDist);\n         this.lastResult = leaf;"
+    ]
+  },
+  {
+    "start": 17888,
+    "delete": 14,
+    "insert": "parameterSpaceArray"
+  },
+  {
+    "start": 18197,
+    "delete": 0,
+    "insert": [
+      "\n         ",
+      {
+        "copy": 17960,
+        "length": 51
+      },
+      "searchDirect(\n            final long t0,\n            final long t1,\n            final long t2,\n            final long t3,\n            final long t4,\n            final long t5,\n            ",
+      {
+        "copy": 18052,
+        "length": 48
+      },
+      "\n            final long minDistance,\n            final long nodeDist",
+      {
+        "copy": 18147,
+        "length": 49
+      },
+      "\n"
+    ]
+  },
+  {
+    "start": 18330,
+    "delete": 0,
+    "insert": "         protected final long min0;\n         protected final long max0;\n         protected final long min1;\n         protected final long max1;\n         protected final long min2;\n         protected final long max2;\n         protected final long min3;\n         protected final long max3;\n         protected final long min4;\n         protected final long max4;\n         protected final long min5;\n         protected final long max5;\n         protected final long offsetDistSq;\n"
+  },
+  {
+    "start": 18419,
+    "delete": 18,
+    "insert": "("
+  },
+  {
+    "start": 18485,
+    "delete": 0,
+    "insert": [
+      ");\n         }\n\n         protected Node",
+      {
+        "copy": 16364,
+        "length": 44
+      },
+      {
+        "copy": 18402,
+        "length": 49
+      },
+      ";\n            this.min0 = parameterSpace[0].min();\n            this.max0 = parameterSpace[0].max();\n            this.min1 = parameterSpace[1].min();\n            this.max1 = parameterSpace[1].max();\n            this.min2 = parameterSpace[2].min();\n            this.max2 = parameterSpace[2].max();\n            this.min3 = parameterSpace[3].min();\n            this.max3 = parameterSpace[3].max();\n            this.min4 = parameterSpace[4].min();\n            this.max4 = parameterSpace[4].max();\n            this.min5 = parameterSpace[5].min();\n            this.max5 = parameterSpace[5].max();\n            long d6 = parameterSpace[6].distance(0L);\n            this.offsetDistSq = d6 * d6"
+    ]
+  },
+  {
+    "start": 18708,
+    "delete": 0,
+    "insert": [
+      "protected abstract Climate.RTree.Leaf<T> searchDirect(\n            final long t0,\n            final long t1,\n            final long t2,\n            final long t3,\n            final long t4,\n            final long t5,\n            ",
+      {
+        "copy": 18052,
+        "length": 48
+      },
+      "\n            final long minDistance,\n            final long nodeDist\n         );\n\n         "
+    ]
+  },
+  {
+    "start": 18772,
+    "delete": 8,
+    "insert": "t0"
+  },
+  {
+    "start": 18783,
+    "delete": 2,
+    "insert": "target[0]"
+  },
+  {
+    "start": 18786,
+    "delete": 17,
+    "insert": "\n            long"
+  },
+  {
+    "start": 18804,
+    "delete": 6,
+    "insert": "t1"
+  },
+  {
+    "start": 18813,
+    "delete": 1,
+    "insert": "target[1]"
+  },
+  {
+    "start": 18815,
+    "delete": 0,
+    "insert": "\n            long"
+  },
+  {
+    "start": 18816,
+    "delete": 1,
+    "insert": "t2 = target[2];\n            long t3 = target[3];\n            long t4 = target[4];\n            long t5 = target[5];\n            long d0 = t0 > this.max0 ? t0 - this.max0 : (t0"
+  },
+  {
+    "start": 18820,
+    "delete": 1,
+    "insert": "this.min0 ? this.min0 - t0 : 0L)"
+  },
+  {
+    "start": 18822,
+    "delete": 0,
+    "insert": "\n            long"
+  },
+  {
+    "start": 18823,
+    "delete": 4,
+    "insert": "d1"
+  },
+  {
+    "start": 18828,
+    "delete": 27,
+    "insert": ""
+  },
+  {
+    "start": 18857,
+    "delete": 3,
+    "insert": "t1 > this"
+  },
+  {
+    "start": 18861,
+    "delete": 6,
+    "insert": "max1 ? t1 - this.max1 : "
+  },
+  {
+    "start": 18868,
+    "delete": 0,
+    "insert": "t1 < this.min1 ? this.min1 - t1 : 0L);\n            long d2 = t2 > this.max2 ? t2 - this.max2 : (t2 < this.min2 ? this.min2 - t2 : 0L);\n            long d3 = t3 > this.max3 ? t3 - this.max3 : (t3 < this.min3 ? this.min3 - t3 : 0L);\n            long d4 = t4 > this.max4 ? t4 - this.max4 : (t4 < this.min4 ? this.min4 - t4 : 0L);\n            long d5 = t5 > this.max5 ? t5 - this.max5 : (t5 < this.min5 ? this.min5 - t5 : 0L);\n            long d6 = "
+  },
+  {
+    "start": 18888,
+    "delete": 1,
+    "insert": "6"
+  },
+  {
+    "start": 18907,
+    "delete": 1,
+    "insert": "6"
+  },
+  {
+    "start": 18909,
+    "delete": 1,
+    "insert": ""
+  },
+  {
+    "start": 18925,
+    "delete": 15,
+    "insert": ""
+  },
+  {
+    "start": 18947,
+    "delete": 8,
+    "insert": [
+      "d0 * d0 + d1 * d1 + d2 * d2 + d3 * d3 + d4 * d4 + d5 * d5 + d6 * d6",
+      {
+        "copy": 18485,
+        "length": 33
+      },
+      "final long distanceDirect(final long t0, final long t1, final long t2, final long t3, final long t4, final long t5) {\n            long d0 = t0 > this.max0 ? t0 - this.max0 : (t0 < this.min0 ? this.min0 - t0 : 0L);\n            long d1 = t1 > this.max1 ? t1 - this.max1 : (t1 < this.min1 ? this.min1 - t1 : 0L);\n            long d2 = t2 > this.max2 ? t2 - this.max2 : (t2 < this.min2 ? this.min2 - t2 : 0L);\n            long d3 = t3 > this.max3 ? t3 - this.max3 : (t3 < this.min3 ? this.min3 - t3 : 0L);\n            long d4 = t4 > this.max4 ? t4 - this.max4 : (t4 < this.min4 ? this.min4 - t4 : 0L);\n            long d5 = t5 > this.max5 ? t5 - this.max5 : (t5 < this.min5 ? this.min5 - t5 : 0L);\n            return d0 * d0 + d1 * d1 + d2 * d2 + d3 * d3 + d4 * d4 + d5 * d5 + this.offsetDistSq"
+    ]
+  },
+  {
+    "start": 19341,
+    "delete": 0,
+    "insert": [
+      "(children, 0, children.size());\n         }\n\n         @SuppressWarnings(\"unchecked\")\n         public SubTree",
+      {
+        "copy": 14670,
+        "length": 65
+      },
+      "from, final int to) {\n            super"
+    ]
+  },
+  {
+    "start": 19384,
+    "delete": 1,
+    "insert": ""
+  },
+  {
+    "start": 19387,
+    "delete": 8,
+    "insert": "from, to)"
+  },
+  {
+    "start": 19397,
+    "delete": 0,
+    "insert": "\n            int count = to - from;\n            Climate.RTree.Node<T>[] array = new Climate.RTree.Node[count];\n            for (int i = 0; i < count; i++) {\n               array[i] = children.get(from + i);\n            }\n            this.children = array;"
+  },
+  {
+    "start": 20037,
+    "delete": 13,
+    "insert": "            Climate.RTree.Node<T>[] kids = this.children;\n\n            "
+  },
+  {
+    "start": 20055,
+    "delete": 0,
+    "insert": "int i = 0, n = kids.length; i < n; i++) {\n               "
+  },
+  {
+    "start": 20083,
+    "delete": 1,
+    "insert": "="
+  },
+  {
+    "start": 20085,
+    "delete": 16,
+    "insert": "kids[i];"
+  },
+  {
+    "start": 20577,
+    "delete": 0,
+    "insert": [
+      "                  }",
+      {
+        "copy": 17241,
+        "length": 52
+      },
+      "closestLeaf",
+      {
+        "copy": 17937,
+        "length": 74
+      },
+      "searchDirect(\n            final long t0,\n            final long t1,\n            final long t2,\n            final long t3,\n            final long t4,\n            final long t5,\n            ",
+      {
+        "copy": 18052,
+        "length": 48
+      },
+      "\n            long minDistance,\n            final long nodeDist\n         ) {",
+      {
+        "copy": 19977,
+        "length": 59
+      },
+      "\n            Climate.RTree.Node<T>[] kids = this.children;\n\n            for (int i = 0, n = kids.length; i < n; i++) {\n               Climate.RTree.Node<T> child = kids[i];",
+      {
+        "copy": 20101,
+        "length": 37
+      },
+      "child.distanceDirect(t0, t1, t2, t3, t4, t5",
+      {
+        "copy": 20175,
+        "length": 71
+      },
+      "if (child instanceof Climate.RTree.Leaf<T> leaf) {\n                     minDistance = childDistance;\n                     closestLeaf = leaf;\n                     if (minDistance <= nodeDist) {\n                        return closestLeaf;\n                     }\n                  } else {\n                     ",
+      {
+        "copy": 20246,
+        "length": 35
+      },
+      "searchDirect(t0, t1, t2, t3, t4, t5, closestLeaf, minDistance, childDistance);\n                     if (leaf != closestLeaf) {\n                        long leafDistance = leaf.distanceDirect(t0, t1, t2, t3, t4, t5);\n                        ",
+      {
+        "copy": 20453,
+        "length": 33
+      },
+      "\n                           minDistance = leafDistance;\n                           closestLeaf = leaf;\n                           if (minDistance <= nodeDist) {\n                              return closestLeaf;\n                           }\n                        }\n                     }\n"
+    ]
+  }
+]

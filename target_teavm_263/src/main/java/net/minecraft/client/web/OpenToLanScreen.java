@@ -198,7 +198,7 @@ public class OpenToLanScreen extends Screen {
 		} else {
 			this.startButton = this.addRenderableWidget(Button.builder(Component.translatable("lanServer.start"), button -> this.toggleRelayLan())
 				.bounds(left, footerY, 114, 20).build());
-			this.startButton.visible = false;
+			this.startButton.setVisible(false);
 			this.p2pButton = this.addRenderableWidget(Button.builder(Component.literal("Host World"), button -> this.toggleP2pLan())
 				.bounds(left, footerY, 222, 20).build());
 		}
@@ -411,7 +411,7 @@ public class OpenToLanScreen extends Screen {
 
 	@Override
 	public boolean keyPressed(final net.minecraft.client.input.KeyEvent event) {
-		if (event.isConfirmation() && this.p2pReplyEdit != null && this.p2pReplyEdit.visible
+		if (event.isConfirmation() && this.p2pReplyEdit != null && this.p2pReplyEdit.isVisible()
 				&& this.p2pReplyEdit.isFocused() && !this.p2pBusy) {
 			String val = this.p2pReplyEdit.getValue();
 			if (val != null && !val.trim().isEmpty()) {
@@ -428,7 +428,7 @@ public class OpenToLanScreen extends Screen {
 	}
 
 	@Override
-	public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
+	public void extractRenderState(final GuiGraphicsExtractor graphics) {
 		byte state = WebWorkerLifecycle.lanStatus();
 		boolean open = state == WebLifecycleMsg.HOST_BOUND;
 		boolean opening = state == WebLifecycleMsg.HOST_OPENING;
@@ -459,7 +459,7 @@ public class OpenToLanScreen extends Screen {
 			}
 		}
 
-		this.startButton.visible = hasRelay;
+		this.startButton.setVisible(hasRelay);
 		this.startButton.setMessage(relayOpen ? Component.literal("Stop LAN")
 			: opening && !WebWorkerLifecycle.lanP2pActive ? Component.literal("Opening...")
 			: Component.literal("Start LAN"));
@@ -476,30 +476,30 @@ public class OpenToLanScreen extends Screen {
 		}
 
 		String code = relayOpen ? worldCode() : "";
-		this.copyButton.visible = !code.isEmpty();
+		this.copyButton.setVisible(!code.isEmpty());
 		this.copyButton.setMessage(Component.literal(System.currentTimeMillis() - this.copiedAt < 1500 ? "Copied!" : "Copy"));
 
 		boolean hasPendingInvite = p2pOpen && !this.p2pOfferCode.isEmpty();
 		boolean showStep1 = p2pOpen && !hasPendingInvite;
 		int peersNow = p2pOpen ? this.lastObservedPeers : 0;
 
-		this.p2pStep1CopyButton.visible = showStep1;
+		this.p2pStep1CopyButton.setVisible(showStep1);
 		this.p2pStep1CopyButton.active = showStep1 && !this.p2pBusy;
 		this.p2pStep1CopyButton.setMessage(Component.literal(
 			this.p2pBusy ? "Creating Invite..."
 			: peersNow > 0 ? "Invite Another Friend" : "Copy Invite"));
 
-		this.p2pPasteReplyButton.visible = hasPendingInvite;
+		this.p2pPasteReplyButton.setVisible(hasPendingInvite);
 		this.p2pPasteReplyButton.active = hasPendingInvite && !this.p2pBusy;
-		this.p2pCopyAgainButton.visible = hasPendingInvite;
+		this.p2pCopyAgainButton.setVisible(hasPendingInvite);
 		this.p2pCopyAgainButton.active = hasPendingInvite && !this.p2pBusy;
 		this.p2pCopyAgainButton.setMessage(Component.literal(
 			System.currentTimeMillis() - this.p2pOfferCopiedAt < 1500 ? "Copied!" : "Copy Invite"));
-		this.p2pNewInviteButton.visible = hasPendingInvite;
+		this.p2pNewInviteButton.setVisible(hasPendingInvite);
 		this.p2pNewInviteButton.active = hasPendingInvite && !this.p2pBusy;
-		this.p2pReplyEdit.visible = hasPendingInvite;
+		this.p2pReplyEdit.setVisible(hasPendingInvite);
 
-		super.extractRenderState(graphics, mouseX, mouseY, a);
+		super.extractRenderState(graphics);
 		int center = this.width / 2;
 		graphics.centeredText(this.font, this.title, center, Math.max(8, this.passwordEdit.getY() - 84), -1);
 

@@ -1,0 +1,84 @@
+[
+  {
+    "start": 62,
+    "delete": 0,
+    "insert": "import java.util.ArrayDeque;\n"
+  },
+  {
+    "start": 140,
+    "delete": 0,
+    "insert": "import javax.crypto.SecretKey;\n"
+  },
+  {
+    "start": 182,
+    "delete": 0,
+    "insert": "import net.minecraft.client.web.WebAesCfb8;\n"
+  },
+  {
+    "start": 412,
+    "delete": 0,
+    "insert": "   private static final ArrayDeque<WebAesCfb8> PENDING_AES = new ArrayDeque<>();\n"
+  },
+  {
+    "start": 536,
+    "delete": 3,
+    "insert": "byte[]"
+  },
+  {
+    "start": 540,
+    "delete": 21,
+    "insert": "encoded"
+  },
+  {
+    "start": 564,
+    "delete": 6,
+    "insert": "key == null ? null : key"
+  },
+  {
+    "start": 571,
+    "delete": 11,
+    "insert": "getEncoded"
+  },
+  {
+    "start": 583,
+    "delete": 20,
+    "insert": ""
+  },
+  {
+    "start": 605,
+    "delete": 57,
+    "insert": ""
+  },
+  {
+    "start": 669,
+    "delete": 7,
+    "insert": "if"
+  },
+  {
+    "start": 678,
+    "delete": 9,
+    "insert": "encoded"
+  },
+  {
+    "start": 688,
+    "delete": 4,
+    "insert": "== null || encoded.length != 16"
+  },
+  {
+    "start": 730,
+    "delete": 4,
+    "insert": "new IllegalArgumentException(\"AES-128 shared secret must be 16 bytes\")"
+  },
+  {
+    "start": 736,
+    "delete": 0,
+    "insert": [
+      "\n      }\n      byte[] ivBytes = iv == null ? encoded : iv.getIV();\n      if (ivBytes == null || ivBytes.length != 16",
+      {
+        "copy": 692,
+        "length": 38
+      },
+      "new IllegalArgumentException(\"AES-128 CFB8 IV must be 16 bytes\"));\n      }\n      PENDING_AES.addLast(new WebAesCfb8(encoded, ivBytes));\n      return null;\n   }\n\n   public static WebAesCfb8 takePendingAes() {\n      WebAesCfb8 aes = PENDING_AES.pollFirst();\n      if (aes == null) {\n         throw new IllegalStateException(\"CipherBase constructed with no queued AES (StreamCryptoUtils.getCipher was not called)\");\n      }\n      return aes;\n   }\n\n   public static SecretKey secretKeyFrom(final byte[] encoded) throws CryptException {\n      if (encoded == null || encoded.length != 16) {\n         throw new CryptException(new IllegalArgumentException(\"AES-128 shared secret must be 16 bytes\"));\n      }\n      return new RawSecretKey(\"AES\", encoded.clone());\n   }\n\n   public static SecretKey rawSecretKey(final String algorithm, final byte[] encoded) {\n      return new RawSecretKey(algorithm, encoded.clone());\n   }\n\n   private static final class RawSecretKey implements SecretKey {\n      private final String algorithm;\n      private final byte[] encoded;\n\n      RawSecretKey(final String algorithm, final byte[] encoded) {\n         this.algorithm = algorithm;\n         this.encoded = encoded;\n      }\n\n      @Override\n      public String getAlgorithm() {\n         return this.algorithm;\n      }\n\n      @Override\n      public String getFormat() {\n         return \"RAW\";\n      }\n\n      @Override\n      public byte[] getEncoded() {\n         return this.encoded;"
+    ]
+  }
+]

@@ -46,11 +46,12 @@ import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
 import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.client.resources.metadata.gui.GuiMetadataSection;
 import net.minecraft.client.resources.metadata.gui.GuiSpriteScaling;
 import net.minecraft.client.resources.model.sprite.AtlasManager;
@@ -120,6 +121,7 @@ public class ModsScreen extends Screen {
 	// Lazy bounded LRU cache for 32x32 mod icons extracted from installed JARs
 	private static final int MAX_MOD_ICONS = 64;
 	private static final int MAX_ICON_BYTES = 2 * 1024 * 1024;
+	private static final Map<Identifier, TextureResources> MOD_ICON_RESOURCES = new HashMap<>();
 	private static final Map<String, Identifier> MOD_ICON_CACHE = new LinkedHashMap<>(32, 0.75F, true) {
 		@Override
 		protected boolean removeEldestEntry(final Map.Entry<String, Identifier> eldest) {
@@ -130,6 +132,13 @@ public class ModsScreen extends Screen {
 					if (mc != null && mc.getTextureManager() != null) {
 						try {
 							mc.getTextureManager().release(evicted);
+						} catch (Throwable ignored) {
+						}
+					}
+					TextureResources res = MOD_ICON_RESOURCES.remove(evicted);
+					if (res != null) {
+						try {
+							res.close();
 						} catch (Throwable ignored) {
 						}
 					}
@@ -354,16 +363,18 @@ public class ModsScreen extends Screen {
 		this.mrDoneButton = null;
 
 		int installedCount = WebMods.listMods().size();
-		this.installedTabDef = new StubTab(Component.literal("Installed (" + installedCount + ")"));
-		this.modrinthTabDef = new StubTab(Component.literal("Browse Mods"));
-		this.modpacksTabDef = new StubTab(Component.literal("Modpacks"));
+		this.installedTabDef = new StubTab();
+		this.modrinthTabDef = new StubTab();
+		this.modpacksTabDef = new StubTab();
 		TabManager tabManager = new TabManager(
 			w -> {},
 			w -> {},
 			tab -> this.onTabSelected(tab),
 			tab -> {});
 		this.tabNavigationBar = MenuTabBar.builder(tabManager, this.width)
-			.addTabs(this.installedTabDef, this.modrinthTabDef, this.modpacksTabDef)
+			.addTab(Component.literal("Installed (" + installedCount + ")"), this.installedTabDef)
+			.addTab(Component.literal("Browse Mods"), this.modrinthTabDef)
+			.addTab(Component.literal("Modpacks"), this.modpacksTabDef)
 			.build();
 		this.addRenderableWidget(this.tabNavigationBar);
 
@@ -608,7 +619,7 @@ public class ModsScreen extends Screen {
 	public boolean mouseClicked(final MouseButtonEvent event, final boolean doubleClick) {
 		if (event.button() == 1) {
 			for (GuiEventListener child : this.children()) {
-				if (child instanceof CycleButton<?> cb && cb.visible && cb.active && cb.isMouseOver(event.x(), event.y())) {
+				if (child instanceof CycleButton<?> cb && cb.isVisible() && cb.active && cb.isMouseOver(event.x(), event.y())) {
 					if (this.minecraft != null) {
 						cb.playDownSound(this.minecraft.getSoundManager());
 					}
@@ -790,10 +801,19 @@ public class ModsScreen extends Screen {
 		for (String removedFile : remBatch) {
 			MOD_ICON_TRIED.remove(removedFile);
 			Identifier evicted = MOD_ICON_CACHE.remove(removedFile);
-			if (evicted != null && !DEFAULT_MOD_ICON.equals(evicted) && mc != null && mc.getTextureManager() != null) {
-				try {
-					mc.getTextureManager().release(evicted);
-				} catch (Throwable ignored) {
+			if (evicted != null && !DEFAULT_MOD_ICON.equals(evicted)) {
+				if (mc != null && mc.getTextureManager() != null) {
+					try {
+						mc.getTextureManager().release(evicted);
+					} catch (Throwable ignored) {
+					}
+				}
+				TextureResources res = MOD_ICON_RESOURCES.remove(evicted);
+				if (res != null) {
+					try {
+						res.close();
+					} catch (Throwable ignored) {
+					}
 				}
 			}
 		}
@@ -988,14 +1008,16 @@ public class ModsScreen extends Screen {
 	@Override
 	protected void extractMenuBackground(final GuiGraphicsExtractor graphics) {
 		int tabBottom = this.tabNavigationBar != null ? this.tabNavigationBar.getRectangle().bottom() : 24;
-		graphics.blit(RenderPipelines.GUI_TEXTURED, CreateWorldScreen.TAB_HEADER_BACKGROUND, 0, 0, 0.0F, 0.0F, this.width, tabBottom, 16, 16);
+		graphics.blit(GuiPipeline.TEXTURED, CreateWorldScreen.TAB_HEADER_BACKGROUND, 0, 0, 0.0F, 0.0F, this.width, tabBottom, 16, 16);
 		this.extractMenuBackground(graphics, 0, tabBottom, this.width, this.height);
 	}
 
 	@Override
-	public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
+	public void extractRenderState(final GuiGraphicsExtractor graphics) {
+		int mouseX = graphics.mouseX();
+		int mouseY = graphics.mouseY();
 		this.hoveredErrorTooltip = null;
-		super.extractRenderState(graphics, mouseX, mouseY, a);
+		super.extractRenderState(graphics);
 
 		int maxStatusW = Math.max(80, Math.min(this.width - 20, 420));
 		if (this.activeTab == TAB_INSTALLED) {
@@ -1052,7 +1074,7 @@ public class ModsScreen extends Screen {
 
 	private void playClickSound() {
 		if (this.minecraft != null) {
-			this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+			this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK));
 		}
 	}
 
@@ -1760,15 +1782,21 @@ public class ModsScreen extends Screen {
 		if (png == null || png.length < 16 || !isPngMagic(png)) {
 			return null;
 		}
-		try {
-			NativeImage image = NativeImage.read(new ByteArrayInputStream(png));
+		try (NativeImage image = NativeImage.read(new ByteArrayInputStream(png))) {
 			if (image.getWidth() <= 0 || image.getHeight() <= 0) {
-				image.close();
 				return null;
 			}
 			String key = Integer.toHexString(mod.file.hashCode()) + "_" + Integer.toHexString(png.length);
 			Identifier loc = Identifier.fromNamespaceAndPath("minecraft_web", "mod/icon/" + key);
-			this.minecraft.getTextureManager().register(loc, new DynamicTexture(() -> "mod_icon_" + key, image));
+			TextureResources resources = TextureResources.from2dImage(() -> "mod_icon_" + key, image);
+			TextureResources prev = MOD_ICON_RESOURCES.put(loc, resources);
+			this.minecraft.getTextureManager().registerProvider(loc, new ExternalTextureProvider(resources));
+			if (prev != null && prev != resources) {
+				try {
+					prev.close();
+				} catch (Throwable ignored) {
+				}
+			}
 			return loc;
 		} catch (Throwable ignored) {
 			return null;
@@ -1831,16 +1859,9 @@ public class ModsScreen extends Screen {
 	}
 
 	private static final class StubTab implements Tab {
-		private final Component title;
 		private final FrameLayout emptyLayout = new FrameLayout();
 
-		StubTab(final Component title) {
-			this.title = title;
-		}
-
-		@Override
-		public Component getTabTitle() {
-			return this.title;
+		StubTab() {
 		}
 
 		@Override
@@ -1994,7 +2015,9 @@ public class ModsScreen extends Screen {
 			}
 
 			@Override
-			public void extractContent(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final boolean hovered, final float a) {
+			public void extractContent(final GuiGraphicsExtractor graphics, final boolean hovered) {
+				int mouseX = graphics.mouseX();
+				int mouseY = graphics.mouseY();
 				int x = this.getContentX();
 				int y = this.getContentY();
 				int w = this.getContentWidth();
@@ -2022,7 +2045,7 @@ public class ModsScreen extends Screen {
 				Identifier tex = ModrinthClient.getOrRequestThumbnail(this.hit.iconUrl, null);
 				if (tex != null) {
 					graphics.blit(
-						RenderPipelines.GUI_TEXTURED, tex,
+						GuiPipeline.TEXTURED, tex,
 						thumbX, thumbY,
 						0.0F, 0.0F,
 						32, 32,
@@ -2300,7 +2323,9 @@ public class ModsScreen extends Screen {
 			}
 
 			@Override
-			public void extractContent(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final boolean hovered, final float a) {
+			public void extractContent(final GuiGraphicsExtractor graphics, final boolean hovered) {
+				int mouseX = graphics.mouseX();
+				int mouseY = graphics.mouseY();
 				int x = this.getContentX();
 				int y = this.getContentY();
 				int w = this.getContentWidth();
@@ -2350,7 +2375,7 @@ public class ModsScreen extends Screen {
 				int iconX = x + 2;
 				int iconY = y + Math.max(0, (h - 32) / 2);
 				Identifier iconTex = getModIcon(this.mod);
-				graphics.blit(RenderPipelines.GUI_TEXTURED, iconTex, iconX, iconY, 0.0F, 0.0F, 32, 32, 32, 32);
+				graphics.blit(GuiPipeline.TEXTURED, iconTex, iconX, iconY, 0.0F, 0.0F, 32, 32, 32, 32);
 				if (pendingDel) {
 					graphics.fill(iconX, iconY, iconX + 32, iconY + 32, 0x88300808);
 				} else if (!effEnabled) {
@@ -2650,17 +2675,17 @@ public class ModsScreen extends Screen {
 	private static final int NATIVE_OP_LINE = 19;
 	private static final int NATIVE_OP_BLEND_MODE = 20;
 
-	private static com.mojang.renderpearl.api.pipeline.RenderPipeline guiFillAddPipeline;
-	private static com.mojang.renderpearl.api.pipeline.RenderPipeline guiFillMulPipeline;
-	private static com.mojang.renderpearl.api.pipeline.RenderPipeline guiFillOpaquePipeline;
-	private static com.mojang.renderpearl.api.pipeline.RenderPipeline guiTexAddPipeline;
-	private static com.mojang.renderpearl.api.pipeline.RenderPipeline guiTexMulPipeline;
+	private static GuiPipeline guiFillAddPipeline;
+	private static GuiPipeline guiFillMulPipeline;
+	private static GuiPipeline guiFillOpaquePipeline;
+	private static GuiPipeline guiTexAddPipeline;
+	private static GuiPipeline guiTexMulPipeline;
 
-	private static com.mojang.renderpearl.api.pipeline.RenderPipeline resolveNativeFillPipeline(final int mode) {
+	private static GuiPipeline resolveNativeFillPipeline(final int mode) {
 		return switch (mode) {
 			case 1 -> {
 				if (guiFillAddPipeline == null) {
-					guiFillAddPipeline = com.mojang.renderpearl.api.pipeline.RenderPipeline.builder()
+					guiFillAddPipeline = GuiPipeline.of(() -> com.mojang.blaze3d.pipeline.RenderPipeline.builder()
 						.withLocation("pipeline/webmods_gui_fill_add")
 						.withBindGroupLayout(net.minecraft.client.renderer.BindGroupLayouts.GLOBALS)
 						.withBindGroupLayout(net.minecraft.client.renderer.BindGroupLayouts.PROJECTION)
@@ -2671,13 +2696,13 @@ public class ModsScreen extends Screen {
 							com.mojang.renderpearl.api.pipeline.BlendFunction.ADDITIVE))
 						.withVertexBinding(0, com.mojang.blaze3d.vertex.DefaultVertexFormat.POSITION_COLOR)
 						.withPrimitiveTopology(com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS)
-						.build();
+						.build());
 				}
 				yield guiFillAddPipeline;
 			}
 			case 2 -> {
 				if (guiFillMulPipeline == null) {
-					guiFillMulPipeline = com.mojang.renderpearl.api.pipeline.RenderPipeline.builder()
+					guiFillMulPipeline = GuiPipeline.of(() -> com.mojang.blaze3d.pipeline.RenderPipeline.builder()
 						.withLocation("pipeline/webmods_gui_fill_mul")
 						.withBindGroupLayout(net.minecraft.client.renderer.BindGroupLayouts.GLOBALS)
 						.withBindGroupLayout(net.minecraft.client.renderer.BindGroupLayouts.PROJECTION)
@@ -2692,13 +2717,13 @@ public class ModsScreen extends Screen {
 								com.mojang.renderpearl.api.pipeline.BlendFactor.ONE)))
 						.withVertexBinding(0, com.mojang.blaze3d.vertex.DefaultVertexFormat.POSITION_COLOR)
 						.withPrimitiveTopology(com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS)
-						.build();
+						.build());
 				}
 				yield guiFillMulPipeline;
 			}
 			case 3 -> {
 				if (guiFillOpaquePipeline == null) {
-					guiFillOpaquePipeline = com.mojang.renderpearl.api.pipeline.RenderPipeline.builder()
+					guiFillOpaquePipeline = GuiPipeline.of(() -> com.mojang.blaze3d.pipeline.RenderPipeline.builder()
 						.withLocation("pipeline/webmods_gui_fill_opaque")
 						.withBindGroupLayout(net.minecraft.client.renderer.BindGroupLayouts.GLOBALS)
 						.withBindGroupLayout(net.minecraft.client.renderer.BindGroupLayouts.PROJECTION)
@@ -2708,20 +2733,20 @@ public class ModsScreen extends Screen {
 						.withColorTargetState(com.mojang.renderpearl.api.pipeline.ColorTargetState.DEFAULT)
 						.withVertexBinding(0, com.mojang.blaze3d.vertex.DefaultVertexFormat.POSITION_COLOR)
 						.withPrimitiveTopology(com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS)
-						.build();
+						.build());
 				}
 				yield guiFillOpaquePipeline;
 			}
-			case 4 -> RenderPipelines.GUI_INVERT;
-			default -> RenderPipelines.GUI;
+			case 4 -> GuiPipeline.INVERT;
+			default -> GuiPipeline.DEFAULT;
 		};
 	}
 
-	private static com.mojang.renderpearl.api.pipeline.RenderPipeline resolveNativeTexPipeline(final int mode) {
+	private static GuiPipeline resolveNativeTexPipeline(final int mode) {
 		return switch (mode) {
 			case 1 -> {
 				if (guiTexAddPipeline == null) {
-					guiTexAddPipeline = com.mojang.renderpearl.api.pipeline.RenderPipeline.builder()
+					guiTexAddPipeline = GuiPipeline.of(() -> com.mojang.blaze3d.pipeline.RenderPipeline.builder()
 						.withLocation("pipeline/webmods_gui_tex_add")
 						.withBindGroupLayout(net.minecraft.client.renderer.BindGroupLayouts.GLOBALS)
 						.withBindGroupLayout(net.minecraft.client.renderer.BindGroupLayouts.PROJECTION)
@@ -2733,13 +2758,13 @@ public class ModsScreen extends Screen {
 							com.mojang.renderpearl.api.pipeline.BlendFunction.ADDITIVE))
 						.withVertexBinding(0, com.mojang.blaze3d.vertex.DefaultVertexFormat.POSITION_TEX_COLOR)
 						.withPrimitiveTopology(com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS)
-						.build();
+						.build());
 				}
 				yield guiTexAddPipeline;
 			}
 			case 2 -> {
 				if (guiTexMulPipeline == null) {
-					guiTexMulPipeline = com.mojang.renderpearl.api.pipeline.RenderPipeline.builder()
+					guiTexMulPipeline = GuiPipeline.of(() -> com.mojang.blaze3d.pipeline.RenderPipeline.builder()
 						.withLocation("pipeline/webmods_gui_tex_mul")
 						.withBindGroupLayout(net.minecraft.client.renderer.BindGroupLayouts.GLOBALS)
 						.withBindGroupLayout(net.minecraft.client.renderer.BindGroupLayouts.PROJECTION)
@@ -2755,13 +2780,13 @@ public class ModsScreen extends Screen {
 								com.mojang.renderpearl.api.pipeline.BlendFactor.ONE)))
 						.withVertexBinding(0, com.mojang.blaze3d.vertex.DefaultVertexFormat.POSITION_TEX_COLOR)
 						.withPrimitiveTopology(com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS)
-						.build();
+						.build());
 				}
 				yield guiTexMulPipeline;
 			}
-			case 3 -> RenderPipelines.GUI_OPAQUE_TEXTURED_BACKGROUND;
-			case 4 -> RenderPipelines.CROSSHAIR;
-			default -> RenderPipelines.GUI_TEXTURED;
+			case 3 -> GuiPipeline.OPAQUE_TEXTURED_BACKGROUND;
+			case 4 -> GuiPipeline.CROSSHAIR;
+			default -> GuiPipeline.TEXTURED;
 		};
 	}
 
@@ -2776,6 +2801,10 @@ public class ModsScreen extends Screen {
 		Identifier.withDefaultNamespace("textures/gui/menu_list_background.png");
 	private static final Identifier NATIVE_INWORLD_MENU_LIST_BG =
 		Identifier.withDefaultNamespace("textures/gui/inworld_menu_list_background.png");
+	private static final Identifier NATIVE_INWORLD_HEADER_SEPARATOR =
+		Identifier.withDefaultNamespace("textures/gui/inworld_header_separator.png");
+	private static final Identifier NATIVE_INWORLD_FOOTER_SEPARATOR =
+		Identifier.withDefaultNamespace("textures/gui/inworld_footer_separator.png");
 	private static final int MAX_NATIVE_ID_CACHE = 512;
 	private static final int MAX_RESOLVED_SPRITE_CACHE = 1024;
 	private static final int MAX_MISSING_SPRITES = 128;
@@ -3167,7 +3196,7 @@ public class ModsScreen extends Screen {
 			int ch = Math.min(tileH, dstH - oy);
 			for (int ox = 0; ox < dstW; ox += tileW) {
 				int cw = Math.min(tileW, dstW - ox);
-				graphics.blit(RenderPipelines.GUI_TEXTURED, texId, dstX + ox, dstY + oy, (float) srcU, (float) srcV, cw, ch, cw, ch, imgW, imgH, tint);
+				graphics.blit(GuiPipeline.TEXTURED, texId, dstX + ox, dstY + oy, (float) srcU, (float) srcV, cw, ch, cw, ch, imgW, imgH, tint);
 			}
 		}
 	}
@@ -3190,33 +3219,33 @@ public class ModsScreen extends Screen {
 		Identifier tex = rs.targetId;
 		// 4 corners
 		if (bl > 0 && bt > 0) {
-			graphics.blit(RenderPipelines.GUI_TEXTURED, tex, x, y, 0.0F, 0.0F, bl, bt, bl, bt, iw, ih, tint);
+			graphics.blit(GuiPipeline.TEXTURED, tex, x, y, 0.0F, 0.0F, bl, bt, bl, bt, iw, ih, tint);
 		}
 		if (br > 0 && bt > 0) {
-			graphics.blit(RenderPipelines.GUI_TEXTURED, tex, x + w - br, y, (float) (sw - br), 0.0F, br, bt, br, bt, iw, ih, tint);
+			graphics.blit(GuiPipeline.TEXTURED, tex, x + w - br, y, (float) (sw - br), 0.0F, br, bt, br, bt, iw, ih, tint);
 		}
 		if (bl > 0 && bb > 0) {
-			graphics.blit(RenderPipelines.GUI_TEXTURED, tex, x, y + h - bb, 0.0F, (float) (sh - bb), bl, bb, bl, bb, iw, ih, tint);
+			graphics.blit(GuiPipeline.TEXTURED, tex, x, y + h - bb, 0.0F, (float) (sh - bb), bl, bb, bl, bb, iw, ih, tint);
 		}
 		if (br > 0 && bb > 0) {
-			graphics.blit(RenderPipelines.GUI_TEXTURED, tex, x + w - br, y + h - bb, (float) (sw - br), (float) (sh - bb), br, bb, br, bb, iw, ih, tint);
+			graphics.blit(GuiPipeline.TEXTURED, tex, x + w - br, y + h - bb, (float) (sw - br), (float) (sh - bb), br, bb, br, bb, iw, ih, tint);
 		}
 		// Edges & center
 		if (rs.stretchInner) {
 			if (dMidW > 0 && bt > 0 && sMidW > 0) {
-				graphics.blit(RenderPipelines.GUI_TEXTURED, tex, x + bl, y, (float) rs.left, 0.0F, dMidW, bt, sMidW, bt, iw, ih, tint);
+				graphics.blit(GuiPipeline.TEXTURED, tex, x + bl, y, (float) rs.left, 0.0F, dMidW, bt, sMidW, bt, iw, ih, tint);
 			}
 			if (dMidW > 0 && bb > 0 && sMidW > 0) {
-				graphics.blit(RenderPipelines.GUI_TEXTURED, tex, x + bl, y + h - bb, (float) rs.left, (float) (sh - bb), dMidW, bb, sMidW, bb, iw, ih, tint);
+				graphics.blit(GuiPipeline.TEXTURED, tex, x + bl, y + h - bb, (float) rs.left, (float) (sh - bb), dMidW, bb, sMidW, bb, iw, ih, tint);
 			}
 			if (bl > 0 && dMidH > 0 && sMidH > 0) {
-				graphics.blit(RenderPipelines.GUI_TEXTURED, tex, x, y + bt, 0.0F, (float) rs.top, bl, dMidH, bl, sMidH, iw, ih, tint);
+				graphics.blit(GuiPipeline.TEXTURED, tex, x, y + bt, 0.0F, (float) rs.top, bl, dMidH, bl, sMidH, iw, ih, tint);
 			}
 			if (br > 0 && dMidH > 0 && sMidH > 0) {
-				graphics.blit(RenderPipelines.GUI_TEXTURED, tex, x + w - br, y + bt, (float) (sw - br), (float) rs.top, br, dMidH, br, sMidH, iw, ih, tint);
+				graphics.blit(GuiPipeline.TEXTURED, tex, x + w - br, y + bt, (float) (sw - br), (float) rs.top, br, dMidH, br, sMidH, iw, ih, tint);
 			}
 			if (dMidW > 0 && dMidH > 0 && sMidW > 0 && sMidH > 0) {
-				graphics.blit(RenderPipelines.GUI_TEXTURED, tex, x + bl, y + bt, (float) rs.left, (float) rs.top, dMidW, dMidH, sMidW, sMidH, iw, ih, tint);
+				graphics.blit(GuiPipeline.TEXTURED, tex, x + bl, y + bt, (float) rs.left, (float) rs.top, dMidW, dMidH, sMidW, sMidH, iw, ih, tint);
 			}
 		} else {
 			if (dMidW > 0 && bt > 0 && sMidW > 0) {
@@ -3245,9 +3274,9 @@ public class ModsScreen extends Screen {
 		switch (rs.kind) {
 			case SPRITE_KIND_GUI_ATLAS -> {
 				if (texW > 0 && texH > 0) {
-					graphics.blitSprite(RenderPipelines.GUI_TEXTURED, rs.targetId, texW, texH, u, v, x, y, w, h, tint);
+					graphics.blitSprite(GuiPipeline.TEXTURED, rs.targetId, texW, texH, u, v, x, y, w, h, tint);
 				} else {
-					graphics.blitSprite(RenderPipelines.GUI_TEXTURED, rs.targetId, x, y, w, h, tint);
+					graphics.blitSprite(GuiPipeline.TEXTURED, rs.targetId, x, y, w, h, tint);
 				}
 			}
 			case SPRITE_KIND_OTHER_ATLAS -> {
@@ -3258,12 +3287,12 @@ public class ModsScreen extends Screen {
 					if (texW > 0 && texH > 0 && (u != 0 || v != 0 || w != texW || h != texH)) {
 						graphics.enableScissor(x, y, x + w, y + h);
 						try {
-							graphics.blitSprite(RenderPipelines.GUI_TEXTURED, spr, x - u, y - v, texW, texH, tint);
+							graphics.blitSprite(GuiPipeline.TEXTURED, spr, x - u, y - v, texW, texH, tint);
 						} finally {
 							graphics.disableScissor();
 						}
 					} else {
-						graphics.blitSprite(RenderPipelines.GUI_TEXTURED, spr, x, y, w, h, tint);
+						graphics.blitSprite(GuiPipeline.TEXTURED, spr, x, y, w, h, tint);
 					}
 				}
 			}
@@ -3286,16 +3315,16 @@ public class ModsScreen extends Screen {
 				int iw = rs.imgW > 0 ? rs.imgW : (texW > 0 ? texW : w);
 				int ih = rs.imgH > 0 ? rs.imgH : (texH > 0 ? texH : h);
 				if (texW > 0 && texH > 0) {
-					graphics.blit(RenderPipelines.GUI_TEXTURED, rs.targetId, x, y, (float) u, (float) v, w, h, w, h, texW, texH, tint);
+					graphics.blit(GuiPipeline.TEXTURED, rs.targetId, x, y, (float) u, (float) v, w, h, w, h, texW, texH, tint);
 				} else {
-					graphics.blit(RenderPipelines.GUI_TEXTURED, rs.targetId, x, y, 0.0F, 0.0F, w, h, iw, ih, iw, ih, tint);
+					graphics.blit(GuiPipeline.TEXTURED, rs.targetId, x, y, 0.0F, 0.0F, w, h, iw, ih, iw, ih, tint);
 				}
 			}
 			default -> {
 				if (texW > 0 && texH > 0) {
-					graphics.blitSprite(RenderPipelines.GUI_TEXTURED, id, texW, texH, u, v, x, y, w, h, tint);
+					graphics.blitSprite(GuiPipeline.TEXTURED, id, texW, texH, u, v, x, y, w, h, tint);
 				} else {
-					graphics.blitSprite(RenderPipelines.GUI_TEXTURED, id, x, y, w, h, tint);
+					graphics.blitSprite(GuiPipeline.TEXTURED, id, x, y, w, h, tint);
 				}
 			}
 		}
@@ -3547,11 +3576,11 @@ public class ModsScreen extends Screen {
 						int h = nativeRoundInt(buf[base + 4]);
 						if (w > 0 && h > 0) {
 							Identifier listBg = inWorld ? NATIVE_INWORLD_MENU_LIST_BG : NATIVE_MENU_LIST_BG;
-							Identifier headSep = inWorld ? Screen.INWORLD_HEADER_SEPARATOR : Screen.HEADER_SEPARATOR;
-							Identifier footSep = inWorld ? Screen.INWORLD_FOOTER_SEPARATOR : Screen.FOOTER_SEPARATOR;
-							graphics.blit(RenderPipelines.GUI_TEXTURED, listBg, x, y, 0.0F, 0.0F, w, h, 32, 32);
-							graphics.blit(RenderPipelines.GUI_TEXTURED, headSep, x, y - 2, 0.0F, 0.0F, w, 2, 32, 2);
-							graphics.blit(RenderPipelines.GUI_TEXTURED, footSep, x, y + h, 0.0F, 0.0F, w, 2, 32, 2);
+							Identifier headSep = inWorld ? NATIVE_INWORLD_HEADER_SEPARATOR : Screen.HEADER_SEPARATOR;
+							Identifier footSep = inWorld ? NATIVE_INWORLD_FOOTER_SEPARATOR : Screen.FOOTER_SEPARATOR;
+							graphics.blit(GuiPipeline.TEXTURED, listBg, x, y, 0.0F, 0.0F, w, h, 32, 32);
+							graphics.blit(GuiPipeline.TEXTURED, headSep, x, y - 2, 0.0F, 0.0F, w, 2, 32, 2);
+							graphics.blit(GuiPipeline.TEXTURED, footSep, x, y + h, 0.0F, 0.0F, w, 2, 32, 2);
 						}
 					}
 					case NATIVE_OP_ITEM -> {
@@ -3652,11 +3681,11 @@ public class ModsScreen extends Screen {
 							int tint = rawTint == 0.0 ? -1 : nativeToArgbInt(rawTint);
 							int cmdBlend = nativeRoundInt(buf[base + 11]);
 							int effBlend = (cmdBlend >= 1 && cmdBlend <= 4) ? cmdBlend : activeBlendMode;
-							if (entry.linear && tint == -1 && effBlend == 0 && entry.texture.getTextureView() != null) {
+							if (entry.linear && tint == -1 && effBlend == 0 && entry.texture.textureView() != null) {
 								com.mojang.renderpearl.api.textures.GpuSampler samp =
 									com.mojang.blaze3d.systems.RenderSystem.getSamplerCache()
 										.getClampToEdge(com.mojang.renderpearl.api.textures.FilterMode.LINEAR);
-								graphics.blit(entry.texture.getTextureView(), samp, x, y, x + w, y + h,
+								graphics.blit(entry.texture.textureView(), samp, x, y, x + w, y + h,
 									(float) u0, (float) u1, (float) v0, (float) v1);
 							} else {
 								float pxU = (float) (u0 * entry.width);
@@ -3975,13 +4004,16 @@ public class ModsScreen extends Screen {
 		}
 
 		@Override
-		public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
+		public void extractRenderState(final GuiGraphicsExtractor graphics) {
 			if (!WebMods.isBridgeModScreenActive()) {
 				this.closeFromJs();
 				return;
 			}
-			// Render authentic MC 26.3 blurred panorama / in-world menu background
-			super.extractRenderState(graphics, mouseX, mouseY, a);
+			int mouseX = graphics.mouseX();
+			int mouseY = graphics.mouseY();
+			float a = graphics.deltaTracker().getGameTimeDeltaPartialTick(false);
+			// Render authentic MC 26.4 blurred panorama / in-world menu background
+			super.extractRenderState(graphics);
 
 			this.syncResizeIfNeeded();
 			int cmdCount = WebMods.renderModScreenNative(this.width, this.height, mouseX, mouseY, a);

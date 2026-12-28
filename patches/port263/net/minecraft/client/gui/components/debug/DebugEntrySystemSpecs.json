@@ -1,1 +1,92 @@
-[{"start":727,"delete":0,"insert":"   /** Set by the web runtime: F3 lines about the worker-hosted server (tick rate, world gen). */\n   public static volatile java.util.function.@Nullable Supplier<List<String>> serverLines;\n   private @Nullable List<String> cachedLines;\n   private int cachedWidth = -1;\n   private int cachedHeight = -1;\n   private int cachedScreenWidth = -1;\n   private int cachedScreenHeight = -1;\n   private float cachedPixelDensity = -1.0F;\n"},{"start":1478,"delete":72,"insert":""},{"start":1609,"delete":9,"insert":"int width = window"},{"start":1619,"delete":10,"insert":"getWidth"},{"start":1630,"delete":0,"insert":");\n      int height = window.getHeight();\n      int screenWidth = window.getScreenWidth();\n      int screenHeight = window.getScreenHeight();\n      float pixelDensity = window.getPixelDensity();\n      if (this.cachedLines == null"},{"start":1640,"delete":6,"insert":"|| width != this.cachedWidth"},{"start":1656,"delete":0,"insert":["|| height != this.cachedHeight\n         || screenWidth != this.cachedScreenWidth\n         || screenHeight != this.cachedScreenHeight\n         || pixelDensity != this.cachedPixelDensity) {\n         ",{"copy":1478,"length":65},"\n         this.cachedWidth = width;\n         this.cachedHeight = height;\n         this.cachedScreenWidth = screenWidth;\n         this.cachedScreenHeight = screenHeight;\n         this.cachedPixelDensity = pixelDensity;\n         this.cachedLines = "]},{"start":1880,"delete":17,"insert":"width"},{"start":1899,"delete":18,"insert":"height"},{"start":2023,"delete":23,"insert":"screenWidth"},{"start":2048,"delete":24,"insert":"screenHeight"},{"start":2074,"delete":24,"insert":"pixelDensity"},{"start":2327,"delete":0,"insert":";"},{"start":2334,"delete":0,"insert":"}\n\n      displayer.addToGroup(GROUP, this.cachedLines"},{"start":2337,"delete":0,"insert":"      java.util.function.Supplier<List<String>> serverHook = serverLines;\n      List<String> serverLines = serverHook == null ? List.of() : serverHook.get();\n      if (!serverLines.isEmpty()) {\n         displayer.addToGroup(GROUP, serverLines);\n      }\n"},{"start":2399,"delete":6,"insert":"int nl ="},{"start":2412,"delete":5,"insert":"indexOf"},{"start":2418,"delete":0,"insert":"'\\n'"},{"start":2419,"delete":0,"insert":";\n      int cr = value"},{"start":2420,"delete":9,"insert":"indexOf"},{"start":2430,"delete":0,"insert":"'\\r'"},{"start":2431,"delete":0,"insert":";\n      int end = nl < 0 ? cr : (cr < 0 ? nl : Math"},{"start":2432,"delete":6,"insert":"min"},{"start":2439,"delete":0,"insert":"nl, cr));\n      return end < 0 ? "},{"start":2444,"delete":0,"insert":" : value.substring(0, end"}]
+[
+  {
+    "start": 641,
+    "delete": 0,
+    "insert": "   /** Set by the web runtime: F3 lines about the worker-hosted server (tick rate, world gen). */\n   public static volatile java.util.function.@Nullable Supplier<List<String>> serverLines;\n   private @Nullable List<String> cachedDeviceLines;\n"
+  },
+  {
+    "start": 2539,
+    "delete": 9,
+    "insert": "if (this"
+  },
+  {
+    "start": 2549,
+    "delete": 11,
+    "insert": "cachedDeviceLines == null) {"
+  },
+  {
+    "start": 2570,
+    "delete": 11,
+    "insert": "this"
+  },
+  {
+    "start": 2582,
+    "delete": 23,
+    "insert": "cachedDeviceLines = "
+  },
+  {
+    "start": 2840,
+    "delete": 0,
+    "insert": ";"
+  },
+  {
+    "start": 2847,
+    "delete": 0,
+    "insert": "}\n\n      displayer.addToGroup(DebugGroups.SYSTEM_SPECS, this.cachedDeviceLines"
+  },
+  {
+    "start": 2849,
+    "delete": 0,
+    "insert": "\n      java.util.function.Supplier<List<String>> serverHook = serverLines;\n      List<String> serverLines = serverHook == null ? List.of() : serverHook.get();\n      if (!serverLines.isEmpty()) {\n         displayer.addToGroup(DebugGroups.SYSTEM_SPECS, serverLines);\n      }"
+  },
+  {
+    "start": 2912,
+    "delete": 6,
+    "insert": "int nl ="
+  },
+  {
+    "start": 2925,
+    "delete": 5,
+    "insert": "indexOf"
+  },
+  {
+    "start": 2931,
+    "delete": 0,
+    "insert": "'\\n'"
+  },
+  {
+    "start": 2932,
+    "delete": 0,
+    "insert": ";\n      int cr = value"
+  },
+  {
+    "start": 2933,
+    "delete": 9,
+    "insert": "indexOf"
+  },
+  {
+    "start": 2943,
+    "delete": 0,
+    "insert": "'\\r'"
+  },
+  {
+    "start": 2944,
+    "delete": 0,
+    "insert": ";\n      int end = nl < 0 ? cr : (cr < 0 ? nl : Math"
+  },
+  {
+    "start": 2945,
+    "delete": 6,
+    "insert": "min"
+  },
+  {
+    "start": 2952,
+    "delete": 0,
+    "insert": "nl, cr));\n      return end < 0 ? "
+  },
+  {
+    "start": 2957,
+    "delete": 0,
+    "insert": " : value.substring(0, end"
+  }
+]

@@ -1,1 +1,194 @@
-[{"start":6951,"delete":0,"insert":["   private static final int WEB_TABS_PER_PAGE = 10;\n   private int webTabPage = 0;\n   private int webPageCount = 1;\n   private boolean webPaginated = false;\n   private",{"copy":614,"length":37},"@Nullable Button webPrevPageBtn;\n   private net.minecraft.client.gui.components.@Nullable Button webNextPageBtn;\n"]},{"start":8473,"delete":0,"insert":"         this.webSyncPageToSelectedTab();\n"},{"start":17946,"delete":0,"insert":["         if (!this.webHasExternalTabPagination()) {\n            this.webPrevPageBtn = this.addRenderableWidget(\n               ",{"copy":615,"length":36},"Button.builder(Component.literal(\"<\"), b -> this.webSetTabPage(this.webTabPage - 1))\n                  .bounds(this.leftPos + 136, this.topPos + this.imageHeight + 4, 15, 14)\n                  .build()\n            );\n            this.webNextPageBtn = this.addRenderableWidget(\n               ",{"copy":615,"length":36},"Button.builder(Component.literal(\">\"), b -> this.webSetTabPage(this.webTabPage + 1))\n                  .bounds(this.leftPos + 153, this.topPos + this.imageHeight + 4, 15, 14)\n                  .build()\n            ",{"copy":33284,"length":33},"this.webPrevPageBtn = null;\n            this.webNextPageBtn = null;\n         }\n"]},{"start":18424,"delete":0,"insert":"         this.webSyncPageToSelectedTab();\n"},{"start":23737,"delete":16,"insert":"this"},{"start":23754,"delete":4,"insert":"webVisibleTabs"},{"start":24397,"delete":16,"insert":"this"},{"start":24414,"delete":4,"insert":"webVisibleTabs"},{"start":29081,"delete":0,"insert":"      if (this.webPaginated && this.webPageCount > 1\n         && mx >= xo + 135 && mx <= xo + 169 && my >= yo + this.imageHeight && my <= yo + this.imageHeight + 28) {\n         this.hasClickedOutside = false;\n         return false;\n      }\n"},{"start":30366,"delete":16,"insert":"this"},{"start":30383,"delete":4,"insert":"webVisibleTabs"},{"start":32764,"delete":16,"insert":"this"},{"start":32781,"delete":4,"insert":"webVisibleTabs"},{"start":33837,"delete":0,"insert":"if (this.webIsTabVisibleOnCurrentPage(selectedTab)) {\n         "},{"start":33898,"delete":0,"insert":"\n      }\n      if (this.webPaginated && this.webPageCount > 1) {\n         String pageLabel = (this.webTabPage + 1) + \"/\" + this.webPageCount;\n         graphics.centeredText(this.font, pageLabel, this.leftPos + 152, this.topPos + this.imageHeight + 20, -1);\n      }"},{"start":34191,"delete":0,"insert":["private List<CreativeModeTab> webCategoryTabs() {\n      List<CreativeModeTab> all = CreativeModeTabs.tabs();\n      List<CreativeModeTab> cats = Lists.newArrayListWithCapacity(all.size());\n      for (int i = 0; i < all.size(); i++) {\n         CreativeModeTab t = all.get(i);\n         if (t",{"copy":26197,"length":40},"   cats.add(t);\n         }\n      }\n      return cats;\n   }\n\n   private boolean webHasExternalTabPagination() {\n      for (",{"copy":615,"length":36},"events.GuiEventListener child : this.children()) {\n         if (child != null && child.getClass().getName().contains(\"FabricCreativeGuiComponents\")) {",{"copy":24019,"length":45},"      return false;\n   }\n\n   private void webRefreshPagination() {\n      if (this.webHasExternalTabPagination()) {\n         this.webPaginated = false;\n         this.webPageCount = 1;\n         this.webTabPage = 0;\n         if (this.webPrevPageBtn != null) {\n            this.webPrevPageBtn.visible = false;\n            this.webPrevPageBtn.active = false;\n         }\n         if (this.webNextPageBtn != null) {\n            this.webNextPageBtn.visible = false;\n            this.webNextPageBtn.active = false;\n         }\n         return;\n      }\n      List<CreativeModeTab> all = CreativeModeTabs.tabs();\n      List<CreativeModeTab> cats = this.webCategoryTabs();\n      boolean hasCollision = false;\n      int seenSlots = 0;\n      for (int i = 0; i < all.size(); i++) {\n         CreativeModeTab t = all.get(i);\n         int col = Mth.clamp(t.column(), 0, 6);\n         int bit = (t.row() == Row.TOP ? 0 : 7) + col;\n         int mask = 1 << bit;\n         if ((seenSlots & mask) != 0) {\n            hasCollision = true;",{"copy":30461,"length":37},"   seenSlots |= mask;\n      }\n      this.webPaginated = cats.size() > 11 || hasCollision;\n      this.webPageCount = this.webPaginated ? Math.max(1, (cats.size() + WEB_TABS_PER_PAGE - 1) / WEB_TABS_PER_PAGE) : 1;\n      this.webTabPage = Mth.clamp(this.webTabPage, 0, this.webPageCount - 1);\n      boolean showButtons = this.webPaginated && this.webPageCount > 1;\n      if (this.webPrevPageBtn != null) {\n         this.webPrevPageBtn.visible = showButtons;\n         this.webPrevPageBtn.active = showButtons && this.webTabPage > 0;\n      }\n      if (this.webNextPageBtn != null) {\n         this.webNextPageBtn.visible = showButtons;\n         this.webNextPageBtn.active = showButtons && this.webTabPage + 1 < this.webPageCount",{"copy":9136,"length":32},"webSyncPageToSelectedTab() {\n      this.webRefreshPagination();\n      if (this.webPaginated && selectedTab != null && ",{"copy":26186,"length":51},"List<CreativeModeTab> cats = this.webCategoryTabs();\n         int idx = cats.indexOf(selectedTab);\n         if (idx >= 0) {\n            this.webTabPage = Mth.clamp(idx / WEB_TABS_PER_PAGE, 0, this.webPageCount - 1);\n            if (this.webPrevPageBtn != null) {\n               this.webPrevPageBtn.active = this.webPageCount > 1 && this.webTabPage > 0;\n            }\n            if (this.webNextPageBtn != null) {\n               this.webNextPageBtn.active = this.webPageCount > 1 && this.webTabPage + 1 < this.webPageCount;",{"copy":8447,"length":51},"void webSetTabPage(final int newPage) {\n      this.webRefreshPagination();\n      if (!this.webPaginated || this.webPageCount <= 1) {\n         return;\n      }\n      int clamped = Mth.clamp(newPage, 0, this.webPageCount - 1);\n      if (clamped == this.webTabPage) {\n         return;\n      }\n      this.webTabPage = clamped;\n      if (this.webPrevPageBtn != null) {\n         this.webPrevPageBtn.active = this.webTabPage > 0;\n      }\n      if (this.webNextPageBtn != null) {\n         this.webNextPageBtn.active = this.webTabPage + 1 < this.webPageCount;\n      }\n      if (selectedTab != null ",{"copy":30549,"length":33},"CATEGORY) {\n         List<CreativeModeTab> cats = this.webCategoryTabs();\n         int firstIdx = this.webTabPage * WEB_TABS_PER_PAGE;\n         if (firstIdx >= 0 && firstIdx < cats.size",{"copy":18345,"length":33},"cats.get(firstIdx",{"copy":10024,"length":32},"private List<CreativeModeTab> webVisibleTabs() {\n      this.webRefreshPagination();\n      List<CreativeModeTab> all = CreativeModeTabs.tabs();\n      if (!this.webPaginated) {\n         return all;\n      }\n      List<CreativeModeTab> cats = this.webCategoryTabs();\n      int start = this.webTabPage * WEB_TABS_PER_PAGE;\n      int end = Math.min(cats.size(), start + WEB_TABS_PER_PAGE);\n      List<CreativeModeTab> visible = Lists.newArrayListWithCapacity((end - start) + 4);\n      for (int i = start; i < end; i++) {\n         visible.add(cats.get(i));\n      }\n      for (int i = 0; i < all.size(); i++) {\n         CreativeModeTab t = all.get(i);\n         if (t.getType() != Type.CATEGORY) {\n            visible.add(t);\n         }\n      }\n      return visible;\n   }\n\n   private boolean webIsTabVisibleOnCurrentPage",{"copy":24749,"length":36},"if (tab == null",{"copy":28641,"length":34},"\n      if (!this.webPaginated || tab.getType() != Type.CATEGORY",{"copy":39101,"length":33},"\n      return this.webCategorySlotOnPage(tab) >= 0;\n   }\n\n   private int webCategorySlotOnPage",{"copy":24749,"length":36},"if (!this.webPaginated || tab == null || tab.getType() != Type.CATEGORY) {\n         return -1;\n      }\n      List<CreativeModeTab> cats = this.webCategoryTabs();\n      int idx = cats.indexOf(tab);\n      int start = this.webTabPage * WEB_TABS_PER_PAGE;\n      if (idx >= start && idx < start + WEB_TABS_PER_PAGE) {\n         return idx - start;\n      }\n      return -1;\n   }\n\n   private Row webTabRow",{"copy":34210,"length":40},"slot = this.webCategorySlotOnPage(tab);\n      return slot >= 0 ? (slot < 5 ? Row.TOP : Row.BOTTOM) : tab.row();\n   }\n\n   private int webTabColumn",{"copy":34456,"length":40},"slot = this.webCategorySlotOnPage(tab);\n      return slot >= 0 ? (slot % 5) : tab.column();\n   }\n\n   private boolean webTabAlignedRight(",{"copy":35392,"length":35},"return this.webCategorySlotOnPage(tab) >= 0 ? false : tab.isAlignedRight();\n   }\n\n   "]},{"start":34256,"delete":0,"insert":"this.webTabColumn("},{"start":34259,"delete":8,"insert":""},{"start":34328,"delete":0,"insert":"this.webTabAlignedRight("},{"start":34331,"delete":16,"insert":""},{"start":34513,"delete":0,"insert":"this.webTabRow("},{"start":34516,"delete":5,"insert":""},{"start":35488,"delete":0,"insert":"this.webTabRow("},{"start":35491,"delete":5,"insert":""},{"start":35526,"delete":0,"insert":"this.webTabColumn("},{"start":35529,"delete":8,"insert":""},{"start":36129,"delete":0,"insert":" - 1"}]
+[
+  {
+    "start": 5613,
+    "delete": 0,
+    "insert": [
+      "   private static final int WEB_TABS_PER_PAGE = 10;\n   private int webTabPage = 0;\n   private int webPageCount = 1;\n   private boolean webPaginated = false;\n   private",
+      {
+        "copy": 683,
+        "length": 37
+      },
+      "@Nullable Button webPrevPageBtn;\n   private",
+      {
+        "copy": 742,
+        "length": 37
+      },
+      "@Nullable Button webNextPageBtn;\n"
+    ]
+  },
+  {
+    "start": 8572,
+    "delete": 1701,
+    "insert": ""
+  },
+  {
+    "start": 10290,
+    "delete": 40,
+    "insert": "null"
+  },
+  {
+    "start": 10361,
+    "delete": 43,
+    "insert": "null"
+  },
+  {
+    "start": 11002,
+    "delete": 0,
+    "insert": [
+      "         if (!this.webHasExternalTabPagination()) {\n            this.webPrevPageBtn = this.addRenderableWidget(\n               ",
+      {
+        "copy": 684,
+        "length": 36
+      },
+      "Button.builder(Component.literal(\"<\"), b -> this.webSetTabPage(this.webTabPage - 1))\n                  .bounds(this.leftPos + 136",
+      {
+        "copy": 8892,
+        "length": 33
+      },
+      "+ 4, 15, 14)\n                  .build()\n            );\n            this.webNextPageBtn = this.addRenderableWidget(\n               net.minecraft.client.gui.components.Button.builder(Component.literal(\">\"), b -> this.webSetTabPage(this.webTabPage + 1))\n                  .bounds(this.leftPos + 153, this.topPos + this.imageHeight + 4, 15, 14)\n                  .build()\n            ",
+      {
+        "copy": 31855,
+        "length": 33
+      },
+      "this.webPrevPageBtn = null;\n            this.webNextPageBtn = null;\n         }\n"
+    ]
+  },
+  {
+    "start": 11348,
+    "delete": 0,
+    "insert": "         this.webSyncPageToSelectedTab();\n"
+  },
+  {
+    "start": 11394,
+    "delete": 0,
+    "insert": [
+      "   }\n\n   private void webRebuildTabBars() {\n      if (this.tabBarTop != null) {\n         this.removeWidget(this.tabBarTop);\n      }\n      if (this.tabBarBottom != null) {\n         this.removeWidget(this.tabBarBottom);\n      }\n      ",
+      {
+        "copy": 8572,
+        "length": 149
+      },
+      "\n         .spacing(1)\n         .name(TOP_TAB_BAR_NAME);\n      ",
+      {
+        "copy": 8792,
+        "length": 55
+      },
+      "\n            ",
+      {
+        "copy": 8863,
+        "length": 110
+      },
+      "\n         )\n         .spacing(1)\n         .name(BOTTOM_TAB_BAR_NAME);\n\n      for (CreativeModeTab tab : this.webVisibleTabs()) {\n         boolean isTop = this.webTabRow(tab) == Row.TOP;\n         int index = Math.clamp((long)this.webTabColumn(tab), 0, 6) + 1;\n         ",
+      {
+        "copy": 9244,
+        "length": 38
+      },
+      "\n         ",
+      {
+        "copy": 9295,
+        "length": 44
+      },
+      "\n            ",
+      {
+        "copy": 9355,
+        "length": 100
+      },
+      "\n            ",
+      {
+        "copy": 9471,
+        "length": 97
+      },
+      "\n         );\n         ",
+      {
+        "copy": 9596,
+        "length": 124
+      },
+      "\n         ",
+      {
+        "copy": 9733,
+        "length": 87
+      },
+      "\n            .size(26, 32)\n            .icon(tab.getIconItem())\n            .iconYOffset(isTop ? 1 : -1)\n            .message(tab.getDisplayName())\n            .build();\n         ",
+      {
+        "copy": 10017,
+        "length": 71
+      },
+      "\n         Align align = this.webTabAlignedRight(tab",
+      {
+        "copy": 10134,
+        "length": 46
+      },
+      "\n         ",
+      {
+        "copy": 10193,
+        "length": 58
+      },
+      "\n      }\n\n      ",
+      {
+        "copy": 10273,
+        "length": 58
+      },
+      "\n      ",
+      {
+        "copy": 10341,
+        "length": 64
+      },
+      "\n"
+    ]
+  },
+  {
+    "start": 12338,
+    "delete": 0,
+    "insert": "         this.webSyncPageToSelectedTab();\n"
+  },
+  {
+    "start": 32814,
+    "delete": 0,
+    "insert": [
+      "      if (this.webPaginated && this.webPageCount > 1\n         && mx >= this.leftPos + 135 && mx <= this.leftPos + 169 && my >=",
+      {
+        "copy": 8893,
+        "length": 32
+      },
+      "&& my <= this.topPos + this.imageHeight + 28) {\n         this.hasClickedOutside = false;\n         return false;\n      }\n"
+    ]
+  },
+  {
+    "start": 35209,
+    "delete": 0,
+    "insert": "this.webTabRow("
+  },
+  {
+    "start": 35220,
+    "delete": 5,
+    "insert": ""
+  },
+  {
+    "start": 35392,
+    "delete": 0,
+    "insert": [
+      "      }\n      if (this.webPaginated && this.webPageCount > 1) {\n         String pageLabel = (this.webTabPage + 1) + \"/\" + this.webPageCount;\n         graphics.centeredText(this.font, pageLabel, this.leftPos + 152",
+      {
+        "copy": 8892,
+        "length": 33
+      },
+      "+ 20, -1);\n"
+    ]
+  },
+  {
+    "start": 36079,
+    "delete": 0,
+    "insert": [
+      "   }\n\n   private List<CreativeModeTab> webCategoryTabs() {\n      List<CreativeModeTab> all = CreativeModeTabs.tabs();\n      List<CreativeModeTab> cats = new ArrayList<>(all.size());\n      for (int i = 0; i < all.size(); i++) {\n         CreativeModeTab t = all.get(i);\n         if (t.getType() == Type.CATEGORY) {\n            cats.add(t);\n         }\n      }\n      return cats;\n   }\n\n   private boolean webHasExternalTabPagination() {\n      for (GuiEventListener child : this.children()) {\n         if (child != null && child.getClass().getName().contains(\"FabricCreativeGuiComponents\")) {\n            return true;\n         }\n      }\n      return false;\n   }\n\n   private void webRefreshPagination() {\n      if (this.webHasExternalTabPagination()) {\n         this.webPaginated = false;\n         this.webPageCount = 1;\n         this.webTabPage = 0;\n         if (this.webPrevPageBtn != null) {\n            this.webPrevPageBtn.setVisible(false);\n            this.webPrevPageBtn.active = false;\n         }\n         if (this.webNextPageBtn != null) {\n            this.webNextPageBtn.setVisible(false);\n            this.webNextPageBtn.active = false;\n         }\n         return;\n      }\n      List<CreativeModeTab> all = CreativeModeTabs.tabs();\n      List<CreativeModeTab> cats = this.webCategoryTabs();\n      boolean hasCollision = false;\n      int seenSlots = 0;\n      for (int i = 0; i < all.size(); i++) {\n         CreativeModeTab t = all.get(i);\n         int col = Math.clamp(t.column(), 0, 6);\n         int bit = (t.row() == Row.TOP ? 0 : 7) + col;\n         int mask = 1 << bit;\n         if ((seenSlots & mask) != 0) {\n            hasCollision = true;\n            break;\n         }\n         seenSlots |= mask;\n      }\n      this.webPaginated = cats.size() > 11 || hasCollision;\n      this.webPageCount = this.webPaginated ? Math.max(1, (cats.size() + WEB_TABS_PER_PAGE - 1) / WEB_TABS_PER_PAGE) : 1;\n      this.webTabPage = Math.clamp(this.webTabPage, 0, this.webPageCount - 1);\n      boolean showButtons = this.webPaginated && this.webPageCount > 1;\n      if (this.webPrevPageBtn != null) {\n         this.webPrevPageBtn.setVisible(showButtons);\n         this.webPrevPageBtn.active = showButtons && this.webTabPage > 0;\n      }\n      if (this.webNextPageBtn != null) {\n         this.webNextPageBtn.setVisible(showButtons);\n         this.webNextPageBtn.active = showButtons && this.webTabPage + 1 < this.webPageCount;\n      }\n   }\n\n   private void webSyncPageToSelectedTab() {\n      this.webRefreshPagination();\n      if (this.webPaginated && selectedTab != null && ",
+      {
+        "copy": 28893,
+        "length": 51
+      },
+      "List<CreativeModeTab> cats = this.webCategoryTabs();\n         int idx = cats.indexOf(selectedTab);\n         if (idx >= 0) {\n            this.webTabPage = Math.clamp(idx / WEB_TABS_PER_PAGE, 0, this.webPageCount - 1);\n            if (this.webPrevPageBtn != null) {\n               this.webPrevPageBtn.active = this.webPageCount > 1 && this.webTabPage > 0;\n            }\n            if (this.webNextPageBtn != null) {\n               this.webNextPageBtn.active = this.webPageCount > 1 && this.webTabPage + 1 < this.webPageCount;\n            }\n         }\n      }\n      if (this.searchBox != null) {\n         this.webRebuildTabBars();\n         this.selectTab(selectedTab",
+      {
+        "copy": 35665,
+        "length": 33
+      },
+      "webSetTabPage(final int newPage) {\n      this.webRefreshPagination();\n      if (!this.webPaginated || this.webPageCount <= 1) {\n         return;\n      }\n      int clamped = Math.clamp(newPage, 0, this.webPageCount - 1);\n      if (clamped == this.webTabPage) {\n         return;\n      }\n      this.webTabPage = clamped;\n      if (this.webPrevPageBtn != null) {\n         this.webPrevPageBtn.active = this.webTabPage > 0;\n      }\n      if (this.webNextPageBtn != null) {\n         this.webNextPageBtn.active = this.webTabPage + 1 < this.webPageCount;\n      }\n      this.webRebuildTabBars();\n      if (selectedTab != null && selectedTab.getType() == Type.CATEGORY) {\n         List<CreativeModeTab> cats = this.webCategoryTabs();\n         int firstIdx = this.webTabPage * WEB_TABS_PER_PAGE;\n         if (firstIdx >= 0 && firstIdx < cats.size()) {\n            this.selectTab(cats.get(firstIdx));\n            return;\n         }\n      }\n      this.selectTab(selectedTab);\n   }\n\n   private List<CreativeModeTab> webVisibleTabs() {\n      this.webRefreshPagination();\n      List<CreativeModeTab> all = CreativeModeTabs.tabs();\n      if (!this.webPaginated) {\n         return all;\n      }\n      List<CreativeModeTab> cats = this.webCategoryTabs();\n      int start = this.webTabPage * WEB_TABS_PER_PAGE;\n      int end = Math.min(cats.size(), start + WEB_TABS_PER_PAGE);\n      List<CreativeModeTab> visible = new ArrayList<>((end - start) + 4);\n      for (int i = start; i < end; i++) {\n         visible.add(cats.get(i));\n      }\n      for (int i = 0; i < all.size(); i++) {\n         CreativeModeTab t = all.get(i);\n         if (t.getType() != Type.CATEGORY) {\n            visible.add(t);\n         }\n      }\n      return visible;\n   }\n\n   private int webCategorySlotOnPage(final CreativeModeTab tab) {\n      if (!this.webPaginated || tab == null || tab.getType() != Type.CATEGORY) {\n         return -1;\n      }\n      List<CreativeModeTab> cats = this.webCategoryTabs();\n      int idx = cats.indexOf(tab);\n      int start = this.webTabPage * WEB_TABS_PER_PAGE;\n      if (idx >= start && idx < start + WEB_TABS_PER_PAGE) {\n         return idx - start;\n      }\n      return -1;\n   }\n\n   private Row webTabRow(final CreativeModeTab tab) {\n      int slot = this.webCategorySlotOnPage(tab);\n      return slot >= 0 ? (slot < 5 ? Row.TOP : Row.BOTTOM) : tab.row();\n   }\n\n   private int webTabColumn(final CreativeModeTab tab) {\n      int slot = this.webCategorySlotOnPage(tab);\n      return slot >= 0 ? (slot % 5) : tab.column();\n   }\n\n   private boolean webTabAlignedRight(final CreativeModeTab tab) {\n      return this.webCategorySlotOnPage(tab) >= 0 ? false : tab.isAlignedRight();\n"
+    ]
+  }
+]

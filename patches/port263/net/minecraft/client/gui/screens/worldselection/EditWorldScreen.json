@@ -1,1 +1,68 @@
-[{"start":1651,"delete":0,"insert":[{"copy":1535,"length":59},".LevelStorageAccess;\n"]},{"start":1763,"delete":0,"insert":"   public static java.util.function.Consumer<String> openWorldFolderOverride;\n   public static Component openWorldFolderTitleOverride;\n"},{"start":3200,"delete":19,"insert":""},{"start":3360,"delete":19,"insert":""},{"start":3650,"delete":7,"insert":""},{"start":3690,"delete":19,"insert":""},{"start":3790,"delete":4,"insert":""},{"start":4977,"delete":0,"insert":"\n         "},{"start":4987,"delete":0,"insert":"\n            openWorldFolderOverride != null\n               ? Button.builder(\n                     openWorldFolderTitleOverride != null ? openWorldFolderTitleOverride : FOLDER_BUTTON,\n                     button -> openWorldFolderOverride.accept(levelAccess.getLevelId())\n                  )\n                  .width(200)\n                  .build()\n               : "},{"start":5109,"delete":0,"insert":"\n         "},{"start":8258,"delete":19,"insert":""},{"start":8488,"delete":19,"insert":""}]
+[
+  {
+    "start": 1651,
+    "delete": 0,
+    "insert": [
+      {
+        "copy": 1535,
+        "length": 59
+      },
+      ".LevelStorageAccess;\n"
+    ]
+  },
+  {
+    "start": 1763,
+    "delete": 0,
+    "insert": "   public static java.util.function.Consumer<String> openWorldFolderOverride;\n   public static Component openWorldFolderTitleOverride;\n"
+  },
+  {
+    "start": 3200,
+    "delete": 19,
+    "insert": ""
+  },
+  {
+    "start": 3360,
+    "delete": 19,
+    "insert": ""
+  },
+  {
+    "start": 3650,
+    "delete": 7,
+    "insert": ""
+  },
+  {
+    "start": 3690,
+    "delete": 19,
+    "insert": ""
+  },
+  {
+    "start": 3790,
+    "delete": 4,
+    "insert": ""
+  },
+  {
+    "start": 4977,
+    "delete": 0,
+    "insert": "\n         "
+  },
+  {
+    "start": 4987,
+    "delete": 0,
+    "insert": "\n            openWorldFolderOverride != null\n               ? Button.builder(\n                     openWorldFolderTitleOverride != null ? openWorldFolderTitleOverride : FOLDER_BUTTON,\n                     button -> openWorldFolderOverride.accept(levelAccess.getLevelId())\n                  )\n                  .width(200)\n                  .build()\n               : "
+  },
+  {
+    "start": 5109,
+    "delete": 0,
+    "insert": "\n         "
+  },
+  {
+    "start": 8258,
+    "delete": 19,
+    "insert": ""
+  },
+  {
+    "start": 8488,
+    "delete": 19,
+    "insert": ""
+  }
+]

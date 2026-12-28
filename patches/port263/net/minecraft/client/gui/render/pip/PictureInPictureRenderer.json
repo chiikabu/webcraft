@@ -1,1 +1,12 @@
-[{"start":3515,"delete":0,"insert":"         net.minecraft.client.renderer.Web263TargetProbe.readback(\n            this.getTextureLabel(), this.texture,\n            net.minecraft.client.Minecraft.getInstance().gameRenderer.mainRenderTarget().getColorTexture()\n         );\n"},{"start":3675,"delete":0,"insert":"      if (net.minecraft.client.renderer.Web263TargetProbe.pipBlit == null && \"entity\".equals(this.getTextureLabel())) {\n         net.minecraft.client.renderer.Web263TargetProbe.pipBlit = renderState.x0()\n            + \",\" + renderState.y0() + \"->\" + renderState.x1() + \",\" + renderState.y1()\n            + \" scissor=\" + renderState.scissorArea();\n      }\n\n"}]
+[
+  {
+    "start": 3491,
+    "delete": 0,
+    "insert": "         net.minecraft.client.renderer.Web263TargetProbe.readback(\n            this.getTextureLabel(), this.texture,\n            net.minecraft.client.Minecraft.getInstance().gameRenderer.mainRenderTarget().getColorTexture()\n         );\n"
+  },
+  {
+    "start": 3651,
+    "delete": 0,
+    "insert": "      if (net.minecraft.client.renderer.Web263TargetProbe.pipBlit == null && \"entity\".equals(this.getTextureLabel())) {\n         net.minecraft.client.renderer.Web263TargetProbe.pipBlit = renderState.x0()\n            + \",\" + renderState.y0() + \"->\" + renderState.x1() + \",\" + renderState.y1()\n            + \" scissor=\" + renderState.scissorArea();\n      }\n\n"
+  }
+]

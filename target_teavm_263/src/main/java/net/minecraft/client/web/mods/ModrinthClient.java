@@ -22,7 +22,8 @@ import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.client.web.WebPacks;
 import net.minecraft.client.web.WebSaves;
 import net.minecraft.client.web.shaderpack.ShaderPacks;
@@ -35,7 +36,7 @@ import org.teavm.jso.typedarrays.Int8Array;
 
 /**
  * Java bridge to {@code window.MinecraftWebModrinth} (Modrinth v2 API &amp; CDN tunneled end-to-end
- * over WISP Relays via TLS 1.3 + HTTP/1.1 keep-alive). Manages thumbnail {@link DynamicTexture}
+ * over WISP Relays via TLS 1.3 + HTTP/1.1 keep-alive). Manages thumbnail {@link TextureResources}
  * caching, search/project/version queries, and 1-click installation into {@link WebMods},
  * {@link ShaderPacks}, and {@link WebPacks}.
  */
@@ -46,6 +47,7 @@ public final class ModrinthClient {
 	private static final String LS_INSTALLED_META = "minecraft_web:modrinth.meta";
 	private static final String RESOURCEPACKS_DIR = "/resourcepacks";
 
+	private static final Map<Identifier, TextureResources> THUMB_RESOURCES = new HashMap<>();
 	private static final Map<String, Identifier> THUMB_TEXTURES = new LinkedHashMap<>(64, 0.75F, true) {
 		@Override
 		protected boolean removeEldestEntry(final Map.Entry<String, Identifier> eldest) {
@@ -56,6 +58,13 @@ public final class ModrinthClient {
 					if (mc != null && mc.getTextureManager() != null) {
 						try {
 							mc.getTextureManager().release(evicted);
+						} catch (Throwable ignored) {
+						}
+					}
+					TextureResources res = THUMB_RESOURCES.remove(evicted);
+					if (res != null) {
+						try {
+							res.close();
 						} catch (Throwable ignored) {
 						}
 					}
@@ -1276,8 +1285,19 @@ public final class ModrinthClient {
 				String hex = Integer.toHexString(iconUrl.hashCode()) + "_" + Integer.toHexString(iconUrl.length());
 				Identifier tex = Identifier.fromNamespaceAndPath("minecraft_web", "modrinth/thumb/" + hex);
 				Minecraft mc = Minecraft.getInstance();
-				if (mc != null) {
-					mc.getTextureManager().register(tex, new DynamicTexture(() -> "modrinth_thumb_" + hex, image));
+				if (mc != null && mc.getTextureManager() != null) {
+					TextureResources resources;
+					try (NativeImage img = image) {
+						resources = TextureResources.from2dImage(() -> "modrinth_thumb_" + hex, img);
+					}
+					TextureResources prev = THUMB_RESOURCES.put(tex, resources);
+					mc.getTextureManager().registerProvider(tex, new ExternalTextureProvider(resources));
+					if (prev != null && prev != resources) {
+						try {
+							prev.close();
+						} catch (Throwable ignored) {
+						}
+					}
 					THUMB_TEXTURES.put(iconUrl, tex);
 					if (onLoaded != null) {
 						onLoaded.run();

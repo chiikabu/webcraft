@@ -1,1 +1,94 @@
-[{"start":25472,"delete":94,"insert":""},{"start":25614,"delete":0,"insert":"\n   private static final boolean NO_DATA_FIXERS = Boolean.getBoolean(\"minecraft.nodatafixers\");"},{"start":25651,"delete":0,"insert":["private static final class Holder {\n      ",{"copy":25472,"length":39},"\n      ",{"copy":25515,"length":47},"\n\n      static {\n         ",{"copy":105008,"length":78},"\n         ",{"copy":105093,"length":64},"\n         FileFixerUpper.Builder fileFixerUpper = new FileFixerUpper.Builder(dataVersion);\n         if (NO_DATA_FIXERS) {\n            fixerUpper.addSchema(dataVersion, V99::new);\n         } else {\n            ",{"copy":105221,"length":38},"\n         }\n         ",{"copy":105266,"length":32},"\n         ",{"copy":105305,"length":46},"\n      }\n   }\n\n   "]},{"start":25705,"delete":0,"insert":"Holder."},{"start":25793,"delete":0,"insert":"Holder."},{"start":25937,"delete":0,"insert":" || NO_DATA_FIXERS"},{"start":26224,"delete":0,"insert":"Holder."},{"start":71616,"delete":0,"insert":"<String>"},{"start":73520,"delete":0,"insert":"<String>"},{"start":104989,"delete":366,"insert":""},{"start":105357,"delete":2,"insert":""}]
+[
+  {
+    "start": 25692,
+    "delete": 94,
+    "insert": ""
+  },
+  {
+    "start": 25834,
+    "delete": 0,
+    "insert": "\n   private static final boolean NO_DATA_FIXERS = Boolean.getBoolean(\"minecraft.nodatafixers\");"
+  },
+  {
+    "start": 25871,
+    "delete": 0,
+    "insert": [
+      "private static final class Holder {\n      ",
+      {
+        "copy": 25692,
+        "length": 39
+      },
+      "\n      ",
+      {
+        "copy": 25735,
+        "length": 47
+      },
+      "\n\n      static {\n         ",
+      {
+        "copy": 104758,
+        "length": 78
+      },
+      "\n         ",
+      {
+        "copy": 104843,
+        "length": 64
+      },
+      "\n         FileFixerUpper.Builder fileFixerUpper = new FileFixerUpper.Builder(dataVersion);\n         if (NO_DATA_FIXERS) {\n            fixerUpper.addSchema(dataVersion, V99::new);\n         } else {\n            ",
+      {
+        "copy": 104971,
+        "length": 38
+      },
+      "\n         }\n         ",
+      {
+        "copy": 105016,
+        "length": 32
+      },
+      "\n         ",
+      {
+        "copy": 105055,
+        "length": 46
+      },
+      "\n      }\n   }\n\n   "
+    ]
+  },
+  {
+    "start": 25925,
+    "delete": 0,
+    "insert": "Holder."
+  },
+  {
+    "start": 26013,
+    "delete": 0,
+    "insert": "Holder."
+  },
+  {
+    "start": 26157,
+    "delete": 0,
+    "insert": " || NO_DATA_FIXERS"
+  },
+  {
+    "start": 26444,
+    "delete": 0,
+    "insert": "Holder."
+  },
+  {
+    "start": 70299,
+    "delete": 0,
+    "insert": "<String>"
+  },
+  {
+    "start": 72203,
+    "delete": 0,
+    "insert": "<String>"
+  },
+  {
+    "start": 104739,
+    "delete": 366,
+    "insert": ""
+  },
+  {
+    "start": 105107,
+    "delete": 2,
+    "insert": ""
+  }
+]

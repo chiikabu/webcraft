@@ -1,155 +1,119 @@
 [
   {
-    "start": 1366,
+    "start": 1357,
     "delete": 0,
     "insert": [
       {
-        "copy": 1320,
+        "copy": 1311,
         "length": 35
       },
       "LanServerDetection;\n"
     ]
   },
   {
-    "start": 4414,
+    "start": 4405,
     "delete": 0,
     "insert": [
       "   private static final Component LAN_UNAVAILABLE_LABEL = Component.literal(\"LAN discovery is unavailable in this build",
       {
-        "copy": 4410,
+        "copy": 4401,
         "length": 38
       },
       "LAN_UNAVAILABLE_HINT = Component.literal(\"Add a server with a ws:// or wss:// address instead\");\n"
     ]
   },
   {
-    "start": 5303,
+    "start": 5291,
     "delete": 5,
     "insert": "LANHeader"
   },
   {
-    "start": 5718,
+    "start": 5703,
     "delete": 0,
     "insert": "   }\n\n   public void setLanDetecting(final boolean detecting) {\n      this.lanHeader.setDetecting(detecting);\n"
   },
   {
-    "start": 6532,
-    "delete": 0,
-    "insert": [
-      "      for (",
-      {
-        "copy": 27228,
-        "length": 38
-      },
-      "entry : this.onlineServers) {\n         entry.close();\n      }\n"
-    ]
-  },
-  {
-    "start": 7837,
-    "delete": 0,
-    "insert": [
-      "      for (",
-      {
-        "copy": 27228,
-        "length": 38
-      },
-      "entry : this.onlineServers) {\n         entry.close();\n      }",
-      {
-        "copy": 6531,
-        "length": 34
-      },
-      "\n"
-    ]
-  },
-  {
-    "start": 8419,
+    "start": 8992,
     "delete": 0,
     "insert": "      private boolean detecting = true;\n\n      void setDetecting(final boolean detecting) {\n         this.detecting = detecting;\n      }\n"
   },
   {
-    "start": 8582,
+    "start": 9104,
     "delete": 0,
     "insert": [
       "         if (!this.detecting) {\n            graphics.centeredText",
       {
-        "copy": 8360,
+        "copy": 8933,
         "length": 42
       },
       "LAN_UNAVAILABLE_LABEL, this.getContentXMiddle(), this.getContentY(), -6250336);\n            graphics.centeredText(this.minecraft.font, ServerSelectionList.LAN_UNAVAILABLE_HINT, this.getContentXMiddle(), this.getContentY() + 12, -9408400);\n            return;\n         }\n\n"
     ]
   },
   {
-    "start": 8902,
+    "start": 9405,
     "delete": 0,
     "insert": " this.detecting ?"
   },
   {
-    "start": 8937,
+    "start": 9440,
     "delete": 0,
     "insert": " : ServerSelectionList.LAN_UNAVAILABLE_LABEL"
   },
   {
-    "start": 9506,
+    "start": 10009,
     "delete": 0,
     "insert": "      private static final Component LAN_JOIN_HINT = Component.literal(\"Select to join\");\n"
   },
   {
-    "start": 10303,
+    "start": 10755,
     "delete": 0,
     "insert": [
       "if (LanServerDetection.webDiscovery != null",
       {
-        "copy": 10347,
+        "copy": 10799,
         "length": 51
       },
       "LAN_JOIN_HINT",
       {
-        "copy": 10417,
+        "copy": 10869,
         "length": 88
       }
     ]
   },
   {
-    "start": 13845,
+    "start": 14270,
     "delete": 0,
     "insert": "net.minecraft.network.Connection.rememberViaServerProtocol("
   },
   {
-    "start": 13860,
+    "start": 14285,
     "delete": 37,
     "insert": ""
   },
   {
-    "start": 13898,
-    "delete": 48,
+    "start": 14323,
+    "delete": 49,
     "insert": [
       "ip, this.serverData.protocol",
       {
-        "copy": 14189,
+        "copy": 14614,
         "length": 36
       },
-      "boolean compatible ="
+      "boolean compatible = "
     ]
   },
   {
-    "start": 14065,
-    "delete": 5,
-    "insert": [
-      "|| net.minecraft.network.Connection.isViaProtocolSupported(this.serverData.protocol",
-      {
-        "copy": 14189,
-        "length": 41
-      },
-      "serverData.setState(compatible"
-    ]
+    "start": 14453,
+    "delete": 43,
+    "insert": "\n                                    || net.minecraft.network.Connection.isViaProtocolSupported(this.serverData.protocol);\n                                 this.serverData.setState(compatible "
   },
   {
-    "start": 14089,
-    "delete": 42,
-    "insert": ""
+    "start": 14514,
+    "delete": 43,
+    "insert": " "
   },
   {
-    "start": 14152,
+    "start": 14577,
     "delete": 37,
     "insert": ""
   }

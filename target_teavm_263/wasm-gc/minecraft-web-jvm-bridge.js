@@ -5,6 +5,21 @@
  */
 (function(root){
 "use strict";
+var TARGET_VERSION_CONFIG=(function(scope){
+var configured=null;
+try{configured=scope&&(scope.__minecraftWebTargetVersion||scope.__webcraftTargetMinecraftVersion);}catch(_eTarget){}
+var assetIndex=null;
+if(configured&&typeof configured==="object"){assetIndex=configured.assetIndex;configured=configured.version;}
+var value=String(configured||"26.3").trim();
+if(!/^\d{2,}\.\d+(?:\.\d+)?(?:-(?:rc|pre|snapshot)[-.]?\d+)?$/i.test(value)){value="26.3";}
+var parts=value.split(".");
+var family=parts[0]+"."+parts[1];
+if(assetIndex===null||assetIndex===undefined||assetIndex===""){assetIndex=family==="26.3"?"34":(family==="26.4"?"36":family);}
+return{version:value,family:family,assetIndex:String(assetIndex)};
+})(root);
+var TARGET_MINECRAFT_VERSION=TARGET_VERSION_CONFIG.version;
+var TARGET_MINECRAFT_FAMILY=TARGET_VERSION_CONFIG.family;
+var TARGET_ASSET_INDEX=TARGET_VERSION_CONFIG.assetIndex;
 var _HOP=Object.prototype.hasOwnProperty,_M="net/minecraft/",_MC=_M+"client/",_MG=_MC+"gui/",_MGC=_MG+"components/",_MGS=_MG+"screens/",_MR=_MC+"renderer/",_MRS=_MR+"state/",_MCR=_MC+"resources/",_MCM=_MC+"multiplayer/",_MCLM=_MC+"model/",_MW=_M+"world/",_ML=_MW+"level/",_MB=_ML+"block/",_MBE=_MB+"entity/",_MBS=_MB+"state/",_ME=_MW+"entity/",_MI=_MW+"item/",_MP=_MW+"phys/",_MN=_M+"network/",_MO=_M+"core/",_MOC=_MO+"component/",_MRES=_M+"resources/",_MS=_M+"server/",_F="net/fabricmc/",_FA=_F+"fabric/api/",_FC=_FA+"client/",_CM="com/mojang/",_RP=_CM+"renderpearl/api/",_B3=_CM+"blaze3d/",_CS=_CM+"serialization/",_GC="com/google/common/",_GJ="com/google/gson/",_FU="it/unimi/dsi/fastutil/",_SM="org/spongepowered/asm/mixin/",_OJ="org/joml/",_JL="java/lang/",_JU="java/util/",_JUC=_JU+"concurrent/",_JUF=_JU+"function/",_JN="java/nio/",_JI="java/io/";
 var _DOO="(Ljava/lang/Object;)Ljava/lang/Object;";var _DOOO="(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;";var _DOOI="(Ljava/lang/Object;Ljava/lang/Object;)I";var _DOV="(Ljava/lang/Object;)V";var _DOZ="(Ljava/lang/Object;)Z";var _DCIR="Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable;";var _DCI="Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;";
 var REDACTED_SESSION_TOKEN="webcraft-protected-session";
@@ -17390,14 +17405,14 @@ newJsonConfig(){return _O("com/supermartijn642/configlib/api/IConfigBuilder",{})
 ctx._resolveEntrypointSpec=function(specStr){
 return resolveEntrypointContainerInstance({_spec:specStr,_resolved:false,_instance:null});};
 var BUILTIN_MODS=[
-{id:"minecraft",name:"Minecraft",version:"26.3",description:"Minecraft 26.3 Browser Edition",loader:"builtin"},
+{id:"minecraft",name:"Minecraft",version:TARGET_MINECRAFT_VERSION,description:"Minecraft "+TARGET_MINECRAFT_VERSION+" Browser Edition",loader:"builtin"},
 {id:"java",name:"OpenJDK",version:"25",description:"minecraft-web In-Browser JVM",loader:"builtin"},
 {id:"fabricloader",name:"Fabric Loader",version:"0.19.5",description:"In-Browser Fabric Loader Bridge"}];
 // Standalone bridge modules only fill gaps. A registered container owns
 // its metadata, aliases and resource paths.
 var FALLBACK_MODS=rt&&rt._engine?[]:[
-{id:"fabric",name:"Fabric API",version:"0.167.0+26.3",description:"In-Browser Fabric API Bridge"},
-{id:"fabric-api",name:"Fabric API",version:"0.167.0+26.3",description:"In-Browser Fabric API Bridge"},
+{id:"fabric",name:"Fabric API",version:"0.167.0+"+TARGET_MINECRAFT_FAMILY,description:"In-Browser Fabric API Bridge"},
+{id:"fabric-api",name:"Fabric API",version:"0.167.0+"+TARGET_MINECRAFT_FAMILY,description:"In-Browser Fabric API Bridge"},
 {id:"fabric-api-base",name:"Fabric API Base",version:"2.0.6",description:""},
 {id:"fabric-lifecycle-events-v1",name:"Fabric Lifecycle Events",version:"4.1.9",description:""},
 {id:"fabric-rendering-v1",name:"Fabric Rendering",version:"12.0.0",description:""},
@@ -21379,7 +21394,7 @@ return makeJavaList(ctx,out);},
 getConfigFolder(){VFS.mkdirs("/config");return _O(_JN+"file/Path",{_path:"/config"});},
 getGameFolder(){return _O(_JN+"file/Path",{_path:"/"});},
 getModsFolder(){return _O(_JN+"file/Path",{_path:"/config/mods"});},
-getMinecraftVersion(){return "26.3";},
+getMinecraftVersion(){return TARGET_MINECRAFT_VERSION;},
 getEnvironment(){return ctx._envSide==="SERVER"?archEnvStatics.SERVER:archEnvStatics.CLIENT;},
 getEnv(){return _ND[_F+"api/EnvType"].statics[ctx._envSide==="SERVER"?"SERVER":"CLIENT"];}}});
 fb("dev/architectury/registry/client/keymappings/KeyMappingRegistry",{
@@ -23178,7 +23193,7 @@ return(_HOP.call(bir,up)&&bir[up])?bir[up]:null;}
 function makeForgeModInfoObj(modId){
 var rec=(rt&&rt.mods&&typeof rt.mods.get==="function")?rt.mods.get(modId):null;
 var lowId=String(modId||"").toLowerCase();
-var defVer=lowId==="minecraft"?"26.3":(lowId==="neoforge"?"21.4.0":(lowId==="forge"?"61.0.0":(lowId==="java"?"21":"1.0.0")));
+var defVer=lowId==="minecraft"?TARGET_MINECRAFT_VERSION:(lowId==="neoforge"?"21.4.0":(lowId==="forge"?"61.0.0":(lowId==="java"?"21":"1.0.0")));
 var defName=lowId==="minecraft"?"Minecraft":(lowId==="neoforge"?"NeoForge":(lowId==="forge"?"Forge":String(modId||"mod")));
 var verStr=(rec&&rec.version)?String(rec.version):defVer;
 var dispStr=(rec&&rec.name)?String(rec.name):defName;
@@ -23245,11 +23260,11 @@ isDedicatedServer:_B(function(){return ctx._envSide==="SERVER";}),
 isClient:_B(function(){return ctx._envSide!=="SERVER";})}});
 ctx.regAlias("net/minecraftforge/fml/loading/FMLEnvironment","net/neoforged/fml/loading/FMLEnvironment");
 fb("net/minecraftforge/fml/loading/VersionInfo",{methods:{
-mcVersion(){return "26.3";},
+mcVersion(){return TARGET_MINECRAFT_VERSION;},
 forgeVersion(){return "61.0.0";},
-neoForgeVersion(){return "26.3.0";},
-mcAndForgeVersion(){return "26.3-61.0.0";},
-mcAndNeoFormVersion(){return "26.3";},
+neoForgeVersion(){return TARGET_MINECRAFT_VERSION+".0";},
+mcAndForgeVersion(){return TARGET_MINECRAFT_FAMILY+"-61.0.0";},
+mcAndNeoFormVersion(){return TARGET_MINECRAFT_VERSION;},
 forgeGroup(){return "net.minecraftforge";}}});
 ctx.regAlias("net/neoforged/fml/loading/VersionInfo","net/minecraftforge/fml/loading/VersionInfo");
 var fmlVersionInfoInst=_O("net/minecraftforge/fml/loading/VersionInfo",{});
@@ -49406,7 +49421,7 @@ this.ip=toJsStr(ip);
 this.type=type||sdTypes.OTHER;
 this.status=makeComponentLiteral(ctx,"");
 this.motd=makeComponentLiteral(ctx,"");
-this.version=makeComponentLiteral(ctx,"26.3");
+this.version=makeComponentLiteral(ctx,TARGET_MINECRAFT_VERSION);
 this.ping=makeLong(ctx,0);},
 isLan(){return this.type===sdTypes.LAN;},
 isRealm(){return this.type===sdTypes.REALM;},
@@ -49548,7 +49563,7 @@ fields:{
 gameDirectory:{get(){return ctx._gameDirFile||(ctx._gameDirFile=_O(_JI+"File",{_path:"/"}));}},
 resourcePackDirectory:{get(){return _O(_JI+"File",{_path:"/resourcepacks"});}},
 assetDirectory:{get(){return _O(_JI+"File",{_path:"/assets"});}},
-assetIndex:"26.3"}});
+assetIndex:TARGET_ASSET_INDEX}});
 _R(_MC+"main/GameConfig",{
 fields:{
 location:{get(){return ctx._gameConfigFolderData||(ctx._gameConfigFolderData=_O(_MC+"main/GameConfig$FolderData",{}));}}}});
@@ -49723,7 +49738,7 @@ executeBlocking:runServerRunnable,
 tell:runServerRunnable,
 getRunningThread(){return rt&&typeof rt.invokeStatic==="function"?rt.invokeStatic(_JL+"Thread","currentThread","()Ljava/lang/Thread;",[]):_O(_JL+"Thread",{_name:"Server thread",_id:1});},
 getTickCount(){return ctx.lastTickNumber|0;},
-getServerVersion(){return "26.3";},
+getServerVersion(){return TARGET_MINECRAFT_VERSION;},
 getServerModName(){return "fabric";},
 getPlayerCount(){var pl=this.getPlayerList();var ls=pl&&pl.getPlayers?pl.getPlayers():null;return(ls&&ls._arr)?ls._arr.length:1;},
 getMaxPlayers(){return 20;},
@@ -52583,7 +52598,7 @@ getFrameTimeNs(){return makeLong(ctx,16666667);},
 getVanillaPackResources(){return ctx._vanillaPackRes||(ctx._vanillaPackRes=_O(_MS+"packs/VanillaPackResources",{}));},
 getOverlay(){return this._overlay||null;},
 setOverlay(o){this._overlay=o||null;},
-getLaunchedVersion(){return "26.3";},
+getLaunchedVersion(){return TARGET_MINECRAFT_VERSION;},
 getFramerateLimitTracker(){return ctx._frLimitTracker||(ctx._frLimitTracker=_O("com/mojang/blaze3d/platform/FramerateLimitTracker",{_limit:0,_latestInput:Date.now()}));},
 getWindow(){return getWindowInstance(ctx);},
 getLastInputType(){if(this._lastInputType){return this._lastInputType;}var itS=_ND[_MC+"InputType"]&&_ND[_MC+"InputType"].statics;return(itS&&(itS.MOUSE||itS.NONE))||null;},
@@ -61900,10 +61915,10 @@ return nm==="SERVER_DATA"?pfServer:pfClient;}
 _R(_M+"WorldVersion",{
 isInterface:true,
 methods:{
-id(){return "26.3";},
-getId(){return "26.3";},
-name(){return "26.3";},
-getName(){return "26.3";},
+id(){return TARGET_MINECRAFT_VERSION;},
+getId(){return TARGET_MINECRAFT_VERSION;},
+name(){return TARGET_MINECRAFT_VERSION;},
+getName(){return TARGET_MINECRAFT_VERSION;},
 dataVersion(){return builtInDataVersion;},
 getDataVersion(){return builtInDataVersion;},
 protocolVersion(){return 777;},getProtocolVersion(){return 777;},
@@ -68989,6 +69004,8 @@ try{rt0.stepBackgroundThreads(low?0.75:1.5);}catch(_eBgT){}}}
 var Bridge={
 version:"2.0.0",
 contractVersion:2,
+targetMinecraftVersion:TARGET_MINECRAFT_VERSION,
+targetMinecraftFamily:TARGET_MINECRAFT_FAMILY,
 fs:VFS,
 GLFW_KEYS:GLFW_KEYS,
 SDL_KEYS:SDL_KEYS,

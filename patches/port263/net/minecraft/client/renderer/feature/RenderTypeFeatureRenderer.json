@@ -1,1 +1,139 @@
-[{"start":1701,"delete":69,"insert":""},{"start":1806,"delete":1,"insert":"this.currentG"},{"start":1830,"delete":3,"insert":""},{"start":1886,"delete":11,"insert":""},{"start":2547,"delete":0,"insert":"            FeatureRenderDispatcher.churnDrawsIssued++;\n            FeatureRenderDispatcher.churnDrawIndexCount += info.indexCount();\n"},{"start":2745,"delete":0,"insert":"         } else {\n            FeatureRenderDispatcher.churnDrawsEmpty++;\n"},{"start":3275,"delete":0,"insert":"      private java.util.@Nullable IdentityHashMap<RenderType, StagedVertexBuffer.Draw> drawByRenderType;\n      private org.joml.@Nullable Matrix4f cachedModelView;\n      private com.mojang.blaze3d.systems.@Nullable ScissorState cachedScissor;\n"},{"start":3445,"delete":0,"insert":"      }\n\n      private static boolean sameScissor(\n         final com.mojang.blaze3d.systems.ScissorState a, final com.mojang.blaze3d.systems.ScissorState b\n      ) {\n         if (a.enabled() != b.enabled()) {\n            return false;\n         }\n         return !a.enabled() || (a.x() == b.x() && a.y() == b.y() && a.width() == b.width() && a.height() == b.height());\n      }\n\n      private static boolean samePrepared(final PreparedRenderType a, final PreparedRenderType b) {\n         return a.name().equals(b.name())\n            && a.pipeline().equals(b.pipeline())\n            && Objects.equals(a.oitPipelineSet(), b.oitPipelineSet())\n            && a.dynamicTransforms().equals(b.dynamicTransforms())\n            && sameScissor(a.scissorState(), b.scissorState())\n            && a.textures().equals(b.textures());\n"},{"start":3940,"delete":0,"insert":["boolean consolidatable",{"copy":4028,"length":68},";\n         if (consolidatable) {\n            org.joml.Matrix4fStack currentMv = RenderSystem.getModelViewStack();\n            com.mojang.blaze3d.systems.ScissorState currentScissor = RenderSystem.getScissorStateForRenderTypeDraws();\n            if (this.drawByRenderType != null\n               && this.cachedModelView != null\n               && this.cachedScissor != null\n               && this.cachedModelView.equals(currentMv)\n               && sameScissor(this.cachedScissor, currentScissor)) {\n   ",{"copy":4521,"length":36},"cached = this.drawByRenderType.get(renderType);\n               if (cached != null) {\n                  return cached;\n               }",{"copy":2649,"length":37},"if (this.cachedModelView == null) {\n                  this.cachedModelView = new org.joml.Matrix4f(currentMv);\n   ",{"copy":2650,"length":36},"   this.cachedModelView.set(currentMv);\n               }\n               if (this.cachedScissor == null) {\n                  this.cachedScissor = new com.mojang.blaze3d.systems.ScissorState(currentScissor);\n   ",{"copy":2650,"length":36},"   this.cachedScissor.setFrom(currentScissor);\n               }\n               if (this.drawByRenderType == null) {\n                  this.drawByRenderType = new java.util.IdentityHashMap<>(8);\n   ",{"copy":2650,"length":36},"   this.drawByRenderType.clear();\n               }\n            }\n         }\n\n         "]},{"start":4031,"delete":15,"insert":"-1;\n         if"},{"start":4047,"delete":47,"insert":""},{"start":4095,"delete":0,"insert":"consolidatable"},{"start":4097,"delete":1,"insert":"{\n            for (int i = 0, n ="},{"start":4120,"delete":7,"insert":"size"},{"start":4128,"delete":0,"insert":"); i < n; i++) {\n               if (samePrepared(this.drawRenderTypes.get(i), "},{"start":4147,"delete":0,"insert":")"},{"start":4148,"delete":1,"insert":"{\n                  existingIndex"},{"start":4150,"delete":2,"insert":"= i"},{"start":4153,"delete":0,"insert":"\n                  break;\n               }\n            }\n         }"},{"start":4202,"delete":6,"insert":"StagedVertexBuffer.Draw existing ="},{"start":4239,"delete":0,"insert":"\n            if (this.drawByRenderType != null) {\n               this.drawByRenderType.put(renderType, existing);\n            }\n            return existing;"},{"start":4752,"delete":0,"insert":"            if (consolidatable && this.drawByRenderType != null) {\n               this.drawByRenderType.put(renderType, draw);\n            }\n"}]
+[
+  {
+    "start": 1701,
+    "delete": 69,
+    "insert": ""
+  },
+  {
+    "start": 1806,
+    "delete": 1,
+    "insert": "this.currentG"
+  },
+  {
+    "start": 1830,
+    "delete": 3,
+    "insert": ""
+  },
+  {
+    "start": 1886,
+    "delete": 11,
+    "insert": ""
+  },
+  {
+    "start": 2547,
+    "delete": 0,
+    "insert": "            FeatureRenderDispatcher.churnDrawsIssued++;\n            FeatureRenderDispatcher.churnDrawIndexCount += info.indexCount();\n"
+  },
+  {
+    "start": 2745,
+    "delete": 0,
+    "insert": "         } else {\n            FeatureRenderDispatcher.churnDrawsEmpty++;\n"
+  },
+  {
+    "start": 3275,
+    "delete": 0,
+    "insert": "      private java.util.@Nullable IdentityHashMap<RenderType, StagedVertexBuffer.Draw> drawByRenderType;\n      private org.joml.@Nullable Matrix4f cachedModelView;\n"
+  },
+  {
+    "start": 3445,
+    "delete": 0,
+    "insert": "      }\n\n      private static boolean samePrepared(final PreparedRenderType a, final PreparedRenderType b) {\n         return a.name().equals(b.name())\n            && a.pipelineProvider().equals(b.pipelineProvider())\n            && a.dynamicTransforms().equals(b.dynamicTransforms())\n            && a.textures().equals(b.textures());\n"
+  },
+  {
+    "start": 3940,
+    "delete": 0,
+    "insert": [
+      "boolean consolidatable",
+      {
+        "copy": 4028,
+        "length": 68
+      },
+      ";\n         if (consolidatable) {\n            org.joml.Matrix4fStack currentMv = RenderSystem.getModelViewStack();\n            if (this.drawByRenderType != null\n               && this.cachedModelView != null\n               && this.cachedModelView.equals(currentMv)) {\n   ",
+      {
+        "copy": 4521,
+        "length": 36
+      },
+      "cached = this.drawByRenderType.get(renderType);\n               if (cached != null) {\n                  return cached;\n               }",
+      {
+        "copy": 2649,
+        "length": 37
+      },
+      "if (this.cachedModelView == null) {\n                  this.cachedModelView = new org.joml.Matrix4f(currentMv);\n   ",
+      {
+        "copy": 2650,
+        "length": 36
+      },
+      "   this.cachedModelView.set(currentMv);\n               }\n               if (this.drawByRenderType == null) {\n                  this.drawByRenderType = new java.util.IdentityHashMap<>(8);\n   ",
+      {
+        "copy": 2650,
+        "length": 36
+      },
+      "   this.drawByRenderType.clear();\n               }\n            }\n         }\n\n         "
+    ]
+  },
+  {
+    "start": 4031,
+    "delete": 15,
+    "insert": "-1;\n         if"
+  },
+  {
+    "start": 4047,
+    "delete": 47,
+    "insert": ""
+  },
+  {
+    "start": 4095,
+    "delete": 0,
+    "insert": "consolidatable"
+  },
+  {
+    "start": 4097,
+    "delete": 1,
+    "insert": "{\n            for (int i = 0, n ="
+  },
+  {
+    "start": 4120,
+    "delete": 7,
+    "insert": "size"
+  },
+  {
+    "start": 4128,
+    "delete": 0,
+    "insert": "); i < n; i++) {\n               if (samePrepared(this.drawRenderTypes.get(i), "
+  },
+  {
+    "start": 4147,
+    "delete": 0,
+    "insert": ")"
+  },
+  {
+    "start": 4148,
+    "delete": 1,
+    "insert": "{\n                  existingIndex"
+  },
+  {
+    "start": 4150,
+    "delete": 2,
+    "insert": "= i"
+  },
+  {
+    "start": 4153,
+    "delete": 0,
+    "insert": "\n                  break;\n               }\n            }\n         }"
+  },
+  {
+    "start": 4202,
+    "delete": 6,
+    "insert": "StagedVertexBuffer.Draw existing ="
+  },
+  {
+    "start": 4239,
+    "delete": 0,
+    "insert": "\n            if (this.drawByRenderType != null) {\n               this.drawByRenderType.put(renderType, existing);\n            }\n            return existing;"
+  },
+  {
+    "start": 4752,
+    "delete": 0,
+    "insert": "            if (consolidatable && this.drawByRenderType != null) {\n               this.drawByRenderType.put(renderType, draw);\n            }\n"
+  }
+]

@@ -2,88 +2,68 @@
   {
     "start": 39,
     "delete": 0,
-    "insert": "import com.google.gson.JsonElement;\nimport com.google.gson.JsonNull;\n"
+    "insert": "import com.google.gson.JsonElement;\nimport com.google.gson.JsonNull;\nimport net.minecraft.core.Registry;\n"
   },
   {
-    "start": 96,
+    "start": 104,
     "delete": 0,
     "insert": "resources.Identifier;\nimport net.minecraft."
   },
   {
-    "start": 115,
+    "start": 123,
     "delete": 6,
     "insert": [
       "MethodInfo",
       {
-        "copy": 73,
+        "copy": 81,
         "length": 38
       },
       "internalapi.MinecraftApi"
     ]
   },
   {
-    "start": 167,
+    "start": 175,
     "delete": 16,
     "insert": "ClientInfo"
   },
   {
-    "start": 185,
+    "start": 193,
     "delete": 576,
     "insert": ""
   },
   {
-    "start": 887,
-    "delete": 14,
-    "insert": "registry"
-  },
-  {
-    "start": 911,
+    "start": 908,
     "delete": 24,
     "insert": "IncomingRpcMethod<Void, Void> noop = new IncomingRpcMethod<Void, Void>"
   },
   {
-    "start": 936,
+    "start": 933,
     "delete": 14,
     "insert": ""
   },
   {
-    "start": 951,
+    "start": 948,
     "delete": 0,
-    "insert": " {\n         @Override\n         public MethodInfo<Void, Void> info() {\n            return null"
+    "insert": " {\n         @Override\n         public MethodInfo<Void, Void> info() {\n            return null;\n         }\n\n         @Override\n         public IncomingRpcMethod.Attributes attributes() {\n            return null;\n         }\n\n         @Override\n         public JsonElement apply(final MinecraftApi api, final JsonElement params, final ClientInfo client) {\n            return JsonNull.INSTANCE;\n         }\n      }"
   },
   {
-    "start": 952,
-    "delete": 0,
-    "insert": "\n         }\n\n         @Override\n         public IncomingRpcMethod.Attributes attributes() {\n            return null;\n         }\n\n         @Override\n         public JsonElement apply(final MinecraftApi api, final JsonElement params, final ClientInfo client) {\n            return JsonNull.INSTANCE;\n         }"
-  },
-  {
-    "start": 959,
-    "delete": 328,
-    "insert": "}"
-  },
-  {
-    "start": 1302,
-    "delete": 261,
+    "start": 956,
+    "delete": 597,
     "insert": "Registry"
   },
   {
-    "start": 1573,
-    "delete": 14,
-    "insert": "registry"
-  },
-  {
-    "start": 1589,
+    "start": 1579,
     "delete": 0,
     "insert": "Identifier.withDefaultNamespace("
   },
   {
-    "start": 1604,
-    "delete": 90,
+    "start": 1594,
+    "delete": 98,
     "insert": ""
   },
   {
-    "start": 1696,
-    "delete": 20231,
+    "start": 1694,
+    "delete": 20287,
     "insert": "noop"
   }
 ]

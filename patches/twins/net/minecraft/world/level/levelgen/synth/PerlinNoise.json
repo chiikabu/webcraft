@@ -1,1 +1,24 @@
-[{"start":107,"delete":0,"insert":"import net.minecraft.SharedConstants;\n"},{"start":621,"delete":0,"insert":"\n   @FunctionalInterface\n   public interface SimdVolumeHook {\n      boolean addToVolume(\n         byte[] perms,\n         double offsetX,\n         double offsetY,\n         double offsetZ,\n         DensityBuffer buffer,\n         DensityVolume volume,\n         double xzScale,\n         double yScale,\n         float amplitude\n      );\n   }\n\n   public static SimdVolumeHook simdVolumeHook;\n"},{"start":3651,"delete":0,"insert":["      SimdVolumeHook hook = simdVolumeHook;\n      if (hook != null\n         && !SharedConstants.DEBUG_ENABLE_FARLANDS\n         && hook.addToVolume(this.perms",{"copy":10702,"length":44},"buffer, volume, xzScale, yScale, amplitude)) {\n         return;\n      }\n\n"]}]
+[
+  {
+    "start": 107,
+    "delete": 0,
+    "insert": "import net.minecraft.SharedConstants;\n"
+  },
+  {
+    "start": 621,
+    "delete": 0,
+    "insert": "\n   @FunctionalInterface\n   public interface SimdVolumeHook {\n      boolean addToVolume(\n         byte[] perms,\n         double offsetX,\n         double offsetY,\n         double offsetZ,\n         DensityBuffer buffer,\n         DensityVolume volume,\n         double xzScale,\n         double yScale,\n         float amplitude\n      );\n   }\n\n   public static SimdVolumeHook simdVolumeHook;\n"
+  },
+  {
+    "start": 3651,
+    "delete": 0,
+    "insert": [
+      "      SimdVolumeHook hook = simdVolumeHook;\n      if (hook != null\n         && !SharedConstants.DEBUG_ENABLE_FARLANDS\n         && hook.addToVolume(this.perms",
+      {
+        "copy": 10696,
+        "length": 44
+      },
+      "buffer, volume, xzScale, yScale, amplitude)) {\n         return;\n      }\n\n"
+    ]
+  }
+]

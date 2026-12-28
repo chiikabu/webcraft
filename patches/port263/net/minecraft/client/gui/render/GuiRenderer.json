@@ -1,726 +1,662 @@
 [
   {
-    "start": 319,
+    "start": 370,
     "delete": 0,
     "insert": [
       {
-        "copy": 319,
+        "copy": 370,
         "length": 42
       },
       "GpuBuffer;\n"
     ]
   },
   {
-    "start": 432,
+    "start": 483,
     "delete": 0,
     "insert": [
       {
-        "copy": 432,
-        "length": 43
+        "copy": 370,
+        "length": 34
       },
-      "IndexType;\n"
+      "pipeline.IndexType;\n"
     ]
   },
   {
-    "start": 2148,
+    "start": 2127,
     "delete": 0,
     "insert": [
       {
-        "copy": 2085,
+        "copy": 2064,
         "length": 61
       },
       ".TraverseRange;\n"
     ]
   },
   {
-    "start": 3220,
+    "start": 3199,
     "delete": 0,
     "insert": [
       "   private static final Supplier<String> WEB263_GUI_BEFORE_BLUR_LABEL = () -> \"GUI before blur\";\n   private static final Supplier<String> WEB263_GUI_AFTER_BLUR_LABEL = () -> \"GUI after blur\";\n   private static final Matrix4f GUI_MODEL_VIEW = ",
       {
-        "copy": 9089,
+        "copy": 9062,
         "length": 52
       },
       ";\n"
     ]
   },
   {
-    "start": 5194,
+    "start": 5170,
     "delete": 0,
     "insert": [
       "   private boolean web263RetainedValid;\n   private boolean web263BuildDisallowsRetain;\n   private @Nullable GpuBuffer cachedVertexBuffer;\n   private @Nullable GpuBufferSlice cachedVertexBufferSlice;\n   private final java.util.function.Consumer<GuiElementRenderState> web263AddElementConsumer = this::addElementToMesh;\n   private final java.util.function.Consumer<",
       {
-        "copy": 1826,
+        "copy": 1805,
         "length": 40
       },
-      "GuiTextRenderState> web263PrepareTextConsumer = text -> {\n      this.web263GlyphVisitor.pose = text.pose;\n      this.web263GlyphVisitor.scissor = text.scissor;\n",
+      "GuiTextRenderState> web263PrepareTextConsumer = text -> {\n      this.web263GlyphVisitor.pose = text.pose;\n      this.web263GlyphVisitor.scissor = text.scissor;\n      text.ensurePrepared().visit(this.web263GlyphVisitor);\n   }",
       {
-        "copy": 11824,
-        "length": 34
-      },
-      "this.web263GlyphVisitor);\n   }",
-      {
-        "copy": 4745,
+        "copy": 4721,
         "length": 36
       },
-      "web263ActiveItemAtlas;\n   private boolean web263HasOversizedItems;\n   private static final int WEB263_MAX_DRAW_POOL = 256;\n   private final ArrayList<GuiRenderer.Draw> web263DrawPool = new ArrayList<>(64);\n   private int web263ActivePipGuiScale;\n   private final java.util.function.Consumer<PictureInPictureRenderState> web263PreparePipConsumer = pictureInPictureState -> {\n      this.web263BuildDisallowsRetain = true;\n      ",
+      "web263ActiveItemAtlas;\n   private boolean web263HasOversizedItems;\n   private static final int WEB263_MAX_DRAW_POOL = 256;\n   private final ArrayList<GuiRenderer.Draw> web263DrawPool = new ArrayList<>(64);\n   private int web263ActivePipGuiScale;\n   private final java.util.function.Consumer<PictureInPictureRenderState> web263PreparePipConsumer = pictureInPictureState -> {\n      this.web263BuildDisallowsRetain = true;\n      this.preparePictureInPictureState(pictureInPictureState, this.web263ActivePipGuiScale);\n   };\n   private final java.util.function.Consumer<GuiItemRenderState> web263PrepareItemConsumer = itemState -> {\n      if (itemState.itemStackRenderState().isAnimated()) {\n         this.web263BuildDisallowsRetain = true;\n      }\n      ",
       {
-        "copy": 14376,
-        "length": 57
-      },
-      "this.web263ActivePipGuiScale);\n   };\n   private final java.util.function.Consumer<GuiItemRenderState> web263PrepareItemConsumer = itemState -> {\n      if ",
-      {
-        "copy": 12840,
-        "length": 33
-      },
-      ".isAnimated()) {\n         this.web263BuildDisallowsRetain = true;\n      }\n      ",
-      {
-        "copy": 12672,
+        "copy": 12478,
         "length": 46
       },
       "\n         this.web263HasOversizedItems = true;\n         this.web263BuildDisallowsRetain = true;\n      } else {\n         SlotView slotView = this.web263ActiveItemAtlas",
       {
-        "copy": 12828,
+        "copy": 12634,
         "length": 47
       },
-      "\n",
+      "\n         if (slotView != null) {\n            ",
       {
-        "copy": 12882,
-        "length": 45
-      },
-      {
-        "copy": 12933,
+        "copy": 12739,
         "length": 50
       },
       "\n         }\n      }\n   };\n\n   public boolean web263HasRetainedHud() {\n      return this.web263RetainedValid && this.vertexBuffer.hasRetainedDraws();\n   }\n"
     ]
   },
   {
-    "start": 5997,
+    "start": 5973,
     "delete": 0,
     "insert": " && !this.web263RetainedValid"
   },
   {
-    "start": 6125,
+    "start": 6101,
     "delete": 0,
-    "insert": [
-      "      if (this.renderState.web263ReuseCachedHud && this.web263HasRetainedHud() &&",
-      {
-        "copy": 6218,
-        "length": 37
-      },
-      " == null) {\n         profiler.push(\"draw\");\n         this.draw();\n         profiler.pop();\n   ",
-      {
-        "copy": 6635,
-        "length": 38
-      },
-      "   return;\n      }\n\n      this.web263RetainedValid = false;\n      this.web263BuildDisallowsRetain = false;\n      this.vertexBuffer.releaseRetained();\n      this.web263RecycleGuiDraws();\n\n"
-    ]
+    "insert": "      if (this.renderState.web263ReuseCachedHud && this.web263HasRetainedHud() && this.renderState.panoramaRenderState == null) {\n         profiler.push(\"draw\");\n         this.draw();\n         profiler.pop();\n         this.renderState.reset();\n         return;\n      }\n\n      this.web263RetainedValid = false;\n      this.web263BuildDisallowsRetain = false;\n      this.vertexBuffer.releaseRetained();\n      this.web263RecycleGuiDraws();\n\n"
   },
   {
-    "start": 6544,
+    "start": 6520,
     "delete": 0,
     "insert": [
       "boolean canRetain = this.renderState.web263CacheableHud\n         && !this.web263BuildDisallowsRetain\n         &&",
       {
-        "copy": 6218,
+        "copy": 6194,
         "length": 37
       },
       " == null\n         && !this.draws.isEmpty()\n         && this.firstDrawIndexAfterBlur >= this.draws.size()\n         && this.oversizedItemRenderers.isEmpty();\n      if (canRetain) {\n         this.vertexBuffer.endFrameRetainingCurrent();\n         this.web263RetainedValid = true;\n      } else {\n         "
     ]
   },
   {
-    "start": 6572,
+    "start": 6548,
     "delete": 7,
     "insert": "\n         "
   },
   {
-    "start": 6608,
+    "start": 6584,
     "delete": 7,
     "insert": "\n         "
   },
   {
-    "start": 6620,
+    "start": 6596,
     "delete": 11,
     "insert": "web263RecycleGuiDraws"
   },
   {
-    "start": 6634,
+    "start": 6610,
     "delete": 0,
     "insert": "\n      }"
   },
   {
-    "start": 6729,
+    "start": 6705,
     "delete": 0,
     "insert": "if (!this.oversizedItemRenderers.isEmpty()) {\n         "
   },
   {
-    "start": 6770,
+    "start": 6746,
     "delete": 0,
     "insert": "\n      }"
   },
   {
-    "start": 7788,
+    "start": 7761,
     "delete": 15,
     "insert": ""
   },
   {
-    "start": 7918,
+    "start": 7891,
     "delete": 15,
     "insert": ""
   },
   {
-    "start": 7972,
+    "start": 7945,
     "delete": 16,
     "insert": "int"
   },
   {
-    "start": 7989,
+    "start": 7962,
     "delete": 4,
     "insert": "i"
   },
   {
-    "start": 7994,
+    "start": 7967,
     "delete": 1,
     "insert": "= 0, n ="
   },
   {
-    "start": 8006,
+    "start": 7979,
     "delete": 0,
     "insert": ".size(); i < n; i++"
   },
   {
-    "start": 8055,
+    "start": 8028,
     "delete": 4,
     "insert": "this.draws.get(i)"
   },
   {
-    "start": 8123,
+    "start": 8096,
     "delete": 15,
     "insert": ""
   },
   {
-    "start": 8350,
+    "start": 8323,
     "delete": 18,
     "insert": ".web263AddElementConsumer"
   },
   {
-    "start": 9089,
+    "start": 9062,
     "delete": 52,
     "insert": "GUI_MODEL_VIEW"
   },
   {
-    "start": 9153,
-    "delete": 0,
-    "insert": "boolean fuseDepthClear = net.minecraft.client.renderer.Web263RenderFlags.TBDR_FUSE && mainRenderTarget.hasDepth();\n         "
-  },
-  {
-    "start": 9227,
+    "start": 9200,
     "delete": 23,
     "insert": "\n               WEB263_GUI_BEFORE_BLUR_LABEL"
   },
   {
-    "start": 9349,
+    "start": 9322,
     "delete": 0,
-    "insert": ", fuseDepthClear\n            "
+    "insert": "\n            "
   },
   {
-    "start": 9351,
-    "delete": 0,
-    "insert": "\n            fuseDepthClear = false;"
-  },
-  {
-    "start": 9441,
-    "delete": 0,
-    "insert": "if (!net.minecraft.client.renderer.Web263RenderFlags.TBDR_FUSE) {\n               "
-  },
-  {
-    "start": 9561,
-    "delete": 0,
-    "insert": "}\n            "
-  },
-  {
-    "start": 9639,
+    "start": 9612,
     "delete": 22,
     "insert": "\n               WEB263_GUI_AFTER_BLUR_LABEL"
   },
   {
-    "start": 9662,
+    "start": 9635,
     "delete": 1,
     "insert": "\n               "
   },
   {
-    "start": 9680,
+    "start": 9653,
     "delete": 1,
     "insert": "\n               "
   },
   {
-    "start": 9699,
+    "start": 9672,
     "delete": 1,
     "insert": "\n               "
   },
   {
-    "start": 9729,
+    "start": 9702,
     "delete": 1,
     "insert": "\n               "
   },
   {
-    "start": 9747,
+    "start": 9720,
     "delete": 0,
-    "insert": ",\n               net.minecraft.client.renderer.Web263RenderFlags.TBDR_FUSE && mainRenderTarget.hasDepth()\n            "
+    "insert": "\n            "
   },
   {
-    "start": 9844,
+    "start": 9817,
     "delete": 1,
     "insert": "\n      "
   },
   {
-    "start": 9881,
+    "start": 9854,
     "delete": 1,
     "insert": "\n      "
   },
   {
-    "start": 9921,
+    "start": 9894,
     "delete": 1,
     "insert": "\n      "
   },
   {
-    "start": 9943,
+    "start": 9916,
     "delete": 1,
     "insert": "\n      "
   },
   {
-    "start": 9962,
+    "start": 10277,
     "delete": 0,
-    "insert": ",\n      final boolean clearDepth"
+    "insert": "         RenderPipeline lastPipeline = null;\n         GpuBuffer lastVertexBuffer = null;\n         GpuBuffer lastIndexBuffer = null;\n         IndexType lastIndexType = null;\n         TextureSetup lastTextureSetup = null;\n         ScreenRectangle lastScissor = null;\n         boolean hasScissor = false;\n         boolean scissorEmpty = false;\n\n"
   },
   {
-    "start": 10314,
-    "delete": 0,
-    "insert": "clearDepth ? OptionalDouble.of(0.0) : "
-  },
-  {
-    "start": 10482,
-    "delete": 0,
-    "insert": "         RenderPipeline lastPipeline = null;\n         GpuBuffer lastVertexBuffer = null;\n         GpuBuffer lastIndexBuffer = null;\n         IndexType lastIndexType = null;\n         TextureSetup lastTextureSetup = null;\n         ScreenRectangle lastScissor = null;\n         boolean hasScissor = false;\n\n"
-  },
-  {
-    "start": 10604,
+    "start": 10399,
     "delete": 0,
     "insert": [
       {
-        "copy": 17324,
+        "copy": 17122,
         "length": 45
       }
     ]
   },
   {
-    "start": 10609,
+    "start": 10404,
     "delete": 11,
     "insert": "vertexBuffer.getExecuteInfo"
   },
   {
-    "start": 10625,
+    "start": 10420,
     "delete": 0,
     "insert": [
-      ".draw);\n      ",
+      ".draw);\n            if (executeInfo != null) {\n               ",
       {
-        "copy": 17414,
-        "length": 42
-      },
-      "      ",
-      {
-        "copy": 17456,
-        "length": 42
-      },
-      "\n               boolean pipelineChanged = pipeline != lastPipeline;\n               if (pipelineChanged) {\n                  ",
-      {
-        "copy": 17508,
-        "length": 67
-      },
-      "\n                  lastPipeline = pipeline;\n               }\n\n               GpuBuffer vb = executeInfo.vertexBuffer();\n               if (vb != lastVertexBuffer) {\n         ",
-      {
-        "copy": 17576,
-        "length": 39
-      },
-      "this.getCachedVertexBufferSlice(vb));\n                  lastVertexBuffer = vb;\n               }\n\n               ",
-      {
-        "copy": 17661,
+        "copy": 17254,
         "length": 49
       },
-      "\n               if (!hasScissor",
+      "\n               if (!hasScissor || this.scissorChanged(scissorArea, lastScissor)) {\n                  if (scissorArea != null) {\n                     scissorEmpty = ",
       {
-        "copy": 11016,
-        "length": 37
-      },
-      "lastScissor)) {\n         ",
-      {
-        "copy": 17711,
-        "length": 48
-      },
-      {
-        "copy": 17750,
-        "length": 39
+        "copy": 17356,
+        "length": 34
       }
     ]
   },
   {
-    "start": 10639,
+    "start": 10434,
     "delete": 0,
     "insert": [
-      "\n      ",
+      "\n                  } else {\n                     renderPass.disableScissor();\n                     scissorEmpty = false;\n                  }\n                  lastScissor = scissorArea;\n                  hasScissor = true;\n               }\n               if (scissorEmpty) {\n                  continue;\n               }\n\n               ",
       {
-        "copy": 12763,
-        "length": 36
+        "copy": 17524,
+        "length": 42
       },
+      "\n               boolean pipelineChanged = pipeline != lastPipeline;\n               if (pipelineChanged) {\n                  ",
       {
-        "copy": 17828,
-        "length": 44
+        "copy": 17576,
+        "length": 95
       },
-      "         }\n                  lastScissor = scissorArea;\n                  hasScissor = true;\n               }\n\n               if (pipelineChanged || !draw.textureSetup.equals(lastTextureSetup)) {\n                  ",
+      "\n                  lastPipeline = pipeline;\n               }\n\n               GpuBuffer vb = executeInfo.vertexBuffer();\n               if (vb != lastVertexBuffer) {\n                  renderPass.setVertexBuffer(0, this.getCachedVertexBufferSlice(vb));\n                  lastVertexBuffer = vb;\n               }\n\n               if (pipelineChanged || !draw.textureSetup.equals(lastTextureSetup)) {\n                  ",
       {
-        "copy": 17884,
+        "copy": 17757,
         "length": 42
       },
       "\n                     ",
       {
-        "copy": 17939,
+        "copy": 17812,
         "length": 93
       },
       "\n                  }\n\n                  ",
       {
-        "copy": 18054,
+        "copy": 17927,
         "length": 42
       },
       "\n                     ",
       {
-        "copy": 18109,
+        "copy": 17982,
         "length": 93
       },
       "\n                  }\n\n                  ",
       {
-        "copy": 18224,
+        "copy": 18097,
         "length": 42
       },
       "\n                     ",
       {
-        "copy": 18279,
+        "copy": 18152,
         "length": 93
       },
+      "\n                  }\n                  lastTextureSetup = draw.textureSetup;\n               }\n\n               GpuBuffer indexBuffer = executeInfo.indexBuffer();\n               IndexType indexType = executeInfo.indexType();\n               if (indexBuffer != lastIndexBuffer || indexType != lastIndexType) {\n                  renderPass.setIndexBuffer(indexBuffer, indexType);\n                  lastIndexBuffer = indexBuffer;\n                  lastIndexType = indexType;\n               }\n\n               ",
       {
-        "copy": 14092,
-        "length": 36
-      },
-      "   lastTextureSetup = draw.textureSetup;\n               }\n\n               GpuBuffer indexBuffer = executeInfo.indexBuffer();\n               IndexType indexType = executeInfo.indexType();\n               if (indexBuffer != lastIndexBuffer || indexType != lastIndexType) {\n         ",
-      {
-        "copy": 18385,
-        "length": 35
-      },
-      "indexBuffer, indexType);\n                  lastIndexBuffer = indexBuffer;\n                  lastIndexType = indexType;\n               }\n\n               ",
-      {
-        "copy": 18482,
+        "copy": 18355,
         "length": 107
       },
       "\n            }"
     ]
   },
   {
-    "start": 11437,
+    "start": 11243,
     "delete": 15,
     "insert": "this"
   },
   {
-    "start": 11453,
-    "delete": 0,
-    "insert": "web263AcquireGui"
+    "start": 11259,
+    "delete": 4,
+    "insert": "web263AcquireGuiDraw"
   },
   {
-    "start": 11647,
+    "start": 11461,
+    "delete": 4,
+    "insert": "final"
+  },
+  {
+    "start": 11466,
+    "delete": 11,
+    "insert": "GuiRenderer.Web263TextGlyphVisitor web263GlyphVisitor = new GuiRenderer.Web263TextGlyphVisitor"
+  },
+  {
+    "start": 11479,
+    "delete": 0,
+    "insert": ";\n\n   private final class Web263TextGlyphVisitor implements GlyphVisitor"
+  },
+  {
+    "start": 11488,
+    "delete": 53,
+    "insert": "@Nullable"
+  },
+  {
+    "start": 11558,
+    "delete": 12,
+    "insert": ""
+  },
+  {
+    "start": 11571,
+    "delete": 15,
+    "insert": "\n      @Nullable"
+  },
+  {
+    "start": 11610,
+    "delete": 15,
+    "insert": ""
+  },
+  {
+    "start": 11626,
+    "delete": 157,
+    "insert": "\n\n      "
+  },
+  {
+    "start": 11792,
+    "delete": 13,
+    "insert": "\n      "
+  },
+  {
+    "start": 11868,
+    "delete": 16,
+    "insert": "\n         "
+  },
+  {
+    "start": 11957,
+    "delete": 0,
+    "insert": "this."
+  },
+  {
+    "start": 11975,
+    "delete": 0,
+    "insert": "this."
+  },
+  {
+    "start": 11985,
+    "delete": 13,
+    "insert": "\n      "
+  },
+  {
+    "start": 11999,
+    "delete": 10,
+    "insert": "\n   "
+  },
+  {
+    "start": 12010,
     "delete": 0,
     "insert": [
-      "private final GuiRenderer.Web263TextGlyphVisitor web263GlyphVisitor = new GuiRenderer.Web263TextGlyphVisitor();\n\n   private final class Web263TextGlyphVisitor implements GlyphVisitor {\n      @Nullable Matrix3x2fc pose;\n     ",
       {
-        "copy": 20204,
-        "length": 34
+        "copy": 11448,
+        "length": 40
       },
-      ";\n\n      @Override\n      ",
-      {
-        "copy": 11999,
-        "length": 63
-      },
-      "\n         ",
-      {
-        "copy": 12078,
-        "length": 73
-      },
-      "this.pose, renderable, this.scissor));\n      }\n   }\n\n   "
+      "GuiRenderer.Web263TextGlyphVisitor visitor = this.web263GlyphVisitor;\n      this.renderState.forEachText(this.web263PrepareTextConsumer"
     ]
   },
   {
-    "start": 11675,
-    "delete": 0,
-    "insert": "\n      GuiRenderer.Web263TextGlyphVisitor visitor = this.web263GlyphVisitor;"
+    "start": 12019,
+    "delete": 2,
+    "insert": "visitor.pose = null;\n      visitor.scissor = null"
   },
   {
-    "start": 11712,
-    "delete": 502,
-    "insert": "his.web263PrepareTextConsumer"
+    "start": 12351,
+    "delete": 32,
+    "insert": "this.web263ActiveItemAtlas"
   },
   {
-    "start": 12216,
-    "delete": 0,
-    "insert": "\n      visitor.pose = null;\n      visitor.scissor = null;"
-  },
-  {
-    "start": 12545,
-    "delete": 31,
-    "insert": "this.web263ActiveItemAtla"
-  },
-  {
-    "start": 12580,
+    "start": 12386,
     "delete": 25,
     "insert": "itemAtlas"
   },
   {
-    "start": 12616,
+    "start": 12422,
     "delete": 0,
     "insert": "this.web263HasOversizedItems = false;\n         try {\n            "
   },
   {
-    "start": 12645,
+    "start": 12451,
     "delete": 9,
     "insert": "this.web263PrepareItemConsumer);\n         }"
   },
   {
-    "start": 12655,
+    "start": 12461,
     "delete": 2,
     "insert": "finally"
   },
   {
-    "start": 12672,
-    "delete": 342,
-    "insert": "this.web263ActiveItemAtlas = null;"
+    "start": 12478,
+    "delete": 2,
+    "insert": "this.web263ActiveItemAtlas"
   },
   {
-    "start": 13025,
+    "start": 12481,
+    "delete": 34,
+    "insert": ""
+  },
+  {
+    "start": 12521,
+    "delete": 46,
+    "insert": ""
+  },
+  {
+    "start": 12568,
+    "delete": 252,
+    "insert": ""
+  },
+  {
+    "start": 12831,
     "delete": 2,
     "insert": ""
   },
   {
-    "start": 13041,
-    "delete": 16,
-    "insert": "thi"
+    "start": 12847,
+    "delete": 17,
+    "insert": "this"
   },
   {
-    "start": 13059,
+    "start": 12865,
     "delete": 14,
     "insert": "web263HasOversizedItems"
   },
   {
-    "start": 14206,
-    "delete": 5,
-    "insert": "this.web263ActivePipG"
+    "start": 14012,
+    "delete": 12,
+    "insert": "this.web263ActivePipGuiScale"
   },
   {
-    "start": 14351,
-    "delete": 91,
-    "insert": "this.web263PreparePipConsumer"
+    "start": 14157,
+    "delete": 25,
+    "insert": ""
   },
   {
-    "start": 14735,
+    "start": 14187,
+    "delete": 61,
+    "insert": "web263PreparePipConsumer"
+  },
+  {
+    "start": 14541,
     "delete": 0,
     "insert": "      net.minecraft.client.renderer.Web263TargetProbe.pip(picturesInPictureState, renderer != null);\n"
   },
   {
-    "start": 17115,
+    "start": 16913,
     "delete": 0,
     "insert": "      this.web263RetainedValid = false;\n      this.vertexBuffer.releaseRetained();\n"
   },
   {
-    "start": 17241,
+    "start": 17039,
     "delete": 4,
     "insert": "GpuBufferSlice"
   },
   {
-    "start": 17246,
+    "start": 17044,
     "delete": 11,
     "insert": "getCachedVertexBufferSlice"
   },
   {
-    "start": 17265,
-    "delete": 15,
-    "insert": "puBuffer"
+    "start": 17062,
+    "delete": 16,
+    "insert": "GpuBuffer"
   },
   {
-    "start": 17281,
+    "start": 17079,
     "delete": 33,
     "insert": "vertexBuffer"
   },
   {
-    "start": 17324,
+    "start": 17122,
     "delete": 18,
     "insert": "if (this"
   },
   {
-    "start": 17343,
+    "start": 17141,
     "delete": 23,
     "insert": "cachedVertexBuffer"
   },
   {
-    "start": 17368,
+    "start": 17166,
     "delete": 0,
     "insert": "= vertexBuffer &&"
   },
   {
-    "start": 17374,
+    "start": 17172,
     "delete": 61,
     "insert": "cachedVertexBufferSlice"
   },
   {
-    "start": 17443,
+    "start": 17241,
     "delete": 0,
     "insert": " && !vertexBuffer.isClosed()"
   },
   {
-    "start": 17456,
-    "delete": 14,
+    "start": 17254,
+    "delete": 15,
     "insert": "return"
   },
   {
-    "start": 17471,
-    "delete": 7,
-    "insert": "this.cachedVertexBufferSlice;\n      }\n      GpuBufferSlice slic"
+    "start": 17270,
+    "delete": 11,
+    "insert": "this.cachedVertexBufferSlice;\n      }\n      GpuBufferSlice slice"
   },
   {
-    "start": 17482,
-    "delete": 145,
+    "start": 17284,
+    "delete": 439,
     "insert": ""
   },
   {
-    "start": 17639,
+    "start": 17735,
     "delete": 2,
     "insert": ""
   },
   {
-    "start": 17649,
+    "start": 17745,
     "delete": 1,
     "insert": ""
   },
   {
-    "start": 17658,
+    "start": 17747,
+    "delete": 12,
+    "insert": "\n      this.cachedVertexBuffer"
+  },
+  {
+    "start": 17760,
     "delete": 30,
-    "insert": "this.cachedVertexBuffer"
-  },
-  {
-    "start": 17691,
-    "delete": 4,
-    "insert": "vertexBuffer;\n      this"
-  },
-  {
-    "start": 17696,
-    "delete": 26,
-    "insert": "cachedVertexBufferSlice"
-  },
-  {
-    "start": 17723,
-    "delete": 14,
     "insert": ""
   },
   {
-    "start": 17739,
-    "delete": 849,
+    "start": 17792,
+    "delete": 5,
+    "insert": "vertexBuffer;\n      this.cachedVertexBufferSlice"
+  },
+  {
+    "start": 17798,
+    "delete": 162,
+    "insert": ""
+  },
+  {
+    "start": 17962,
+    "delete": 499,
     "insert": "slice"
   },
   {
-    "start": 18596,
+    "start": 18469,
     "delete": 1,
     "insert": "return slice;"
   },
   {
-    "start": 19704,
+    "start": 19745,
     "delete": 0,
     "insert": "      this.web263RecycleGuiDraws();\n      this.web263DrawPool.clear();\n      this.cachedVertexBuffer = null;\n      this.cachedVertexBufferSlice = null;\n"
   },
   {
-    "start": 20111,
+    "start": 20152,
     "delete": 6,
     "insert": "GuiRenderer.Draw"
   },
   {
-    "start": 20118,
-    "delete": 0,
-    "insert": "web263AcquireGui"
+    "start": 20159,
+    "delete": 4,
+    "insert": "web263AcquireGuiDraw"
   },
   {
-    "start": 20123,
+    "start": 20164,
     "delete": 0,
     "insert": "\n      final "
   },
   {
-    "start": 20152,
+    "start": 20193,
     "delete": 0,
     "insert": "\n      final"
   },
   {
-    "start": 20177,
+    "start": 20218,
     "delete": 0,
     "insert": "\n      final"
-  },
-  {
-    "start": 20204,
-    "delete": 0,
-    "insert": "\n      final"
-  },
-  {
-    "start": 20242,
-    "delete": 0,
-    "insert": "\n   "
   },
   {
     "start": 20245,
     "delete": 0,
+    "insert": "\n      final"
+  },
+  {
+    "start": 20283,
+    "delete": 0,
+    "insert": "\n   "
+  },
+  {
+    "start": 20286,
+    "delete": 0,
     "insert": [
-      "\n      int n = this.web263DrawPool.size();\n      GuiRenderer.Draw entry = n > 0 ? this.web263DrawPool.remove(n - 1) : new GuiRenderer.Draw();\n      entry.reset(d",
+      "\n      int n = this.web263DrawPool.size();\n      GuiRenderer.Draw entry = n > 0 ? this.web263DrawPool.remove(n - 1) : new GuiRenderer.Draw();\n      entry.reset(draw, pipeline, textureSetup, scissorArea);\n      return entry;\n   }\n\n   private void web263RecycleGuiDraws() {\n      int count = this.draws.size();\n      for (int i = 0; i < count; i++) {\n         GuiRenderer.Draw entry = this.draws.get(i);\n         entry.releaseRefs();\n         if (this.web263DrawPool.size() < WEB263_MAX_DRAW_POOL) {\n            this.web263DrawPool.add(entry);\n         }\n      }\n      this.draws.clear();\n   }\n\n   private static final class Draw {\n      StagedVertexBuffer.Draw draw;\n      RenderPipeline pipeline;\n      TextureSetup textureSetup;\n      @Nullable ScreenRectangle scissorArea;\n\n      void reset(\n         final StagedVertexBuffer.Draw draw,\n         final RenderPipeline pipeline,\n         final TextureSetup textureSetup,\n         final",
       {
-        "copy": 11472,
-        "length": 41
-      },
-      ";\n      return entry;\n   }\n\n   private void web263RecycleGuiDraws() {\n      int count = this.draws.size();\n      for (int i = 0; i < count; i++) {\n         GuiRenderer.Draw entry = this.draws.get(i);\n         entry.releaseRefs();\n         if (this.web263DrawPool.size() < WEB263_MAX_DRAW_POOL) {\n            this.web263DrawPool.add(entry);\n         }\n      }\n      this.draws.clear();\n   }\n\n   private static final class Draw {\n      StagedVertexBuffer.Draw draw;\n      RenderPipeline pipeline",
-      {
-        "copy": 10797,
-        "length": 33
-      },
-      ";\n     ",
-      {
-        "copy": 20204,
+        "copy": 20245,
         "length": 38
       },
-      ";\n\n      void reset(\n         final StagedVertexBuffer.Draw draw,\n         final RenderPipeline pipeline,\n         final TextureSetup textureSetup,\n         final",
-      {
-        "copy": 20204,
-        "length": 38
-      },
-      "\n      ) {\n         this.draw = draw;\n         this.p",
-      {
-        "copy": 11165,
-        "length": 34
-      },
-      "t",
-      {
-        "copy": 11208,
-        "length": 42
-      },
-      "s",
-      {
-        "copy": 11259,
-        "length": 32
-      },
-      "}\n\n      void releaseRefs() {\n         this.draw = null;\n         this.pipeline = null;\n         this.textureSetup = null;\n         this.scissorArea = null;\n      }\n\n      RenderPipeline pipeline() {\n         return this.pipeline;\n      }\n\n     ",
-      {
-        "copy": 20204,
-        "length": 38
-      },
-      "() {\n         return this.scissorArea;\n      }"
+      "\n      ) {\n         this.draw = draw;\n         this.pipeline = pipeline;\n         this.textureSetup = textureSetup;\n         this.scissorArea = scissorArea;\n      }\n\n      void releaseRefs() {\n         this.draw = null;\n         this.pipeline = null;\n         this.textureSetup = null;\n         this.scissorArea = null;\n      }\n\n      RenderPipeline pipeline() {\n         return this.pipeline;\n      }\n\n      @Nullable ScreenRectangle scissorArea() {\n         return this.scissorArea;\n      }"
     ]
   }
 ]

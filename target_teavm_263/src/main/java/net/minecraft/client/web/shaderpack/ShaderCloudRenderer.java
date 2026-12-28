@@ -2,6 +2,7 @@
 
 package net.minecraft.client.web.shaderpack;
 
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.systems.RenderSystem.AutoStorageIndexBuffer;
@@ -9,7 +10,6 @@ import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
@@ -19,8 +19,9 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import net.minecraft.client.CloudStatus;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.variant.EntityRenderPipelineVariant;
+import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -88,7 +89,9 @@ public final class ShaderCloudRenderer implements AutoCloseable {
 	private @Nullable GpuBuffer vertexBuffer;
 	private int vertexBufferCapBytes;
 	private @Nullable ByteBuffer stagingBuf;
-	private @Nullable DynamicTexture whiteTexture;
+	private @Nullable TextureResources whiteTexture;
+	private @Nullable RenderPipeline fancyPipeline;
+	private @Nullable RenderPipeline fastPipeline;
 	private final Matrix4f mvScratch = new Matrix4f();
 
 	public void markForRebuild() {
@@ -144,11 +147,12 @@ public final class ShaderCloudRenderer implements AutoCloseable {
 
 	private GpuTextureView ensureWhiteTextureView() {
 		if (this.whiteTexture == null) {
-			NativeImage img = new NativeImage(1, 1, false);
-			img.setPixelABGR(0, 0, 0xFFFFFFFF);
-			this.whiteTexture = new DynamicTexture(() -> "ShaderCloudWhite", img);
+			try (NativeImage img = new NativeImage(1, 1, false)) {
+				img.setPixelABGR(0, 0, 0xFFFFFFFF);
+				this.whiteTexture = TextureResources.from2dImage(() -> "ShaderCloudWhite", img);
+			}
 		}
-		return this.whiteTexture.getTextureView();
+		return this.whiteTexture.textureView();
 	}
 
 	/** Quantizes cloud ARGB so gradual sunrise/sunset tints rebuild sparingly while preserving smooth visual tone. */
@@ -422,22 +426,33 @@ public final class ShaderCloudRenderer implements AutoCloseable {
 		if (this.quadCount <= 0 || this.vertexBuffer == null || this.whiteTexture == null || ShaderPacks.isCloudsDisabled()) {
 			return;
 		}
-		RenderPipeline pipeline = cloudStatus == CloudStatus.FANCY
-			? RenderPipelines.ENTITY_TRANSLUCENT_CULL
-			: RenderPipelines.ENTITY_TRANSLUCENT;
+		RenderPipeline pipeline;
+		if (cloudStatus == CloudStatus.FANCY) {
+			if (this.fancyPipeline == null) {
+				this.fancyPipeline = RenderPipelines.entity(
+					new RenderPipelines.EntityParameters(EntityRenderPipelineVariant.TRANSLUCENT_CULL, null));
+			}
+			pipeline = this.fancyPipeline;
+		} else {
+			if (this.fastPipeline == null) {
+				this.fastPipeline = RenderPipelines.entity(
+					new RenderPipelines.EntityParameters(EntityRenderPipelineVariant.TRANSLUCENT, null));
+			}
+			pipeline = this.fastPipeline;
+		}
 		AutoStorageIndexBuffer indices = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
 		GpuBuffer indexBuffer = indices.getBuffer();
 		this.mvScratch.set(RenderSystem.getModelViewMatrixCopy()).translate(this.offsetX, this.offsetY, this.offsetZ);
 		GpuBufferSlice dynamicTransforms = RenderSystem.getDynamicUniforms().writeTransform(this.mvScratch);
 		GpuSampler nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
-		GpuTextureView whiteView = this.whiteTexture.getTextureView();
+		GpuTextureView whiteView = this.whiteTexture.textureView();
 		Minecraft mc = Minecraft.getInstance();
 
 		renderPass.pushDebugGroup(() -> "ShaderClouds");
 		ShaderPacks.beginCloudDraw();
 		try {
 			RenderSystem.bindDefaultUniforms(renderPass);
-			renderPass.setPipeline(RenderSystem.getCompiledPipeline(pipeline));
+			renderPass.setPipeline(RenderSystem.getCompiledPipeline(pipeline, renderPass.activeSubpass()));
 			renderPass.setUniform("DynamicTransforms", dynamicTransforms);
 			renderPass.setUniform("Sampler0", whiteView, nearest);
 			if (mc != null && mc.gameRenderer != null) {

@@ -427,10 +427,10 @@ public class ProfileScreen extends Screen {
 	}
 
 	@Override
-	public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
+	public void extractRenderState(final GuiGraphicsExtractor graphics) {
 		this.hoveredSkinName = null;
 		this.hoveredSkinPreview = null;
-		super.extractRenderState(graphics, mouseX, mouseY, a);
+		super.extractRenderState(graphics);
 		graphics.centeredText(this.font, this.title, this.width / 2, 10, WHITE);
 		String status = this.profileStatus;
 		if (this.font.width(status) > this.width - 16 && status.endsWith("Singleplayer > Import World.")) {
@@ -574,7 +574,9 @@ public class ProfileScreen extends Screen {
 			}
 
 			@Override
-			public void extractContent(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final boolean hovered, final float a) {
+			public void extractContent(final GuiGraphicsExtractor graphics, final boolean hovered) {
+				int mouseX = graphics.mouseX();
+				int mouseY = graphics.mouseY();
 				int x = this.getContentX();
 				int y = this.getContentY();
 				int w = this.getContentWidth();

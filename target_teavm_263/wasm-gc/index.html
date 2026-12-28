@@ -24,6 +24,7 @@
 				q.set(m[2] === "play" ? "server" : "world", decodeURIComponent(m[3]));
 				history.replaceState(null, "", m[1] + "?" + q.toString() + location.hash);
 			}
+			window.__minecraftWebTargetVersion = /*TARGET_VERSION*/null/*TARGET_VERSION_END*/;
 			window.__minecraftAssetUrls = /*ASSET_URLS*/null/*ASSET_URLS_END*/;
 			window.__minecraftAssetUrl = function (path) {
 				var map = window.__minecraftAssetUrls;

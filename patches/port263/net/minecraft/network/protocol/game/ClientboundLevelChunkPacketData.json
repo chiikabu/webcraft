@@ -1,1 +1,7 @@
-[{"start":4494,"delete":0,"insert":"   public int firstDifference(final ClientboundLevelChunkPacketData other) {\n      int n = Math.min(this.buffer.length, other.buffer.length);\n      for (int i = 0; i < n; i++) {\n         if (this.buffer[i] != other.buffer[i]) {\n            return i;\n         }\n      }\n      return this.buffer.length == other.buffer.length ? -1 : n;\n   }\n\n   public int payloadLength() {\n      return this.buffer.length;\n   }\n\n"}]
+[
+  {
+    "start": 4479,
+    "delete": 0,
+    "insert": "   public int firstDifference(final ClientboundLevelChunkPacketData other) {\n      int n = Math.min(this.buffer.length, other.buffer.length);\n      for (int i = 0; i < n; i++) {\n         if (this.buffer[i] != other.buffer[i]) {\n            return i;\n         }\n      }\n      return this.buffer.length == other.buffer.length ? -1 : n;\n   }\n\n   public int payloadLength() {\n      return this.buffer.length;\n   }\n\n"
+  }
+]

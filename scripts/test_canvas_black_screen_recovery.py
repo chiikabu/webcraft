@@ -62,7 +62,7 @@ class BlackScreenRecoveryTests(unittest.TestCase):
         self.assertIn("wrapFrameCallback(PUMP, WebMain::recoverAfterFrameFailure)", web_main)
         rec_body = section(web_main, "private static void recoverAfterFrameFailure()", "private static void reportStatus()")
         self.assertIn("WebGpuBackend.recoverAfterFrameFailure();", rec_body)
-        self.assertIn("GlStateManager._colorMask(15);", rec_body)
+        self.assertIn("glsm._colorMask(15);", rec_body)
         self.assertIn("GlApi.invalidateDrawStateShadow();", rec_body)
         self.assertIn("Web263FrontendRecovery.closeOpenRenderPass(encoder);", rec_body)
         self.assertIn("surface.isAcquired()", rec_body)

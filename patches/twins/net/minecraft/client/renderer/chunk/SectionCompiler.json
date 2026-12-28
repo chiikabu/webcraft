@@ -1,1 +1,154 @@
-[{"start":2121,"delete":0,"insert":"      if (Web263MeshOffload.translucentSortHook == null) {\n         Web263MeshOffload.translucentSortHook = SectionCompiler::web263SortTranslucent;\n      }\n   }\n\n   private static VertexSorting web263SortTranslucent(final MeshData mesh, final VertexSorting vertexSorting) {\n      if (vertexSorting instanceof net.minecraft.client.web.WebSimdKernels.DistanceVertexSorting ds) {\n         int[] simdOrder = net.minecraft.client.web.WebSimdKernels.sortTranslucentQuadsOrder(\n            mesh.vertexBuffer(), mesh.drawState().vertexCount(), mesh.drawState().format(), ds.camX, ds.camY, ds.camZ\n         );\n         if (simdOrder != null) {\n            return points -> simdOrder;\n         }\n      }\n      return vertexSorting;\n   }\n\n   public boolean web263AmbientOcclusion() {\n      return this.ambientOcclusion;\n   }\n\n   public boolean web263CutoutLeaves() {\n      return this.cutoutLeaves;\n   }\n\n   public BlockStateModelSet web263BlockModels() {\n      return this.blockModelSet;\n   }\n\n   public FluidStateModelSet web263FluidModels() {\n      return this.fluidModelSet;\n   }\n\n   public BlockColors web263BlockColors() {\n      return this.blockColors;\n"},{"start":2392,"delete":0,"insert":["      net.minecraft.client.web.shaderpack.ShaderBlockIds.compiling = net.minecraft.client.web.shaderpack.ShaderBlockIds.active;\n      try {\n         return this.web263Compile(results, sectionPos, region, vertexSorting, builders);\n      } finally {\n         net.minecraft.client.web.shaderpack.ShaderBlockIds.compiling = false;\n         net.minecraft.client.web.shaderpack.ShaderBlockIds.current = 0;\n      }\n   }\n\n   private SectionCompiler.Results web263Compile(\n      final SectionCompiler.Results results, ",{"copy":2176,"length":97},"\n      ",{"copy":2274,"length":46},"\n"]},{"start":2571,"delete":0,"insert":"      try {\n"},{"start":2924,"delete":0,"insert":"         results.addAnimatedSprite(quad.materialInfo().sprite());\n"},{"start":3175,"delete":0,"insert":"         results.addAnimatedSprite(quad.materialInfo().sprite());\n"},{"start":3391,"delete":6,"insert":"new"},{"start":3398,"delete":2,"insert":"FluidRenderer.Output()"},{"start":3401,"delete":0,"insert":"{\n         public com.mojang.blaze3d.vertex.VertexConsumer getBuilder(ChunkSectionLayer layer) {\n            return SectionCompiler."},{"start":3447,"delete":6,"insert":"layer"},{"start":3455,"delete":0,"insert":"\n         }\n\n         public void addAnimatedSprite(net.minecraft.client.renderer.texture.TextureAtlasSprite sprite) {\n            results.addAnimatedSprite(sprite);\n         }\n      };"},{"start":4132,"delete":0,"insert":"                  if (net.minecraft.client.web.shaderpack.ShaderBlockIds.compiling) {\n                     net.minecraft.client.web.shaderpack.ShaderBlockIds.current = net.minecraft.client.web.shaderpack.ShaderBlockIds.bitsFor(fluidState.createLegacyBlock());\n                  }\n"},{"start":4314,"delete":0,"insert":"                  if (net.minecraft.client.web.shaderpack.ShaderBlockIds.compiling) {\n                     net.minecraft.client.web.shaderpack.ShaderBlockIds.current = net.minecraft.client.web.shaderpack.ShaderBlockIds.bitsFor(blockState);\n                  }\n"},{"start":5656,"delete":0,"insert":"web263SortTranslucent(mesh, "},{"start":5669,"delete":0,"insert":")"},{"start":5759,"delete":7,"insert":"      } finally {\n         "},{"start":5797,"delete":1,"insert":"\n      }\n\n"},{"start":6589,"delete":0,"insert":"      public final java.util.Set<net.minecraft.client.renderer.texture.SpriteContents> animatedSprites = new java.util.HashSet<>();\n\n      public void addAnimatedSprite(net.minecraft.client.renderer.texture.TextureAtlasSprite sprite) {\n         if (net.minecraft.client.renderer.Web263RenderFlags.VISIBLE_ANIMATIONS && sprite.isAnimated()) {\n            this.animatedSprites.add(sprite.contents());\n         }\n      }\n"},{"start":6847,"delete":0,"insert":"MeshData."}]
+[
+  {
+    "start": 2166,
+    "delete": 0,
+    "insert": "      if (Web263MeshOffload.translucentSortHook == null) {\n         Web263MeshOffload.translucentSortHook = SectionCompiler::web263SortTranslucent;\n      }\n   }\n\n   private static VertexSorting web263SortTranslucent(final MeshData mesh, final VertexSorting vertexSorting) {\n      // 26.4.1 packs terrain sections in per-face format (no DrawState.format());\n      // MeshData.sortQuads decodes centroids into CompactVectorArray where DistanceVertexSorting uses SIMD.\n      return vertexSorting;\n   }\n\n   public boolean web263AmbientOcclusion() {\n      return this.ambientOcclusion;\n   }\n\n   public boolean web263CutoutLeaves() {\n      return this.cutoutLeaves;\n   }\n\n   public BlockStateModelSet web263BlockModels() {\n      return this.blockModelSet;\n   }\n\n   public FluidStateModelSet web263FluidModels() {\n      return this.fluidModelSet;\n   }\n\n   public BlockColors web263BlockColors() {\n      return this.blockColors;\n"
+  },
+  {
+    "start": 2437,
+    "delete": 0,
+    "insert": [
+      "      net.minecraft.client.web.shaderpack.ShaderBlockIds.compiling = net.minecraft.client.web.shaderpack.ShaderBlockIds.active;\n      try {\n         return this.web263Compile(results, sectionPos, region, vertexSorting, builders);\n      } finally {\n         net.minecraft.client.web.shaderpack.ShaderBlockIds.compiling = false;\n         net.minecraft.client.web.shaderpack.ShaderBlockIds.current = 0;\n      }\n   }\n\n   private SectionCompiler.Results web263Compile(\n      final SectionCompiler.Results results, ",
+      {
+        "copy": 2221,
+        "length": 97
+      },
+      "\n      ",
+      {
+        "copy": 2319,
+        "length": 46
+      },
+      "\n"
+    ]
+  },
+  {
+    "start": 2616,
+    "delete": 0,
+    "insert": "      try {\n"
+  },
+  {
+    "start": 2976,
+    "delete": 0,
+    "insert": "         results.addAnimatedSprite(quad.materialInfo().sprite());\n"
+  },
+  {
+    "start": 3270,
+    "delete": 0,
+    "insert": "         results.addAnimatedSprite(quad.materialInfo().sprite());\n"
+  },
+  {
+    "start": 3485,
+    "delete": 0,
+    "insert": "new FluidRenderer.Output"
+  },
+  {
+    "start": 3486,
+    "delete": 0,
+    "insert": ") {\n         @Override\n         public void put(\n            final ChunkSectionLayer "
+  },
+  {
+    "start": 3493,
+    "delete": 0,
+    "insert": "\n            final float"
+  },
+  {
+    "start": 3496,
+    "delete": 0,
+    "insert": "\n            final float"
+  },
+  {
+    "start": 3499,
+    "delete": 0,
+    "insert": "\n            final float"
+  },
+  {
+    "start": 3502,
+    "delete": 0,
+    "insert": "\n            final net.minecraft.client.resources.model.geometry.BakedQuad"
+  },
+  {
+    "start": 3508,
+    "delete": 0,
+    "insert": "\n            final int"
+  },
+  {
+    "start": 3515,
+    "delete": 0,
+    "insert": "\n            final int"
+  },
+  {
+    "start": 3527,
+    "delete": 0,
+    "insert": "\n            final int"
+  },
+  {
+    "start": 3539,
+    "delete": 0,
+    "insert": "\n         "
+  },
+  {
+    "start": 3541,
+    "delete": 3,
+    "insert": ""
+  },
+  {
+    "start": 3545,
+    "delete": 10,
+    "insert": "\n            "
+  },
+  {
+    "start": 3587,
+    "delete": 0,
+    "insert": "SectionCompiler."
+  },
+  {
+    "start": 3641,
+    "delete": 10,
+    "insert": "\n            "
+  },
+  {
+    "start": 3720,
+    "delete": 0,
+    "insert": "\n         }\n\n         @Override\n         public void addAnimatedSprite(final net.minecraft.client.renderer.texture.TextureAtlasSprite sprite) {\n            results.addAnimatedSprite(sprite);\n         }"
+  },
+  {
+    "start": 4406,
+    "delete": 0,
+    "insert": "                  if (net.minecraft.client.web.shaderpack.ShaderBlockIds.compiling) {\n                     net.minecraft.client.web.shaderpack.ShaderBlockIds.current = net.minecraft.client.web.shaderpack.ShaderBlockIds.bitsFor(fluidState.createLegacyBlock());\n                  }\n"
+  },
+  {
+    "start": 4588,
+    "delete": 0,
+    "insert": "                  if (net.minecraft.client.web.shaderpack.ShaderBlockIds.compiling) {\n                     net.minecraft.client.web.shaderpack.ShaderBlockIds.current = net.minecraft.client.web.shaderpack.ShaderBlockIds.bitsFor(blockState);\n                  }\n"
+  },
+  {
+    "start": 5982,
+    "delete": 0,
+    "insert": "web263SortTranslucent(mesh, "
+  },
+  {
+    "start": 5995,
+    "delete": 0,
+    "insert": ")"
+  },
+  {
+    "start": 6092,
+    "delete": 7,
+    "insert": "      } finally {\n         "
+  },
+  {
+    "start": 6130,
+    "delete": 1,
+    "insert": "\n      }\n\n"
+  },
+  {
+    "start": 6935,
+    "delete": 0,
+    "insert": "      public final java.util.Set<net.minecraft.client.renderer.texture.SpriteContents> animatedSprites = new java.util.HashSet<>();\n\n      public void addAnimatedSprite(net.minecraft.client.renderer.texture.TextureAtlasSprite sprite) {\n         if (net.minecraft.client.renderer.Web263RenderFlags.VISIBLE_ANIMATIONS && sprite.isAnimated()) {\n            this.animatedSprites.add(sprite.contents());\n         }\n      }\n"
+  },
+  {
+    "start": 7193,
+    "delete": 0,
+    "insert": "MeshData."
+  }
+]

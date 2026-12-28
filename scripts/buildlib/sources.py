@@ -137,7 +137,7 @@ def reconstruct_raw(manifest, jar, libraries, java, vineflower, raw_dir, run, *,
     return raw
 
 
-def apply_patches(manifest, raw, root, patches, stamp_path, *, force=False):
+def apply_patches(manifest, raw, root, patches, stamp_path, *, force=False, managed_roots=None):
     import source_edits
 
     root, patches = Path(root), Path(patches)
@@ -179,12 +179,20 @@ def apply_patches(manifest, raw, root, patches, stamp_path, *, force=False):
     # A stale stamp must never authorize deleting arbitrary paths or local edits.
     retired = previous.keys() - stamp["outputs"].keys()
     if retired:
+        # Keep cleanup scoped to the active generated-source topology.  The
+        # caller supplies relative roots such as ``port264/java`` and
+        # ``target_teavm_264/src/main/java``.  Falling back to the historical
+        # 26.3 roots preserves the standalone helper's previous behavior.
+        if managed_roots is None:
+            managed_roots = ("port263/java", "target_teavm_263/src/main/java")
+        prefixes = tuple(path.replace("\\", "/").rstrip("/") + "/"
+                         for path in managed_roots)
         active = {root / name for name in stamp["outputs"]}
         for name in sorted(retired):
             record = previous[name]
             path = root / name
             if (not isinstance(record, dict) or record.get("path") != name
-                    or not name.startswith(("port263/java/", "target_teavm_263/src/main/java/"))
+                    or not name.replace("\\", "/").startswith(prefixes)
                     or path.suffix != ".java" or ".." in Path(name).parts or path in active
                     or path.is_symlink() or not path.is_file() or path.resolve() != root.resolve() / name):
                 continue

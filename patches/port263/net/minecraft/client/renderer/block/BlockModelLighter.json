@@ -22,12 +22,7 @@
   {
     "start": 1083,
     "delete": 0,
-    "insert": "BlockPos."
-  },
-  {
-    "start": 1102,
-    "delete": 0,
-    "insert": "   private final BlockPos.MutableBlockPos scratchBasePos = new BlockPos.MutableBlockPos();\n"
+    "insert": "BlockPos.MutableBlockPos();\n   private final BlockPos.MutableBlockPos scratchBasePos = new BlockPos."
   },
   {
     "start": 1869,
@@ -50,9 +45,9 @@
     "insert": ""
   },
   {
-    "start": 5858,
-    "delete": 1,
-    "insert": "nt"
+    "start": 5857,
+    "delete": 2,
+    "insert": "int"
   },
   {
     "start": 5860,
@@ -106,221 +101,251 @@
     "insert": "state"
   },
   {
-    "start": 30366,
-    "delete": 853,
+    "start": 30690,
+    "delete": 5,
+    "insert": "static"
+  },
+  {
+    "start": 30696,
+    "delete": 278,
     "insert": ""
   },
   {
-    "start": 31225,
-    "delete": 0,
-    "insert": "private static final int WEB263_SLOTS = 1 << 15;\n      "
+    "start": 30984,
+    "delete": 5,
+    "insert": "WEB263_SLOTS"
   },
   {
-    "start": 31239,
+    "start": 30990,
+    "delete": 95,
+    "insert": "="
+  },
+  {
+    "start": 31086,
+    "delete": 13,
+    "insert": "1 << 15"
+  },
+  {
+    "start": 31121,
+    "delete": 27,
+    "insert": "long[]"
+  },
+  {
+    "start": 31149,
+    "delete": 76,
+    "insert": "web263LightKeys"
+  },
+  {
+    "start": 31232,
+    "delete": 295,
+    "insert": "long[WEB263_SLOTS]"
+  },
+  {
+    "start": 31549,
     "delete": 0,
     "insert": [
-      "long[] web263LightKeys = new long[WEB263_SLOTS];\n      private final int[] web263LightValues = new int[WEB263_SLOTS];\n      private final int[] web263LightStamps = new int[WEB263_SLOTS];\n      private final long[] web263ShadeKeys = new long[WEB263_SLOTS];\n      private final float[] web263ShadeValues = new float[WEB263_SLOTS];\n      private final int[] web263ShadeStamps = new int[WEB263_SLOTS];\n      private int web263Stamp = 1;\n\n      private static int web263Slot(",
+      "int[] web263LightValues = new int[WEB263_SLOTS];\n      private final int[] web263LightStamps = new int[WEB263_SLOTS];\n      private final long[] web263ShadeKeys = new long[WEB263_SLOTS];\n      private final float[] web263ShadeValues = new float[WEB263_SLOTS];\n      private final int[] web263ShadeStamps = new int[WEB263_SLOTS];\n      private int web263Stamp = 1;\n\n      private static int web263Slot(",
       {
-        "copy": 32053,
+        "copy": 32363,
         "length": 38
       },
       "(pos.getX() & 31) << 10 | (pos.getY() & 31) << 5 | pos.getZ() & 31;\n      }\n\n      private final LightCoordsUtil."
     ]
   },
   {
-    "start": 31346,
+    "start": 31656,
     "delete": 6,
     "insert": "slot"
   },
   {
-    "start": 31355,
+    "start": 31665,
     "delete": 19,
     "insert": "web263Slot"
   },
   {
-    "start": 31375,
+    "start": 31685,
     "delete": 3,
     "insert": "pos"
   },
   {
-    "start": 31394,
+    "start": 31704,
     "delete": 6,
     "insert": "this.web263LightStamps[slot]"
   },
   {
-    "start": 31401,
+    "start": 31711,
     "delete": 1,
     "insert": "="
   },
   {
-    "start": 31404,
+    "start": 31714,
     "delete": 7,
     "insert": "this"
   },
   {
-    "start": 31412,
+    "start": 31722,
     "delete": 9,
     "insert": "web263Stamp && this.web263LightKeys[slot] == key"
   },
   {
-    "start": 31444,
+    "start": 31754,
     "delete": 6,
     "insert": "this.web263LightValues[slot]"
   },
   {
-    "start": 31494,
+    "start": 31804,
     "delete": 0,
     "insert": "LightCoordsUtil."
   },
   {
-    "start": 31561,
+    "start": 31871,
     "delete": 4,
     "insert": ""
   },
   {
-    "start": 31570,
+    "start": 31880,
     "delete": 17,
     "insert": "web263LightKeys[slot]"
   },
   {
-    "start": 31589,
+    "start": 31899,
     "delete": 0,
     "insert": " key;\n            this.web263LightValues[slot] "
   },
   {
-    "start": 31591,
+    "start": 31901,
     "delete": 22,
     "insert": "value;\n            "
   },
   {
-    "start": 31618,
+    "start": 31928,
     "delete": 56,
     "insert": "web263LightStamps[slot] = "
   },
   {
-    "start": 31679,
+    "start": 31989,
     "delete": 26,
     "insert": "web263Stamp"
   },
   {
-    "start": 31892,
+    "start": 32202,
     "delete": 0,
     "insert": "if (++"
   },
   {
-    "start": 31897,
+    "start": 32207,
     "delete": 10,
     "insert": "web263Stamp == 0) {\n            java"
   },
   {
-    "start": 31908,
+    "start": 32218,
     "delete": 5,
     "insert": "util.Arrays.fill"
   },
   {
-    "start": 31914,
+    "start": 32224,
     "delete": 0,
     "insert": "this.web263LightStamps, 0"
   },
   {
-    "start": 31916,
+    "start": 32226,
     "delete": 10,
     "insert": "\n            java.util.Arrays.fill("
   },
   {
-    "start": 31931,
+    "start": 32241,
     "delete": 22,
     "insert": "web263ShadeStamps, 0"
   },
   {
-    "start": 31955,
+    "start": 32265,
     "delete": 0,
     "insert": "\n            this.web263Stamp = 1;\n         }"
   },
   {
-    "start": 32167,
+    "start": 32477,
     "delete": 0,
     "insert": "LightCoordsUtil."
   },
   {
-    "start": 32347,
+    "start": 32657,
     "delete": 0,
     "insert": [
       "if (!this.enabled) {\n            return",
       {
-        "copy": 32582,
+        "copy": 32892,
         "length": 48
       },
       "}\n\n         "
     ]
   },
   {
-    "start": 32381,
+    "start": 32691,
     "delete": 0,
     "insert": "int slot = web263Slot(pos);\n         "
   },
   {
-    "start": 32390,
+    "start": 32700,
     "delete": 7,
     "insert": "web263ShadeStamps[slot] == this.web263Stamp && this.web263ShadeKeys[slot] == key"
   },
   {
-    "start": 32413,
+    "start": 32723,
     "delete": 14,
     "insert": "return"
   },
   {
-    "start": 32433,
+    "start": 32743,
     "delete": 24,
     "insert": "web263ShadeValues[slot]"
   },
   {
-    "start": 32458,
+    "start": 32768,
     "delete": 84,
     "insert": ""
   },
   {
-    "start": 32630,
+    "start": 32940,
     "delete": 4,
     "insert": ""
   },
   {
-    "start": 32639,
+    "start": 32949,
     "delete": 8,
     "insert": "web263ShadeKeys[slot]"
   },
   {
-    "start": 32648,
+    "start": 32958,
     "delete": 16,
     "insert": "="
   },
   {
-    "start": 32665,
+    "start": 32975,
     "delete": 1,
     "insert": "key;\n         "
   },
   {
-    "start": 32671,
+    "start": 32981,
     "delete": 22,
     "insert": "web263ShadeValues[slot]"
   },
   {
-    "start": 32695,
+    "start": 33005,
     "delete": 0,
     "insert": " brightness;\n         this.web263ShadeStamps[slot] "
   },
   {
-    "start": 32697,
+    "start": 33007,
     "delete": 22,
     "insert": ""
   },
   {
-    "start": 32724,
+    "start": 33034,
     "delete": 34,
     "insert": "web263Stamp"
   },
   {
-    "start": 32759,
+    "start": 33069,
     "delete": 83,
     "insert": "\n"
   }

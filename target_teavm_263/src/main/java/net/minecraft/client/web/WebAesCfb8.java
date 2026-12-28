@@ -48,15 +48,22 @@ public final class WebAesCfb8 {
 	private int r3;
 
 	public WebAesCfb8(final byte[] secret) {
+		this(secret, secret);
+	}
+
+	public WebAesCfb8(final byte[] secret, final byte[] iv) {
 		if (secret.length != 16) {
 			throw new IllegalArgumentException("AES-128 needs a 16-byte secret, got " + secret.length);
 		}
+		if (iv == null || iv.length != 16) {
+			throw new IllegalArgumentException("AES-128 CFB8 needs a 16-byte IV, got " + (iv == null ? "null" : iv.length));
+		}
 
 		expandKey(secret);
-		this.r0 = word(secret, 0);
-		this.r1 = word(secret, 4);
-		this.r2 = word(secret, 8);
-		this.r3 = word(secret, 12);
+		this.r0 = word(iv, 0);
+		this.r1 = word(iv, 4);
+		this.r2 = word(iv, 8);
+		this.r3 = word(iv, 12);
 	}
 
 	private static int word(final byte[] b, final int off) {

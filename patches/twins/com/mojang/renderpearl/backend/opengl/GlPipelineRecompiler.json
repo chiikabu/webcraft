@@ -1,1 +1,706 @@
-[{"start":208,"delete":0,"insert":[{"copy":261,"length":63},";\n"]},{"start":291,"delete":7,"insert":"frontend"},{"start":299,"delete":3,"insert":"shaders"},{"start":303,"delete":115,"insert":"BakedShaders"},{"start":467,"delete":7,"insert":"SPIRVModule"},{"start":729,"delete":3,"insert":"util"},{"start":733,"delete":9,"insert":"ArrayList;\nimport java.util.HashMap;\nimport java.util.IdentityHashMap"},{"start":767,"delete":25,"insert":""},{"start":971,"delete":245,"insert":""},{"start":1241,"delete":0,"insert":"import org.teavm.jso.JSBody;\n"},{"start":1278,"delete":3,"insert":"\t"},{"start":1339,"delete":4,"insert":"\n\t"},{"start":1390,"delete":4,"insert":"\n\t"},{"start":1468,"delete":4,"insert":"\n\t"},{"start":1544,"delete":4,"insert":"\n\t"},{"start":1620,"delete":4,"insert":"\n\t"},{"start":1711,"delete":4,"insert":"\n\t"},{"start":1754,"delete":4,"insert":"\n\t"},{"start":1804,"delete":5,"insert":["\n\t// Deduplicates compiled shader handles across pipelines sharing identical VS/FS source.\n\t// GlProgram.link() does not delete attached shaders, so retained handles stay valid for reuse.\n\tprivate final Map<String, GlShaderModule> shaderCache = new HashMap<>();\n\t// Deduplicates linked GL programs across pipelines sharing identical VS/FS source and uniform layout.\n\tprivate final Map<String, GlProgram> programCache = new HashMap<>();\n\t// Parallel-compile batch state: programs whose glCompileShader + glLinkProgram have been submitted\n\t// up front so ANGLE's KHR_parallel_shader_compile compiles/links the full batch concurrently before\n\t// any synchronous LINK_STATUS / uniform reflection IPC runs.\n\tprivate final Map<String, InFlightProgram> inFlightByKey = new HashMap<>();\n\tprivate final Map<Map<",{"copy":379,"length":39},", String>, InFlightProgram> inFlightByShaders = new IdentityHashMap<>();\n\tprivate static boolean parallelBatchRecording;\n\tprivate static final List<BatchEntry> parallelBatchQueue = new ArrayList<>();\n\tprivate static final List<GlPipelineRecompiler> parallelBatchRecompilers = new ArrayList<>();\n\n\tprivate static final class BatchEntry {\n\t\tfinal GlPipelineRecompiler recompiler;\n\t\tfinal BackendRenderPipeline.CreateInfo createInfo;\n\t\tfinal Map<BackendRenderPipeline.CreateInfo.Shader, String> decompiledShaders;\n\n\t\tBatchEntry(\n\t\t\tfinal GlPipelineRecompiler recompiler,\n\t\t\tfinal BackendRenderPipeline.CreateInfo createInfo,\n\t\t\tfinal Map<BackendRenderPipeline.CreateInfo.Shader, String> decompiledShaders\n\t\t) {\n\t\t\tthis.recompiler = recompiler;\n\t\t\tthis.createInfo = createInfo;\n\t\t\tthis.decompiledShaders = decompiledShaders;\n\t\t}\n\t}\n\n\tprivate static final class InFlightProgram {\n\t\tfinal int programId;\n\t\tfinal List<GlShaderModule> compiledShaders;\n\t\tfinal List<String> compiledKeys;\n\t\tfinal boolean hasPushConstants;\n\t\tfinal long activeUniformMask;\n\n\t\tInFlightProgram(\n\t\t\tfinal int programId,\n\t\t\tfinal List<GlShaderModule> compiledShaders,\n\t\t\tfinal List<String> compiledKeys,\n\t\t\tfinal boolean hasPushConstants,\n\t\t\tfinal long activeUniformMask\n\t\t) {\n\t\t\tthis.programId = programId;\n\t\t\tthis.compiledShaders = compiledShaders;\n\t\t\tthis.compiledKeys = compiledKeys;\n\t\t\tthis.hasPushConstants = hasPushConstants;\n\t\t\tthis.activeUniformMask = activeUniformMask;\n\t\t}\n\t}\n\n\t@JSBody(script = \"try { var c = document.getElementById('game_frame'); var gl = c && c.getContext('webgl2'); if (gl) { gl.flush(); } } catch (e) {}\")\n\tprivate static native void flushWebGl();\n\n\tpublic static void beginParallelBatch() {\n\t\tendParallelBatch();\n\t\tparallelBatchRecording = true;\n\t}\n\n\tpublic static void submitParallelBatch() {\n\t\tparallelBatchRecording = false;\n\t\tif (parallelBatchQueue.isEmpty()) {\n\t\t\treturn;\n\t\t}\n\t\tint count = parallelBatchQueue.size();\n\t\tfor (int i = 0; i < count; i++) {\n\t\t\tBatchEntry entry = parallelBatchQueue.get(i);\n\t\t\tentry.recompiler.submitEntry(entry.createInfo, entry.decompiledShaders);\n\t\t}\n\t\tparallelBatchQueue.clear();\n\t\tflushWebGl();\n\t}\n\n\tpublic static void endParallelBatch() {\n\t\tparallelBatchRecording = false;\n\t\tparallelBatchQueue.clear();\n\t\tfor (int i = 0; i < parallelBatchRecompilers.size(); i++) {\n\t\t\tparallelBatchRecompilers.get(i).clearUnconsumedInFlight();\n\t\t}\n\t\tparallelBatchRecompilers.clear();\n\t}\n\n\tpublic static void abortParallelBatch() {\n\t\tendParallelBatch();\n\t}\n\n\tprivate void clearUnconsumedInFlight() {\n\t\tif (!this.inFlightByKey.isEmpty()) {\n\t\t\tfor (InFlightProgram inFlight : this.inFlightByKey.values()) {\n\t\t\t\tGlStateManager.glDeleteProgram(inFlight.programId);\n\t\t\t}\n\t\t\tthis.inFlightByKey.clear();\n\t\t}\n\t\tif (!this.inFlightByShaders.isEmpty()) {\n\t\t\tfor (InFlightProgram inFlight : this.inFlightByShaders.values()) {\n\t\t\t\tGlStateManager.glDeleteProgram(inFlight.programId);\n\t\t\t}\n\t\t\tthis.inFlightByShaders.clear();\n\t\t}\n\t}\n\n\tprivate static long scanUniformMask(final String src) {\n\t\tlong mask = 0L;\n\t\tint pos = 0;\n\t\tint len = src.length();\n\t\twhile (pos < len) {\n\t\t\tint idx = src.indexOf(\"_uniform_00_\", pos);\n\t\t\tif (idx < 0 || idx + 14 > len) {\n\t\t\t\tbreak;\n\t\t\t}\n\t\t\tchar d0 = src.charAt(idx + 12);\n\t\t\tchar d1 = src.charAt(idx + 13);\n\t\t\tif (d0 >= '0' && d0 <= '9' && d1 >= '0' && d1 <= '9') {\n\t\t\t\tint u = (d0 - '0') * 10 + (d1 - '0');\n\t\t\t\tif (u < 64) {\n\t\t\t\t\tmask |= (1L << u);\n\t\t\t\t}\n\t\t\t}\n\t\t\tpos = idx + 12;\n\t\t}\n\t\treturn mask;\n\t}\n\n\tprivate void submitEntry(\n\t\tfinal BackendRenderPipeline.CreateInfo createInfo,\n\t\tfinal Map<BackendRenderPipeline.CreateInfo.",{"copy":10421,"length":33},"\n\t) {\n\t\tString vsKey = null;\n\t\tString fsKey = null;\n\t\tboolean canCacheProgram = true;\n\t\tboolean hasPushConstants = createInfo.pushConstantsSize() > 0;\n\t\tlong activeUniformMask = 0L;\n\t\tfor (BackendRenderPipeline.CreateInfo.",{"copy":10512,"length":39},"\n\t\t\tString decompiledSource = decompiledShaders.get(shader);\n\t\t\tif (decompiledSource == null) {\n\t\t\t\treturn;\n\t\t\t}\n\t\t\tif (!hasPushConstants && decompiledSource.indexOf(PUSH_CONSTANT_BLOCK_NAME) >= 0) {\n\t\t\t\thasPushConstants = true;\n\t\t\t}\n\t\t\tactiveUniformMask |= scanUniformMask(decompiledSource);\n\t\t\tShaderType type = shader.module().type();\n\t\t\tString cacheKey = shaderCacheKey(type, decompiledSource);\n\t\t\tif (type == ShaderType.VERTEX && vsKey == null) {\n\t\t\t\tvsKey = cacheKey;\n\t\t\t} else if (type == ShaderType.FRAGMENT && fsKey == null) {\n\t\t\t\tfsKey = cacheKey;\n\t\t\t} else {\n\t\t\t\tcanCacheProgram = false;\n\t\t\t}\n\t\t}\n\n\t\tString programKey = canCacheProgram ? programCacheKey(vsKey, fsKey, createInfo.uniforms()) : null;\n\t\tif (programKey != null) {\n\t\t\tGlProgram cached = this.programCache.get(programKey);\n\t\t\tif (cached != null && cached.isAlive()) {\n\t\t\t\treturn;\n\t\t\t}\n\t\t\tif (this.inFlightByKey.containsKey(programKey)) {\n\t\t\t\treturn;\n\t\t\t}\n\t\t} else if (this.inFlightByShaders.containsKey(decompiledShaders)) {\n\t\t\treturn;\n\t\t}\n\n\t\t",{"copy":11037,"length":66},"\n\t\tList<String> compiledKeys = new ArrayList<>();\n\t\tfor (BackendRenderPipeline.CreateInfo.",{"copy":11246,"length":39},"\n\t\t\t",{"copy":11298,"length":56},"\n\t\t\tShaderType type = shader.module().type();\n\t\t\tString cacheKey = shaderCacheKey(type, decompiledSource);\n\t\t\t",{"copy":11367,"length":66},"type, decompiledSource, cacheKey);\n\t\t\t",{"copy":11488,"length":54},"\n\t\t\t\treturn;\n\t\t\t}\n\t\t\t",{"copy":11598,"length":36},"\n\t\t\tcompiledKeys.add(cacheKey);\n\t\t}\n\n\t\ttry {\n\t\t\tint programId = GlProgram.startLink(compiledShaders);\n\t\t\tInFlightProgram inFlight = new InFlightProgram(programId, compiledShaders, compiledKeys, hasPushConstants, activeUniformMask);\n\t\t\tif (programKey != null) {\n\t\t\t\tthis.inFlightByKey.put(programKey, inFlight);\n\t\t\t} else {\n\t\t\t\tthis.inFlightByShaders.put(decompiledShaders, inFlight);\n\t\t\t}\n\t\t\tif (!parallelBatchRecompilers.contains(this)) {\n\t\t\t\tparallelBatchRecompilers.add(this);\n\t\t\t}\n\t\t",{"copy":11873,"length":32},"ignored) {\n\t\t\t// Fall back to synchronous link inside compileProgram() for standard error reporting.\n\t\t}\n\t}\n\n\t"]},{"start":1909,"delete":7,"insert":"\n\t\t"},{"start":1947,"delete":7,"insert":"\n\t\t"},{"start":2009,"delete":4,"insert":"\n\t"},{"start":2014,"delete":5,"insert":"\n\n\t"},{"start":2026,"delete":0,"insert":" static"},{"start":2034,"delete":15,"insert":"shaderCacheKey"},{"start":2056,"delete":6,"insert":"ShaderType"},{"start":2063,"delete":17,"insert":"type,"},{"start":2081,"delete":6,"insert":"final"},{"start":2088,"delete":171,"insert":""},{"start":2266,"delete":61,"insert":"source"},{"start":2330,"delete":1070,"insert":"\n\t\treturn"},{"start":3402,"delete":440,"insert":""},{"start":3846,"delete":473,"insert":""},{"start":4341,"delete":2,"insert":"?"},{"start":4344,"delete":9,"insert":"\"V:\" : \"F:\") + source;\n\t}\n\n\tprivate static String programCacheKey(\n\t\tfinal @Nullable String vsKey,\n\t\tfinal @Nullable String fsKey,\n\t\tfinal List<com"},{"start":4354,"delete":4,"insert":[{"copy":164,"length":32},"BindGroupLayout.UniformDescription> uniforms\n\t) {\n\t\tStringBuilder sb = new StringBuilder"]},{"start":4359,"delete":1,"insert":"\n\t\t\t(vsKey"},{"start":4364,"delete":10,"insert":"null ? 0 : vsKey"},{"start":4375,"delete":8,"insert":"length()"},{"start":4385,"delete":43,"insert":"+ "},{"start":4429,"delete":41,"insert":"fsKey"},{"start":4474,"delete":19,"insert":"null"},{"start":4496,"delete":1,"insert":"0"},{"start":4500,"delete":2,"insert":"fsKey.length())"},{"start":4503,"delete":26,"insert":"+ uniforms.size() * 8 + 8\n\t\t"},{"start":4531,"delete":10,"insert":"\n\t\tif (vsKey != null) {\n\t\t\tsb.append(vsKey);\n\t\t"},{"start":4542,"delete":11,"insert":"\n\t\tsb.append('\\0');\n\t\tif (fsKey != null) {\n\t\t\tsb.append(fsKey);\n\t\t}\n\t\tsb.append('\\0');\n\t\t"},{"start":4573,"delete":24,"insert":"uniforms"},{"start":4612,"delete":16,"insert":["\n\t\t\t",{"copy":160,"length":36},"BindGroupLayout.UniformDescription"]},{"start":4629,"delete":14,"insert":"u"},{"start":4646,"delete":1662,"insert":"uniforms"},{"start":6316,"delete":32,"insert":"\n\t\t\tsb"},{"start":6349,"delete":28,"insert":"append"},{"start":6378,"delete":27,"insert":"u"},{"start":6406,"delete":2,"insert":"type"},{"start":6410,"delete":23,"insert":""},{"start":6434,"delete":1527,"insert":"ordinal"},{"start":7965,"delete":22,"insert":"\n\t\t\t"},{"start":7991,"delete":17,"insert":"u.gpuFormat()"},{"start":8019,"delete":122,"insert":"\n\t\t\t\tsb"},{"start":8142,"delete":22,"insert":"append"},{"start":8165,"delete":18,"insert":"':')"},{"start":8184,"delete":2,"insert":"append(u.gpuFormat"},{"start":8188,"delete":36,"insert":""},{"start":8225,"delete":777,"insert":"ordinal"},{"start":9006,"delete":22,"insert":["\n\t\t\t}\n\t\t\tsb.append(',');\n\t\t}\n\t\treturn sb.toString();\n\t}\n\n\t",{"copy":2019,"length":37},"BackendRenderPipeline.CreateInfo.",{"copy":2056,"length":56},"\n\t\t",{"copy":2119,"length":48},"\n\t\t"]},{"start":9032,"delete":17,"insert":"this.drawParametersSupported || SHADER_DEBUG_MODE ||"},{"start":9051,"delete":0,"insert":["\"main\".equals(shaderCreateInfo.entryPoint())) {\n\t\t\tthrow new ShaderCompileException(\"Baked GLSL assumes drawParametersSupported=false, no shader debug mode and entry point main (\"\n\t\t\t\t+ shaderCreateInfo.name() + \")\");\n\t\t}\n\t\tif (spvModule instanceof SPIRVModule sm && sm.runtimeShader != null) {\n\t\t\treturn sm.runtimeShader.emitWebGlEs();\n\t\t}\n\t\tlong hash = spvModule instanceof SPIRVModule sm ? sm.glslHash() : BakedShaders.fnv1a64(spvModule.spv());\n\t\tString glsl = BakedShaders.get().glsl(hash, spvModule.type());\n\t\tif (glsl == null && spvModule instanceof SPIRVModule sm && sm.fallbackSource != null) {\n\t\t\tglsl =",{"copy":426,"length":41},"RuntimeModShader.emitFallbackWebGlEs(sm, shaderCreateInfo.name());\n\t\t}\n\t\tif (glsl ="]},{"start":9060,"delete":34,"insert":"\n\t\t\tthrow"},{"start":9095,"delete":1,"insert":"new"},{"start":9097,"delete":85,"insert":"ShaderCompileException(\"No baked GLSL for \" + shaderCreateInfo"},{"start":9183,"delete":22,"insert":"name"},{"start":9206,"delete":8,"insert":") + \" (\" + spvModule.type() + \""},{"start":9216,"delete":107,"insert":"spv"},{"start":9325,"delete":15,"insert":" + Long.toHexString(hash) + \")"},{"start":9343,"delete":13,"insert":"\n\t\t"},{"start":9357,"delete":10,"insert":"\n\t\treturn glsl;\n\t"},{"start":9368,"delete":18,"insert":"\n\n\t"},{"start":9484,"delete":0,"insert":", final String cacheKey"},{"start":9487,"delete":7,"insert":"\n\t\tGlShaderModule cached = this.shaderCache.get(cacheKey);\n\t\tif (cached != null) {\n\t\t\treturn cached;\n\t\t}\n\t\t"},{"start":9559,"delete":7,"insert":"\n\t\t"},{"start":9614,"delete":7,"insert":"\n\t\t"},{"start":9662,"delete":9,"insert":"\n\t\t//"},{"start":9672,"delete":15,"insert":"Defer COMPILE_STATUS check until link failure so KHR_parallel_shader_compile compiles VS & FS concurrently"},{"start":9688,"delete":311,"insert":"\n\t\t"},{"start":10064,"delete":10,"insert":"\n\t\t"},{"start":10110,"delete":10,"insert":"\n\t\tthis.shaderCache.put(cacheKey, module);\n\t\t"},{"start":10134,"delete":7,"insert":"\n\t"},{"start":10142,"delete":10,"insert":"\n\n\t"},{"start":10173,"delete":0,"insert":[{"copy":379,"length":33}]},{"start":10212,"delete":0,"insert":"BackendRenderPipeline."},{"start":10236,"delete":7,"insert":"\n\t\t"},{"start":10248,"delete":10,"insert":"\n\t\t\t"},{"start":10270,"delete":10,"insert":"\n\t\t\t"},{"start":10354,"delete":13,"insert":"\n\t\t\t\t"},{"start":10404,"delete":13,"insert":"\n\t\t\t\t"},{"start":10421,"delete":0,"insert":[{"copy":379,"length":33}]},{"start":10493,"delete":14,"insert":["\n\n\t\t\t\t",{"copy":427,"length":40},"RuntimeModShader.linkStageVaryings(createInfo.shaders());\n\t\t\t\t"]},{"start":10512,"delete":0,"insert":[{"copy":379,"length":33}]},{"start":10551,"delete":16,"insert":"\n\t\t\t\t\t"},{"start":10627,"delete":13,"insert":"\n\t\t\t\t"},{"start":10641,"delete":14,"insert":"\n\n\t\t\t\t"},{"start":10680,"delete":10,"insert":"\n\t\t\t"},{"start":10691,"delete":17,"insert":["\n\n\t\t\tMap<",{"copy":379,"length":33},"Shader, String> result ="]},{"start":10714,"delete":0,"insert":[{"copy":379,"length":33}]},{"start":10735,"delete":7,"insert":"\n\t\t\tif (parallelBatchRecording && result != null) {\n\t\t\t\tparallelBatchQueue.add(new BatchEntry(this, createInfo, result));\n\t\t\t}\n\t\t\treturn result;\n\t\t"},{"start":10781,"delete":10,"insert":"\n\t\t\t"},{"start":10873,"delete":10,"insert":"\n\t\t\t"},{"start":10895,"delete":7,"insert":"\n\t\t"},{"start":10903,"delete":4,"insert":"\n\t"},{"start":10908,"delete":5,"insert":"\n\n\t"},{"start":10955,"delete":0,"insert":"\n\t\t"},{"start":10961,"delete":0,"insert":"BackendRenderPipeline."},{"start":10994,"delete":0,"insert":[{"copy":379,"length":33}]},{"start":11027,"delete":0,"insert":"\n\t"},{"start":11030,"delete":7,"insert":"\n\t\t"},{"start":11103,"delete":8,"insert":"\n\t\tList<String> compiledKeys = new ArrayList<>();\n\n\t\t"},{"start":11183,"delete":10,"insert":"\n\t\t\t"},{"start":11230,"delete":11,"insert":"\n\n\t\t\tString vsKey = null;\n\t\t\tString fsKey = null;\n\t\t\tboolean canCacheProgram = true;\n\t\t\tboolean hasPushConstants = createInfo.pushConstantsSize() > 0;\n\t\t\tlong activeUniformMask = 0L;\n\t\t\t"},{"start":11246,"delete":0,"insert":[{"copy":379,"length":33}]},{"start":11285,"delete":13,"insert":"\n\t\t\t\t"},{"start":11354,"delete":13,"insert":["\n\t\t\t\tif (!hasPushConstants && decompiledSource.indexOf(PUSH_CONSTANT_BLOCK_NAME) >= 0) {\n\t\t\t\t\thasPushConstants = true;\n\t\t\t\t}\n\t\t\t\tactiveUniformMask |= scanUniformMask(decompiledSource);\n\t\t\t\tShaderType type = shader.module().type();\n\t\t\t\tString cacheKey = shaderCacheKey(type, decompiledSource);\n\t\t\t\tif (type == ShaderType.VERTEX && vsKey == null) {\n\t\t\t\t\tvsKey = cacheKey;\n\t\t\t\t} else if (type == ShaderType.FRAGMENT && fsKey == null) {\n\t\t\t\t\tfsKey = cacheKey;\n\t\t\t\t} else {\n\t\t\t\t\tcanCacheProgram = false;\n\t\t\t\t}\n\t\t\t}\n\n\t\t\tString programKey = canCacheProgram ? programCacheKey(vsKey, fsKey, createInfo.uniforms()) : null;\n\t\t\tif (programKey != null) {\n\t\t\t\tGlProgram cached = this.programCache.get(programKey);\n\t\t\t\tif (cached != null && cached.isAlive()) {\n\t\t\t\t\tcached.retain();\n\t\t\t\t\treturn cached;\n\t\t\t\t}\n\t\t\t}\n\n\t\t\tInFlightProgram inFlight = programKey != null\n\t\t\t\t? this.inFlightByKey.remove(programKey)\n\t\t\t\t: this.inFlightByShaders.remove(decompiledShaders);\n\t\t\tGlProgram compiled;\n\t\t\tif (inFlight != null) {\n\t\t\t\tcompiledShaders = inFlight.compiledShaders;\n\t\t\t\tcompiledKeys = inFlight.compiledKeys;\n\t\t\t\thasPushConstants = inFlight.hasPushConstants;\n\t\t\t\tactiveUniformMask = inFlight.activeUniformMask;\n\t\t\t\tcompiled = GlProgram.finishLink(inFlight.programId, compiledShaders, createInfo.name());\n\t\t\t} else {\n\t\t\t\tfor (BackendRenderPipeline.CreateInfo.",{"copy":10512,"length":39},"\n\t\t\t\t\t",{"copy":11298,"length":56},"\n\t\t\t\t\tShaderType type = shader.module().type();\n\t\t\t\t\tString cacheKey = shaderCacheKey(type, decompiledSource);\n\t\t\t\t\t"]},{"start":11433,"delete":16,"insert":""},{"start":11453,"delete":2,"insert":""},{"start":11473,"delete":0,"insert":", cacheKey"},{"start":11475,"delete":13,"insert":"\n\t\t\t\t\t"},{"start":11542,"delete":16,"insert":"\n\t\t\t\t\t\t"},{"start":11570,"delete":13,"insert":"\n\t\t\t\t\t"},{"start":11584,"delete":14,"insert":"\n\n\t\t\t\t\t"},{"start":11634,"delete":10,"insert":"\n\t\t\t\t\tcompiledKeys.add(cacheKey);\n\t\t\t\t"},{"start":11645,"delete":21,"insert":"\n\n\t\t\t\t"},{"start":11728,"delete":10,"insert":"\n\t\t\t}\n\n\t\t\t"},{"start":11790,"delete":0,"insert":", hasPushConstants, activeUniformMask"},{"start":11792,"delete":10,"insert":"\n\t\t\t"},{"start":11840,"delete":10,"insert":"\n\t\t\tif (programKey != null) {\n\t\t\t\tfinal String key = programKey;\n\t\t\t\tcompiled.setOnRelease(() -> this.programCache.remove(key, compiled));\n\t\t\t\tthis.programCache.put(key, compiled);\n\t\t\t}\n\t\t\t"},{"start":11866,"delete":7,"insert":"\n\t\t"},{"start":11940,"delete":10,"insert":["\n\t\t\tfor (int i = 0; i < compiledShaders.size(); i++) {\n\t\t\t\tGlShaderModule s = compiledShaders.get(i);\n\t\t\t\tint shaderId = s.getShaderId();\n\t\t\t\tif (shaderId >= 0 && ",{"copy":9673,"length":52},"\n\t\t\t\t\t",{"copy":9735,"length":86},"\n\t\t\t\t\t",{"copy":9831,"length":65},"s.getType().getName(), s.getLabel(), logInfo);\n\t\t\t\t\tthis.shaderCache.remove(compiledKeys.get(i), s);\n\t\t\t\t\ts.close();\n\t\t\t\t}\n\t\t\t}\n\t\t\t"]},{"start":12033,"delete":10,"insert":"\n\t\t\t"},{"start":12055,"delete":7,"insert":"\n\t\t"},{"start":12063,"delete":87,"insert":"\n\t"}]
+[
+  {
+    "start": 387,
+    "delete": 7,
+    "insert": "BakedShaders"
+  },
+  {
+    "start": 426,
+    "delete": 4,
+    "insert": "frontend"
+  },
+  {
+    "start": 431,
+    "delete": 12,
+    "insert": "shaders.SPIRVModule"
+  },
+  {
+    "start": 504,
+    "delete": 59,
+    "insert": ""
+  },
+  {
+    "start": 698,
+    "delete": 3,
+    "insert": "util"
+  },
+  {
+    "start": 702,
+    "delete": 9,
+    "insert": "ArrayList;\nimport java.util.HashMap;\nimport java.util.IdentityHashMap"
+  },
+  {
+    "start": 736,
+    "delete": 25,
+    "insert": ""
+  },
+  {
+    "start": 870,
+    "delete": 276,
+    "insert": ""
+  },
+  {
+    "start": 1171,
+    "delete": 0,
+    "insert": "import org.teavm.jso.JSBody;\n"
+  },
+  {
+    "start": 1208,
+    "delete": 3,
+    "insert": "\t"
+  },
+  {
+    "start": 1269,
+    "delete": 4,
+    "insert": "\n\t"
+  },
+  {
+    "start": 1320,
+    "delete": 4,
+    "insert": "\n\t"
+  },
+  {
+    "start": 1396,
+    "delete": 4,
+    "insert": "\n\t"
+  },
+  {
+    "start": 1472,
+    "delete": 4,
+    "insert": "\n\t"
+  },
+  {
+    "start": 1518,
+    "delete": 4,
+    "insert": "\n\t"
+  },
+  {
+    "start": 1561,
+    "delete": 4,
+    "insert": "\n\t"
+  },
+  {
+    "start": 1611,
+    "delete": 4,
+    "insert": "\n\t"
+  },
+  {
+    "start": 1647,
+    "delete": 5,
+    "insert": [
+      "\n\t// Deduplicates compiled shader handles across pipelines sharing identical VS/FS source.\n\t// GlProgram.link() does not delete attached shaders, so retained handles stay valid for reuse.\n\tprivate final Map<String, GlShaderModule> shaderCache = new HashMap<>();\n\t// Deduplicates linked GL programs across pipelines sharing identical VS/FS source and uniform layout.\n\tprivate final Map<String, GlProgram> programCache = new HashMap<>();\n\t// Parallel-compile batch state: programs whose glCompileShader + glLinkProgram have been submitted\n\t// up front so ANGLE's KHR_parallel_shader_compile compiles/links the full batch concurrently before\n\t// any synchronous LINK_STATUS / uniform reflection IPC runs.\n\tprivate final Map<String, InFlightProgram> inFlightByKey = new HashMap<>();\n\tprivate final Map<Map<SpvModule, String>, InFlightProgram> inFlightByShaders = new IdentityHashMap<>();\n\tprivate static boolean parallelBatchRecording;\n\tprivate static final List<BatchEntry> parallelBatchQueue = new ArrayList<>();\n\tprivate static final List<GlPipelineRecompiler> parallelBatchRecompilers = new ArrayList<>();\n\n\tprivate static final class BatchEntry {\n\t\tfinal GlPipelineRecompiler recompiler;\n\t\tfinal CreateInfo createInfo;\n\t\tfinal Map<SpvModule, String> decompiledShaders;\n\n\t\tBatchEntry(\n\t\t\tfinal GlPipelineRecompiler recompiler,\n\t\t\tfinal CreateInfo createInfo,\n\t\t\tfinal Map<SpvModule, String> decompiledShaders\n\t\t) {\n\t\t\tthis.recompiler = recompiler;\n\t\t\tthis.createInfo = createInfo;\n\t\t\tthis.decompiledShaders = decompiledShaders;\n\t\t}\n\t}\n\n\tprivate static final class InFlightProgram {\n\t\tfinal int programId;\n\t\tfinal List<GlShaderModule> compiledShaders;\n\t\tfinal List<String> compiledKeys;\n\t\tfinal boolean hasPushConstants;\n\t\tfinal long activeUniformMask;\n\n\t\tInFlightProgram(\n\t\t\tfinal int programId,\n\t\t\tfinal List<GlShaderModule> compiledShaders,\n\t\t\tfinal List<String> compiledKeys,\n\t\t\tfinal boolean hasPushConstants,\n\t\t\tfinal long activeUniformMask\n\t\t) {\n\t\t\tthis.programId = programId;\n\t\t\tthis.compiledShaders = compiledShaders;\n\t\t\tthis.compiledKeys = compiledKeys;\n\t\t\tthis.hasPushConstants = hasPushConstants;\n\t\t\tthis.activeUniformMask = activeUniformMask;\n\t\t}\n\t}\n\n\t@JSBody(script = \"try { var c = document.getElementById('game_frame'); var gl = c && c.getContext('webgl2'); if (gl) { gl.flush(); } } catch (e) {}\")\n\tprivate static native void flushWebGl();\n\n\tpublic static void beginParallelBatch() {\n\t\tendParallelBatch();\n\t\tparallelBatchRecording = true;\n\t}\n\n\tpublic static void submitParallelBatch() {\n\t\tparallelBatchRecording = false;\n\t\tif (parallelBatchQueue.isEmpty()) {\n\t\t\treturn;\n\t\t}\n\t\tint count = parallelBatchQueue.size();\n\t\tfor (int i = 0; i < count; i++) {\n\t\t\tBatchEntry entry = parallelBatchQueue.get(i);\n\t\t\tentry.recompiler.submitEntry(entry.createInfo, entry.decompiledShaders);\n\t\t}\n\t\tparallelBatchQueue.clear();\n\t\tflushWebGl();\n\t}\n\n\tpublic static void endParallelBatch() {\n\t\tparallelBatchRecording = false;\n\t\tparallelBatchQueue.clear();\n\t\tfor (int i = 0; i < parallelBatchRecompilers.size(); i++) {\n\t\t\tparallelBatchRecompilers.get(i).clearUnconsumedInFlight();\n\t\t}\n\t\tparallelBatchRecompilers.clear();\n\t}\n\n\tpublic static void abortParallelBatch() {\n\t\tendParallelBatch();\n\t}\n\n\tprivate void clearUnconsumedInFlight() {\n\t\tif (!this.inFlightByKey.isEmpty()) {\n\t\t\tfor (InFlightProgram inFlight : this.inFlightByKey.values()) {\n\t\t\t\tGlApi.glDeleteProgram(inFlight.programId);\n\t\t\t}\n\t\t\tthis.inFlightByKey.clear();\n\t\t}\n\t\tif (!this.inFlightByShaders.isEmpty()) {\n\t\t\tfor (InFlightProgram inFlight : this.inFlightByShaders.values()) {\n\t\t\t\tGlApi.glDeleteProgram(inFlight.programId);\n\t\t\t}\n\t\t\tthis.inFlightByShaders.clear();\n\t\t}\n\t}\n\n\tprivate static long scanUniformMask(final String src) {\n\t\tlong mask = 0L;\n\t\tint pos = 0;\n\t\tint len = src.length();\n\t\twhile (pos < len) {\n\t\t\tint idx = src.indexOf(\"_uniform_00_\", pos);\n\t\t\tif (idx < 0 || idx + 14 > len) {\n\t\t\t\tbreak;\n\t\t\t}\n\t\t\tchar d0 = src.charAt(idx + 12);\n\t\t\tchar d1 = src.charAt(idx + 13);\n\t\t\tif (d0 >= '0' && d0 <= '9' && d1 >= '0' && d1 <= '9') {\n\t\t\t\tint u = (d0 - '0') * 10 + (d1 - '0');\n\t\t\t\tif (u < 64) {\n\t\t\t\t\tmask |= (1L << u);\n\t\t\t\t}\n\t\t\t}\n\t\t\tpos = idx + 12;\n\t\t}\n\t\treturn mask;\n\t}\n\n\tprivate void submitEntry(\n\t\tfinal CreateInfo createInfo,\n\t\tfinal Map<SpvModule, String> decompiledShaders\n\t) {\n\t\tString vsKey = null;\n\t\tString fsKey = null;\n\t\tboolean canCacheProgram = true;\n\t\tboolean hasPushConstants = createInfo.pushConstantsSize() > 0;\n\t\tlong activeUniformMask = 0L;\n\t\t",
+      {
+        "copy": 10501,
+        "length": 47
+      },
+      "\n\t\t\tString decompiledSource = decompiledShaders.get(shader);\n\t\t\tif (decompiledSource == null) {\n\t\t\t\treturn;\n\t\t\t}\n\t\t\tif (!hasPushConstants && decompiledSource.indexOf(PUSH_CONSTANT_BLOCK_NAME) >= 0) {\n\t\t\t\thasPushConstants = true;\n\t\t\t}\n\t\t\tactiveUniformMask |= scanUniformMask(decompiledSource);\n\t\t\tShaderType type = shader.type();\n\t\t\tString cacheKey = shaderCacheKey(type, decompiledSource);\n\t\t\tif (type == ShaderType.VERTEX && vsKey == null) {\n\t\t\t\tvsKey = cacheKey;\n\t\t\t} else if (type == ShaderType.FRAGMENT && fsKey == null) {\n\t\t\t\tfsKey = cacheKey;\n\t\t\t} else {\n\t\t\t\tcanCacheProgram = false;\n\t\t\t}\n\t\t}\n\n\t\tString programKey = canCacheProgram ? programCacheKey(vsKey, fsKey, createInfo.uniforms()) : null;\n\t\tif (programKey != null) {\n\t\t\tGlProgram cached = this.programCache.get(programKey);\n\t\t\tif (cached != null && cached.isAlive()) {\n\t\t\t\treturn;\n\t\t\t}\n\t\t\tif (this.inFlightByKey.containsKey(programKey)) {\n\t\t\t\treturn;\n\t\t\t}\n\t\t} else if (this.inFlightByShaders.containsKey(decompiledShaders)) {\n\t\t\treturn;\n\t\t}\n\n\t\t",
+      {
+        "copy": 11040,
+        "length": 66
+      },
+      "\n\t\tList<String> compiledKeys = new ArrayList<>();\n\t\t",
+      {
+        "copy": 11244,
+        "length": 47
+      },
+      "\n\t\t\t",
+      {
+        "copy": 11304,
+        "length": 56
+      },
+      "\n\t\t\tShaderType type = shader.type();\n\t\t\tString cacheKey = shaderCacheKey(type, decompiledSource);\n\t\t\t",
+      {
+        "copy": 11373,
+        "length": 66
+      },
+      "type, decompiledSource, cacheKey);\n\t\t\t",
+      {
+        "copy": 11485,
+        "length": 54
+      },
+      "\n\t\t\t\treturn;\n\t\t\t}\n\t\t\t",
+      {
+        "copy": 11595,
+        "length": 36
+      },
+      "\n\t\t\tcompiledKeys.add(cacheKey);\n\t\t}\n\n\t\ttry {\n\t\t\tint programId = GlProgram.startLink(compiledShaders);\n\t\t\tInFlightProgram inFlight = new InFlightProgram(programId, compiledShaders, compiledKeys, hasPushConstants, activeUniformMask);\n\t\t\tif (programKey != null) {\n\t\t\t\tthis.inFlightByKey.put(programKey, inFlight);\n\t\t\t} else {\n\t\t\t\tthis.inFlightByShaders.put(decompiledShaders, inFlight);\n\t\t\t}\n\t\t\tif (!parallelBatchRecompilers.contains(this)) {\n\t\t\t\tparallelBatchRecompilers.add(this);\n\t\t\t}\n\t\t",
+      {
+        "copy": 11889,
+        "length": 32
+      },
+      "ignored) {\n\t\t\t// Fall back to synchronous link inside compileProgram() for standard error reporting.\n\t\t}\n\t}\n\n\t"
+    ]
+  },
+  {
+    "start": 1680,
+    "delete": 7,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 1816,
+    "delete": 4,
+    "insert": "\n\t"
+  },
+  {
+    "start": 1823,
+    "delete": 7,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 1863,
+    "delete": 7,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 1901,
+    "delete": 7,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 1963,
+    "delete": 7,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 1997,
+    "delete": 4,
+    "insert": "\n\t"
+  },
+  {
+    "start": 2002,
+    "delete": 5,
+    "insert": "\n\n\tprivate static String shaderCacheKey(final ShaderType type, final String source) {\n\t\treturn (type == ShaderType.VERTEX ? \"V:\" : \"F:\") + source;\n\t}\n\n\tprivate static String programCacheKey(\n\t\tfinal @Nullable String vsKey,\n\t\tfinal @Nullable String fsKey,\n\t\tfinal List<CreateInfo.Uniform> uniforms\n\t) {\n\t\tStringBuilder sb = new StringBuilder(\n\t\t\t(vsKey == null ? 0 : vsKey.length()) + (fsKey == null ? 0 : fsKey.length()) + uniforms.size() * 10 + 8\n\t\t);\n\t\tif (vsKey != null) {\n\t\t\tsb.append(vsKey);\n\t\t}\n\t\tsb.append('\\0');\n\t\tif (fsKey != null) {\n\t\t\tsb.append(fsKey);\n\t\t}\n\t\tsb.append('\\0');\n\t\tfor (int i = 0; i < uniforms.size(); i++) {\n\t\t\tCreateInfo.Uniform u = uniforms.get(i);\n\t\t\tsb.append(u.binding()).append('=').append(u.type().ordinal());\n\t\t\tif (u.gpuFormat() != null) {\n\t\t\t\tsb.append(':').append(u.gpuFormat().ordinal());\n\t\t\t}\n\t\t\tsb.append(',');\n\t\t}\n\t\treturn sb.toString();\n\t}\n\n\t"
+  },
+  {
+    "start": 2096,
+    "delete": 1998,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 4103,
+    "delete": 170,
+    "insert": "drawParametersSupported"
+  },
+  {
+    "start": 4277,
+    "delete": 55,
+    "insert": ""
+  },
+  {
+    "start": 4337,
+    "delete": 24,
+    "insert": "debugMode || !\"main\".equals"
+  },
+  {
+    "start": 4362,
+    "delete": 458,
+    "insert": ""
+  },
+  {
+    "start": 4842,
+    "delete": 25,
+    "insert": ""
+  },
+  {
+    "start": 4871,
+    "delete": 17,
+    "insert": "\n\t\t\tthrow"
+  },
+  {
+    "start": 4889,
+    "delete": 6,
+    "insert": "new"
+  },
+  {
+    "start": 4896,
+    "delete": 2,
+    "insert": "ShaderCompileException(\"Baked"
+  },
+  {
+    "start": 4899,
+    "delete": 19,
+    "insert": "GLSL"
+  },
+  {
+    "start": 4919,
+    "delete": 8,
+    "insert": "assumes"
+  },
+  {
+    "start": 4928,
+    "delete": 2,
+    "insert": "drawParametersSupported=false,"
+  },
+  {
+    "start": 4931,
+    "delete": 13,
+    "insert": "no shader debug mode and entry point main (\"\n\t\t\t\t+ spvModule.name() + \")\""
+  },
+  {
+    "start": 4946,
+    "delete": 214,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 5161,
+    "delete": 20,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 5185,
+    "delete": 11,
+    "insert": "spvModule"
+  },
+  {
+    "start": 5197,
+    "delete": 2,
+    "insert": "instanceof"
+  },
+  {
+    "start": 5200,
+    "delete": 3,
+    "insert": "SPIRVModule"
+  },
+  {
+    "start": 5204,
+    "delete": 18,
+    "insert": "sm && sm"
+  },
+  {
+    "start": 5223,
+    "delete": 2708,
+    "insert": "runtimeShader"
+  },
+  {
+    "start": 7942,
+    "delete": 34,
+    "insert": "\n\t\t\treturn sm.runtimeShader.emitWebGlEs();\n\t\t}\n\t\tlong hash"
+  },
+  {
+    "start": 7979,
+    "delete": 85,
+    "insert": "spvModule instanceof SPIRVModule sm ? sm"
+  },
+  {
+    "start": 8065,
+    "delete": 44,
+    "insert": "glslHash"
+  },
+  {
+    "start": 8111,
+    "delete": 1,
+    "insert": ""
+  },
+  {
+    "start": 8113,
+    "delete": 34,
+    "insert": ": BakedShaders"
+  },
+  {
+    "start": 8148,
+    "delete": 22,
+    "insert": "fnv1a64"
+  },
+  {
+    "start": 8171,
+    "delete": 18,
+    "insert": "spvModule"
+  },
+  {
+    "start": 8190,
+    "delete": 833,
+    "insert": "spv"
+  },
+  {
+    "start": 9027,
+    "delete": 22,
+    "insert": "\n\t\tString glsl = BakedShaders.get().glsl(hash, spvModule.type());\n\t\t"
+  },
+  {
+    "start": 9053,
+    "delete": 17,
+    "insert": "glsl == null && spvModule instanceof SPIRVModule sm && sm.fallbackSource"
+  },
+  {
+    "start": 9081,
+    "delete": 34,
+    "insert": "\n\t\t\tglsl"
+  },
+  {
+    "start": 9118,
+    "delete": 85,
+    "insert": "com"
+  },
+  {
+    "start": 9204,
+    "delete": 22,
+    "insert": [
+      {
+        "copy": 351,
+        "length": 36
+      },
+      "RuntimeModShader.emitFallbackWebGlEs"
+    ]
+  },
+  {
+    "start": 9227,
+    "delete": 8,
+    "insert": "sm"
+  },
+  {
+    "start": 9237,
+    "delete": 8,
+    "insert": "spvModule"
+  },
+  {
+    "start": 9246,
+    "delete": 2,
+    "insert": "name"
+  },
+  {
+    "start": 9250,
+    "delete": 0,
+    "insert": ");\n\t\t}\n\t\tif (glsl == null) {\n\t\t\tthrow new ShaderCompileException(\"No baked GLSL for \" + spvModule.name() + \" (\" + spvModule.type() + \""
+  },
+  {
+    "start": 9252,
+    "delete": 92,
+    "insert": "spv"
+  },
+  {
+    "start": 9346,
+    "delete": 15,
+    "insert": " + Long.toHexString(hash) + \")"
+  },
+  {
+    "start": 9364,
+    "delete": 13,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 9378,
+    "delete": 10,
+    "insert": "\n\t\treturn glsl;\n\t"
+  },
+  {
+    "start": 9389,
+    "delete": 18,
+    "insert": "\n\n\t"
+  },
+  {
+    "start": 9505,
+    "delete": 0,
+    "insert": ", final String cacheKey"
+  },
+  {
+    "start": 9508,
+    "delete": 7,
+    "insert": "\n\t\tGlShaderModule cached = this.shaderCache.get(cacheKey);\n\t\tif (cached != null) {\n\t\t\treturn cached;\n\t\t}\n\t\t"
+  },
+  {
+    "start": 9530,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 9571,
+    "delete": 7,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 9629,
+    "delete": 12,
+    "insert": "\n\t\tGlApi"
+  },
+  {
+    "start": 9668,
+    "delete": 9,
+    "insert": "\n\t\t//"
+  },
+  {
+    "start": 9678,
+    "delete": 6,
+    "insert": "Defer COMPILE_STATUS check until link failure so KHR_parallel_shader_compile compiles VS & FS concurrently"
+  },
+  {
+    "start": 9685,
+    "delete": 302,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 10052,
+    "delete": 10,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 10098,
+    "delete": 10,
+    "insert": "\n\t\tthis.shaderCache.put(cacheKey, module);\n\t\t"
+  },
+  {
+    "start": 10122,
+    "delete": 7,
+    "insert": "\n\t"
+  },
+  {
+    "start": 10130,
+    "delete": 10,
+    "insert": "\n\n\t"
+  },
+  {
+    "start": 10227,
+    "delete": 7,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 10239,
+    "delete": 10,
+    "insert": "\n\t\t\t"
+  },
+  {
+    "start": 10261,
+    "delete": 10,
+    "insert": "\n\t\t\t"
+  },
+  {
+    "start": 10345,
+    "delete": 13,
+    "insert": "\n\t\t\t\t"
+  },
+  {
+    "start": 10395,
+    "delete": 13,
+    "insert": "\n\t\t\t\t"
+  },
+  {
+    "start": 10487,
+    "delete": 14,
+    "insert": [
+      "\n\n\t\t\t\t",
+      {
+        "copy": 347,
+        "length": 40
+      },
+      "RuntimeModShader.linkStageVaryings(createInfo.shaders());\n\t\t\t\t"
+    ]
+  },
+  {
+    "start": 10548,
+    "delete": 16,
+    "insert": "\n\t\t\t\t\t"
+  },
+  {
+    "start": 10624,
+    "delete": 13,
+    "insert": "\n\t\t\t\t"
+  },
+  {
+    "start": 10638,
+    "delete": 14,
+    "insert": "\n\n\t\t\t\t"
+  },
+  {
+    "start": 10677,
+    "delete": 10,
+    "insert": "\n\t\t\t"
+  },
+  {
+    "start": 10688,
+    "delete": 17,
+    "insert": "\n\n\t\t\tMap<SpvModule, String> result ="
+  },
+  {
+    "start": 10735,
+    "delete": 7,
+    "insert": "\n\t\t\tif (parallelBatchRecording && result != null) {\n\t\t\t\tparallelBatchQueue.add(new BatchEntry(this, createInfo, result));\n\t\t\t}\n\t\t\treturn result;\n\t\t"
+  },
+  {
+    "start": 10781,
+    "delete": 10,
+    "insert": "\n\t\t\t"
+  },
+  {
+    "start": 10873,
+    "delete": 10,
+    "insert": "\n\t\t\t"
+  },
+  {
+    "start": 10895,
+    "delete": 7,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 10903,
+    "delete": 4,
+    "insert": "\n\t"
+  },
+  {
+    "start": 10908,
+    "delete": 5,
+    "insert": "\n\n\t"
+  },
+  {
+    "start": 10955,
+    "delete": 0,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 11030,
+    "delete": 0,
+    "insert": "\n\t"
+  },
+  {
+    "start": 11033,
+    "delete": 7,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 11106,
+    "delete": 8,
+    "insert": "\n\t\tList<String> compiledKeys = new ArrayList<>();\n\n\t\t"
+  },
+  {
+    "start": 11186,
+    "delete": 10,
+    "insert": "\n\t\t\t"
+  },
+  {
+    "start": 11233,
+    "delete": 11,
+    "insert": "\n\n\t\t\tString vsKey = null;\n\t\t\tString fsKey = null;\n\t\t\tboolean canCacheProgram = true;\n\t\t\tboolean hasPushConstants = createInfo.pushConstantsSize() > 0;\n\t\t\tlong activeUniformMask = 0L;\n\t\t\t"
+  },
+  {
+    "start": 11291,
+    "delete": 13,
+    "insert": "\n\t\t\t\t"
+  },
+  {
+    "start": 11360,
+    "delete": 13,
+    "insert": [
+      "\n\t\t\t\tif (!hasPushConstants && decompiledSource.indexOf(PUSH_CONSTANT_BLOCK_NAME) >= 0) {\n\t\t\t\t\thasPushConstants = true;\n\t\t\t\t}\n\t\t\t\tactiveUniformMask |= scanUniformMask(decompiledSource);\n\t\t\t\tShaderType type = shader.type();\n\t\t\t\tString cacheKey = shaderCacheKey(type, decompiledSource);\n\t\t\t\tif (type == ShaderType.VERTEX && vsKey == null) {\n\t\t\t\t\tvsKey = cacheKey;\n\t\t\t\t} else if (type == ShaderType.FRAGMENT && fsKey == null) {\n\t\t\t\t\tfsKey = cacheKey;\n\t\t\t\t} else {\n\t\t\t\t\tcanCacheProgram = false;\n\t\t\t\t}\n\t\t\t}\n\n\t\t\tString programKey = canCacheProgram ? programCacheKey(vsKey, fsKey, createInfo.uniforms()) : null;\n\t\t\tif (programKey != null) {\n\t\t\t\tGlProgram cached = this.programCache.get(programKey);\n\t\t\t\tif (cached != null && cached.isAlive()) {\n\t\t\t\t\tcached.retain();\n\t\t\t\t\treturn cached;\n\t\t\t\t}\n\t\t\t}\n\n\t\t\tInFlightProgram inFlight = programKey != null\n\t\t\t\t? this.inFlightByKey.remove(programKey)\n\t\t\t\t: this.inFlightByShaders.remove(decompiledShaders);\n\t\t\tGlProgram compiled;\n\t\t\tif (inFlight != null) {\n\t\t\t\tcompiledShaders = inFlight.compiledShaders;\n\t\t\t\tcompiledKeys = inFlight.compiledKeys;\n\t\t\t\thasPushConstants = inFlight.hasPushConstants;\n\t\t\t\tactiveUniformMask = inFlight.activeUniformMask;\n\t\t\t\tcompiled = GlProgram.finishLink(inFlight.programId, compiledShaders, createInfo.name());\n\t\t\t} else {\n\t\t\t\t",
+      {
+        "copy": 10501,
+        "length": 47
+      },
+      "\n\t\t\t\t\t",
+      {
+        "copy": 11304,
+        "length": 56
+      },
+      "\n\t\t\t\t\tShaderType type = shader.type();\n\t\t\t\t\tString cacheKey = shaderCacheKey(type, decompiledSource);\n\t\t\t\t\t"
+    ]
+  },
+  {
+    "start": 11439,
+    "delete": 7,
+    "insert": ""
+  },
+  {
+    "start": 11450,
+    "delete": 2,
+    "insert": ""
+  },
+  {
+    "start": 11470,
+    "delete": 0,
+    "insert": ", cacheKey"
+  },
+  {
+    "start": 11472,
+    "delete": 13,
+    "insert": "\n\t\t\t\t\t"
+  },
+  {
+    "start": 11539,
+    "delete": 16,
+    "insert": "\n\t\t\t\t\t\t"
+  },
+  {
+    "start": 11567,
+    "delete": 13,
+    "insert": "\n\t\t\t\t\t"
+  },
+  {
+    "start": 11581,
+    "delete": 14,
+    "insert": "\n\n\t\t\t\t\t"
+  },
+  {
+    "start": 11631,
+    "delete": 10,
+    "insert": "\n\t\t\t\t\tcompiledKeys.add(cacheKey);\n\t\t\t\t"
+  },
+  {
+    "start": 11642,
+    "delete": 21,
+    "insert": "\n\n\t\t\t\t"
+  },
+  {
+    "start": 11725,
+    "delete": 10,
+    "insert": "\n\t\t\t}\n\n\t\t\t"
+  },
+  {
+    "start": 11806,
+    "delete": 0,
+    "insert": ", hasPushConstants, activeUniformMask"
+  },
+  {
+    "start": 11808,
+    "delete": 10,
+    "insert": "\n\t\t\t"
+  },
+  {
+    "start": 11856,
+    "delete": 10,
+    "insert": "\n\t\t\tif (programKey != null) {\n\t\t\t\tfinal String key = programKey;\n\t\t\t\tcompiled.setOnRelease(() -> this.programCache.remove(key, compiled));\n\t\t\t\tthis.programCache.put(key, compiled);\n\t\t\t}\n\t\t\t"
+  },
+  {
+    "start": 11882,
+    "delete": 7,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 11956,
+    "delete": 10,
+    "insert": [
+      "\n\t\t\tfor (int i = 0; i < compiledShaders.size(); i++) {\n\t\t\t\tGlShaderModule s = compiledShaders.get(i);\n\t\t\t\tint shaderId = s.getShaderId();\n\t\t\t\tif (shaderId >= 0 && GlApi",
+      {
+        "copy": 9684,
+        "length": 38
+      },
+      "\n\t\t\t\t\t",
+      {
+        "copy": 9732,
+        "length": 34
+      },
+      "GlApi",
+      {
+        "copy": 9771,
+        "length": 38
+      },
+      "\n\t\t\t\t\t",
+      {
+        "copy": 9819,
+        "length": 65
+      },
+      "s.getType().getName(), s.getLabel(), logInfo);\n\t\t\t\t\tthis.shaderCache.remove(compiledKeys.get(i), s);\n\t\t\t\t\ts.close();\n\t\t\t\t}\n\t\t\t}\n\t\t\t"
+    ]
+  },
+  {
+    "start": 12049,
+    "delete": 10,
+    "insert": "\n\t\t\t"
+  },
+  {
+    "start": 12071,
+    "delete": 7,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 12079,
+    "delete": 87,
+    "insert": "\n\t"
+  }
+]

@@ -1,358 +1,245 @@
 [
   {
-    "start": 1284,
+    "start": 1032,
     "delete": 0,
     "insert": [
       "   private static final java.util.function.Supplier<String>[] WEB263_LAYER_DEBUG_GROUPS = web263BuildLayerDebugGroups();\n   private static final GpuBufferSlice[] WEB263_EMPTY_SLICES = new GpuBufferSlice[0];\n\n   @SuppressWarnings(\"unchecked\")\n   private static java.util.function.Supplier<String>[] web263BuildLayerDebugGroups() {\n      ChunkSectionLayer[] vals = ChunkSectionLayer.values();\n      java.util.function.Supplier<String>[] out = new java.util.function.Supplier[vals.length];\n      for (int i = 0; i < vals.length; i++) {\n         final String label = \"Terrain layer: \" + vals[i].label();\n         out[i] = () -> label;\n      }\n      return out;",
       {
-        "copy": 4352,
+        "copy": 4167,
         "length": 36
       },
       "Web263SectionUboRing implements AutoCloseable {\n      private static final int SLOTS = 3;\n      private final java.util.function.Supplier<String> label;\n      private final @Nullable GpuBuffer[] buffers = new GpuBuffer[SLOTS]",
       {
-        "copy": 4555,
+        "copy": 4370,
         "length": 37
       },
-      "@Nullable [][] sliceCache = new GpuBufferSlice[SLOTS][];\n      private java.nio.@Nullable ByteBuffer cpuScratch;\n      private int capacity;\n      private int stride;\n      private int slot;\n      private long cachedVersion = Long.MIN_VALUE;\n      private int cachedCount = -1;\n      private int cachedSlot = -1;\n\n      public Web263SectionUboRing(final java.util.function.Supplier<String> label) {\n         this.label = label;\n      }\n\n      public GpuBufferSlice[] write(\n         final int[] xs, final int[] ys, final int[] zs, final float[] vis, final int count, final long version\n      ) {\n         if (count <= 0) {\n            return WEB263_EMPTY_SLICES;\n         }\n         if (version != Long.MIN_VALUE\n            && version == this.cachedVersion\n            && count == this.cachedCount\n            && this.cachedSlot >= 0) {\n            GpuBuffer cachedBuf = this.buffers[this.cachedSlot];\n            GpuBufferSlice[] cachedSlices = this.sliceCache[this.cachedSlot];\n            if (cachedBuf != null && !cachedBuf.isClosed() && cachedSlices != null && cachedSlices.length >= count) {\n               return cachedSlices;",
+      "@Nullable [][] sliceCache = new GpuBufferSlice[SLOTS][];\n      private java.nio.@Nullable ByteBuffer cpuScratch;\n      private int capacity;\n      private int stride;\n      private int slot;\n      private long cachedVersion = Long.MIN_VALUE;\n      private int cachedCount = -1;\n      private int cachedSlot = -1;\n\n      public Web263SectionUboRing(final java.util.function.Supplier<String> label) {\n         this.label = label;\n      }\n\n      public GpuBufferSlice[] write(\n         final int[] xs,\n         final int[] ys,\n         final int[] zs,\n         final float[] vis,\n         final int[] bufStarts,\n         final int[] bakedStarts,\n         final int count,\n         final long version\n      ) {\n         if (count <= 0) {\n            return WEB263_EMPTY_SLICES;\n         }\n         if (version != Long.MIN_VALUE\n            && version == this.cachedVersion\n            && count == this.cachedCount\n            && this.cachedSlot >= 0) {\n            GpuBuffer cachedBuf = this.buffers[this.cachedSlot];\n            GpuBufferSlice[] cachedSlices = this.sliceCache[this.cachedSlot];\n            if (cachedBuf != null && !cachedBuf.isClosed() && cachedSlices != null && cachedSlices.length >= count) {\n               return cachedSlices;\n            }\n         }\n         int align",
       {
-        "copy": 7217,
-        "length": 32
-      },
-      "   int align",
-      {
-        "copy": 5679,
+        "copy": 5557,
         "length": 52
       },
-      ".minUniformOffsetAlignment();\n         int wantStride = net.minecraft.util.Mth.roundToward(net.minecraft.client.renderer.DynamicGpuData.CHUNK_SECTION_UBO_SIZE, align);\n         if (this.cpuScratch == null || this.capacity < count || this.stride != wantStride) {\n            this.close();\n            int newCap = Math.max(256, net.minecraft.util.Mth.smallestEncompassingPowerOfTwo(count));\n            this.cpuScratch = org.lwjgl.system.MemoryUtil.memAlloc(newCap * wantStride).order(java.nio.ByteOrder.LITTLE_ENDIAN);\n            this.capacity = newCap;\n            this.stride = wantStride;\n            this.slot = 0;\n         }\n         int s = this.slot;\n         this.slot = (s + 1) % SLOTS;\n         GpuBuffer buf = this.buffers[s];\n         GpuBufferSlice[] slices = this.sliceCache[s];\n         if (buf == null || buf.isClosed() || slices == null || slices.length < this.capacity) {\n            if (buf != null && !buf.isClosed()) {\n               buf.close();\n            }\n            buf = RenderSystem.getDevice().createBuffer(\n               this.label, GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, (long) this.capacity * (long) this.stride\n            );\n            this.buffers[s] = buf;\n            slices = new GpuBufferSlice[this.capacity];\n            for (int i = 0; i < this.capacity; i++) {\n               slices[i] = buf.slice((long) i * (long) this.stride, (long) this.stride);\n            }\n            this.sliceCache[s] = slices;\n         }\n         java.nio.ByteBuffer cpu = this.cpuScratch;\n         int st = this.stride;\n         long baseAddr = org.lwjgl.system.MemoryUtil.memLinearAddress(cpu);\n         if (baseAddr >= 0L) {\n            long p = baseAddr;\n            long step = (long) st;\n            for (int i = 0; i < count; i++) {\n               org.lwjgl.system.MemoryUtil.memPutInt(p, xs[i]);\n               org.lwjgl.system.MemoryUtil.memPutInt(p + 4L, ys[i]);\n               org.lwjgl.system.MemoryUtil.memPutInt(p + 8L, zs[i]);\n               org.lwjgl.system.MemoryUtil.memPutInt(p + 12L, Float.floatToRawIntBits(vis[i]));\n               p += step;\n            }\n         } else {\n            for (int i = 0, off = 0; i < count; i++, off += st) {\n               cpu.putInt(off, xs[i]);\n               cpu.putInt(off + 4, ys[i]);\n               cpu.putInt(off + 8, zs[i]);\n               cpu.putFloat(off + 12, vis[i]);",
+      ".minUniformOffsetAlignment();\n         int wantStride = net.minecraft.util.Mth.roundToward(net.minecraft.client.renderer.DynamicGpuData.CHUNK_SECTION_UBO_SIZE, align);\n         if (this.cpuScratch == null || this.capacity < count || this.stride != wantStride) {\n            this.close();\n            int newCap = Math.max(256, net.minecraft.util.Mth.smallestEncompassingPowerOfTwo(count));\n            this.cpuScratch = org.lwjgl.system.MemoryUtil.memAlloc(newCap * wantStride).order(java.nio.ByteOrder.LITTLE_ENDIAN);\n            this.capacity = newCap;\n            this.stride = wantStride;\n            this.slot = 0;\n         }\n         int s = this.slot;\n         this.slot = (s + 1) % SLOTS;\n         GpuBuffer buf = this.buffers[s];\n         GpuBufferSlice[] slices = this.sliceCache[s];\n         if (buf == null || buf.isClosed() || slices == null || slices.length < this.capacity) {\n            if (buf != null && !buf.isClosed()) {\n               buf.close();\n            }\n            buf = RenderSystem.getDevice().createBuffer(\n               this.label, GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, (long) this.capacity * (long) this.stride\n            );\n            this.buffers[s] = buf;\n            slices = new GpuBufferSlice[this.capacity];\n            for (int i = 0; i < this.capacity; i++) {\n               slices[i] = buf.slice((long) i * (long) this.stride, (long) this.stride);\n            }\n            this.sliceCache[s] = slices;\n         }\n         java.nio.ByteBuffer cpu = this.cpuScratch;\n         int st = this.stride;\n         long baseAddr = org.lwjgl.system.MemoryUtil.memLinearAddress(cpu);\n         if (baseAddr >= 0L) {\n            long p = baseAddr;\n            long step = (long) st;\n            for (int i = 0; i < count; i++) {\n               org.lwjgl.system.MemoryUtil.memPutInt(p, xs[i]);\n               org.lwjgl.system.MemoryUtil.memPutInt(p + 4L, ys[i]);\n               org.lwjgl.system.MemoryUtil.memPutInt(p + 8L, zs[i]);\n               org.lwjgl.system.MemoryUtil.memPutInt(p + 12L, Float.floatToRawIntBits(vis[i]));\n               org.lwjgl.system.MemoryUtil.memPutInt(p + 16L, bufStarts[i]);\n               org.lwjgl.system.MemoryUtil.memPutInt(p + 20L, bakedStarts[i]);\n               p += step;\n            }\n         } else {\n            for (int i = 0, off = 0; i < count; i++, off += st) {\n               cpu.putInt(off, xs[i]);\n               cpu.putInt(off + 4, ys[i]);\n               cpu.putInt(off + 8, zs[i]);\n               cpu.putFloat(off + 12, vis[i]);\n               cpu.putInt(off + 16, bufStarts[i]);\n               cpu.putInt(off + 20, bakedStarts[i]);\n            }\n         }\n         int totalBytes = count * st;\n         cpu.position(0).limit(totalBytes);\n         RenderSystem.getDevice().createCommandEncoder().writeToBuffer(buf.slice(0L, (long) totalBytes), cpu);\n         cpu.clear();\n         this.cachedVersion = version;\n         this.cachedCount = count;\n         this.cachedSlot = s;\n         return slices;\n      }\n\n      public void invalidate() {\n         this.cachedVersion = Long.MIN_VALUE;\n         this.cachedCount = -1;\n         this.cachedSlot = -1",
       {
-        "copy": 7217,
-        "length": 32
-      },
-      "   int totalBytes = count * st;\n         cpu.position(0).limit(totalBytes);\n         RenderSystem.getDevice().createCommandEncoder().writeToBuffer(buf.slice(0L, (long) totalBytes), cpu);\n         cpu.clear();\n         this.cachedVersion = version;\n         this.cachedCount = count;\n         this.cachedSlot = s;\n         return slices;\n      }\n\n      public void invalidate() {\n         this.cachedVersion = Long.MIN_VALUE;\n         this.cachedCount = -1;\n         this.cachedSlot = -1",
-      {
-        "copy": 7889,
+        "copy": 7844,
         "length": 33
       },
       "public void close() {\n         for (int i = 0; i < SLOTS; i++) {\n            if (this.buffers[i] != null) {\n               if (!this.buffers[i].isClosed()) {\n                  this.buffers[i].close();\n               }\n               this.buffers[i] = null;\n            }\n            this.sliceCache[i] = null;\n         }\n         if (this.cpuScratch != null) {\n            org.lwjgl.system.MemoryUtil.memFree(this.cpuScratch);\n            this.cpuScratch = null;\n         }\n         this.capacity = 0;\n         this.stride = 0;\n         this.slot = 0;\n         this.invalidate();\n      }\n   }\n\n"
     ]
   },
   {
-    "start": 1378,
+    "start": 1126,
     "delete": 0,
     "insert": "   private @Nullable ChunkSectionsToRender shadowSections;\n"
   },
   {
-    "start": 1598,
+    "start": 1340,
     "delete": 0,
     "insert": [
-      "   public",
+      "   }\n\n   public",
       {
-        "copy": 1341,
+        "copy": 1089,
         "length": 35
       },
-      "() {\n      return this.terrainTransformUBO;\n   }\n\n   public void setShadowSections(final @Nullable ChunkSectionsToRender shadowSections) {\n      this.shadowSections = shadowSections;\n   }\n\n"
+      "() {\n      return this.terrainTransformUBO;\n   }\n\n   public void setShadowSections(final @Nullable ChunkSectionsToRender shadowSections) {\n      this.shadowSections = shadowSections;\n"
     ]
   },
   {
-    "start": 2288,
-    "delete": 0,
-    "insert": "if (group == ChunkSectionLayerGroup.OPAQUE && !renderWireframeTerrain && net.minecraft.client.web.shaderpack.ShaderPacks.beginShadow()) {\n         try {\n            ChunkSectionsToRender target = "
-  },
-  {
-    "start": 2292,
-    "delete": 0,
-    "insert": ".shadowSections != null ? this.shadowSections : this;\n            target"
-  },
-  {
-    "start": 2306,
-    "delete": 10,
-    "insert": ""
-  },
-  {
-    "start": 2331,
-    "delete": 10,
-    "insert": " "
-  },
-  {
-    "start": 2349,
-    "delete": 10,
-    "insert": " "
-  },
-  {
-    "start": 2370,
-    "delete": 10,
-    "insert": " "
-  },
-  {
-    "start": 2386,
-    "delete": 10,
-    "insert": " "
-  },
-  {
-    "start": 2405,
-    "delete": 0,
-    "insert": " null, null);"
-  },
-  {
-    "start": 2415,
+    "start": 2159,
     "delete": 0,
     "insert": [
-      "} finally {\n            net.minecraft.client.web.shaderpack.ShaderPacks.endShadow();\n         }\n      }\n      boolean depthPrepass = group == ChunkSectionLayerGroup.OPAQUE && !renderWireframeTerrain\n         && net.minecraft.client.web.shaderpack.ShaderPacks.beginDepthPrepass();\n      if (depthPrepass) {\n         try {\n            this.renderLayers(group.layers(), sampler, renderPass, atlas, lightmap, null, null);\n         } finally {\n            net.minecraft.client.web.shaderpack.ShaderPacks.endDepthPrepass();\n         }\n      }\n      try",
+      "if (group == ChunkSectionLayerGroup.OPAQUE && !wireframe && net.minecraft.client.web.shaderpack.ShaderPacks.beginShadow()) {\n         try {\n            ChunkSectionsToRender target = this.shadowSections != null ? this.shadowSections : this;\n            target.renderLayers(group.layers(), sampler, renderPass, atlas, lightmap, null, false, null, false);\n         } finally {\n            net.minecraft.client.web.shaderpack.ShaderPacks.endShadow();\n         }\n      }\n      boolean depthPrepass = group == ChunkSectionLayerGroup.OPAQUE && !wireframe\n         && net.minecraft.client.web.shaderpack.ShaderPacks.beginDepthPrepass();\n      if (depthPrepass) {\n         try {\n            ",
       {
-        "copy": 2831,
-        "length": 43
+        "copy": 2159,
+        "length": 72
       },
-      "group",
-      {
-        "copy": 2908,
-        "length": 109
-      }
+      "null, false, null, false);\n         } finally {\n            net.minecraft.client.web.shaderpack.ShaderPacks.endDepthPrepass();\n         }\n      }\n      try {\n         "
     ]
   },
   {
-    "start": 2473,
-    "delete": 10,
-    "insert": "\n            "
-  },
-  {
-    "start": 2550,
-    "delete": 7,
-    "insert": "\n         "
-  },
-  {
-    "start": 2559,
+    "start": 2283,
     "delete": 0,
     "insert": "\n      } finally {\n         if (depthPrepass) {\n            net.minecraft.client.web.shaderpack.ShaderPacks.endOpaqueTerrain();\n         }\n      }"
   },
   {
-    "start": 4130,
+    "start": 3941,
     "delete": 0,
     "insert": "WEB263_LAYER_DEBUG_GROUPS[layer.ordinal"
   },
   {
-    "start": 4132,
+    "start": 3943,
     "delete": 37,
     "insert": "]"
   },
   {
-    "start": 5937,
+    "start": 5815,
     "delete": 0,
     "insert": "int groupCount = drawGroups.size();\n         "
   },
   {
-    "start": 5941,
+    "start": 5819,
     "delete": 21,
     "insert": "groupCount > 0"
   },
   {
-    "start": 6059,
+    "start": 5937,
     "delete": 0,
     "insert": "int gi = 0; gi < groupCount; gi++) {\n            "
   },
   {
-    "start": 6122,
+    "start": 6000,
     "delete": 1,
     "insert": "="
   },
   {
-    "start": 6134,
+    "start": 6012,
     "delete": 0,
     "insert": ".get(gi"
   },
   {
-    "start": 6135,
+    "start": 6013,
     "delete": 0,
     "insert": ";\n            int"
   },
   {
-    "start": 6136,
+    "start": 6014,
     "delete": 16,
     "insert": "remainingDrawCount"
   },
   {
-    "start": 6153,
+    "start": 6031,
     "delete": 1,
     "insert": "= "
   },
   {
-    "start": 6178,
+    "start": 6056,
     "delete": 0,
     "insert": ";\n            if (remainingDrawCount"
   },
   {
-    "start": 6548,
-    "delete": 0,
-    "insert": "Slice"
+    "start": 6432,
+    "delete": 9,
+    "insert": "GpuBufferSlice"
   },
   {
-    "start": 6549,
+    "start": 6442,
     "delete": 85,
     "insert": "indirectSlice"
   },
   {
-    "start": 6673,
+    "start": 6566,
     "delete": 0,
-    "insert": [
-      ";\n               if (remainingDrawCount <= maxDrawIndirectDrawCount && indirectSlice.length() == remainingDrawCount * 20L) {",
-      {
-        "copy": 7028,
-        "length": 50
-      },
-      "indirectSlice, remainingDrawCount);\n               } else {\n   ",
-      {
-        "copy": 6524,
-        "length": 42
-      },
-      "Slice.buffer();\n   ",
-      {
-        "copy": 6603,
-        "length": 42
-      },
-      "Slice"
-    ]
+    "insert": ";\n               if (remainingDrawCount <= maxDrawIndirectDrawCount && indirectSlice.length() == remainingDrawCount * 20L) {\n                  renderPass.drawIndexedIndirect(indirectSlice, remainingDrawCount);\n               } else {\n                  GpuBuffer buffer = indirectSlice.buffer();\n                  long startOffset = indirectSlice"
   },
   {
-    "start": 6699,
-    "delete": 64,
-    "insert": ""
+    "start": 6576,
+    "delete": 83,
+    "insert": "\n                  "
   },
   {
-    "start": 6817,
-    "delete": 0,
-    "insert": "   "
+    "start": 6691,
+    "delete": 19,
+    "insert": "\n                     "
   },
   {
-    "start": 6914,
-    "delete": 0,
-    "insert": "   "
+    "start": 6788,
+    "delete": 19,
+    "insert": "\n                     "
   },
   {
-    "start": 6967,
-    "delete": 0,
-    "insert": "   "
+    "start": 6841,
+    "delete": 19,
+    "insert": "\n                     "
   },
   {
-    "start": 7047,
-    "delete": 0,
-    "insert": "   "
+    "start": 6921,
+    "delete": 19,
+    "insert": "\n                     "
   },
   {
-    "start": 7123,
-    "delete": 0,
-    "insert": "   "
+    "start": 6997,
+    "delete": 19,
+    "insert": "\n                     "
   },
   {
-    "start": 7178,
-    "delete": 0,
-    "insert": "   "
+    "start": 7052,
+    "delete": 19,
+    "insert": "\n                     "
   },
   {
-    "start": 7200,
+    "start": 7093,
     "delete": 0,
     "insert": "\n                  }"
   },
   {
-    "start": 7379,
-    "delete": 22,
-    "insert": "net.minecraft.client.renderer.LevelRenderer.ChunkDrawGroup"
+    "start": 7272,
+    "delete": 21,
+    "insert": "net"
   },
   {
-    "start": 7404,
-    "delete": 13,
-    "insert": "drawGroupsPerLayer"
+    "start": 7294,
+    "delete": 21,
+    "insert": "minecraft.client.renderer.LevelRenderer.ChunkDrawGroup"
   },
   {
-    "start": 7439,
+    "start": 7358,
     "delete": 0,
     "insert": "boolean respectTranslucentOrder;\n      private "
   },
   {
-    "start": 7453,
+    "start": 7372,
     "delete": 0,
     "insert": " @Nullable "
   },
   {
-    "start": 7474,
+    "start": 7393,
     "delete": 0,
-    "insert": "\n      private int @Nullable [] web263SecX;\n      private int @Nullable [] web263SecY;\n      private int @Nullable [] web263SecZ;\n      private float @Nullable [] web263SecVis;\n      private int web263SectionCount;\n      private net.minecraft.client.renderer.LevelRenderer.Web263PrimitiveDrawGroup @Nullable [][] web263PrimGroupsByLayer;\n      private int @Nullable [] web263PrimGroupCounts;\n      private static long web263NextFrameSeq;\n      private final long web263FrameSeq = ++web263NextFrameSeq;\n      private long web263DataVersion;"
+    "insert": "\n      private int @Nullable [] web263SecX;\n      private int @Nullable [] web263SecY;\n      private int @Nullable [] web263SecZ;\n      private float @Nullable [] web263SecVis;\n      private int @Nullable [] web263SecBufStart;\n      private int @Nullable [] web263SecBakedStart;\n      private int web263SectionCount;\n      private net.minecraft.client.renderer.LevelRenderer.Web263PrimitiveDrawGroup @Nullable [][] web263PrimGroupsByLayer;\n      private int @Nullable [] web263PrimGroupCounts;\n      private static long web263NextFrameSeq;\n      private final long web263FrameSeq = ++web263NextFrameSeq;\n      private long web263DataVersion;\n      private boolean web263ShadowDedicated;\n      private @Nullable Web263SectionUboRing web263SecUboRing;"
   },
   {
-    "start": 7475,
+    "start": 7516,
+    "delete": 21,
+    "insert": "net"
+  },
+  {
+    "start": 7538,
+    "delete": 21,
+    "insert": "minecraft.client.renderer.LevelRenderer.ChunkDrawGroup"
+  },
+  {
+    "start": 7580,
     "delete": 0,
-    "insert": "      private boolean web263ShadowDedicated;\n      private @Nullable Web263SectionUboRing web263SecUboRing;\n"
+    "insert": ",\n         final boolean respectTranslucentOrder"
   },
   {
-    "start": 7597,
-    "delete": 22,
-    "insert": "net.minecraft.client.renderer.LevelRenderer.ChunkDrawGroup"
-  },
-  {
-    "start": 7622,
-    "delete": 13,
-    "insert": [
-      {
-        "copy": 4789,
-        "length": 35
-      },
-      "boolean respectTranslucentOrder"
-    ]
-  },
-  {
-    "start": 7705,
+    "start": 7650,
     "delete": 0,
     "insert": " @Nullable "
   },
   {
-    "start": 7807,
-    "delete": 13,
-    "insert": "drawGroupsPerLayer"
+    "start": 7802,
+    "delete": 0,
+    "insert": "this.respectTranslucentOrder = respectTranslucentOrder;\n         "
   },
   {
-    "start": 7823,
-    "delete": 13,
-    "insert": [
-      {
-        "copy": 4998,
-        "length": 34
-      },
-      "respectTranslucentOrder = respectTranslucentOrder"
-    ]
-  },
-  {
-    "start": 7890,
+    "start": 7845,
     "delete": 0,
     "insert": [
-      "\n      }\n\n      public void setPrimitiveDrawGroups(\n         final net.minecraft.client.renderer.LevelRenderer.Web263PrimitiveDrawGroup[][] groupsByLayer,\n         final int[] groupCountsByLayer\n      ) {\n         this.web263PrimGroupsByLayer = groupsByLayer;\n         this.web263PrimGroupCounts = groupCountsByLayer;\n      }\n\n      public void setSectionStaging(final int[] xs, final int[] ys, final int[] zs, final float[] vis, final int count) {\n         this.web263SecX = xs;\n         this.web263SecY = ys;\n         this.web263SecZ = zs;\n         this.web263SecVis = vis;\n         this.web263SectionCount = count;\n      }\n\n      /** Optional stable extraction generation from LevelRenderer so static frames also reuse uploaded UBO slices. */\n      public void setSectionDataVersion(final long version) {\n         this.web263DataVersion = version;\n      }\n\n      /** Marks this instance as a dedicated shadow-frustum section list (already pre-culled for shadow pass). */\n      public void setShadowDedicated(final boolean shadowDedicated) {\n         this.web263ShadowDedicated = shadowDedicated;\n      }\n\n      public void setSectionUboRing(final @Nullable Web263SectionUboRing ring) {\n         this.web263SecUboRing = ring;\n      }\n\n      private long web263CacheKey() {\n         return this.web263DataVersion > 0L ? this.web263DataVersion : -this.web263FrameSeq;\n      }\n\n      private GpuBufferSlice[] ensureChunkSectionInfos() {\n         GpuBufferSlice[] slices = this.chunkSectionInfos;\n         if (slices != null) {\n            return slices;\n         }\n         int count = this.web263SecX != null ? this.web263SectionCount : (this.web263SectionInfos != null ? this.web263SectionInfos.size() : 0);\n         if (count == 0) {\n            slices = WEB263_EMPTY_SLICES;\n   ",
+      "\n      }\n\n      public void setPrimitiveDrawGroups(\n         final net.minecraft.client.renderer.LevelRenderer.Web263PrimitiveDrawGroup[][] groupsByLayer,\n         final int[] groupCountsByLayer\n      ) {\n         this.web263PrimGroupsByLayer = groupsByLayer;\n         this.web263PrimGroupCounts = groupCountsByLayer;\n      }\n\n      public void setSectionStaging(\n         final int[] xs,\n         final int[] ys,\n         final int[] zs,\n         final float[] vis,\n         final int[] bufStarts,\n         final int[] bakedStarts,\n         final int count\n      ) {\n         this.web263SecX = xs;\n         this.web263SecY = ys;\n         this.web263SecZ = zs;\n         this.web263SecVis = vis;\n         this.web263SecBufStart = bufStarts;\n         this.web263SecBakedStart = bakedStarts;\n         this.web263SectionCount = count;\n      }\n\n      /** Optional stable extraction generation from LevelRenderer so static frames also reuse uploaded UBO slices. */\n      public void setSectionDataVersion(final long version) {\n         this.web263DataVersion = version;\n      }\n\n      /** Marks this instance as a dedicated shadow-frustum section list (already pre-culled for shadow pass). */\n      public void setShadowDedicated(final boolean shadowDedicated) {\n         this.web263ShadowDedicated = shadowDedicated;\n      }\n\n      public void setSectionUboRing(final @Nullable Web263SectionUboRing ring) {\n         this.web263SecUboRing = ring;\n      }\n\n      private long web263CacheKey() {\n         return this.web263DataVersion > 0L ? this.web263DataVersion : -this.web263FrameSeq;\n      }\n\n      private GpuBufferSlice[] ensureChunkSectionInfos() {\n         GpuBufferSlice[] slices = this.chunkSectionInfos;\n         if (slices != null) {\n            return slices;\n         }\n         int count = this.web263SecX != null ? this.web263SectionCount : (this.web263SectionInfos != null ? this.web263SectionInfos.size() : 0);\n         if (count == 0) {\n            slices = WEB263_EMPTY_SLICES;\n            this.chunkSectionInfos = slices;\n            return slices;\n         }\n         int[] xs = this.web263SecX;\n         if (xs != null && this.web263SecUboRing != null) {\n            slices = this.web263SecUboRing.write(\n               xs,\n               this.web263SecY,\n               this.web263SecZ,\n               this.web263SecVis,\n               this.web263SecBufStart,\n               this.web263SecBakedStart,\n               count,\n               this.web263DataVersion > 0L ? this.web263DataVersion : Long.MIN_VALUE\n            );\n            this.chunkSectionInfos = slices;\n            return slices;\n         }\n         net.minecraft.client.renderer.DynamicGpuData.ChunkSectionInfo[] arr = new net.minecraft.client.renderer.DynamicGpuData.ChunkSectionInfo[count];\n         if (xs != null) {\n            int[] ys = this.web263SecY;\n            int[] zs = this.web263SecZ;\n            float[] vis = this.web263SecVis;\n            int[] bufStarts = this.web263SecBufStart;\n            int[] bakedStarts = this.web263SecBakedStart;\n            for (int i = 0; i < count; i++) {\n               arr[i] = new net.minecraft.client.renderer.DynamicGpuData.ChunkSectionInfo(xs[i], ys[i], zs[i], vis[i], bufStarts[i], bakedStarts[i]);\n            }\n         } else {\n            List<net.minecraft.client.renderer.DynamicGpuData.ChunkSectionInfo> infos = this.web263SectionInfos;\n            for (int i = 0; i < count; i++) {\n               arr[i] = infos.get(i);\n            }\n         }\n         slices = RenderSystem.getDynamicUniforms().writeChunkSections(arr)",
       {
-        "copy": 5018,
-        "length": 34
-      },
-      "slices;\n            return slices;\n         }\n         int[] xs = this.web263SecX;\n         if (xs != null && this.web263SecUboRing != null) {\n            slices = this.web263SecUboRing.write(\n               xs, this.web263SecY, this.web263SecZ, this.web263SecVis, count, this.web263DataVersion > 0L ? this.web263DataVersion : Long.MIN_VALUE\n            );\n   ",
-      {
-        "copy": 5018,
-        "length": 34
-      },
-      "slices;\n            return slices;\n         }\n         net.minecraft.client.renderer.DynamicGpuData.ChunkSectionInfo[] arr = new net.minecraft.client.renderer.DynamicGpuData.ChunkSectionInfo[count];\n         if (xs != null) {\n            int[] ys = this.web263SecY;\n            int[] zs = this.web263SecZ;\n            float[] vis = this.web263SecVis;\n            for (int i = 0; i < count; i++) {\n               arr[i] = new net.minecraft.client.renderer.DynamicGpuData.ChunkSectionInfo(xs[i], ys[i], zs[i], vis[i]);\n            }\n         } else {\n            List<net.minecraft.client.renderer.DynamicGpuData.ChunkSectionInfo> infos = this.web263SectionInfos;\n            for (int i = 0; i < count; i++) {\n               arr[i] = infos.get(i);",
-      {
-        "copy": 7217,
-        "length": 32
-      },
-      "   slices = RenderSystem.getDynamicUniforms().writeChunkSections(arr)",
-      {
-        "copy": 5016,
+        "copy": 4831,
         "length": 36
       },
       "slices;\n         return slices;"
     ]
   },
   {
-    "start": 8286,
+    "start": 8291,
     "delete": 10,
     "insert": "com"
   },
   {
-    "start": 8297,
-    "delete": 12,
+    "start": 8302,
+    "delete": 25,
     "insert": [
       {
         "copy": 457,
@@ -362,316 +249,234 @@
     ]
   },
   {
-    "start": 8342,
+    "start": 8360,
     "delete": 0,
     "insert": "\n            "
   },
   {
-    "start": 8421,
-    "delete": 0,
-    "insert": "\n         "
+    "start": 8470,
+    "delete": 1,
+    "insert": ""
   },
   {
-    "start": 8422,
+    "start": 8483,
+    "delete": 14,
+    "insert": "\n         renderPass.setPipeline(compiledPipeline);\n         net.minecraft.client.renderer.LevelRenderer.Web263PrimitiveDrawGroup[] primGroups = null;\n         int primGroupCount = 0;\n         List<net.minecraft.client.renderer.LevelRenderer.ChunkDrawGroup> groups = null;\n         if"
+  },
+  {
+    "start": 8499,
+    "delete": 21,
+    "insert": "this"
+  },
+  {
+    "start": 8521,
+    "delete": 21,
+    "insert": "web263PrimGroupsByLayer"
+  },
+  {
+    "start": 8543,
+    "delete": 9,
+    "insert": "!="
+  },
+  {
+    "start": 8553,
+    "delete": 1,
+    "insert": "null && this.web263PrimGroupCounts != null) {\n            int layerIdx = layer.ordinal();\n            primGroupCount = this.web263PrimGroupCounts[layerIdx];\n            if (primGroupCount == 0) {\n               return;\n            }\n            primGroups = this.web263PrimGroupsByLayer[layerIdx];\n         } else {\n            groups ="
+  },
+  {
+    "start": 8589,
+    "delete": 0,
+    "insert": ";\n            if (groups == null || groups.isEmpty()) {\n               return;\n            }\n         }\n         boolean reverse = layer.translucent() && this.respectTranslucentOrder;\n         boolean shaderPackActive = net.minecraft.client.web.shaderpack.ShaderPacks.isActive();\n         boolean shadowPass = shaderPackActive && net.minecraft.client.web.shaderpack.ShaderPacks.isShadowPass();\n         boolean cullShadow = shadowPass && !this.web263ShadowDedicated;\n         int shadowFrustumVer = cullShadow ? net.minecraft.client.web.shaderpack.ShaderPacks.shadowFrustumVersion() : 0;\n         boolean hasSectionData = this.web263SecX != null || this.web263SectionInfos != null;\n         boolean shaderPackMultiDraw = shaderPackActive\n            && net.minecraft.client.web.shaderpack.ShaderPacks.isCurrentWorldProgramMultiDrawReady();\n         if (web263MultiDraw\n            && !wireframe\n            && (!layer.translucent() || SectionRenderDispatcher.web263AbsoluteTranslucent)\n            && hasSectionData\n            && compiledPipeline instanceof com.mojang.renderpearl.frontend.FrontendRenderPipeline frontendPipeline\n            && frontendPipeline.backendRenderPipeline() instanceof com.mojang.renderpearl.backend.opengl.GlRenderPipeline glPipeline\n            && (shaderPackActive\n               ? shaderPackMultiDraw\n               : com.mojang.renderpearl.backend.opengl.GlApi.terrainBatchReady(glPipeline.program().getProgramId()))"
+  },
+  {
+    "start": 8609,
     "delete": 0,
     "insert": [
-      ";",
+      "shaderPackActive) {\n               com.mojang.renderpearl.backend.opengl.GlApi.terrainBatchReady(glPipeline.program().getProgramId());\n            }\n            this.web263RenderMultiDraw(\n               layer, primGroups, primGroupCount, groups, glPipeline",
       {
-        "copy": 5456,
-        "length": 33
+        "copy": 4009,
+        "length": 52
       },
-      "compiledPipeline"
+      "reverse, shaderPackActive,\n               shadowPass, cullShadow, shadowFrustumVer\n            );\n            return;\n         }\n         GpuBufferSlice[] sectionSlices = this.ensureChunkSectionInfos();\n         int[] xs = this.web263SecX;\n         int[] ys = this.web263SecY;\n         int[] zs = this.web263SecZ;\n         float[] vis = this.web263SecVis;\n         List<net.minecraft.client.renderer.DynamicGpuData.ChunkSectionInfo> infos = this.web263SectionInfos;\n         boolean uploadShaderRow0 = shaderPackActive && hasSectionData\n            && compiledPipeline instanceof com.mojang.renderpearl.frontend.FrontendRenderPipeline fp\n            && fp.backendRenderPipeline() instanceof com.mojang.renderpearl.backend.opengl.GlRenderPipeline\n            && (shaderPackMultiDraw || com.mojang.renderpearl.backend.opengl.GlApi.terrainMultiDrawAvailable())\n            && com.mojang.renderpearl.backend.opengl.GlApi.sectionTableBinding() >= 0;\n         if (uploadShaderRow0) {\n            ensureWeb263Buffers();\n         }\n         if (primGroups "
     ]
   },
   {
-    "start": 8423,
-    "delete": 0,
-    "insert": ";\n         net.minecraft.client.renderer.LevelRenderer.Web263PrimitiveDrawGroup[] primGroups = null;\n         int primGroupCount = 0"
+    "start": 8610,
+    "delete": 9,
+    "insert": "= null) {\n            for (int gi = 0; gi < primGroupCount; gi++) {\n               net"
   },
   {
-    "start": 8439,
-    "delete": 5,
+    "start": 8620,
+    "delete": 0,
     "insert": [
-      "net.minecraft.client.renderer.LevelRenderer.ChunkDrawGroup> groups = null;\n         if (this.web263PrimGroupsByLayer != null && this.web263PrimGroupCounts != null) {\n            int layerIdx = layer.ordinal();\n            primGroupCount = this.web263PrimGroupCounts[layerIdx];\n            if (primGroupCount == 0) {\n               return;\n            }\n            primGroups = this.web263PrimGroupsByLayer[layerIdx];\n         } else {\n            groups",
+      "minecraft.client.renderer.LevelRenderer.Web263PrimitiveDrawGroup group = primGroups[reverse ? primGroupCount - 1 - gi : gi];\n               int drawCount = group.count;\n               if (drawCount == 0) {\n                  continue;\n               }\n               boolean buffersBound = false;\n               GpuBufferSlice vboSlice = group.vertexBuffer;\n               GpuBuffer idxBuf = group.indexBuffer",
       {
-        "copy": 5889,
-        "length": 38
-      },
-      "\n            if (groups == null || groups.isEmpty()) {\n               return;",
-      {
-        "copy": 7217,
+        "copy": 6336,
         "length": 32
       },
-      "   boolean reverse = layer.translucent() && this.respectTranslucentOrder;\n         boolean shaderPackActive = net.minecraft.client.web.shaderpack.ShaderPacks.isActive();\n         boolean shadowPass = shaderPackActive && net.minecraft.client.web.shaderpack.ShaderPacks.isShadowPass();\n         boolean cullShadow = shadowPass && !this.web263ShadowDedicated;\n         int shadowFrustumVer = cullShadow ? net.minecraft.client.web.shaderpack.ShaderPacks.shadowFrustumVersion() : 0;\n         boolean hasSectionData = this.web263SecX != null || this.web263SectionInfos != null;\n         boolean shaderPackMultiDraw = shaderPackActive\n            && net.minecraft.client.web.shaderpack.ShaderPacks.isCurrentWorldProgramMultiDrawReady();\n         if (web263MultiDraw\n            && renderPipelineOverride == null\n            && (!layer.translucent() || SectionRenderDispatcher.web263AbsoluteTranslucent)\n            && hasSectionData\n            && compiledPipeline instanceof com.mojang.renderpearl.frontend.FrontendRenderPipeline frontendPipeline\n            && frontendPipeline.backendRenderPipeline() instanceof com.mojang.renderpearl.backend.opengl.GlRenderPipeline glPipeline\n            && (shaderPackActive\n               ? shaderPackMultiDraw\n               : com.mojang.renderpearl.backend.opengl.GlApi.terrainBatchReady(glPipeline.program().getProgramId()))) {\n            if (shaderPackActive) {\n               com.mojang.renderpearl.backend.opengl.GlApi.terrainBatchReady(glPipeline.program().getProgramId());\n            }\n            this.web263RenderMultiDraw(\n               layer, primGroups, primGroupCount, groups, glPipeline, renderPass",
-      {
-        "copy": 8583,
-        "length": 40
-      },
-      "reverse, shaderPackActive,\n               shadowPass, cullShadow, shadowFrustumVer\n            );\n            return;\n         }\n         "
+      "group.indexBuffer.buffer();\n               IndexType idxType = group.indexType == null ? defaultIndexType : group.indexType;\n               int[] pCounts = group.indexCounts;\n               int[] pFirsts = group.firstIndices;\n               int[] pBases = group.baseVertices;\n               int[] pInsts = group.baseInstances;\n               for (int di = 0; di < drawCount; di++) {\n                  int idx = reverse ? drawCount - 1 - di : di;\n                  int secIdx = pInsts[idx];\n                  if (cullShadow || uploadShaderRow0) {\n                     int sx;\n                     int sy;\n                     int sz;\n                     float sv;\n                     if (xs != null) {\n                        sx = xs[secIdx];\n                        sy = ys[secIdx];\n                        sz = zs[secIdx];\n                        sv = vis[secIdx];\n                     } else {\n                        net.minecraft.client.renderer.DynamicGpuData.ChunkSectionInfo info = infos.get(secIdx);\n                        sx = info.x();\n                        sy = info.y();\n                        sz = info.z();\n                        sv = info.visibility();\n                     }\n                     if (cullShadow && !net.minecraft.client.web.shaderpack.ShaderPacks.isSectionInShadowFrustum(sx, sy, sz)) {\n                        continue;\n                     }\n                     if (!buffersBound) {\n                        renderPass.setUniform(\"TerrainVertexBuffer\", vboSlice);\n                        renderPass.setIndexBuffer(idxBuf, idxType);\n                        buffersBound = true;\n                     }\n                     if (uploadShaderRow0) {\n                        org.lwjgl.system.MemoryUtil.memPutInt(web263Rows, sx);\n                        org.lwjgl.system.MemoryUtil.memPutInt(web263Rows + 4L, sy);\n                        org.lwjgl.system.MemoryUtil.memPutInt(web263Rows + 8L, sz);\n                        org.lwjgl.system.MemoryUtil.memPutInt(web263Rows + 12L, Float.floatToRawIntBits(sv));\n                        com.mojang.renderpearl.backend.opengl.GlApi.uploadTerrainSectionRows(web263Rows, 1);\n                     }\n                  } else if (!buffersBound) {\n                     renderPass.setUniform(\"TerrainVertexBuffer\", vboSlice);\n                     renderPass.setIndexBuffer(idxBuf, idxType);\n                     buffersBound = true;\n                  }\n                  renderPass.setUniform(\"ChunkSection\", sectionSlices[secIdx]);\n                  renderPass.drawIndexed(pCounts[idx], 1, pFirsts[idx], pBases[idx], 0);\n               }\n            }\n            return;\n         }\n         int groupCount = groups.size();\n         for (int gi = 0; gi < groupCount; gi++) {\n            net.minecraft.client.renderer.LevelRenderer.ChunkDrawGroup group = groups.get(reverse ? groupCount - 1 - gi : gi);\n            List<net.minecraft.client.renderer.DynamicGpuData.IndexedDraw> draws = group.draws();\n            if ("
     ]
   },
   {
-    "start": 8460,
-    "delete": 0,
-    "insert": " sectionSlices = this.ensureChunkSectionInfos();\n         int[] xs = this.web263SecX;\n         int[] ys = this.web263SecY;\n         int[] zs = this.web263SecZ;\n         float[] vis = this.web263SecVis;\n         List<net.minecraft.client.renderer.DynamicGpuData.ChunkSectionInfo"
+    "start": 8654,
+    "delete": 44,
+    "insert": "continue;\n            }\n            boolean"
   },
   {
-    "start": 8461,
-    "delete": 0,
+    "start": 8699,
+    "delete": 59,
+    "insert": "buffersBound"
+  },
+  {
+    "start": 8761,
+    "delete": 9,
     "insert": [
-      " infos = this.web263SectionInfos;\n         boolean uploadShaderRow0 = shaderPackActive && hasSectionData\n            && compiledPipeline instanceof com.mojang.renderpearl.frontend.FrontendRenderPipeline fp\n            && fp.backendRenderPipeline() instanceof com.mojang.renderpearl.backend.opengl.GlRenderPipeline\n            && (shaderPackMultiDraw || com.mojang.renderpearl.backend.opengl.GlApi.terrainMultiDrawAvailable())\n            && com.mojang.renderpearl.backend.opengl.GlApi.sectionTableBinding() >= 0;\n         if (uploadShaderRow0) {\n            ensureWeb263Buffers();\n         }\n         if (primGroups != null) {\n            for (int gi = 0; gi < primGroupCount; gi++) {\n               net.minecraft.client.renderer.LevelRenderer.Web263PrimitiveDrawGroup group = primGroups[reverse ? primGroupCount - 1 - gi : gi];\n               int drawCount = group.count;\n               if (drawCount == 0) {\n                  continue;\n               }\n               boolean buffersBound = false;\n               GpuBufferSlice vboSlice = group.vertexBuffer;\n               GpuBuffer idxBuf = group.indexBuffer",
+      "false;\n            GpuBuffer idxBuf = group",
       {
-        "copy": 6443,
-        "length": 32
+        "copy": 6322,
+        "length": 46
       },
-      "group.index",
-      {
-        "copy": 6586,
-        "length": 32
-      },
-      "IndexType idxType = group.indexType == null ? defaultIndexType : group.indexType;\n               int[] pCounts = group.indexCounts;\n               int[] pFirsts = group.firstIndices;\n               int[] pBases = group.baseVertices;\n               int[] pInsts = group.baseInstances;\n               for (int di = 0; di < drawCount; di++) {\n                  int idx = reverse ? drawCount - 1 - di : di;\n                  int secIdx = pInsts[idx];\n                  if (cullShadow || uploadShaderRow0) {\n                     int sx;\n                     int sy;\n                     int sz;\n                     float sv;\n                     if (xs != null) {\n                        sx = xs[secIdx];\n                        sy = ys[secIdx];\n                        sz = zs[secIdx];\n                        sv = vis[secIdx];\n                     } else {\n                        net.minecraft.client.renderer.DynamicGpuData.ChunkSectionInfo info = infos.get(secIdx);\n                        sx = info.x();\n                        sy = info.y();\n                        sz = info.z();\n                        sv = info.visibility();\n                     }\n                     if (cullShadow && !net.minecraft.client.web.shaderpack.ShaderPacks.isSectionInShadowFrustum(sx, sy, sz)) {\n                        continue;\n                     }\n                     if (!buffersBound) {\n         ",
-      {
-        "copy": 6186,
-        "length": 45
-      },
-      "vboSlice);\n         ",
-      {
-        "copy": 6376,
-        "length": 42
-      },
-      "dxBuf, idxType);\n                        buffersBound = true;\n                     }\n                     if (uploadShaderRow0) {\n                        org.lwjgl.system.MemoryUtil.memPutInt(web263Rows, sx);\n                        org.lwjgl.system.MemoryUtil.memPutInt(web263Rows + 4L, sy);\n                        org.lwjgl.system.MemoryUtil.memPutInt(web263Rows + 8L, sz);\n                        org.lwjgl.system.MemoryUtil.memPutInt(web263Rows + 12L, Float.floatToRawIntBits(sv));\n                        com.mojang.renderpearl.backend.opengl.GlApi.uploadTerrainSectionRows(web263Rows, 1);\n                     }\n                  } else if (!buffersBound) {\n      ",
-      {
-        "copy": 6186,
-        "length": 45
-      },
-      "vboSlice);\n      ",
-      {
-        "copy": 6376,
-        "length": 42
-      },
-      "dxBuf, idxType);\n                     buffersBound = true;\n                  }\n                  renderPass.setUniform(\"ChunkSection\", sectionSlices[secIdx]",
-      {
-        "copy": 7026,
-        "length": 43
-      },
-      "(pCounts[idx], 1, pFirsts[idx], pBases[idx], 0)",
-      {
-        "copy": 7199,
-        "length": 42
-      },
-      "   return;\n         }\n         int groupCount = groups.size();\n         for (int gi = 0; gi < groupCount; gi++) {\n            net.minecraft.client.renderer.LevelRenderer.ChunkDrawGroup group = groups.get(reverse ? groupCount - 1 - gi : gi);\n            List<net.minecraft.client.renderer.DynamicGpuData.IndexedDraw"
+      "group.indexBuffer().buffer();\n            IndexType idxType = group"
     ]
   },
   {
-    "start": 8471,
-    "delete": 4,
+    "start": 8812,
+    "delete": 9,
     "insert": "group"
   },
   {
-    "start": 8476,
-    "delete": 17,
-    "insert": "draws"
-  },
-  {
-    "start": 8494,
-    "delete": 5,
-    "insert": ""
-  },
-  {
-    "start": 8501,
-    "delete": 10,
-    "insert": "\n            "
-  },
-  {
-    "start": 8515,
-    "delete": 1,
-    "insert": ""
-  },
-  {
-    "start": 8534,
+    "start": 8834,
     "delete": 0,
-    "insert": "\n               continue;"
+    "insert": "\n            int drawCount = draws.size();\n            for (int di = 0; di < drawCount; di++) {"
   },
   {
-    "start": 8547,
+    "start": 8850,
     "delete": 0,
     "insert": [
-      "}\n            boolean buffersBound = false;\n            GpuBuffer idxBuf = group",
+      "net.minecraft.client.renderer.DynamicGpuData.IndexedDraw draw = draws.get(reverse ? drawCount - 1 - di : di);\n               int secIdx = draw.baseInstance();\n               if (cullShadow || uploadShaderRow0) {\n                  int sx;\n                  int sy;\n                  int sz;\n                  float sv;\n                  if (xs != null) {\n                     sx = xs[secIdx];\n                     sy = ys[secIdx];\n                     sz = zs[secIdx];\n                     sv = vis[secIdx];\n                  } else {\n                     net.minecraft.client.renderer.DynamicGpuData.ChunkSectionInfo info = infos.get(secIdx);\n                     sx = info.x();\n                     sy = info.y();\n                     sz = info.z();\n                     sv = info.visibility();\n                  }\n                  if (cullShadow && !net.minecraft.client.web.shaderpack.ShaderPacks.isSectionInShadowFrustum(sx, sy, sz)) {\n                     continue;\n                  }\n                  if (!buffersBound) {\n                     ",
       {
-        "copy": 6429,
-        "length": 46
+        "copy": 6079,
+        "length": 45
       },
-      "group.indexBuffer().buffer();\n            IndexType idxType = group",
-      {
-        "copy": 6308,
-        "length": 42
-      },
-      "group.indexType();\n            int drawCount = draws.size();\n            for (int di = 0; di < drawCount; di++) {\n               net.minecraft.client.renderer.DynamicGpuData.IndexedDraw draw = draws.get(reverse ? drawCount - 1 - di : di);\n               int secIdx = draw.baseInstance();\n               if (cullShadow || uploadShaderRow0) {\n                  int sx;\n                  int sy;\n                  int sz;\n                  float sv;\n                  if (xs != null) {\n                     sx = xs[secIdx];\n                     sy = ys[secIdx];\n                     sz = zs[secIdx];\n                     sv = vis[secIdx];\n                  } else {\n                     net.minecraft.client.renderer.DynamicGpuData.ChunkSectionInfo info = infos.get(secIdx);\n                     sx = info.x();\n                     sy = info.y();\n                     sz = info.z();\n                     sv = info.visibility();\n                  }\n                  if (cullShadow && !net.minecraft.client.web.shaderpack.ShaderPacks.isSectionInShadowFrustum(sx, sy, sz)) {\n                     continue;\n                  }\n                  if (!buffersBound) {\n                     "
+      "group.vertexBuffer());\n                     "
     ]
   },
   {
-    "start": 8558,
+    "start": 8876,
+    "delete": 9,
+    "insert": [
+      "idxBuf, idxType);\n                     buffersBound = true;\n                  }\n                  if (uploadShaderRow0) {\n                     org.lwjgl.system.MemoryUtil.memPutInt(web263Rows, sx);\n                     org.lwjgl.system.MemoryUtil.memPutInt(web263Rows + 4L, sy);\n                     org.lwjgl.system.MemoryUtil.memPutInt(web263Rows + 8L, sz);\n                     org.lwjgl.system.MemoryUtil.memPutInt(web263Rows + 12L, Float.floatToRawIntBits(sv));\n                     com.mojang.renderpearl.backend.opengl.GlApi.uploadTerrainSectionRows(web263Rows, 1);\n                  }\n               } else if (!buffersBound) {\n                  renderPass.setUniform(\"TerrainVertexBuffer\", group.vertexBuffer());\n                  renderPass.setIndexBuffer(idxBuf, idxType);\n                  buffersBound = true;\n               }\n               renderPass.setUniform(\"ChunkSection\", sectionSlices[secIdx]);\n               renderPass.drawIndexed(draw.indexCount(), 1, draw.firstIndex(), draw.baseVertex(), 0);\n            }\n         }\n      }\n\n      /**\n       * Tune switch \"terrainMultiDraw\": opaque layers as one WEBGL_multi_draw call per run of draws (GlApi.terrainBatchReady),\n       * and translucent ones too while SectionRenderDispatcher.web263AbsoluteTranslucent gives their draws no base vertex.\n       */\n      public static boolean web263MultiDraw = true;\n      /** Optional fallback ChunkSection list (index = IndexedDraw.baseInstance) if staging arrays were not provided. */\n      public @Nullable List<net.minecraft.client.renderer.DynamicGpuData.ChunkSectionInfo> web263SectionInfos;\n      private static final int WEB263_MAX_DRAWS = com.mojang.blaze3d.webgl.GlslEs.SECTION_TABLE_ROWS;\n      private static final int WEB263_SECTION_TABLE_BYTES = WEB263_MAX_DRAWS * 16;\n      private static final int WEB263_CACHED_UBO_RING = 512 * 1024;\n      private static long web263Rows;\n      private static long web263Counts;\n      private static long web263OffsetsI32;\n      private static long web263FlushScratch;\n      private static java.nio.ByteBuffer web263RowsByteBuffer;\n      private static org.lwjgl.PointerBuffer web263FlushOffsetsBuffer;\n      private static java.nio.IntBuffer web263FlushCountsBuffer;\n      private static java.nio.IntBuffer web263FlushBasesBuffer;\n      private static int web263CachedUbo;\n      private static int web263CachedUboRing;\n      private static long web263CachedUboSeq;\n      private static CachedLayerPack @Nullable [] web263LayerPacks;\n\n      private static void ensureWeb263Buffers() {\n         if (web263Rows == 0L) {\n            web263Rows = org.lwjgl.system.MemoryUtil.nmemAlloc(16L * WEB263_MAX_DRAWS);\n            web263Counts = org.lwjgl.system.MemoryUtil.nmemAlloc(4L * WEB263_MAX_DRAWS);\n            web263OffsetsI32 = org.lwjgl.system.MemoryUtil.nmemAlloc(4L * WEB263_MAX_DRAWS);\n            web263FlushScratch = org.lwjgl.system.MemoryUtil.nmemCalloc(16L, 1L);\n            web263RowsByteBuffer = org.lwjgl.system.MemoryUtil.memByteBuffer(web263Rows, WEB263_SECTION_TABLE_BYTES);\n            web263FlushOffsetsBuffer = org.lwjgl.system.MemoryUtil.memPointerBuffer(web263FlushScratch, 1);\n            web263FlushCountsBuffer = org.lwjgl.system.MemoryUtil.memIntBuffer(web263FlushScratch + 8L, 1);\n            web263FlushBasesBuffer = org.lwjgl.system.MemoryUtil.memIntBuffer(web263FlushScratch + 12L, 1);\n         }\n      }\n\n      private static final class CachedRun {\n         GpuBufferSlice vertexBuffer;\n         @Nullable GpuBuffer indexBuffer;\n         @Nullable IndexType indexType;\n         int drawCount;\n         int uboOffset;\n         long uboAllocSeq;\n         int uboBytes;\n         long countsAddr;\n         long offsetsAddr;\n         int capacity;\n\n         void ensureCapacity(final int needed) {\n            if (this.capacity >= needed) {\n               return;\n            }\n            if (this.countsAddr != 0L) {\n               org.lwjgl.system.MemoryUtil.nmemFree(this.countsAddr);\n               org.lwjgl.system.MemoryUtil.nmemFree(this.offsetsAddr);\n            }\n            int cap = Math.min(WEB263_MAX_DRAWS, Math.max(64, Integer.highestOneBit(Math.max(1, needed - 1)) << 1));\n            this.countsAddr = org.lwjgl.system.MemoryUtil.nmemAlloc(4L * cap);\n            this.offsetsAddr = org.lwjgl.system.MemoryUtil.nmemAlloc(4L * cap);\n            this.capacity = cap;\n         }\n      }\n\n      private static final class CachedLayerPack {\n         boolean valid;\n         long dataKey;\n         long lastSeenKey;\n         boolean reverse;\n         @Nullable GpuBuffer defaultIndexBuffer;\n         @Nullable IndexType defaultIndexType;\n         boolean shadowCull;\n         int shadowFrustumVer;\n         int runCount;\n         final List<CachedRun> runs = new java.util.ArrayList<>(4);\n\n         CachedRun acquireRun(final int index, final int needed) {\n            while (this.runs.size() <= index) {\n               this.runs.add(new CachedRun());\n            }\n            CachedRun run = this.runs.get(index);\n            run.ensureCapacity(needed);\n            return run;\n         }\n\n         boolean matches(\n            final long key,\n            final boolean reverse,\n            final @Nullable GpuBuffer defaultIndexBuffer,\n            final @Nullable IndexType defaultIndexType,\n            final boolean cullShadow,\n            final int shadowFrustumVer\n         ) {\n            if (!this.valid || this.dataKey != key || this.reverse != reverse\n               || this.defaultIndexBuffer != defaultIndexBuffer || this.defaultIndexType != defaultIndexType\n               || this.shadowCull != cullShadow) {\n               return false;\n            }\n            if (cullShadow && this.shadowFrustumVer != shadowFrustumVer) {\n               return false;\n            }\n            if (this.runCount > 0) {\n               if (web263CachedUbo == 0) {\n                  return false;\n               }\n               for (int i = 0; i < this.runCount; i++) {\n                  CachedRun r = this.runs.get(i);\n                  if (web263CachedUboSeq - r.uboAllocSeq + r.uboBytes > WEB263_CACHED_UBO_RING) {\n                     return false;\n                  }\n               }\n            }\n            return true;\n         }\n      }\n\n      private static CachedLayerPack getLayerPack(final ChunkSectionLayer layer, final boolean shadowSlot) {\n         CachedLayerPack[] packs = web263LayerPacks;\n         if (packs == null) {\n            packs = new CachedLayerPack[6];\n            for (int i = 0; i < 6; i++) {\n               packs[i] = new CachedLayerPack();\n            }\n            web263LayerPacks = packs;\n         }\n         int slot = shadowSlot ? (layer.ordinal() + 3) : layer.ordinal();\n         return packs[slot];\n      }\n\n      private static void uploadCachedSectionRows(final CachedRun dst, final int rows) {\n         int bytes = rows * 16;\n         if (web263CachedUbo == 0) {\n            web263CachedUbo = com.mojang.renderpearl.backend.opengl.GlApi.glGenBuffers();\n            com.mojang.renderpearl.backend.opengl.GlApi.glBindBuffer(35345, web263CachedUbo);\n            com.mojang.renderpearl.backend.opengl.GlApi.glBufferData(\n               35345, (long)(WEB263_CACHED_UBO_RING + WEB263_SECTION_TABLE_BYTES), 35048\n            );\n            web263CachedUboRing = 0;\n         } else {\n            com.mojang.renderpearl.backend.opengl.GlApi.glBindBuffer(35345, web263CachedUbo);\n         }\n         int offset = (web263CachedUboRing + 255) & ~255;\n         if (offset + bytes > WEB263_CACHED_UBO_RING) {\n            web263CachedUboSeq += (WEB263_CACHED_UBO_RING - web263CachedUboRing);\n            offset = 0;\n         } else {\n            web263CachedUboSeq += (offset - web263CachedUboRing);\n         }\n         long allocSeq = web263CachedUboSeq;\n         web263RowsByteBuffer.limit(bytes).position(0);\n         com.mojang.renderpearl.backend.opengl.GlApi.glBufferSubData(35345, offset, web263RowsByteBuffer);\n         com.mojang.renderpearl.backend.opengl.GlApi.glBindBufferRange(\n            35345,\n            com.mojang.renderpearl.backend.opengl.GlApi.sectionTableBinding(),\n            web263CachedUbo,\n            offset,\n            WEB263_SECTION_TABLE_BYTES\n         );\n         web263CachedUboRing = offset + bytes;\n         web263CachedUboSeq += bytes;\n         dst.uboOffset = offset;\n         dst.uboAllocSeq = allocSeq;\n         dst.uboBytes = bytes;\n      }\n\n      /**\n       * Batches consecutive draws with zero base vertex into one WEBGL_multi_draw call whose shader reads\n       * section origins from table row i (gl_DrawID), skipping the ChunkSection UBO upload entirely.\n       * Caches packed 32-bit counts/offsets and uploaded Web263SectionTable UBO slices across depth pre-pass,\n       * gbuffers, and static frames (skipping CachedRun memCopy on moving shaders-off frames), and invokes\n       * GlApi.multiDrawTerrainZeroBase directly without 64-bit offset narrowing.\n       */\n      private void web263RenderMultiDraw(\n         final ChunkSectionLayer layer,\n         final net.minecraft.client.renderer.LevelRenderer.Web263PrimitiveDrawGroup @Nullable [] primGroups,\n         final int primGroupCount,\n         final @Nullable List<net.minecraft.client.renderer.LevelRenderer.ChunkDrawGroup> groups,\n         final com.mojang.renderpearl.backend.opengl.GlRenderPipeline glPipeline",
+      {
+        "copy": 4978,
+        "length": 171
+      },
+      "reverse,\n         final boolean shaderPackActive,\n         final boolean shadowPass,\n         final boolean cullShadow,\n         final int shadowFrustumVer\n      ) {\n         ensureWeb263Buffers();\n         int glMode = glPipeline.primitiveTopology();\n         long cacheKey = this.web263CacheKey();\n         CachedLayerPack pack = getLayerPack(layer, shadowPass);\n         if (pack.matches(cacheKey, reverse, defaultIndexBuffer, defaultIndexType, cullShadow, shadowFrustumVer)) {\n            int runCount = pack.runCount;\n            if (runCount == 0) {\n               return;\n            }\n            renderPass.setUniform(\"ChunkSection\", this.terrainTransformUBO());\n            int secBinding = com.mojang.renderpearl.backend.opengl.GlApi.sectionTableBinding();\n            GpuBufferSlice lastVbo = null;\n            GpuBuffer lastIbo = null;\n            IndexType lastIdxType = null;\n            boolean stateDirty = true;\n            for (int r = 0; r < runCount; r++) {\n               CachedRun cr = pack.runs.get(r);\n               if (cr.vertexBuffer != lastVbo) {\n                  ",
+      {
+        "copy": 6079,
+        "length": 45
+      },
+      "cr.vertexBuffer);\n                  lastVbo = cr.vertexBuffer;\n                  stateDirty = true;\n               }\n               if (cr.indexBuffer != lastIbo || cr.indexType != lastIdxType) {\n                  renderPass.setIndexBuffer(cr.indexBuffer, cr.indexType);\n                  lastIbo = cr.indexBuffer;\n                  lastIdxType = cr.indexType;\n                  stateDirty = true;\n               }\n               com.mojang.renderpearl.backend.opengl.GlApi.glBindBufferRange(\n                  35345, secBinding, web263CachedUbo, cr.uboOffset, WEB263_SECTION_TABLE_BYTES\n               );\n               if (stateDirty) {\n                  renderPass.multiDrawIndexed(web263FlushOffsetsBuffer, web263FlushCountsBuffer, web263FlushBasesBuffer, 0);\n                  stateDirty = false;\n               }\n               com.mojang.renderpearl.backend.opengl.GlApi.multiDrawTerrainZeroBase(\n                  glMode, com.mojang.renderpearl.backend.opengl.GlConst.toGl(cr.indexType), cr.countsAddr, cr.offsetsAddr, cr.drawCount\n               );\n            }\n            return;\n         }\n\n         pack.valid = false;\n         pack.runCount = 0;\n         boolean cacheable = com.mojang.renderpearl.backend.opengl.GlApi.sectionTableBinding() >= 0;\n         boolean wantCache = cacheable\n            && (cacheKey == pack.lastSeenKey || (shaderPackActive && !cullShadow && !layer.translucent()));\n         pack.lastSeenKey = cacheKey;\n         int[] xs = this.web263SecX;\n         int[] ys = this.web263SecY;\n         int[] zs = this.web263SecZ;\n         float[] vis = this.web263SecVis;\n         List<net.minecraft.client.renderer.DynamicGpuData.ChunkSectionInfo> infos = this.web263SectionInfos;\n         boolean dummyChunkSectionBound = false;\n         int groupCount = primGroups != null ? primGroupCount : groups.size();\n         for (int gi = 0; gi < groupCount; gi++) {\n            GpuBufferSlice vboSlice;\n            GpuBuffer idxBuf;\n            IndexType idxType;\n            int drawCount;\n            net.minecraft.client.renderer.LevelRenderer.Web263PrimitiveDrawGroup primGroup = null;\n            List<net.minecraft.client.renderer.DynamicGpuData.IndexedDraw> draws = null;\n            if (primGroups != null) {\n               primGroup = primGroups[reverse ? groupCount - 1 - gi : gi];\n               drawCount = primGroup.count;\n               if (drawCount == 0) {\n                  continue;\n               }\n               vboSlice = primGroup.vertexBuffer;\n               idxBuf = primGroup.indexBuffer",
+      {
+        "copy": 6336,
+        "length": 32
+      },
+      "primGroup.indexBuffer.buffer();\n               idxType = primGroup.indexType == null ? defaultIndexType : primGroup.indexType;\n            } else {\n               net.minecraft.client.renderer.LevelRenderer.ChunkDrawGroup group = groups.get(reverse ? groupCount - 1 - gi : gi);\n               draws = group.draws();\n               drawCount = draws.size();\n               if (drawCount == 0) {\n                  continue;\n               }\n               vboSlice = group.vertexBuffer();\n               idxBuf = group"
+    ]
+  },
+  {
+    "start": 8931,
+    "delete": 9,
+    "insert": "group"
+  },
+  {
+    "start": 8963,
+    "delete": 0,
+    "insert": [
+      ";\n               idxType = group",
+      {
+        "copy": 6201,
+        "length": 42
+      },
+      "group.indexType();\n            }\n            boolean groupBuffersBound = false;\n            boolean passStateFlushed = false;\n            int indexBytes = idxType.bytes;\n            int glIdxType = com.mojang.renderpearl.backend.opengl.GlConst.toGl(idxType);\n            int[] pCounts = primGroup != null ? primGroup.indexCounts : null;\n            int[] pFirsts = primGroup != null ? primGroup.firstIndices : null;\n            int[] pBases = primGroup != null ? primGroup.baseVertices : null;\n            int[] pInsts = primGroup != null ? primGroup.baseInstances : null;\n            int di = 0;\n            while (di < drawCount) {\n               int run = 0;\n               if (primGroup != null) {\n                  while (di < drawCount && run < WEB263_MAX_DRAWS) {\n                     int idx = reverse ? drawCount - 1 - di : di;\n                     if (pBases[idx] != 0) {\n                        break;\n                     }\n                     int secIdx = pInsts[idx];\n                     int sx;\n                     int sy;\n                     int sz;\n                     float sv;\n                     if (xs != null) {\n                        sx = xs[secIdx];\n                        sy = ys[secIdx];\n                        sz = zs[secIdx];\n                        sv = vis[secIdx];\n                     } else {\n                        net.minecraft.client.renderer.DynamicGpuData.ChunkSectionInfo info = infos.get(secIdx);\n                        sx = info.x();\n                        sy = info.y();\n                        sz = info.z();\n                        sv = info.visibility();\n                     }\n                     if (cullShadow && !net.minecraft.client.web.shaderpack.ShaderPacks.isSectionInShadowFrustum(sx"
+    ]
+  },
+  {
+    "start": 8965,
+    "delete": 9,
+    "insert": "sy, sz)) {\n                        di++;\n                        continue;\n                     }\n                     long row = web263Rows + 16L * run;\n                     org.lwjgl.system.MemoryUtil.memPutInt(row, sx"
+  },
+  {
+    "start": 8976,
+    "delete": 0,
+    "insert": "\n                     org.lwjgl.system.MemoryUtil.memPutInt(row + 4L, sy);\n                     org.lwjgl.system.MemoryUtil.memPutInt(row + 8L, sz);\n                     org.lwjgl.system.MemoryUtil.memPutInt(row + 12L, Float.floatToRawIntBits(sv));\n                     org.lwjgl.system.MemoryUtil.memPutInt(web263Counts + 4L * run, pCounts[idx]);\n                     org.lwjgl.system.MemoryUtil.memPutInt(web263OffsetsI32 + 4L * run, pFirsts[idx] * indexBytes);\n                     run++;\n                     di++;\n                  }"
+  },
+  {
+    "start": 8992,
+    "delete": 0,
+    "insert": "} else {\n                  while (di < drawCount && run < WEB263_MAX_DRAWS) {\n                     net.minecraft.client.renderer.DynamicGpuData.IndexedDraw draw = draws.get(reverse ? drawCount - 1 - di : di);\n                     if (draw.baseVertex() != 0) {\n                        break;\n                     }\n                     int secIdx = draw.baseInstance();\n                     int sx;\n                     int sy;\n                     int sz;\n                     float sv;\n                     if (xs != null) {\n                        sx = xs[secIdx];\n                        sy = ys[secIdx];\n                        sz = zs[secIdx];\n                        sv = vis[secIdx];\n                     } else {\n                        net.minecraft.client.renderer.DynamicGpuData.ChunkSectionInfo info = infos.get(secIdx);\n                        sx = info.x();\n                        sy = info.y();\n                        sz = info.z();\n                        sv = info.visibility();\n                     }\n                     if (cullShadow && !net.minecraft.client.web.shaderpack.ShaderPacks.isSectionInShadowFrustum(sx, sy, sz)) {\n                        di++;\n                        continue;\n                     }\n                     long row = web263Rows + 16L * run;\n                     org.lwjgl.system.MemoryUtil.memPutInt(row, sx);\n                     org.lwjgl.system.MemoryUtil.memPutInt(row + 4L, sy);\n                     org.lwjgl.system.MemoryUtil.memPutInt(row + 8L, sz);\n                     org.lwjgl.system.MemoryUtil.memPutInt(row + 12L, Float.floatToRawIntBits(sv));\n                     org.lwjgl.system.MemoryUtil.memPutInt(web263Counts + 4L * run, draw.indexCount());\n                     org.lwjgl.system.MemoryUtil.memPutInt(web263OffsetsI32 + 4L * run, draw.firstIndex() * indexBytes);\n                     run++;\n                     di++;\n                  }\n               }\n               if (run == 0) {\n                  if (di >= drawCount) {\n                     break;\n                  }\n                  int secIdx;\n                  int fCount;\n                  int fFirst;\n                  int fBase;\n                  if (primGroup != null) {\n                     int idx = reverse ? drawCount - 1 - di : di;\n                     secIdx = pInsts[idx];\n                     fCount = pCounts[idx];\n                     fFirst = pFirsts[idx];\n                     fBase = pBases[idx];\n                  } else {\n                     net.minecraft.client.renderer.DynamicGpuData.IndexedDraw first = draws.get(reverse ? drawCount - 1 - di : di);\n                     secIdx = first.baseInstance();\n                     fCount = first.indexCount();\n                     fFirst = first.firstIndex();\n                     fBase = first.baseVertex();\n                  }\n                  if (cullShadow) {\n                     int sx;\n                     int sy;\n                     int sz;\n                     if (xs != null) {\n                        sx = xs[secIdx];\n                        sy = ys[secIdx];\n                        sz = zs[secIdx];\n                     } else {\n                        net.minecraft.client.renderer.DynamicGpuData.ChunkSectionInfo info = infos.get(secIdx);\n                        sx = info.x();\n                        sy = info.y();\n                        sz = info.z();\n                     }\n                     if (!net.minecraft.client.web.shaderpack.ShaderPacks.isSectionInShadowFrustum(sx, sy, sz)) {\n                        di++;\n                        continue;\n                     }\n                  }\n                  wantCache = false;\n                  cacheable = false;\n                  if (!groupBuffersBound) {\n                     "
+  },
+  {
+    "start": 9003,
     "delete": 19,
-    "insert": "setVertexBuffer"
+    "insert": "setUniform"
   },
   {
-    "start": 8578,
-    "delete": 0,
-    "insert": [
-      "0, group.vertexBuffer());\n                     renderPass.setIndexBuffer(idxBuf, idxType);\n                     buffersBound = true;\n                  }\n                  if (uploadShaderRow0) {\n                     org.lwjgl.system.MemoryUtil.memPutInt(web263Rows, sx);\n                     org.lwjgl.system.MemoryUtil.memPutInt(web263Rows + 4L, sy);\n                     org.lwjgl.system.MemoryUtil.memPutInt(web263Rows + 8L, sz);\n                     org.lwjgl.system.MemoryUtil.memPutInt(web263Rows + 12L, Float.floatToRawIntBits(sv));\n                     com.mojang.renderpearl.backend.opengl.GlApi.uploadTerrainSectionRows(web263Rows, 1);\n                  }\n               } else if (!buffersBound) {\n                  renderPass.setVertexBuffer(0, group.vertexBuffer()",
-      {
-        "copy": 7026,
-        "length": 32
-      },
-      "setIndexBuffer(idxBuf, idxType);\n                  buffersBound = true;\n               }\n               renderPass.setUniform(\"ChunkSection\", sectionSlices[secIdx]);\n               renderPass.drawIndexed(draw.indexCount(), 1, draw.firstIndex(), draw.baseVertex(), 0);",
-      {
-        "copy": 7217,
-        "length": 33
-      },
-      "\n\n      /**\n       * Tune switch \"terrainMultiDraw\": opaque layers as one WEBGL_multi_draw call per run of "
-    ]
+    "start": 9023,
+    "delete": 15,
+    "insert": "\"TerrainVertexBuffer\""
   },
   {
-    "start": 8583,
-    "delete": 0,
-    "insert": [
-      " (GlApi.terrainBatchReady),\n       * and translucent ones too while SectionRenderDispatcher.web263AbsoluteTranslucent gives their draws no base vertex.\n       */\n      public static boolean web263MultiDraw = true;\n      /** Optional fallback ChunkSection list (index = IndexedDraw.baseInstance) if staging arrays were not provided. */\n      public @Nullable List<net.minecraft.client.renderer.DynamicGpuData.ChunkSectionInfo> web263SectionInfos;\n      private static final int WEB263_MAX_DRAWS = com.mojang.blaze3d.webgl.GlslEs.SECTION_TABLE_ROWS;\n      private static final int WEB263_SECTION_TABLE_BYTES = WEB263_MAX_DRAWS * 16;\n      private static final int WEB263_CACHED_UBO_RING = 512 * 1024;\n      private static long web263Rows;\n      private static long web263Counts;\n      private static long web263OffsetsI32;\n      private static long web263FlushScratch;\n      private static java.nio.ByteBuffer web263RowsByteBuffer;\n      private static org.lwjgl.PointerBuffer web263FlushOffsetsBuffer;\n      private static java.nio.IntBuffer web263FlushCountsBuffer;\n      private static java.nio.IntBuffer web263FlushBasesBuffer;\n      private static int web263CachedUbo;\n      private static int web263CachedUboRing;\n      private static long web263CachedUboSeq;\n      private static CachedLayerPack @Nullable [] web263LayerPacks;\n\n      private static void ensureWeb263Buffers() {\n         if (web263Rows == 0L) {\n            web263Rows = org.lwjgl.system.MemoryUtil.nmemAlloc(16L * WEB263_MAX_DRAWS);\n            web263Counts = org.lwjgl.system.MemoryUtil.nmemAlloc(4L * WEB263_MAX_DRAWS);\n            web263OffsetsI32 = org.lwjgl.system.MemoryUtil.nmemAlloc(4L * WEB263_MAX_DRAWS);\n            web263FlushScratch = org.lwjgl.system.MemoryUtil.nmemCalloc(16L, 1L);\n            web263RowsByteBuffer = org.lwjgl.system.MemoryUtil.memByteBuffer(web263Rows, WEB263_SECTION_TABLE_BYTES);\n            web263FlushOffsetsBuffer = org.lwjgl.system.MemoryUtil.memPointerBuffer(web263FlushScratch, 1);\n            web263FlushCountsBuffer = org.lwjgl.system.MemoryUtil.memIntBuffer(web263FlushScratch + 8L, 1);\n            web263FlushBasesBuffer = org.lwjgl.system.MemoryUtil.memIntBuffer(web263FlushScratch + 12L, 1);\n         }\n      }\n\n      private static final class CachedRun {\n   ",
-      {
-        "copy": 8744,
-        "length": 33
-      },
-      ";\n         @Nullable GpuBuffer indexBuffer;\n         @Nullable IndexType indexType;\n         int drawCount;\n         int uboOffset;\n         long uboAllocSeq;\n         int uboBytes;\n         long countsAddr;\n         long offsetsAddr;\n         int capacity;\n\n         void ensureCapacity(final int needed) {\n            if (this.capacity >= needed) {\n               return;\n            }\n            if (this.countsAddr != 0L) {\n               org.lwjgl.system.MemoryUtil.nmemFree(this.countsAddr);\n               org.lwjgl.system.MemoryUtil.nmemFree(this.offsetsAddr);\n            }\n            int cap = Math.min(WEB263_MAX_DRAWS, Math.max(64, Integer.highestOneBit(Math.max(1, needed - 1)) << 1));\n            this.countsAddr = org.lwjgl.system.MemoryUtil.nmemAlloc(4L * cap);\n            this.offsetsAddr = org.lwjgl.system.MemoryUtil.nmemAlloc(4L * cap);\n            this.capacity = cap;\n         }\n      }\n\n      private static final class CachedLayerPack {\n         boolean valid;\n         long dataKey;\n         long lastSeenKey;\n         boolean reverse;\n   ",
-      {
-        "copy": 1705,
-        "length": 44
-      },
-      ";\n   ",
-      {
-        "copy": 1751,
-        "length": 42
-      },
-      ";\n         boolean shadowCull;\n         int shadowFrustumVer;\n         int runCount;\n         final List<CachedRun> runs = new java.util.ArrayList<>(4);\n\n         CachedRun acquireRun(final int index, final int needed) {\n            while (this.runs.size() <= index) {\n               this.runs.add(new CachedRun());\n            }\n            CachedRun run = this.runs.get(index);\n            run.ensureCapacity(needed);\n            return run;\n         }\n\n         boolean matches(\n            final long key,\n            final boolean reverse,\n   ",
-      {
-        "copy": 5203,
-        "length": 64
-      },
-      {
-        "copy": 5264,
-        "length": 56
-      },
-      "   final boolean cullShadow,\n            final int shadowFrustumVer\n         ) {\n            if (!this.valid || this.dataKey != key || this.reverse != reverse\n               || this.defaultIndexBuffer != defaultIndexBuffer || this.defaultIndexType != defaultIndexType\n               || this.shadowCull != cullShadow) {\n               return false;\n            }\n            if (cullShadow && this.shadowFrustumVer != shadowFrustumVer) {\n               return false;\n            }\n            if (this.runCount > 0) {\n               if (web263CachedUbo == 0) {\n                  return false;\n               }\n               for (int i = 0; i < this.runCount; i++) {\n                  CachedRun r = this.runs.get(i);\n                  if (web263CachedUboSeq - r.uboAllocSeq + r.uboBytes > WEB263_CACHED_UBO_RING) {\n                     return false;\n                  }",
-      {
-        "copy": 7200,
-        "length": 41
-      },
-      "   return true;\n         }\n      }\n\n      private static CachedLayerPack getLayerPack(final ChunkSectionLayer layer, final boolean shadowSlot) {\n         CachedLayerPack[] packs = web263LayerPacks;\n         if (packs == null) {\n            packs = new CachedLayerPack[6];\n            for (int i = 0; i < 6; i++) {\n               packs[i] = new CachedLayerPack();\n            }\n            web263LayerPacks = packs;\n         }\n         int slot = shadowSlot ? (layer.ordinal() + 3) : layer.ordinal();\n         return packs[slot];\n      }\n\n      private static void uploadCachedSectionRows(final CachedRun dst, final int rows) {\n         int bytes = rows * 16;\n         if (web263CachedUbo == 0) {\n            web263CachedUbo = com.mojang.renderpearl.backend.opengl.GlApi.glGenBuffers();\n            com.mojang.renderpearl.backend.opengl.GlApi.glBindBuffer(35345, web263CachedUbo);\n            com.mojang.renderpearl.backend.opengl.GlApi.glBufferData(\n               35345, (long)(WEB263_CACHED_UBO_RING + WEB263_SECTION_TABLE_BYTES), 35048\n            );\n            web263CachedUboRing = 0;\n         } else {\n            com.mojang.renderpearl.backend.opengl.GlApi.glBindBuffer(35345, web263CachedUbo);\n         }\n         int offset = (web263CachedUboRing + 255) & ~255;\n         if (offset + bytes > WEB263_CACHED_UBO_RING) {\n            web263CachedUboSeq += (WEB263_CACHED_UBO_RING - web263CachedUboRing);\n            offset = 0;\n         } else {\n            web263CachedUboSeq += (offset - web263CachedUboRing);\n         }\n         long allocSeq = web263CachedUboSeq;\n         web263RowsByteBuffer.limit(bytes).position(0);\n         com.mojang.renderpearl.backend.opengl.GlApi.glBufferSubData(35345, offset, web263RowsByteBuffer);\n         com.mojang.renderpearl.backend.opengl.GlApi.glBindBufferRange(\n            35345,\n            com.mojang.renderpearl.backend.opengl.GlApi.sectionTableBinding(),\n            web263CachedUbo,\n            offset,\n            WEB263_SECTION_TABLE_BYTES\n         );\n         web263CachedUboRing = offset + bytes;\n         web263CachedUboSeq += bytes;\n         dst.uboOffset = offset;\n         dst.uboAllocSeq = allocSeq;\n         dst.uboBytes = bytes;\n      }\n\n      /**\n       * Batches consecutive draws with zero base vertex into one WEBGL_multi_draw call whose shader reads\n       * section origins from table row i (gl_DrawID), skipping the ChunkSection UBO upload entirely.\n       * Caches packed 32-bit counts/offsets and uploaded Web263SectionTable UBO slices across depth pre-pass,\n       * gbuffers, and static frames (skipping CachedRun memCopy on moving shaders-off frames), and invokes\n       * GlApi.multiDrawTerrainZeroBase directly without 64-bit offset narrowing.\n       */\n      private void web263RenderMultiDraw",
-      {
-        "copy": 5123,
-        "length": 57
-      },
-      "net.minecraft.client.renderer.LevelRenderer.Web263PrimitiveDrawGroup @Nullable [] primGroups,\n         final int primGroupCount,\n         final @Nullable List<net.minecraft.client.renderer.LevelRenderer.ChunkDrawGroup> groups,\n         final com.mojang.renderpearl.backend.opengl.GlRenderPipeline glPipeline",
-      {
-        "copy": 5163,
-        "length": 163
-      },
-      "boolean reverse,\n         final boolean shaderPackActive,\n         final boolean shadowPass,\n         final boolean cullShadow,\n         final int shadowFrustumVer\n      ) {\n         ensureWeb263Buffers();\n         int glMode = glPipeline.primitiveTopology();\n         long cacheKey = this.web263CacheKey();\n         CachedLayerPack pack = getLayerPack(layer, shadowPass);\n         if (pack.matches(cacheKey, reverse"
-    ]
-  },
-  {
-    "start": 8623,
+    "start": 9040,
     "delete": 4,
-    "insert": "cullShadow, shadowFrustumVer)) {\n            int runCount = pack"
+    "insert": "vboSlice);\n                     renderPass"
   },
   {
-    "start": 8628,
+    "start": 9045,
     "delete": 2,
-    "insert": "runCount;\n            if (runCount == 0) {\n               return;\n            }\n            renderPass.setUniform"
+    "insert": [
+      "setIndexBuffer(idxBuf, idxType);\n                     groupBuffersBound = true;\n                  }\n                  if (shaderPackActive) {\n                     if (xs != null) {\n                        org.lwjgl.system.MemoryUtil.memPutInt(web263Rows, xs[secIdx]);\n                        org.lwjgl.system.MemoryUtil.memPutInt(web263Rows + 4L, ys[secIdx]);\n                        org.lwjgl.system.MemoryUtil.memPutInt(web263Rows + 8L, zs[secIdx]);\n                        org.lwjgl.system.MemoryUtil.memPutInt(web263Rows + 12L, Float.floatToRawIntBits(vis[secIdx]));\n                     } else {\n                        net.minecraft.client.renderer.DynamicGpuData.ChunkSectionInfo info = infos.get(secIdx);\n                        org.lwjgl.system.MemoryUtil.memPutInt(web263Rows, info.x());\n                        org.lwjgl.system.MemoryUtil.memPutInt(web263Rows + 4L, info.y());\n                        org.lwjgl.system.MemoryUtil.memPutInt(web263Rows + 8L, info.z());\n                        org.lwjgl.system.MemoryUtil.memPutInt(web263Rows + 12L, Float.floatToRawIntBits(info.visibility()));\n                     }\n                     com.mojang.renderpearl.backend.opengl.GlApi.uploadTerrainSectionRows(web263Rows, 1);\n                  }\n                  GpuBufferSlice[] sectionSlices = this.ensureChunkSectionInfos(",
+      {
+        "copy": 6919,
+        "length": 32
+      },
+      "setUniform"
+    ]
   },
   {
-    "start": 8645,
-    "delete": 1,
-    "insert": ""
+    "start": 9062,
+    "delete": 0,
+    "insert": ", sectionSlices[secIdx]"
   },
   {
-    "start": 8653,
-    "delete": 17,
-    "insert": "terrainTransformUBO()"
-  },
-  {
-    "start": 8672,
+    "start": 9063,
     "delete": 0,
     "insert": [
-      "\n            int secBinding = com.mojang.renderpearl.backend.opengl.GlApi.sectionTableBinding();\n            GpuBufferSlice lastVbo = null;\n            GpuBuffer lastIbo = null;\n            IndexType lastIdxType = null;\n            boolean stateDirty = true;\n            for (int r = 0; r < runCount; r++) {\n               CachedRun cr = pack.runs.get(r);\n               if (cr.vertexBuffer != lastVbo) {\n   ",
+      ";\n                  dummyChunkSectionBound = false;\n                  passStateFlushed = false;\n                  renderPass.drawIndexed(fCount, 1, fFirst, fBase, 0);\n                  di++;\n                  continue;\n               }\n               if (!groupBuffersBound) {\n                  ",
       {
-        "copy": 6186,
-        "length": 45
-      },
-      "cr.vertexBuffer);\n                  lastVbo = cr.vertexBuffer;\n                  stateDirty = true;\n               }\n               if (cr.indexBuffer != lastIbo || cr.indexType != lastIdxType) {\n   ",
-      {
-        "copy": 6376,
-        "length": 41
-      },
-      "cr.indexBuffer, cr.indexType);\n                  lastIbo = cr.indexBuffer;\n                  lastIdxType = cr.indexType;\n                  stateDirty = true;\n               }\n               com.mojang.renderpearl.backend.opengl.GlApi.glBindBufferRange(\n                  35345, secBinding, web263CachedUbo, cr.uboOffset, WEB263_SECTION_TABLE_BYTES\n               );\n               if (stateDirty) {\n                  renderPass.multiDrawIndexed(web263FlushOffsetsBuffer, web263FlushCountsBuffer, web263FlushBasesBuffer, 0);\n                  stateDirty = false;\n               }\n               com.mojang.renderpearl.backend.opengl.GlApi.multiDrawTerrainZeroBase(\n                  glMode, com.mojang.renderpearl.backend.opengl.GlConst.toGl(cr.indexType), cr.countsAddr, cr.offsetsAddr, cr.drawCount\n               );\n            }\n            return;\n         }\n\n         pack.valid = false;\n         pack.runCount = 0;\n         boolean cacheable = com.mojang.renderpearl.backend.opengl.GlApi.sectionTableBinding() >= 0;\n         boolean wantCache = cacheable\n            && (cacheKey == pack.lastSeenKey || (shaderPackActive && !cullShadow && !layer.translucent()));\n         pack.lastSeenKey = cacheKey;\n         int[] xs = this.web263SecX;\n         int[] ys = this.web263SecY;\n         int[] zs = this.web263SecZ;\n         float[] vis = this.web263SecVis;\n         List<net.minecraft.client.renderer.DynamicGpuData.ChunkSectionInfo> infos = this.web263SectionInfos;\n         boolean dummyChunkSectionBound = false;\n         int groupCount = primGroups != null ? primGroupCount : groups.size();\n         for (int gi = 0; gi < groupCount; gi++) {\n            GpuBufferSlice vboSlice;\n            GpuBuffer idxBuf;\n            IndexType idxType;\n            int drawCount;\n            net.minecraft.client.renderer.LevelRenderer.Web263PrimitiveDrawGroup primGroup = null;\n            List<net.minecraft.client.renderer.DynamicGpuData.IndexedDraw> draws = null;\n            if (primGroups != null) {\n               primGroup = primGroups[reverse ? groupCount - 1 - gi : gi];\n               drawCount = primGroup.count;\n               if (drawCount == 0) {\n                  continue;\n               }\n               vboSlice = primGroup.vertexBuffer;\n               idxBuf = primGroup.indexBuffer",
-      {
-        "copy": 6443,
-        "length": 32
-      },
-      "primGroup.index",
-      {
-        "copy": 6586,
-        "length": 32
-      },
-      "idxType = primGroup.indexType == null ? defaultIndexType : primGroup.indexType;\n            } else {\n               net.minecraft.client.renderer.LevelRenderer.ChunkDrawGroup group = groups.get(reverse ? groupCount - 1 - gi : gi);\n               draws = group.draws();\n               drawCount = draws.size();\n               if (drawCount == 0) {\n                  continue;\n               }\n               vboSlice = group.vertexBuffer();\n               idxBuf = group",
-      {
-        "copy": 6429,
-        "length": 46
-      },
-      "group.indexBuffer().buffer();\n               idxType = group",
-      {
-        "copy": 6308,
-        "length": 42
-      },
-      "group.indexType();\n            }\n            boolean groupBuffersBound = false;\n            boolean passStateFlushed = false;\n            int indexBytes = idxType.bytes;\n            int glIdxType = com.mojang.renderpearl.backend.opengl.GlConst.toGl(idxType);\n            int[] pCounts = primGroup != null ? primGroup.indexCounts : null;\n            int[] pFirsts = primGroup != null ? primGroup.firstIndices : null;\n            int[] pBases = primGroup != null ? primGroup.baseVertices : null;\n            int[] pInsts = primGroup != null ? primGroup.baseInstances : null;\n            int di = 0;\n            while (di < drawCount) {\n               int run = 0;\n               if (primGroup != null) {\n                  while (di < drawCount && run < WEB263_MAX_DRAWS) {\n                     int idx = reverse ? drawCount - 1 - di : di;\n                     if (pBases[idx] != 0) {\n                        break;\n                     }\n                     int secIdx = pInsts[idx];\n                     int sx;\n                     int sy;\n                     int sz;\n                     float sv;\n                     if (xs != null) {\n                        sx = xs[secIdx];\n                        sy = ys[secIdx];\n                        sz = zs[secIdx];\n                        sv = vis[secIdx];\n                     } else {\n                        net.minecraft.client.renderer.DynamicGpuData.ChunkSectionInfo info = infos.get(secIdx);\n                        sx = info.x();\n                        sy = info.y();\n                        sz = info.z();\n                        sv = info.visibility();\n                     }\n                     if (cullShadow && !net.minecraft.client.web.shaderpack.ShaderPacks.isSectionInShadowFrustum(sx, sy, sz)) {\n                        di++;\n                        continue;\n                     }\n                     long row = web263Rows + 16L * run;\n                     org.lwjgl.system.MemoryUtil.memPutInt(row, sx);\n                     org.lwjgl.system.MemoryUtil.memPutInt(row + 4L, sy);\n                     org.lwjgl.system.MemoryUtil.memPutInt(row + 8L, sz);\n                     org.lwjgl.system.MemoryUtil.memPutInt(row + 12L, Float.floatToRawIntBits(sv));\n                     org.lwjgl.system.MemoryUtil.memPutInt(web263Counts + 4L * run, pCounts[idx]);\n                     org.lwjgl.system.MemoryUtil.memPutInt(web263OffsetsI32 + 4L * run, pFirsts[idx] * indexBytes);\n                     run++;\n                     di++;\n                  }\n               } else {\n                  while (di < drawCount && run < WEB263_MAX_DRAWS) {\n                     net.minecraft.client.renderer.DynamicGpuData.IndexedDraw draw = draws.get(reverse ? drawCount - 1 - di : di);\n                     if (draw.baseVertex() != 0) {\n                        break;\n                     }\n                     int secIdx = draw.baseInstance();\n                     int sx;\n                     int sy;\n                     int sz;\n                     float sv;\n                     if (xs != null) {\n                        sx = xs[secIdx];\n                        sy = ys[secIdx];\n                        sz = zs[secIdx];\n                        sv = vis[secIdx];\n                     } else {\n                        net.minecraft.client.renderer.DynamicGpuData.ChunkSectionInfo info = infos.get(secIdx);\n                        sx = info.x();\n                        sy = info.y();\n                        sz = info.z();\n                        sv = info.visibility();\n                     }\n                     if (cullShadow && !net.minecraft.client.web.shaderpack.ShaderPacks.isSectionInShadowFrustum(sx, sy, sz)) {\n                        di++;\n                        continue;\n                     }\n                     long row = web263Rows + 16L * run;\n                     org.lwjgl.system.MemoryUtil.memPutInt(row, sx);\n                     org.lwjgl.system.MemoryUtil.memPutInt(row + 4L, sy);\n                     org.lwjgl.system.MemoryUtil.memPutInt(row + 8L, sz);\n                     org.lwjgl.system.MemoryUtil.memPutInt(row + 12L, Float.floatToRawIntBits(sv));\n                     org.lwjgl.system.MemoryUtil.memPutInt(web263Counts + 4L * run, draw.indexCount());\n                     org.lwjgl.system.MemoryUtil.memPutInt(web263OffsetsI32 + 4L * run, draw.firstIndex() * indexBytes);\n                     run++;\n                     di++;\n                  }\n               }\n               if (run == 0) {\n                  if (di >= drawCount) {\n                     break;\n                  }\n                  int secIdx;\n                  int fCount;\n                  int fFirst;\n                  int fBase;\n                  if (primGroup != null) {\n                     int idx = reverse ? drawCount - 1 - di : di;\n                     secIdx = pInsts[idx];\n                     fCount = pCounts[idx];\n                     fFirst = pFirsts[idx];\n                     fBase = pBases[idx];\n                  } else {\n                     net.minecraft.client.renderer.DynamicGpuData.IndexedDraw first = draws.get(reverse ? drawCount - 1 - di : di);\n                     secIdx = first.baseInstance();\n                     fCount = first.indexCount();\n                     fFirst = first.firstIndex();\n                     fBase = first.baseVertex();\n                  }\n                  if (cullShadow) {\n                     int sx;\n                     int sy;\n                     int sz;\n                     if (xs != null) {\n                        sx = xs[secIdx];\n                        sy = ys[secIdx];\n                        sz = zs[secIdx];\n                     } else {\n                        net.minecraft.client.renderer.DynamicGpuData.ChunkSectionInfo info = infos.get(secIdx);\n                        sx = info.x();\n                        sy = info.y();\n                        sz = info.z();\n                     }\n                     if (!net.minecraft.client.web.shaderpack.ShaderPacks.isSectionInShadowFrustum(sx, sy, sz)) {\n                        di++;\n                        continue;\n                     }\n                  }\n                  wantCache = false;\n                  cacheable = false;\n                  if (!groupBuffersBound) {\n      ",
-      {
-        "copy": 6186,
-        "length": 45
-      },
-      "vboSlice);\n      ",
-      {
-        "copy": 6376,
-        "length": 42
-      },
-      "dxBuf, idxType);\n                     groupBuffersBound = true;\n                  }\n                  if (shaderPackActive) {\n                     if (xs != null) {\n                        org.lwjgl.system.MemoryUtil.memPutInt(web263Rows, xs[secIdx]);\n                        org.lwjgl.system.MemoryUtil.memPutInt(web263Rows + 4L, ys[secIdx]);\n                        org.lwjgl.system.MemoryUtil.memPutInt(web263Rows + 8L, zs[secIdx]);\n                        org.lwjgl.system.MemoryUtil.memPutInt(web263Rows + 12L, Float.floatToRawIntBits(vis[secIdx]));\n                     } else {\n                        net.minecraft.client.renderer.DynamicGpuData.ChunkSectionInfo info = infos.get(secIdx);\n                        org.lwjgl.system.MemoryUtil.memPutInt(web263Rows, info.x());\n                        org.lwjgl.system.MemoryUtil.memPutInt(web263Rows + 4L, info.y());\n                        org.lwjgl.system.MemoryUtil.memPutInt(web263Rows + 8L, info.z());\n                        org.lwjgl.system.MemoryUtil.memPutInt(web263Rows + 12L, Float.floatToRawIntBits(info.visibility()));\n                     }\n                     com.mojang.renderpearl.backend.opengl.GlApi.uploadTerrainSectionRows(web263Rows, 1);\n                  }",
-      {
-        "copy": 6948,
-        "length": 33
-      },
-      "[] sectionSlices = this.ensureChunkSectionInfos(",
-      {
-        "copy": 7026,
-        "length": 32
-      },
-      "setUniform(\"ChunkSection\", sectionSlices[secIdx]);\n                  dummyChunkSectionBound = false;\n                  passStateFlushed = false",
-      {
-        "copy": 7027,
-        "length": 42
-      },
-      "(fCount, 1, fFirst, fBase, 0);\n                  di++;\n                  continue;\n               }\n               if (!groupBuffersBound) {\n   ",
-      {
-        "copy": 6186,
+        "copy": 6079,
         "length": 45
       },
       "vboSlice",
       {
-        "copy": 7026,
+        "copy": 6919,
         "length": 32
       },
-      "setIndexBuffer(idxBuf, idxType);\n                  groupBuffersBound = true;\n                  passStateFlushed = false;\n               }\n               if (!dummyChunkSectionBound) {\n                  renderPass.setUniform(\"ChunkSection\", this.terrainTransformUBO());\n                  dummyChunkSectionBound = true;\n                  passStateFlushed = false;\n               }\n               if (wantCache) {\n                  CachedRun cr = pack.acquireRun(pack.runCount++, run);\n                  cr.vertexBuffer = vboSlice;\n                  cr.indexBuffer = idxBuf;\n                  cr.indexType = idxType;\n                  cr.drawCount = run;\n                  org.lwjgl.system.MemoryUtil.memCopy(web263Counts, cr.countsAddr, 4L * run);\n                  org.lwjgl.system.MemoryUtil.memCopy(web263OffsetsI32, cr.offsetsAddr, 4L * run);\n                  uploadCachedSectionRows(cr, run);\n                  if (!passStateFlushed) {\n                     renderPass.multiDrawIndexed(web263FlushOffsetsBuffer, web263FlushCountsBuffer, web263FlushBasesBuffer, 0);\n                     passStateFlushed = true;\n                  }\n                  com.mojang.renderpearl.backend.opengl.GlApi.multiDrawTerrainZeroBase(glMode, glIdxType, cr.countsAddr, cr.offsetsAddr, run);\n               } else {\n                  com.mojang.renderpearl.backend.opengl.GlApi.uploadTerrainSectionRows(web263Rows, run);\n                  if (!passStateFlushed) {\n                     renderPass.multiDrawIndexed(web263FlushOffsetsBuffer, web263FlushCountsBuffer, web263FlushBasesBuffer, 0);\n                     passStateFlushed = true;\n                  }\n                  com.mojang.renderpearl.backend.opengl.GlApi.multiDrawTerrainZeroBase(glMode, glIdxType, web263Counts, web263OffsetsI32, run)",
-      {
-        "copy": 7199,
-        "length": 50
-      },
-      "   if (wantCache && cacheable) {\n            pack.dataKey = cacheKey;\n            pack.reverse = reverse;\n            pack.defaultIndexBuffer = defaultIndexBuffer;\n            pack.defaultIndexType = defaultIndexType;\n            pack.shadowCull = cullShadow;\n            pack.shadowFrustumVer = shadowFrustumVer;\n            pack.valid = true;"
+      "setIndexBuffer(idxBuf, idxType);\n                  groupBuffersBound = true;\n                  passStateFlushed = false;\n               }\n               if (!dummyChunkSectionBound) {\n                  renderPass.setUniform(\"ChunkSection\""
     ]
+  },
+  {
+    "start": 9070,
+    "delete": 17,
+    "insert": "terrainTransformUBO()"
+  },
+  {
+    "start": 9089,
+    "delete": 0,
+    "insert": "\n                  dummyChunkSectionBound = true;\n                  passStateFlushed = false;\n               }\n               if (wantCache) {\n                  CachedRun cr = pack.acquireRun(pack.runCount++, run);\n                  cr.vertexBuffer = vboSlice;\n                  cr.indexBuffer = idxBuf;\n                  cr.indexType = idxType;\n                  cr.drawCount = run;\n                  org.lwjgl.system.MemoryUtil.memCopy(web263Counts, cr.countsAddr, 4L * run);\n                  org.lwjgl.system.MemoryUtil.memCopy(web263OffsetsI32, cr.offsetsAddr, 4L * run);\n                  uploadCachedSectionRows(cr, run);\n                  if (!passStateFlushed) {\n                     renderPass.multiDrawIndexed(web263FlushOffsetsBuffer, web263FlushCountsBuffer, web263FlushBasesBuffer, 0);\n                     passStateFlushed = true;\n                  }\n                  com.mojang.renderpearl.backend.opengl.GlApi.multiDrawTerrainZeroBase(glMode, glIdxType, cr.countsAddr, cr.offsetsAddr, run);\n               } else {\n                  com.mojang.renderpearl.backend.opengl.GlApi.uploadTerrainSectionRows(web263Rows, run);\n                  if (!passStateFlushed) {\n                     renderPass.multiDrawIndexed(web263FlushOffsetsBuffer, web263FlushCountsBuffer, web263FlushBasesBuffer, 0);\n                     passStateFlushed = true;\n                  }\n                  com.mojang.renderpearl.backend.opengl.GlApi.multiDrawTerrainZeroBase(glMode, glIdxType, web263Counts, web263OffsetsI32, run);\n               }"
+  },
+  {
+    "start": 9103,
+    "delete": 0,
+    "insert": "\n         }\n         if (wantCache && cacheable) {\n            pack.dataKey = cacheKey;\n            pack.reverse = reverse;\n            pack.defaultIndexBuffer = defaultIndexBuffer;\n            pack.defaultIndexType = defaultIndexType;\n            pack.shadowCull = cullShadow;\n            pack.shadowFrustumVer = shadowFrustumVer;\n            pack.valid = true;"
   }
 ]

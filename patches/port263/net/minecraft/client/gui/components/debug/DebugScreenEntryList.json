@@ -1,1 +1,67 @@
-[{"start":437,"delete":42,"insert":""},{"start":844,"delete":3,"insert":"net"},{"start":848,"delete":6,"insert":"minecraft"},{"start":855,"delete":7,"insert":"client"},{"start":863,"delete":12,"insert":"OptionsStorage"},{"start":1874,"delete":0,"insert":"String stored = OptionsStorage.read(this.debugProfileFile);\n         "},{"start":1878,"delete":31,"insert":"stored == null"},{"start":2096,"delete":13,"insert":""},{"start":2150,"delete":72,"insert":"stored"},{"start":2223,"delete":11,"insert":""},{"start":6585,"delete":9,"insert":"OptionsStorage"},{"start":6595,"delete":17,"insert":"write"},{"start":6732,"delete":24,"insert":""}]
+[
+  {
+    "start": 437,
+    "delete": 42,
+    "insert": ""
+  },
+  {
+    "start": 976,
+    "delete": 3,
+    "insert": "net"
+  },
+  {
+    "start": 980,
+    "delete": 6,
+    "insert": "minecraft"
+  },
+  {
+    "start": 987,
+    "delete": 7,
+    "insert": "client"
+  },
+  {
+    "start": 995,
+    "delete": 12,
+    "insert": "OptionsStorage"
+  },
+  {
+    "start": 2044,
+    "delete": 0,
+    "insert": "String stored = OptionsStorage.read(this.debugProfileFile);\n         "
+  },
+  {
+    "start": 2048,
+    "delete": 31,
+    "insert": "stored == null"
+  },
+  {
+    "start": 2266,
+    "delete": 13,
+    "insert": ""
+  },
+  {
+    "start": 2320,
+    "delete": 72,
+    "insert": "stored"
+  },
+  {
+    "start": 2393,
+    "delete": 11,
+    "insert": ""
+  },
+  {
+    "start": 7041,
+    "delete": 9,
+    "insert": "OptionsStorage"
+  },
+  {
+    "start": 7051,
+    "delete": 17,
+    "insert": "write"
+  },
+  {
+    "start": 7188,
+    "delete": 24,
+    "insert": ""
+  }
+]

@@ -13,7 +13,9 @@ import com.mojang.renderpearl.api.device.DeviceInfo;
 import com.mojang.renderpearl.api.device.DeviceLimits;
 import com.mojang.renderpearl.api.device.DeviceType;
 import com.mojang.renderpearl.api.device.HintsAndWorkarounds;
+import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 import com.mojang.renderpearl.api.pipeline.ShaderType;
+import com.mojang.renderpearl.api.pipeline.SpvModule;
 import com.mojang.renderpearl.api.textures.AddressMode;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuSampler;
@@ -92,7 +94,8 @@ final class WebGpuDevice implements GpuDeviceBackend {
 		int maxTex = Math.max(2048, (int) WebGpuNatives.limit("maxTextureDimension2D", 8192));
 		uniformAlignment = Math.max(32, (int) WebGpuNatives.limit("minUniformBufferOffsetAlignment", 256));
 		long maxAlloc = Math.max((long) WebGpuNatives.limit("maxBufferSize", 1L << 28), 1L << 28);
-		int maxColor = (int) WebGpuNatives.limit("maxColorAttachments", 8);
+		long maxStorageBytes = (long) WebGpuNatives.limit("maxStorageBufferBindingSize", 1L << 27);
+		int maxTexelElements = (int) Math.min(Integer.MAX_VALUE, Math.max(65536L, maxStorageBytes / 16L));
 		String indirectOverride = WebGpuNatives.indirectModeOverride();
 		boolean indirectOff = "off".equals(indirectOverride) || "0".equals(indirectOverride) || "false".equals(indirectOverride);
 		boolean indirectCore = "core".equals(indirectOverride) || "cpu".equals(indirectOverride);
@@ -112,8 +115,8 @@ final class WebGpuDevice implements GpuDeviceBackend {
 			true,
 			"WebGPU",
 			1.0f,
-			new DeviceLimits(16, uniformAlignment, maxTex, maxAlloc, 1, Math.min(8, maxColor), indirectEnabled ? 65536 : 0),
-			new DeviceFeatures(true, false, false, false, indirectEnabled, indirectEnabled, indirectEnabled, false),
+			new DeviceLimits(16, uniformAlignment, maxTex, maxAlloc, 0, indirectEnabled ? 65536 : 0, maxTexelElements),
+			new DeviceFeatures(false, true, false, false, false, indirectEnabled, indirectEnabled, indirectEnabled, false),
 			Set.of(),
 			new HintsAndWorkarounds(false, false, false, false),
 			classifyDeviceType(vendor, name, arch)
@@ -209,7 +212,10 @@ final class WebGpuDevice implements GpuDeviceBackend {
 	}
 
 	@Override
-	public GpuSurfaceBackend createSurface(long windowHandle, BooleanSupplier isIconified) {
+	public GpuSurfaceBackend createSurface(long windowHandle, BooleanSupplier isIconified, boolean dxgi) {
+		if (dxgi) {
+			throw new IllegalArgumentException("WebGPU does not support a DXGI surface");
+		}
 		return new WebGpuSurface(isIconified);
 	}
 
@@ -392,7 +398,7 @@ final class WebGpuDevice implements GpuDeviceBackend {
 	}
 
 	@Override
-	public BackendRenderPipeline.Pending compilePipeline(BackendRenderPipeline.CreateInfo createInfo) {
+	public BackendRenderPipeline.Pending compilePipeline(CompiledRenderPipeline.CreateInfo createInfo) {
 		WebGpuPipeline pipeline = compile(createInfo);
 		if (pipeline == null) {
 			pipelinesFailed++;
@@ -439,11 +445,11 @@ final class WebGpuDevice implements GpuDeviceBackend {
 	}
 
 	@Nullable
-	static String pipelineKey(BackendRenderPipeline.CreateInfo createInfo) {
+	static String pipelineKey(CompiledRenderPipeline.CreateInfo createInfo) {
 		String vertex = null;
 		String fragment = null;
-		for (BackendRenderPipeline.CreateInfo.Shader shader : createInfo.shaders()) {
-			if (!(shader.module() instanceof SPIRVModule module) || module.bakeKey == null) {
+		for (SpvModule shader : createInfo.shaders()) {
+			if (!(shader instanceof SPIRVModule module) || module.bakeKey == null) {
 				return null;
 			}
 			if (module.type() == ShaderType.VERTEX) {
@@ -464,7 +470,7 @@ final class WebGpuDevice implements GpuDeviceBackend {
 	}
 
 	@Nullable
-	private WebGpuPipeline compile(BackendRenderPipeline.CreateInfo createInfo) {
+	private WebGpuPipeline compile(CompiledRenderPipeline.CreateInfo createInfo) {
 		String label = createInfo.name();
 		if (hasRuntimeShader(createInfo)) {
 			return compileRuntimeModPipeline(createInfo);
@@ -504,9 +510,9 @@ final class WebGpuDevice implements GpuDeviceBackend {
 		return new WebGpuPipeline(this, createInfo, vert, frag, bindings(v), bindings(f), inputs, label);
 	}
 
-	private static boolean hasRuntimeShader(final BackendRenderPipeline.CreateInfo createInfo) {
-		for (BackendRenderPipeline.CreateInfo.Shader shader : createInfo.shaders()) {
-			if (shader.module() instanceof SPIRVModule sm && sm.runtimeShader != null) {
+	private static boolean hasRuntimeShader(final CompiledRenderPipeline.CreateInfo createInfo) {
+		for (SpvModule shader : createInfo.shaders()) {
+			if (shader instanceof SPIRVModule sm && sm.runtimeShader != null) {
 				return true;
 			}
 		}
@@ -514,7 +520,7 @@ final class WebGpuDevice implements GpuDeviceBackend {
 	}
 
 	@Nullable
-	private WebGpuPipeline compileRuntimeModPipeline(final BackendRenderPipeline.CreateInfo createInfo) {
+	private WebGpuPipeline compileRuntimeModPipeline(final CompiledRenderPipeline.CreateInfo createInfo) {
 		String label = createInfo.name();
 		try {
 			com.mojang.renderpearl.frontend.shaders.RuntimeModShader.linkStageVaryings(createInfo.shaders());
@@ -528,8 +534,8 @@ final class WebGpuDevice implements GpuDeviceBackend {
 		int[][] fragBindings = null;
 		Map<String, Integer> inputs = new HashMap<>();
 
-		for (BackendRenderPipeline.CreateInfo.Shader shader : createInfo.shaders()) {
-			if (!(shader.module() instanceof SPIRVModule sm)) {
+		for (SpvModule shader : createInfo.shaders()) {
+			if (!(shader instanceof SPIRVModule sm)) {
 				warnOnce("runtime mod pipeline " + label + " has non-SPIRVModule stage");
 				return null;
 			}
@@ -953,6 +959,7 @@ final class WebGpuDevice implements GpuDeviceBackend {
 			case D24_UNORM_S8_UINT -> "depth24plus-stencil8";
 			case D32_FLOAT_S8_UINT -> "depth32float-stencil8";
 			case D16_UNORM -> "depth16unorm";
+			case S8_UINT -> "stencil8";
 			case RGBA8_SNORM -> "rgba8snorm";
 			case RG8_SNORM -> "rg8snorm";
 			case R8_SNORM -> "r8snorm";

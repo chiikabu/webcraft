@@ -3,18 +3,22 @@
 package com.mojang.blaze3d.webgpu;
 
 import com.mojang.renderpearl.api.GpuFormat;
-import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
 import com.mojang.renderpearl.api.pipeline.BlendEquation;
 import com.mojang.renderpearl.api.pipeline.BlendFactor;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.BlendOp;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.CompareOp;
+import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 import com.mojang.renderpearl.api.pipeline.IndexType;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import com.mojang.renderpearl.api.pipeline.RenderPassLayout;
+import com.mojang.renderpearl.api.pipeline.StencilTest;
 import com.mojang.renderpearl.backend.api.BackendRenderPipeline;
+import it.unimi.dsi.fastutil.bytes.ByteList;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -37,10 +41,11 @@ final class WebGpuPipeline implements BackendRenderPipeline {
 	static final int KIND_TEXTURE_2D_ARRAY = 8;
 	static final int KIND_TEXTURE_3D = 9;
 
-	final BackendRenderPipeline.CreateInfo info;
+	final CompiledRenderPipeline.CreateInfo info;
 	final int id = WebGpuIds.next();
 	final PrimitiveTopology topology;
 	private final boolean strip;
+	final int stencilReference;
 	final String[] uniformNames;
 	final int[] uniformBindings;
 	final int[] tex2dUniformIndices;
@@ -167,13 +172,15 @@ final class WebGpuPipeline implements BackendRenderPipeline {
 	}
 
 	WebGpuPipeline(
-		WebGpuDevice device, BackendRenderPipeline.CreateInfo info, JSObject vert, JSObject frag, int[][] vertBindings, int[][] fragBindings,
+		WebGpuDevice device, CompiledRenderPipeline.CreateInfo info, JSObject vert, JSObject frag, int[][] vertBindings, int[][] fragBindings,
 		Map<String, Integer> inputs, String label
 	) {
 		this.device = device;
 		this.info = info;
 		this.topology = info.primitiveTopology();
 		this.strip = topology == PrimitiveTopology.TRIANGLE_STRIP || topology == PrimitiveTopology.DEBUG_LINE_STRIP;
+		DepthStencilState initDs = info.depthStencilState();
+		this.stencilReference = initDs != null && initDs.stencilTest() != null ? (initDs.stencilTest().front().reference() & 0xFF) : -1;
 		this.vert = vert;
 		this.frag = frag;
 		this.label = label;
@@ -185,30 +192,36 @@ final class WebGpuPipeline implements BackendRenderPipeline {
 			kinds.put(b[0], b[1]);
 			visibility.merge(b[0], WebGpuNatives.VIS_FRAGMENT, (a, c) -> a | c);
 		}
-		List<BindGroupLayout.UniformDescription> uniforms = info.uniforms();
-		uniformNames = new String[uniforms.size()];
-		uniformBindings = new int[uniforms.size()];
+		List<CompiledRenderPipeline.CreateInfo.Uniform> uniforms = info.uniforms();
+		int maxUniformSlot = 0;
+		for (CompiledRenderPipeline.CreateInfo.Uniform u : uniforms) {
+			maxUniformSlot = Math.max(maxUniformSlot, u.binding() + 1);
+		}
+		uniformNames = new String[maxUniformSlot];
+		uniformBindings = new int[maxUniformSlot];
+		Arrays.fill(uniformBindings, -1);
 		int gIdx = -1;
 		int dtIdx = -1;
 		int csIdx = -1;
 		int s0Idx = -1;
 		int s2Idx = -1;
-		for (int i = 0; i < uniformNames.length; i++) {
-			String uname = uniforms.get(i).name();
-			uniformNames[i] = uname;
+		for (CompiledRenderPipeline.CreateInfo.Uniform u : uniforms) {
+			int slot = u.binding();
+			String uname = u.name();
+			uniformNames[slot] = uname;
 			if ("Globals".equals(uname)) {
-				gIdx = i;
+				gIdx = slot;
 			} else if ("DynamicTransforms".equals(uname)) {
-				dtIdx = i;
+				dtIdx = slot;
 			} else if ("ChunkSection".equals(uname)) {
-				csIdx = i;
+				csIdx = slot;
 			} else if ("Sampler0".equals(uname)) {
-				s0Idx = i;
+				s0Idx = slot;
 			} else if ("Sampler2".equals(uname)) {
-				s2Idx = i;
+				s2Idx = slot;
 			}
 			Integer b = device.bindingOf.get(uname);
-			uniformBindings[i] = b == null ? -1 : b;
+			uniformBindings[slot] = b == null ? -1 : b;
 			if (b == null) {
 				WebGpuDevice.warnOnce("uniform '" + uname + "' of " + label + " has no WGSL binding");
 			}
@@ -250,7 +263,7 @@ final class WebGpuPipeline implements BackendRenderPipeline {
 		}
 		int slots = 0;
 		int sMask = 0;
-		for (BackendRenderPipeline.CreateInfo.VertexBuffer vb : info.vertexBuffers()) {
+		for (CompiledRenderPipeline.CreateInfo.VertexBuffer vb : info.vertexBuffers()) {
 			int slot = vb.bufferSlot();
 			if (slot >= 0 && slot < 16) {
 				slotUsed[slot] = true;
@@ -261,7 +274,7 @@ final class WebGpuPipeline implements BackendRenderPipeline {
 		vertexSlots = slots;
 		slotMask = sMask;
 		Set<Integer> provided = new HashSet<>();
-		for (BackendRenderPipeline.CreateInfo.AttribBinding a : info.attribBindings()) {
+		for (CompiledRenderPipeline.CreateInfo.AttribBinding a : info.attribBindings()) {
 			provided.add(a.location());
 		}
 		for (Map.Entry<String, Integer> e : inputs.entrySet()) {
@@ -392,19 +405,24 @@ final class WebGpuPipeline implements BackendRenderPipeline {
 	}
 
 	private void precompileDefault() {
-		List<ColorTargetState> states = info.colorTargetStates();
-		String[] colorFormats = new String[states.size()];
+		RenderPassLayout.Subpass subpass = info.subpass();
+		List<GpuFormat> attachmentFormats = subpass.renderPassLayout().attachmentFormats();
+		ByteList colorAtts = subpass.colorAttachments();
+		String[] colorFormats = new String[colorAtts.size()];
 		boolean anyAttachment = false;
-		for (int i = 0; i < states.size(); i++) {
-			ColorTargetState s = states.get(i);
-			if (s != null) {
-				GpuFormat fmt = s.format();
+		for (int i = 0; i < colorAtts.size(); i++) {
+			int attIdx = colorAtts.getByte(i);
+			if (attIdx != RenderPassLayout.ATTACHMENT_UNUSED && attIdx >= 0 && attIdx < attachmentFormats.size()) {
+				GpuFormat fmt = attachmentFormats.get(attIdx);
 				colorFormats[i] = WebGpuDevice.wgpuFormat(fmt != null ? fmt : GpuFormat.RGBA8_UNORM);
 				anyAttachment = true;
 			}
 		}
-		String depthFormat = info.depthStencilState() != null ? "depth32float" : null;
-		if (depthFormat != null) {
+		String depthFormat = null;
+		int depthAttIdx = subpass.depthStencilAttachment();
+		if (depthAttIdx != RenderPassLayout.ATTACHMENT_UNUSED && depthAttIdx >= 0 && depthAttIdx < attachmentFormats.size()) {
+			GpuFormat dfmt = attachmentFormats.get(depthAttIdx);
+			depthFormat = dfmt != null ? WebGpuDevice.wgpuFormat(dfmt) : "depth32float";
 			anyAttachment = true;
 		}
 		if (!anyAttachment) {
@@ -533,8 +551,8 @@ final class WebGpuPipeline implements BackendRenderPipeline {
 			if (slot > 0) {
 				d.append(',');
 			}
-			BackendRenderPipeline.CreateInfo.VertexBuffer vb = null;
-			for (BackendRenderPipeline.CreateInfo.VertexBuffer candidate : info.vertexBuffers()) {
+			CompiledRenderPipeline.CreateInfo.VertexBuffer vb = null;
+			for (CompiledRenderPipeline.CreateInfo.VertexBuffer candidate : info.vertexBuffers()) {
 				if (candidate.bufferSlot() == slot) {
 					vb = candidate;
 				}
@@ -546,7 +564,7 @@ final class WebGpuPipeline implements BackendRenderPipeline {
 			d.append("{\"arrayStride\":").append(vb.stride()).append(",\"stepMode\":\"").append(vb.stepRate() > 0 ? "instance" : "vertex")
 				.append("\",\"attributes\":[");
 			boolean first = true;
-			for (BackendRenderPipeline.CreateInfo.AttribBinding a : info.attribBindings()) {
+			for (CompiledRenderPipeline.CreateInfo.AttribBinding a : info.attribBindings()) {
 				if (a.bufferSlot() != slot) {
 					continue;
 				}
@@ -578,7 +596,15 @@ final class WebGpuPipeline implements BackendRenderPipeline {
 			if (ds != null) {
 				d.append(",\"depth\":{\"format\":\"").append(depthFormat).append("\",\"write\":").append(ds.writeDepth()).append(",\"compare\":\"")
 					.append(compare(ds.depthTest())).append("\",\"bias\":").append((int) ds.depthBiasConstant()).append(",\"slope\":")
-					.append(ds.depthBiasScaleFactor()).append('}');
+					.append(ds.depthBiasScaleFactor());
+				StencilTest st = ds.stencilTest();
+				if (st != null && depthFormat.contains("stencil")) {
+					d.append(",\"stencil\":{\"front\":").append(stencilFace(st.front()))
+						.append(",\"back\":").append(stencilFace(st.back()))
+						.append(",\"readMask\":").append(st.front().compareMask() & 0xFF)
+						.append(",\"writeMask\":").append(st.front().writeMask() & 0xFF).append('}');
+				}
+				d.append('}');
 			} else {
 				d.append(",\"depth\":{\"format\":\"").append(depthFormat).append("\",\"write\":false,\"compare\":\"always\",\"bias\":0,\"slope\":0}");
 			}
@@ -634,6 +660,24 @@ final class WebGpuPipeline implements BackendRenderPipeline {
 			case REVERSE_SUBTRACT -> "reverse-subtract";
 			case MIN -> "min";
 			case MAX -> "max";
+		};
+	}
+
+	private static String stencilFace(StencilTest.PerFace face) {
+		return "{\"compare\":\"" + compare(face.compare()) + "\",\"failOp\":\"" + stencilOp(face.fail())
+			+ "\",\"depthFailOp\":\"" + stencilOp(face.depthFail()) + "\",\"passOp\":\"" + stencilOp(face.pass()) + "\"}";
+	}
+
+	private static String stencilOp(StencilTest.Op op) {
+		return switch (op) {
+			case KEEP -> "keep";
+			case ZERO -> "zero";
+			case REPLACE -> "replace";
+			case INCREMENT_CLAMP -> "increment-clamp";
+			case DECREEMENT_CLAMP -> "decrement-clamp";
+			case INVERT -> "invert";
+			case INCREMENT_WRAP -> "increment-wrap";
+			case DECREMENT_WRAP -> "decrement-wrap";
 		};
 	}
 

@@ -1,1 +1,22 @@
-[{"start":34,"delete":43,"insert":""},{"start":710,"delete":10,"insert":"java"},{"start":721,"delete":12,"insert":"util"},{"start":734,"delete":7,"insert":"concurrent.ConcurrentHashMap<>"}]
+[
+  {
+    "start": 34,
+    "delete": 43,
+    "insert": ""
+  },
+  {
+    "start": 879,
+    "delete": 10,
+    "insert": "java"
+  },
+  {
+    "start": 890,
+    "delete": 12,
+    "insert": "util"
+  },
+  {
+    "start": 903,
+    "delete": 7,
+    "insert": "concurrent.ConcurrentHashMap<>"
+  }
+]

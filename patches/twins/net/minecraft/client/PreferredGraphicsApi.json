@@ -1,1 +1,152 @@
-[{"start":31,"delete":0,"insert":"import com.mojang.blaze3d.webgpu.WebGpuBackend;\n"},{"start":140,"delete":60,"insert":""},{"start":398,"delete":3,"insert":"\t"},{"start":451,"delete":4,"insert":"\n\t"},{"start":502,"delete":4,"insert":"\n\t"},{"start":553,"delete":5,"insert":"\n\n\t"},{"start":673,"delete":4,"insert":"\n\t"},{"start":713,"delete":4,"insert":"\n\t"},{"start":745,"delete":5,"insert":"\n\n\t"},{"start":827,"delete":7,"insert":"\n\t\t"},{"start":871,"delete":7,"insert":"\n\t\t"},{"start":917,"delete":4,"insert":"\n\t"},{"start":922,"delete":5,"insert":"\n\n\t"},{"start":955,"delete":7,"insert":"\n\t\t"},{"start":978,"delete":4,"insert":"\n\t"},{"start":983,"delete":5,"insert":"\n\n\t"},{"start":997,"delete":4,"insert":"\n\t"},{"start":1036,"delete":7,"insert":"\n\t\t"},{"start":1070,"delete":4,"insert":"\n\t"},{"start":1075,"delete":5,"insert":"\n\n\t"},{"start":1120,"delete":7,"insert":"\n\t\t"},{"start":1158,"delete":20,"insert":"\n\t\treturn"},{"start":1179,"delete":26,"insert":"WebGpuBackend.live"},{"start":1207,"delete":29,"insert":""},{"start":1256,"delete":6,"insert":"new WebGpuBackend()"},{"start":1289,"delete":8,"insert":""},{"start":1299,"delete":4,"insert":"\n\t"}]
+[
+  {
+    "start": 31,
+    "delete": 0,
+    "insert": "import com.mojang.blaze3d.webgpu.WebGpuBackend;\n"
+  },
+  {
+    "start": 140,
+    "delete": 60,
+    "insert": ""
+  },
+  {
+    "start": 398,
+    "delete": 3,
+    "insert": "\t"
+  },
+  {
+    "start": 451,
+    "delete": 4,
+    "insert": "\n\t"
+  },
+  {
+    "start": 502,
+    "delete": 4,
+    "insert": "\n\t"
+  },
+  {
+    "start": 568,
+    "delete": 5,
+    "insert": "\n\n\t"
+  },
+  {
+    "start": 688,
+    "delete": 4,
+    "insert": "\n\t"
+  },
+  {
+    "start": 728,
+    "delete": 4,
+    "insert": "\n\t"
+  },
+  {
+    "start": 760,
+    "delete": 5,
+    "insert": "\n\n\t"
+  },
+  {
+    "start": 842,
+    "delete": 7,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 886,
+    "delete": 7,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 932,
+    "delete": 4,
+    "insert": "\n\t"
+  },
+  {
+    "start": 937,
+    "delete": 5,
+    "insert": "\n\n\t"
+  },
+  {
+    "start": 970,
+    "delete": 7,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 993,
+    "delete": 4,
+    "insert": "\n\t"
+  },
+  {
+    "start": 998,
+    "delete": 5,
+    "insert": "\n\n\t"
+  },
+  {
+    "start": 1012,
+    "delete": 4,
+    "insert": "\n\t"
+  },
+  {
+    "start": 1051,
+    "delete": 7,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 1085,
+    "delete": 4,
+    "insert": "\n\t"
+  },
+  {
+    "start": 1090,
+    "delete": 5,
+    "insert": "\n\n\t"
+  },
+  {
+    "start": 1135,
+    "delete": 7,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 1173,
+    "delete": 20,
+    "insert": "\n\t\treturn"
+  },
+  {
+    "start": 1194,
+    "delete": 26,
+    "insert": "WebGpuBackend.live"
+  },
+  {
+    "start": 1222,
+    "delete": 15,
+    "insert": ""
+  },
+  {
+    "start": 1238,
+    "delete": 48,
+    "insert": "?"
+  },
+  {
+    "start": 1304,
+    "delete": 6,
+    "insert": "new WebGpuBackend()"
+  },
+  {
+    "start": 1315,
+    "delete": 15,
+    "insert": ""
+  },
+  {
+    "start": 1331,
+    "delete": 9,
+    "insert": ":"
+  },
+  {
+    "start": 1360,
+    "delete": 8,
+    "insert": ""
+  },
+  {
+    "start": 1370,
+    "delete": 13,
+    "insert": "\n\t"
+  }
+]

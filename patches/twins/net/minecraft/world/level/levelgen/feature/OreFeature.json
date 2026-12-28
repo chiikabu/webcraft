@@ -1,1 +1,237 @@
-[{"start":143,"delete":0,"insert":"import java.util.function.Function;\nimport java.util.function.Predicate;\n"},{"start":179,"delete":38,"insert":""},{"start":675,"delete":0,"insert":[{"copy":616,"length":42},"structure.templatesystem.BlockMatchTest",{"copy":673,"length":69},"BlockStateMatchTest;\n"]},{"start":752,"delete":0,"insert":[{"copy":675,"length":67},"TagMatchTest;\nimport org.jspecify.annotations.Nullable;\n"]},{"start":886,"delete":0,"insert":"   private final BlockReplacement[] targetArray;\n   private final @Nullable Predicate<BlockState> anyTargetMatcher;\n   private final @Nullable Predicate<BlockState> anyAirTargetMatcher;\n"},{"start":1070,"delete":0,"insert":["      int n = targetStates.size();\n      BlockReplacement[] targets = new BlockReplacement[n];\n      boolean allPure = n > 0;\n      for (int i = 0; i < n; i++) {\n         BlockReplacement br = targetStates.get(i);\n         targets[i] = br;\n         RuleTest rt = br.target();\n         if (!(rt instanceof TagMatchTest || rt instanceof BlockMatchTest || rt instanceof BlockStateMatchTest)) {\n            allPure = false;\n         }\n      }\n      this.targetArray = targets;\n      if (allPure) {\n         Predicate<BlockState> baseMatcher;\n         if (n == 1) {\n            RuleTest only = targets[0].target();\n            baseMatcher = state -> only.test(state, BlockPos.ZERO, null);\n         } else {\n            baseMatcher = state -> {\n               for (int i = 0; i < targets.length; i++) {\n                  if (targets[i].target().test(state, BlockPos.ZERO, null)) {\n                     return true;",{"copy":7712,"length":37},"\n               return false;\n            };\n         }\n         this.anyTargetMatcher = baseMatcher;\n         this.anyAirTargetMatcher = state -> state.isAir() && baseMatcher.test(state);\n      } else {\n         this.anyTargetMatcher = null;\n         this.anyAirTargetMatcher = null;\n      }\n"]},{"start":3209,"delete":113,"insert":""},{"start":3884,"delete":0,"insert":"      }\n\n      BlockReplacement[] targets = this.targetArray;\n      int targetCount = targets.length;\n      if (targetCount == 0) {\n         return false;\n"},{"start":4690,"delete":0,"insert":["int minY = level.getMinY();\n      int maxY = level.getMaxY();\n      int activeMinX = Integer.MAX_VALUE;\n      int activeMaxX = Integer.MIN_VALUE;\n      int activeMinY = Integer.MAX_VALUE;\n      int activeMaxY = Integer.MIN_VALUE;\n      int activeMinZ = Integer.MAX_VALUE;\n      int activeMaxZ = Integer.MIN_VALUE;\n\n      for (int i = 0; i < this.size; i++) {\n         double r = data[i * 4 + 3];\n         if (!(r < 0.0)) {\n            double xx = data[i * 4 + 0];\n            double yy = data[i * 4 + 1];\n            double zz = data[i * 4 + 2];\n            int xMin = Math.max(Mth.floor(xx - r), xStart);\n            int yMin0 = Math.max(Mth.floor(yy - r), yStart);\n            int zMin = Math.max(Mth.floor(zz - r), zStart);\n            int xMax = Math.max(Mth.floor(xx + r), xMin);\n            int yMax0 = Math.max(Mth.floor(yy + r), yMin0);\n            int zMax = Math.max(Mth.floor(zz + r), zMin);\n            int yMin = Math.max(yMin0, minY);\n            int yMax = Math.min(yMax0, maxY);\n            if (yMin <= yMax) {\n               if (xMin < activeMinX) activeMinX = xMin;\n               if (xMax > activeMaxX) activeMaxX = xMax;\n               if (yMin < activeMinY) activeMinY = yMin;\n               if (yMax > activeMaxY) activeMaxY = yMax;\n               if (zMin < activeMinZ) activeMinZ = zMin;\n               if (zMax > activeMaxZ) activeMaxZ = zMax",{"copy":2766,"length":42},"if (activeMinX > activeMaxX) {\n         return false;\n      }\n\n      int secMinX = activeMinX >> 4;\n      int secMinY = activeMinY >> 4;\n      int secMinZ = activeMinZ >> 4;\n      int secSpanX = (activeMaxX >> 4) - secMinX + 1;\n      int secSpanY = (activeMaxY >> 4) - secMinY + 1;\n      int secSpanZ = (activeMaxZ >> 4) - secMinZ + 1;\n      long secCountLong = (long)secSpanX * secSpanY * secSpanZ;\n      boolean useSectionCache = secCountLong > 0L && secCountLong <= 4096L;\n      LevelChunkSection[] cachedSections = useSectionCache ? new LevelChunkSection[(int)secCountLong] : null;\n      byte[] sectionState = useSectionCache ? new byte[(int)secCountLong] : null;\n      int secStrideX = secSpanY * secSpanZ;\n\n      ",{"copy":3215,"length":113},"Predicate<BlockState> matcher = this.anyTargetMatcher;\n      Predicate<BlockState> airMatcher = this.anyAirTargetMatcher;\n      int bitStrideZ = sizeXZ * sizeY;\n\n      "]},{"start":4760,"delete":1,"insert":"\n         Function<BlockPos, BlockState> blockStateGetter = sectionGetter::getBlockState;\n\n"},{"start":5092,"delete":4,"insert":"yMin0"},{"start":5279,"delete":4,"insert":"yMax0"},{"start":5314,"delete":4,"insert":"yMin0"},{"start":5381,"delete":2,"insert":[{"copy":5072,"length":36},"yMin0, minY",{"copy":5257,"length":34},"min(yMax0, maxY);\n               if (yMin > yMax) {\n                  continue;\n               }\n\n               boolean singleSection = false;\n               if (useSectionCache) {\n                  int sx0 = (xMin >> 4) - secMinX;\n                  int sx1 = (xMax >> 4) - secMinX;\n                  int sy0 = (yMin >> 4) - secMinY;\n                  int sy1 = (yMax >> 4) - secMinY;\n                  int sz0 = (zMin >> 4) - secMinZ;\n                  int sz1 = (zMax >> 4) - secMinZ;\n                  singleSection = sx0 == sx1 && sy0 == sy1 && sz0 == sz1;\n                  if (singleSection) {\n                     if (sectionState[sx0 * secStrideX + sy0 * secSpanZ + sz0] == 1) {\n                        continue;\n                     }\n                  } else {\n                     boolean allSkipped = true;\n                     for (int sx = sx0; sx <= sx1 && allSkipped; sx++) {\n                        int sxBase = sx * secStrideX;\n                        for (int sy = sy0; sy <= sy1 && allSkipped; sy++) {\n                           int sxyBase = sxBase + sy * secSpanZ;",{"copy":5692,"length":37},"sz = sz0; sz <= sz1; sz",{"copy":5751,"length":36},"if (sectionState[sxyBase + sz] != 1) {\n                                 allSkipped = false;\n                                 break;",{"copy":7602,"length":110},"\n                     if (allSkipped) {\n                        continue;\n                     }",{"copy":7712,"length":37},"\n\n               sphereLoop:\n"]},{"start":5503,"delete":2,"insert":"double"},{"start":5506,"delete":1,"insert":"xd2 = "},{"start":5514,"delete":0,"insert":";\n                  if (xd2"},{"start":5523,"delete":1,"insert":"\n                     int sxOff = useSectionCache ? ((x >> 4) - secMinX) * secStrideX : 0;\n                     int rx = x & 15;\n                     int bitBaseX = x - xStart;\n\n"},{"start":5662,"delete":2,"insert":"double"},{"start":5665,"delete":3,"insert":"xyd2"},{"start":5669,"delete":1,"insert":"="},{"start":5671,"delete":2,"insert":"xd2"},{"start":5683,"delete":0,"insert":";\n                        if (xyd2"},{"start":5720,"delete":0,"insert":"int sxyOff = useSectionCache ? sxOff + ((y >> 4) - secMinY) * secSpanZ : 0;\n                           int ry = y & 15;\n                           int bitBaseXY = bitBaseX + (y - yStart) * sizeXZ;\n\n                           "},{"start":5787,"delete":0,"insert":["int secIdx = 0;\n                              byte st = 0;",{"copy":5818,"length":35},"useSectionCache",{"copy":5920,"length":37},"secIdx = sxyOff + ((z >> 4) - secMinZ);\n                                 st = sectionState[secIdx]",{"copy":6041,"length":39},"st == 1",{"copy":6104,"length":40},"z |= 15;",{"copy":7529,"length":37},"continue;",{"copy":7567,"length":67},"\n\n                              "]},{"start":5853,"delete":17,"insert":"xyd2"},{"start":5886,"delete":34,"insert":""},{"start":5975,"delete":34,"insert":"bitBaseXY"},{"start":6027,"delete":14,"insert":"bitStrideZ"},{"start":6355,"delete":0,"insert":["section",{"copy":6397,"length":45},"useSectionCache && st == 2",{"copy":6457,"length":46},"section = cachedSections[secIdx];",{"copy":7488,"length":41}," else {\n                                          "]},{"start":6398,"delete":40,"insert":[{"copy":6460,"length":43}]},{"start":6450,"delete":0,"insert":"== null || (matcher "},{"start":6457,"delete":0,"insert":" && !section.maybeHas(section.hasOnlyAir() ? airMatcher : matcher))"},{"start":6460,"delete":46,"insert":[{"copy":6991,"length":48}]},{"start":6507,"delete":16,"insert":["(useSectionCache",{"copy":7128,"length":52},"sectionState[secIdx]"]},{"start":6526,"delete":26,"insert":"1;\n                                                if "},{"start":6553,"delete":1,"insert":"singleSection"},{"start":6555,"delete":0,"insert":[" {\n                                                   break sphereLoop",{"copy":7283,"length":50},"}",{"copy":7342,"length":49},"z |= 15",{"copy":7396,"length":48},"\n                                             continue"]},{"start":6599,"delete":3,"insert":[{"copy":7443,"length":44},"if"]},{"start":6603,"delete":16,"insert":["(useSectionCache",{"copy":6988,"length":49},"cachedSections[secIdx]"]},{"start":6622,"delete":29,"insert":"section"},{"start":6652,"delete":63,"insert":[{"copy":6991,"length":46},"sectionState[secIdx]"]},{"start":6718,"delete":29,"insert":"2"},{"start":6791,"delete":0,"insert":[{"copy":7487,"length":42},"\n\n                                       int rz = z & 15;\n                                       "]},{"start":6837,"delete":16,"insert":"rx"},{"start":6855,"delete":16,"insert":"ry"},{"start":6873,"delete":16,"insert":"rz"},{"start":6891,"delete":44,"insert":"\n\n                                       "},{"start":6940,"delete":0,"insert":["int t = 0; t < targetCount; t++) {",{"copy":6460,"length":43}]},{"start":6969,"delete":1,"insert":"="},{"start":6971,"delete":66,"insert":["targets[t];",{"copy":6460,"length":43}]},{"start":7070,"delete":28,"insert":"blockStateGetter"},{"start":7131,"delete":49,"insert":[{"copy":6991,"length":46}]},{"start":7202,"delete":16,"insert":"rx"},{"start":7220,"delete":16,"insert":"ry"},{"start":7238,"delete":16,"insert":"rz"},{"start":7284,"delete":49,"insert":[{"copy":6991,"length":46}]},{"start":7342,"delete":49,"insert":[{"copy":6991,"length":46}]},{"start":7397,"delete":47,"insert":""}]
+[
+  {
+    "start": 179,
+    "delete": 0,
+    "insert": "import java.util.function.Predicate;\n"
+  },
+  {
+    "start": 711,
+    "delete": 0,
+    "insert": [
+      {
+        "copy": 652,
+        "length": 42
+      },
+      "structure.templatesystem.BlockMatchTest",
+      {
+        "copy": 709,
+        "length": 69
+      },
+      "BlockStateMatchTest;\n"
+    ]
+  },
+  {
+    "start": 788,
+    "delete": 0,
+    "insert": [
+      {
+        "copy": 711,
+        "length": 67
+      },
+      "TagMatchTest;\nimport org.jspecify.annotations.Nullable;\n"
+    ]
+  },
+  {
+    "start": 1131,
+    "delete": 0,
+    "insert": "   private final BlockReplacement[] targetArray;\n   private final @Nullable Predicate<BlockState> anyTargetMatcher;\n   private final @Nullable Predicate<BlockState> anyAirTargetMatcher;\n"
+  },
+  {
+    "start": 1315,
+    "delete": 0,
+    "insert": [
+      "      int n = targetStates.size();\n      BlockReplacement[] targets = new BlockReplacement[n];\n      boolean allPure = n > 0;\n      for (int i = 0; i < n; i++) {\n         BlockReplacement br = targetStates.get(i);\n         targets[i] = br;\n         RuleTest rt = br.target();\n         if (!(rt instanceof TagMatchTest || rt instanceof BlockMatchTest || rt instanceof BlockStateMatchTest)) {\n            allPure = false;\n         }\n      }\n      this.targetArray = targets;\n      if (allPure) {\n         Predicate<BlockState> baseMatcher;\n         if (n == 1) {\n            RuleTest only = targets[0].target();\n            baseMatcher = state -> only.test(state, BlockPos.ZERO, null);\n         } else {\n            baseMatcher = state -> {\n               for (int i = 0; i < targets.length; i++) {\n                  if (targets[i].target().test(state, BlockPos.ZERO, null)) {\n                     return true;",
+      {
+        "copy": 9879,
+        "length": 37
+      },
+      "\n               return false;\n            };\n         }\n         this.anyTargetMatcher = baseMatcher;\n         this.anyAirTargetMatcher = state -> state.isAir() && baseMatcher.test(state);\n      } else {\n         this.anyTargetMatcher = null;\n         this.anyAirTargetMatcher = null;\n      }\n"
+    ]
+  },
+  {
+    "start": 3197,
+    "delete": 0,
+    "insert": "      BlockReplacement[] targets = this.targetArray;\n      int targetCount = targets.length;\n      if (targetCount == 0) {\n         return false;\n      }\n\n"
+  },
+  {
+    "start": 7224,
+    "delete": 0,
+    "insert": "      if (touchedMinX > touchedMaxX || touchedMinZ > touchedMaxZ) {\n         return false;\n      }\n\n      Predicate<BlockState> matcher = this.anyTargetMatcher;\n      Predicate<BlockState> airMatcher = this.anyAirTargetMatcher;\n\n"
+  },
+  {
+    "start": 7396,
+    "delete": 10,
+    "insert": "int"
+  },
+  {
+    "start": 7407,
+    "delete": 13,
+    "insert": "activeSectionX"
+  },
+  {
+    "start": 7423,
+    "delete": 4,
+    "insert": "Integer.MIN_VALUE;\n         int activeSectionY = Integer.MIN_VALUE;\n         int activeSectionZ = Integer.MIN_VALUE"
+  },
+  {
+    "start": 7471,
+    "delete": 0,
+    "insert": "\n         boolean activeSectionSkipped = true;"
+  },
+  {
+    "start": 8664,
+    "delete": 13,
+    "insert": "sectionX"
+  },
+  {
+    "start": 8678,
+    "delete": 1,
+    "insert": "!"
+  },
+  {
+    "start": 8681,
+    "delete": 4,
+    "insert": "activeSectionX"
+  },
+  {
+    "start": 8689,
+    "delete": 20,
+    "insert": "sectionY"
+  },
+  {
+    "start": 8713,
+    "delete": 8,
+    "insert": "activeSectionY"
+  },
+  {
+    "start": 8725,
+    "delete": 20,
+    "insert": "sectionZ"
+  },
+  {
+    "start": 8749,
+    "delete": 31,
+    "insert": "activeSectionZ"
+  },
+  {
+    "start": 8782,
+    "delete": 1,
+    "insert": "{\n                           activeSectionX = sectionX;\n                           activeSectionY = sectionY;\n                           activeSectionZ "
+  },
+  {
+    "start": 8793,
+    "delete": 3,
+    "insert": ";"
+  },
+  {
+    "start": 8895,
+    "delete": 13,
+    "insert": "activeSectionSkipped"
+  },
+  {
+    "start": 8911,
+    "delete": 10,
+    "insert": "section == null || (matcher != null && !section"
+  },
+  {
+    "start": 8922,
+    "delete": 2,
+    "insert": "maybeHas"
+  },
+  {
+    "start": 8925,
+    "delete": 9,
+    "insert": "section.hasOnlyAir()"
+  },
+  {
+    "start": 8935,
+    "delete": 9,
+    "insert": "?"
+  },
+  {
+    "start": 8945,
+    "delete": 8,
+    "insert": "airMatcher : matcher)"
+  },
+  {
+    "start": 9011,
+    "delete": 15,
+    "insert": "activeSectionSkipped"
+  },
+  {
+    "start": 9057,
+    "delete": 0,
+    "insert": [
+      "y = (sectionY << 4) + 15;\n                           continue",
+      {
+        "copy": 8954,
+        "length": 53
+      }
+    ]
+  },
+  {
+    "start": 9110,
+    "delete": 28,
+    "insert": "\n                        "
+  },
+  {
+    "start": 9238,
+    "delete": 29,
+    "insert": "\n\n                        "
+  },
+  {
+    "start": 9272,
+    "delete": 0,
+    "insert": "int t = 0; t < targetCount; t++) {\n                           "
+  },
+  {
+    "start": 9301,
+    "delete": 1,
+    "insert": "="
+  },
+  {
+    "start": 9303,
+    "delete": 51,
+    "insert": "targets[t];\n                           "
+  },
+  {
+    "start": 9414,
+    "delete": 34,
+    "insert": "\n                              "
+  },
+  {
+    "start": 9507,
+    "delete": 37,
+    "insert": [
+      {
+        "copy": 9414,
+        "length": 34
+      }
+    ]
+  },
+  {
+    "start": 9648,
+    "delete": 37,
+    "insert": [
+      {
+        "copy": 9414,
+        "length": 34
+      }
+    ]
+  },
+  {
+    "start": 9694,
+    "delete": 34,
+    "insert": "\n                              "
+  },
+  {
+    "start": 9729,
+    "delete": 34,
+    "insert": "\n                              "
+  },
+  {
+    "start": 9769,
+    "delete": 32,
+    "insert": ""
+  }
+]

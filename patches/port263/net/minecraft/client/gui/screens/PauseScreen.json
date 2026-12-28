@@ -1,1 +1,243 @@
-[{"start":43,"delete":23,"insert":""},{"start":110,"delete":17,"insert":"function"},{"start":128,"delete":14,"insert":"Function"},{"start":180,"delete":38,"insert":""},{"start":399,"delete":177,"insert":""},{"start":857,"delete":54,"insert":""},{"start":1111,"delete":139,"insert":""},{"start":1341,"delete":73,"insert":""},{"start":1439,"delete":159,"insert":""},{"start":1851,"delete":43,"insert":""},{"start":2022,"delete":0,"insert":"import net.minecraft.server.network.EventLoopGroupHolder;\n"},{"start":2101,"delete":39,"insert":""},{"start":2225,"delete":111,"insert":""},{"start":2849,"delete":186,"insert":""},{"start":3224,"delete":101,"insert":""},{"start":3488,"delete":0,"insert":[{"copy":3038,"length":33},"EN_TO_LAN = Component.literal(\"Open to LAN",{"copy":2673,"length":38},"MODS = Component.literal(\"Mods...\");\n   "]},{"start":3616,"delete":7,"insert":"@Nullable\n   public"},{"start":3631,"delete":5,"insert":"Function<Screen,"},{"start":3637,"delete":7,"insert":"Screen>"},{"start":3645,"delete":227,"insert":"openToLanScreen"},{"start":3874,"delete":0,"insert":"   @Nullable\n   public static Function<Screen, Screen> modsScreen;\n"},{"start":4176,"delete":279,"insert":""},{"start":5482,"delete":2448,"insert":""},{"start":8422,"delete":0,"insert":["      boolean hasLan = openToLanScreen != null && this.minecraft.isLocalServer() && !EventLoopGroupHolder.canBindListener();\n      boolean hasMods = modsScreen != null;\n      if (hasLan && hasMods) {\n   ",{"copy":4980,"length":37},"OPEN_TO_LAN, button",{"copy":12352,"length":33},"openToLanScreen.apply(this))).width(98).build());\n   ",{"copy":4980,"length":37},"MODS, button",{"copy":12352,"length":33},"modsScreen.apply(this))).width(98).build());\n      } else if (hasLan) {\n   ",{"copy":4980,"length":37},"OPEN_TO_LAN, button",{"copy":12352,"length":33},"openToLanScreen.apply(this))).width(204).build(), 2);\n      } else if (hasMods) {\n   ",{"copy":4980,"length":37},"MODS, button",{"copy":12352,"length":33},"modsScreen.apply(this))).width(204).build(), 2);\n      }\n\n"]},{"start":8667,"delete":128,"insert":""},{"start":8863,"delete":7,"insert":""},{"start":10889,"delete":407,"insert":""},{"start":11695,"delete":178,"insert":""},{"start":12427,"delete":138,"insert":""},{"start":12567,"delete":2,"insert":""}]
+[
+  {
+    "start": 43,
+    "delete": 52,
+    "insert": ""
+  },
+  {
+    "start": 148,
+    "delete": 8,
+    "insert": "Function"
+  },
+  {
+    "start": 165,
+    "delete": 3,
+    "insert": "java"
+  },
+  {
+    "start": 169,
+    "delete": 9,
+    "insert": "util"
+  },
+  {
+    "start": 179,
+    "delete": 15,
+    "insert": "function.Supplier"
+  },
+  {
+    "start": 377,
+    "delete": 177,
+    "insert": ""
+  },
+  {
+    "start": 835,
+    "delete": 54,
+    "insert": ""
+  },
+  {
+    "start": 1089,
+    "delete": 207,
+    "insert": ""
+  },
+  {
+    "start": 1387,
+    "delete": 140,
+    "insert": ""
+  },
+  {
+    "start": 1552,
+    "delete": 60,
+    "insert": ""
+  },
+  {
+    "start": 1865,
+    "delete": 43,
+    "insert": ""
+  },
+  {
+    "start": 2036,
+    "delete": 0,
+    "insert": "import net.minecraft.server.network.EventLoopGroupHolder;\n"
+  },
+  {
+    "start": 2115,
+    "delete": 39,
+    "insert": ""
+  },
+  {
+    "start": 2239,
+    "delete": 339,
+    "insert": ""
+  },
+  {
+    "start": 2823,
+    "delete": 0,
+    "insert": [
+      "   public static final",
+      {
+        "copy": 1871,
+        "length": 35
+      },
+      " OTHER_PLAYERS_SPRITE = net.minecraft.resources.",
+      {
+        "copy": 2296,
+        "length": 60
+      },
+      "\n"
+    ]
+  },
+  {
+    "start": 3091,
+    "delete": 186,
+    "insert": ""
+  },
+  {
+    "start": 3466,
+    "delete": 96,
+    "insert": ""
+  },
+  {
+    "start": 3725,
+    "delete": 0,
+    "insert": [
+      "private static final Component OPEN_TO_LAN = Component.literal(\"Open to LAN",
+      {
+        "copy": 2915,
+        "length": 38
+      },
+      "MODS = Component.literal(\"Mods...\");\n   "
+    ]
+  },
+  {
+    "start": 3853,
+    "delete": 128,
+    "insert": "@Nullable"
+  },
+  {
+    "start": 3999,
+    "delete": 5,
+    "insert": "Function<Screen,"
+  },
+  {
+    "start": 4005,
+    "delete": 7,
+    "insert": "Screen>"
+  },
+  {
+    "start": 4013,
+    "delete": 101,
+    "insert": "openToLanScreen"
+  },
+  {
+    "start": 4119,
+    "delete": 64,
+    "insert": ""
+  },
+  {
+    "start": 4192,
+    "delete": 0,
+    "insert": "\n   public"
+  },
+  {
+    "start": 4193,
+    "delete": 13,
+    "insert": "static"
+  },
+  {
+    "start": 4207,
+    "delete": 7,
+    "insert": "Function<Screen, Screen> modsScreen"
+  },
+  {
+    "start": 4396,
+    "delete": 72,
+    "insert": ""
+  },
+  {
+    "start": 4544,
+    "delete": 281,
+    "insert": ""
+  },
+  {
+    "start": 5852,
+    "delete": 1953,
+    "insert": ""
+  },
+  {
+    "start": 8303,
+    "delete": 0,
+    "insert": [
+      "boolean hasLan = openToLanScreen != null && this.minecraft.isLocalServer() && !EventLoopGroupHolder.canBindListener();\n      boolean hasMods = modsScreen != null;\n      if (hasLan && hasMods) {\n         helper.addChild(Button.builder(OPEN_TO_LAN, button -> this.minecraft.gui.setScreen(openToLanScreen.apply(this))).width(98).build());\n         helper.addChild(Button.builder(MODS, button -> this.minecraft.gui.setScreen(modsScreen.apply(this))).width(98).build());\n      } else if (hasLan) {\n         helper.addChild(Button.builder(OPEN_TO_LAN, button -> this.minecraft.gui.setScreen(openToLanScreen.apply(this))).width(204).build(), 2);\n      } else if (hasMods) {\n         helper.addChild(Button.builder(MODS, button",
+      {
+        "copy": 6077,
+        "length": 33
+      },
+      "modsScreen.apply(this))).width(204).build(), 2);\n      }\n\n      "
+    ]
+  },
+  {
+    "start": 8329,
+    "delete": 19,
+    "insert": "Button.builder"
+  },
+  {
+    "start": 8349,
+    "delete": 46,
+    "insert": "\n               "
+  },
+  {
+    "start": 8466,
+    "delete": 13,
+    "insert": "\n               "
+  },
+  {
+    "start": 8490,
+    "delete": 16,
+    "insert": "\n                  "
+  },
+  {
+    "start": 8528,
+    "delete": 30,
+    "insert": ""
+  },
+  {
+    "start": 8577,
+    "delete": 111,
+    "insert": ""
+  },
+  {
+    "start": 8756,
+    "delete": 54,
+    "insert": ";\n               }\n            "
+  },
+  {
+    "start": 8811,
+    "delete": 1,
+    "insert": ""
+  },
+  {
+    "start": 8825,
+    "delete": 2,
+    "insert": ".width(204)"
+  },
+  {
+    "start": 8840,
+    "delete": 71,
+    "insert": ".build("
+  },
+  {
+    "start": 11132,
+    "delete": 133,
+    "insert": ""
+  },
+  {
+    "start": 11819,
+    "delete": 138,
+    "insert": ""
+  },
+  {
+    "start": 11959,
+    "delete": 2,
+    "insert": ""
+  }
+]

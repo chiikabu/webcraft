@@ -370,7 +370,10 @@ public final class WebVia implements ViaPlatform<Object>, ViaInjector, ViaPlatfo
 					return probeConn.isConnected();
 				}
 			};
-			probeConn.initiateServerboundStatusConnection(host, port, listener);
+			probeConn.initiateServerboundStatusConnection(
+				new net.minecraft.network.ServerConnectionDetails(host, port, net.minecraft.network.QueryProperties.EMPTY),
+				listener
+			);
 			probeConn.send(ServerboundStatusRequestPacket.INSTANCE);
 		} catch (Throwable ignored) {
 			finishAndConnect.run();

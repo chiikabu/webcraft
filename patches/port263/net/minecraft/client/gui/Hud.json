@@ -1,1 +1,204 @@
-[{"start":9634,"delete":0,"insert":"   private static final EquipmentSlot[] EQUIPMENT_SLOTS = EquipmentSlot.values();\n"},{"start":11155,"delete":0,"insert":"   private long cachedDemoRemainingSeconds = Long.MIN_VALUE;\n   @Nullable\n   private Component cachedDemoRemainingMessage;\n   private boolean web263LastBuildHadDynamicOverlay;\n   private int web263LastChatMessageRevision;\n   private int web263ChatVisibleUntilTick = Integer.MIN_VALUE;\n   private int web263ChatDeletionPendingUntilTick = Integer.MIN_VALUE;\n   public static volatile boolean web263SuppressVanillaCrosshair;\n"},{"start":11371,"delete":0,"insert":"Web263Tracked"},{"start":11394,"delete":0,"insert":", this"},{"start":12550,"delete":0,"insert":"net.minecraft.client.renderer.state.gui.GuiRenderState grs = "},{"start":12610,"delete":0,"insert":";\n      grs"},{"start":12639,"delete":0,"insert":"\n      this.web263LastBuildHadDynamicOverlay = false;"},{"start":13043,"delete":0,"insert":"int beforeDyn = grs.web263ElementAddedCount;\n            "},{"start":13091,"delete":0,"insert":"\n            if (grs.web263ElementAddedCount != beforeDyn) {\n               this.web263LastBuildHadDynamicOverlay = true;\n            }"},{"start":13255,"delete":0,"insert":"            int beforeDyn2 = grs.web263ElementAddedCount;\n"},{"start":13552,"delete":0,"insert":"            if (grs.web263ElementAddedCount != beforeDyn2) {\n               this.web263LastBuildHadDynamicOverlay = true;\n            }\n"},{"start":13863,"delete":0,"insert":["   }\n\n   public void web263NoteChatAdded() {\n      this.web263LastChatMessageRevision++;\n      this.web263ChatVisibleUntilTick = Math.max(this.web263ChatVisibleUntilTick, this.tickCount + 210);\n   }\n\n   private void web263NoteChatChanged(final boolean maybeVisible, final boolean pendingDeletion) {\n      this.web263LastChatMessageRevision++;\n      if (maybeVisible) {\n         this.web263ChatVisibleUntilTick = Math.max(this.web263ChatVisibleUntilTick, this.tickCount + 210);\n      }\n      if (pendingDeletion) {\n         this.web263ChatDeletionPendingUntilTick = Math.max(this.web263ChatDeletionPendingUntilTick, this.tickCount + 70",{"copy":17396,"length":33},"web263NoteChatCleared() {\n      this.web263LastChatMessageRevision++;\n      this.web263ChatVisibleUntilTick = Integer.MIN_VALUE;\n      this.web263ChatDeletionPendingUntilTick = Integer.MIN_VALUE;\n   }\n\n   private static long mix64(long h, final long v) {\n      h ^= v;\n      return h * 0x100000001B3L;\n   }\n\n   public long web263HudFingerprint() {\n      ",{"copy":14959,"length":50},"if (player == null || this.minecraft.level == null || this.isHidden) {\n         return -1L;\n      }\n      if (",{"copy":17566,"length":66},"\n         ||",{"copy":18677,"length":43},"\n         || ",{"copy":59347,"length":34},"\n         ",{"copy":59382,"length":41},"\n         ||",{"copy":28404,"length":34}," == Hud.ContextualInfo.LOCATOR\n         || ",{"copy":22018,"length":58},"player.isScoping()\n         || player.getSleepTimer() > 0\n         || player.getTicksFrozen() > 0\n         || player.portalEffectIntensity > 0.0F\n         || player.oPortalEffectIntensity > 0.0F\n         || player.hasEffect(MobEffects.NAUSEA)\n         || ",{"copy":26220,"length":36},"return -1L;\n      }\n\n      ",{"copy":20519,"length":43},{"copy":22561,"length":55},"long h = 0xCBF29CE484222325L;\n      h = mix64(h, window.getWidth());\n      h = mix64(h, window.getHeight());\n      h = mix64(h, window.getGuiScale());\n      h = mix64(h, options.getCameraType().ordinal());\n      GameType mode = ",{"copy":22676,"length":39},";\n      h = mix64(h, mode.getId());\n      if (mode",{"copy":27986,"length":35},"return -1L;\n      }\n      h = mix64(h, options.vignette().get() ? (int)(this.vignetteBrightness * 255.0F) : -1);\n      h = mix64(h, ",{"copy":22823,"length":94}," ? 1 : 0);\n      h = mix64(h, web263SuppressVanillaCrosshair ? 1 : 0);\n      h = mix64(h, options.attackIndicator().get().ordinal());\n      float attackScale = ",{"copy":23309,"length":36},"\n      h = mix64(h, Float.floatToRawIntBits(attackScale));\n      boolean maxAtk = false;\n      if (",{"copy":23178,"length":66},{"copy":23470,"length":66},"attackScale >= 1.0F) {\n         maxAtk = ",{"copy":23630,"length":49}," &&",{"copy":23729,"length":46},"\n         if (maxAtk && this.minecraft.hitResult != null) {\n",{"copy":23785,"length":38},{"copy":23838,"length":56},"\n            maxAtk ",{"copy":23942,"length":47},{"copy":24004,"length":48},"\n         }\n      }\n      h = mix64(h, maxAtk ? 1 : 0);\n      h = mix64(h, Float.floatToRawIntBits(player.getJumpRidingScale()));\n      h = mix64(h, ",{"copy":60662,"length":32}," ? 1 : 0);\n      if (player.getVehicle() instanceof LivingEntity mount) {\n         h = mix64(h, Float.floatToRawIntBits(mount.getHealth()));\n         h = mix64(h, Float.floatToRawIntBits(mount.getMaxHealth()));\n      }\n      h = mix64(h,",{"copy":29900,"length":40},");\n      h = mix64(h, this.toolHighlightTimer);\n      h = mix64(h, Float.floatToRawIntBits(player.getHealth()));\n      h = mix64(h, Float.floatToRawIntBits(player.getMaxHealth()));\n      h = mix64(h, this.displayHealth);\n      h = mix64(h,",{"copy":37733,"length":39},"? 1 : 0);\n      h = mix64(h, Float.floatToRawIntBits(player.getAbsorptionAmount()));\n      h = mix64(h, player.getArmorValue());\n      FoodData food = player.getFoodData();\n      h = mix64(h, food.getFoodLevel());\n      h = mix64(h, Float.floatToRawIntBits(food.getSaturationLevel()));\n      h = mix64(h, player.getAirSupply());\n      h = mix64(h, player.getMaxAirSupply());\n      h = mix64(h, player.experienceLevel);\n      h = mix64(h, Float.floatToRawIntBits(player.experienceProgress));\n      h = mix64(h, this.web263LastChatMessageRevision);\n\n      for (int slot = 0; slot < 9; slot++) {\n         ItemStack stack = player.getInventory().getItem(slot);\n         if (stack.getPopTime() > 0) {\n            return -1L;\n         }\n         h = mix64(h, System.identityHashCode(stack));\n         h = mix64(h, stack.getCount());\n         h = mix64(h, stack.getDamageValue());\n      }\n      ",{"copy":29397,"length":44},"\n      if (offhand.getPopTime() > 0) {\n         return -1L;\n      }\n      h = mix64(h, System.identityHashCode(offhand));\n      h = mix64(h, offhand.getCount());\n      h = mix64(h, offhand.getDamageValue());\n      for (EquipmentSlot eqSlot : EQUIPMENT_SLOTS) {\n         ItemStack eq = player.getItemBySlot(eqSlot);\n         h = mix64(h, System.identityHashCode(eq));\n      }\n\n      boolean canHurt = ",{"copy":28155,"length":39},";\n      boolean tickSensitive = this.web263LastBuildHadDynamicOverlay\n         || this.tickCount <= this.web263ChatVisibleUntilTick\n         || this.tickCount <= this.web263ChatDeletionPendingUntilTick\n         || !player.getActiveEffects().isEmpty()\n         ||",{"copy":37733,"length":38},"\n         || this.toolHighlightTimer > 0\n         || this.minecraft.gui.chatListener().queueSize() > 0L\n         ||",{"copy":21048,"length":37},{"copy":21555,"length":41}," != null\n         || (canHurt && (food.getSaturationLevel() <= 0.0F\n            || player.getHealth() + player.getAbsorptionAmount() <= 4.0F\n            || this.displayHealth != Mth.ceil(player.getHealth())\n            || player.getAirSupply() <= 0));\n      if (tickSensitive) {\n         h = mix64(h, this.tickCount);\n      }\n      return h == -1L ? -2L : h;\n"]},{"start":15425,"delete":21,"insert":"QUIPMENT_SLOTS"},{"start":22562,"delete":0,"insert":"      if (web263SuppressVanillaCrosshair) {\n         return;\n      }\n"},{"start":33365,"delete":3,"insert":"int remainingTicks"},{"start":33371,"delete":106,"insert":""},{"start":33528,"delete":1,"insert":";\n            float tickrate ="},{"start":33579,"delete":1,"insert":";"},{"start":33593,"delete":0,"insert":"long remainingSeconds = Mth.floor(remainingTicks / tickrate"},{"start":33595,"delete":0,"insert":["\n            if (this.cachedDemoRemainingMessage == null || remainingSeconds != this.cachedDemoRemainingSeconds) {\n               this.cachedDemoRemainingSeconds = remainingSeconds;\n               this.cachedDemoRemainingMessage",{"copy":8118,"length":32},"remainingTime\", StringUtil.formatTickDuration(remainingTicks, tickrate));\n            }\n\n            msg = this.cachedDemoRemainingMessage;"]},{"start":61329,"delete":0,"insert":"   public int webGetToolHighlightTimer() {\n      return this.toolHighlightTimer;\n   }\n\n"},{"start":67298,"delete":0,"insert":"\n   private static final class Web263TrackedChatComponent extends ChatComponent {\n      private final Hud hud;\n\n      private Web263TrackedChatComponent(final Minecraft minecraft, final Hud hud) {\n         super(minecraft);\n         this.hud = hud;\n      }\n\n      @Override\n      public void addClientSystemMessage(final Component message) {\n         super.addClientSystemMessage(message);\n         if (this.hud != null) {\n            this.hud.web263NoteChatAdded();\n         }\n      }\n\n      @Override\n      public void addServerSystemMessage(final Component message) {\n         super.addServerSystemMessage(message);\n         if (this.hud != null) {\n            this.hud.web263NoteChatAdded();\n         }\n      }\n\n      @Override\n      public void addPlayerMessage(\n         final Component message,\n         final net.minecraft.network.chat.MessageSignature signature,\n         final net.minecraft.client.multiplayer.chat.GuiMessageTag tag\n      ) {\n         super.addPlayerMessage(message, signature, tag);\n         if (this.hud != null) {\n            this.hud.web263NoteChatAdded();\n         }\n      }\n\n      @Override\n      public void deleteMessage(final net.minecraft.network.chat.MessageSignature signature) {\n         super.deleteMessage(signature);\n         if (this.hud != null) {\n            this.hud.web263NoteChatChanged(false, true);\n         }\n      }\n\n      @Override\n      public void clearMessages(final boolean history) {\n         super.clearMessages(history);\n         if (this.hud != null) {\n            this.hud.web263NoteChatCleared();\n         }\n      }\n\n      @Override\n      public void rescaleChat() {\n         super.rescaleChat();\n         if (this.hud != null) {\n            this.hud.web263NoteChatChanged(false, false);\n         }\n      }\n\n      @Override\n      public void resetChatScroll() {\n         super.resetChatScroll();\n         if (this.hud != null) {\n            this.hud.web263NoteChatChanged(false, false);\n         }\n      }\n\n      @Override\n      public void scrollChat(final int dir) {\n         super.scrollChat(dir);\n         if (this.hud != null) {\n            this.hud.web263NoteChatChanged(false, false);\n         }\n      }\n\n      @Override\n      public void setVisibleMessageFilter(final java.util.function.Predicate<net.minecraft.client.multiplayer.chat.GuiMessage> filter) {\n         super.setVisibleMessageFilter(filter);\n         if (this.hud != null) {\n            this.hud.web263NoteChatChanged(true, false);\n         }\n      }\n\n      @Override\n      public void restoreState(final ChatComponent.State state) {\n         super.restoreState(state);\n         if (this.hud != null) {\n            this.hud.web263NoteChatChanged(true, true);\n         }\n      }\n   "},{"start":67300,"delete":0,"insert":"}\n"}]
+[
+  {
+    "start": 125,
+    "delete": 0,
+    "insert": "import com.mojang.blaze3d.platform.Window;\n"
+  },
+  {
+    "start": 9679,
+    "delete": 0,
+    "insert": "   private static final EquipmentSlot[] EQUIPMENT_SLOTS = EquipmentSlot.values();\n"
+  },
+  {
+    "start": 11216,
+    "delete": 0,
+    "insert": "   private long cachedDemoRemainingSeconds = Long.MIN_VALUE;\n   @Nullable\n   private Component cachedDemoRemainingMessage;\n   private boolean web263LastBuildHadDynamicOverlay;\n   private int web263LastChatMessageRevision;\n   private int web263ChatVisibleUntilTick = Integer.MIN_VALUE;\n   private int web263ChatDeletionPendingUntilTick = Integer.MIN_VALUE;\n   public static volatile boolean web263SuppressVanillaCrosshair;\n"
+  },
+  {
+    "start": 11432,
+    "delete": 13,
+    "insert": "Web263TrackedChatComponent"
+  },
+  {
+    "start": 11455,
+    "delete": 0,
+    "insert": ", this"
+  },
+  {
+    "start": 12988,
+    "delete": 0,
+    "insert": "net.minecraft.client.renderer.state.gui.GuiRenderState grs = "
+  },
+  {
+    "start": 13048,
+    "delete": 0,
+    "insert": ";\n      grs"
+  },
+  {
+    "start": 13077,
+    "delete": 0,
+    "insert": "\n      this.web263LastBuildHadDynamicOverlay = false;"
+  },
+  {
+    "start": 13425,
+    "delete": 0,
+    "insert": "int beforeDyn = grs.web263ElementAddedCount;\n            "
+  },
+  {
+    "start": 13459,
+    "delete": 0,
+    "insert": "\n            if (grs.web263ElementAddedCount != beforeDyn) {\n               this.web263LastBuildHadDynamicOverlay = true;\n            }"
+  },
+  {
+    "start": 13595,
+    "delete": 0,
+    "insert": "            int beforeDyn2 = grs.web263ElementAddedCount;\n"
+  },
+  {
+    "start": 13834,
+    "delete": 0,
+    "insert": "            if (grs.web263ElementAddedCount != beforeDyn2) {\n               this.web263LastBuildHadDynamicOverlay = true;\n            }\n"
+  },
+  {
+    "start": 14145,
+    "delete": 0,
+    "insert": [
+      "   }\n\n   public void web263NoteChatAdded() {\n      this.web263LastChatMessageRevision++;\n      this.web263ChatVisibleUntilTick = Math.max(this.web263ChatVisibleUntilTick, this.tickCount + 210);\n   }\n\n   private void web263NoteChatChanged(final boolean maybeVisible, final boolean pendingDeletion) {\n      this.web263LastChatMessageRevision++;\n      if (maybeVisible) {\n         this.web263ChatVisibleUntilTick = Math.max(this.web263ChatVisibleUntilTick, this.tickCount + 210);\n      }\n      if (pendingDeletion) {\n         this.web263ChatDeletionPendingUntilTick = Math.max(this.web263ChatDeletionPendingUntilTick, this.tickCount + 70);\n      }\n   }\n\n   private void web263NoteChatCleared() {\n      this.web263LastChatMessageRevision++;\n      this.web263ChatVisibleUntilTick = Integer.MIN_VALUE;\n      this.web263ChatDeletionPendingUntilTick = Integer.MIN_VALUE;\n   }\n\n   private static long mix64(long h, final long v) {\n      h ^= v;\n      return h * 0x100000001B3L;\n   }\n\n   public long web263HudFingerprint(",
+      {
+        "copy": 12565,
+        "length": 71
+      },
+      "== null || this.minecraft.level == null || this.isHidden) {\n         return -1L;\n      }\n      if (",
+      {
+        "copy": 17533,
+        "length": 66
+      },
+      "\n         ||",
+      {
+        "copy": 18622,
+        "length": 43
+      },
+      "\n         || this.autosaveIndicatorValue > 0.0F\n         || this.lastAutosaveIndicatorValue > 0.0F\n         || this.contextualInfoBar.getFirst() == Hud.ContextualInfo.LOCATOR\n         || this.minecraft.options.keyPlayerList.isDown()\n         || player.isScoping()\n         || player.getSleepTimer() > 0\n         || player.getTicksFrozen() > 0\n         || player.portalEffectIntensity > 0.0F\n         || player.oPortalEffectIntensity > 0.0F\n         || player.hasEffect(MobEffects.NAUSEA)\n         || this.minecraft.isDemo()) {\n         return -1L;\n      }\n\n      Window window = this.minecraft.getWindow();",
+      {
+        "copy": 21482,
+        "length": 55
+      },
+      "long h = 0xCBF29CE484222325L;\n      h = mix64(h, window.getWidth());\n      h = mix64(h, window.getHeight());\n      h = mix64(h, window.getGuiScale());\n      h = mix64(h, options.getCameraType().ordinal());\n      GameType mode = ",
+      {
+        "copy": 21597,
+        "length": 39
+      },
+      ";\n      h = mix64(h, mode.getId());\n      if (mode == GameType.SPECTATOR) {\n         return -1L;\n      }\n      h = mix64(h, options.vignette().get() ? (int)(this.vignetteBrightness * 255.0F) : -1);\n      h = mix64(h, ",
+      {
+        "copy": 21744,
+        "length": 94
+      },
+      " ? 1 : 0);\n      h = mix64(h, web263SuppressVanillaCrosshair ? 1 : 0);\n      h = mix64(h, options.attackIndicator().get().ordinal());\n      float attackScale = player.getAttackStrengthScale(0.0F);\n      h = mix64(h, Float.floatToRawIntBits(attackScale));\n      boolean maxAtk = false;\n      if (",
+      {
+        "copy": 22095,
+        "length": 66
+      },
+      {
+        "copy": 22387,
+        "length": 66
+      },
+      "attackScale >= 1.0F) {\n         maxAtk = ",
+      {
+        "copy": 22547,
+        "length": 49
+      },
+      " &&",
+      {
+        "copy": 22646,
+        "length": 46
+      },
+      "\n         if (maxAtk && this.minecraft.hitResult != null) {\n            AttackRange attackRange = ",
+      {
+        "copy": 22755,
+        "length": 56
+      },
+      "\n            maxAtk ",
+      {
+        "copy": 22859,
+        "length": 47
+      },
+      {
+        "copy": 22921,
+        "length": 48
+      },
+      "\n         }\n      }\n      h = mix64(h, maxAtk ? 1 : 0);\n      h = mix64(h, Float.floatToRawIntBits(player.getJumpRidingScale()));\n      h = mix64(h, player.jumpableVehicle() != null ? 1 : 0);\n      if (player.getVehicle() instanceof LivingEntity mount) {\n         h = mix64(h, Float.floatToRawIntBits(mount.getHealth()));\n         h = mix64(h, Float.floatToRawIntBits(mount.getMaxHealth()));\n      }\n      h = mix64(h, player.getInventory().getSelectedSlot());\n      h = mix64(h, this.toolHighlightTimer);\n      h = mix64(h, Float.floatToRawIntBits(player.getHealth()));\n      h = mix64(h, Float.floatToRawIntBits(player.getMaxHealth()));\n      h = mix64(h, this.displayHealth);\n      h = mix64(h, this.healthBlinkTime > this.tickCount ? 1 : 0);\n      h = mix64(h, Float.floatToRawIntBits(player.getAbsorptionAmount()));\n      h = mix64(h, player.getArmorValue());\n      FoodData food = player.getFoodData();\n      h = mix64(h, food.getFoodLevel());\n      h = mix64(h, Float.floatToRawIntBits(food.getSaturationLevel()));\n      h = mix64(h, player.getAirSupply());\n      h = mix64(h, player.getMaxAirSupply());\n      h = mix64(h, player.experienceLevel);\n      h = mix64(h, Float.floatToRawIntBits(player.experienceProgress));\n      h = mix64(h, this.web263LastChatMessageRevision);\n\n      for (int slot = 0; slot < 9; slot++) {\n         ItemStack stack = player.getInventory().getItem(slot);\n         if (stack.getPopTime() > 0) {\n            return -1L;\n         }\n         h = mix64(h, System.identityHashCode(stack));\n         h = mix64(h, stack.getCount());\n         h = mix64(h, stack.getDamageValue());\n      }\n      ",
+      {
+        "copy": 27953,
+        "length": 44
+      },
+      "\n      if (offhand.getPopTime() > 0) {\n         return -1L;\n      }\n      h = mix64(h, System.identityHashCode(offhand));\n      h = mix64(h, offhand.getCount());\n      h = mix64(h, offhand.getDamageValue());\n      for (EquipmentSlot eqSlot : EQUIPMENT_SLOTS) {\n         ItemStack eq = player.getItemBySlot(eqSlot);\n         h = mix64(h, System.identityHashCode(eq));\n      }\n\n      boolean canHurt = ",
+      {
+        "copy": 31071,
+        "length": 39
+      },
+      ";\n      boolean tickSensitive = this.web263LastBuildHadDynamicOverlay\n         || this.tickCount <= this.web263ChatVisibleUntilTick\n         || this.tickCount <= this.web263ChatDeletionPendingUntilTick\n         || !player.getActiveEffects().isEmpty()\n         || this.healthBlinkTime > this.tickCount\n         || this.toolHighlightTimer > 0\n         || this.minecraft.gui.chatListener().queueSize() > 0L\n         || this.minecraft.level.getScoreboard().getDisplayObjective(DisplaySlot.SIDEBAR) != null\n         || (canHurt && (food.getSaturationLevel() <= 0.0F\n            || player.getHealth() + player.getAbsorptionAmount() <= 4.0F\n            || this.displayHealth != Mth.ceil(player.getHealth())\n            || player.getAirSupply() <= 0));\n      if (tickSensitive) {\n         h = mix64(h, this.tickCount);\n      }\n      return h == -1L ? -2L : h;\n"
+    ]
+  },
+  {
+    "start": 15446,
+    "delete": 22,
+    "insert": "EQUIPMENT_SLOTS"
+  },
+  {
+    "start": 21483,
+    "delete": 0,
+    "insert": "      if (web263SuppressVanillaCrosshair) {\n         return;\n      }\n"
+  },
+  {
+    "start": 31763,
+    "delete": 3,
+    "insert": "int remainingTicks"
+  },
+  {
+    "start": 31769,
+    "delete": 106,
+    "insert": ""
+  },
+  {
+    "start": 31926,
+    "delete": 1,
+    "insert": ";\n            float tickrate ="
+  },
+  {
+    "start": 31977,
+    "delete": 1,
+    "insert": ";"
+  },
+  {
+    "start": 31991,
+    "delete": 0,
+    "insert": "long remainingSeconds = Mth.floor(remainingTicks / tickrate"
+  },
+  {
+    "start": 31993,
+    "delete": 0,
+    "insert": [
+      "\n            if (this.cachedDemoRemainingMessage == null || remainingSeconds != this.cachedDemoRemainingSeconds) {\n               this.cachedDemoRemainingSeconds = remainingSeconds;\n               this.cachedDemoRemainingMessage",
+      {
+        "copy": 8163,
+        "length": 32
+      },
+      "remainingTime\", StringUtil.formatTickDuration(remainingTicks, tickrate));\n            }\n\n            msg = this.cachedDemoRemainingMessage;"
+    ]
+  },
+  {
+    "start": 59715,
+    "delete": 0,
+    "insert": "   public int webGetToolHighlightTimer() {\n      return this.toolHighlightTimer;\n   }\n\n"
+  },
+  {
+    "start": 65682,
+    "delete": 0,
+    "insert": "\n   private static final class Web263TrackedChatComponent extends ChatComponent {\n      private final Hud hud;\n\n      private Web263TrackedChatComponent(final Minecraft minecraft, final Hud hud) {\n         super(minecraft);\n         this.hud = hud;\n      }\n\n      @Override\n      public void addClientSystemMessage(final Component message) {\n         super.addClientSystemMessage(message);\n         if (this.hud != null) {\n            this.hud.web263NoteChatAdded();\n         }\n      }\n\n      @Override\n      public void addServerSystemMessage(final Component message) {\n         super.addServerSystemMessage(message);\n         if (this.hud != null) {\n            this.hud.web263NoteChatAdded();\n         }\n      }\n\n      @Override\n      public void addPlayerMessage(\n         final Component message,\n         final net.minecraft.network.chat.MessageSignature signature,\n         final net.minecraft.client.multiplayer.chat.GuiMessageTag tag\n      ) {\n         super.addPlayerMessage(message, signature, tag);\n         if (this.hud != null) {\n            this.hud.web263NoteChatAdded();\n         }\n      }\n\n      @Override\n      public void deleteMessage(final net.minecraft.network.chat.MessageSignature signature) {\n         super.deleteMessage(signature);\n         if (this.hud != null) {\n            this.hud.web263NoteChatChanged(false, true);\n         }\n      }\n\n      @Override\n      public void clearMessages(final boolean history) {\n         super.clearMessages(history);\n         if (this.hud != null) {\n            this.hud.web263NoteChatCleared();\n         }\n      }\n\n      @Override\n      public void rescaleChat() {\n         super.rescaleChat();\n         if (this.hud != null) {\n            this.hud.web263NoteChatChanged(false, false);\n         }\n      }\n\n      @Override\n      public void resetChatScroll() {\n         super.resetChatScroll();\n         if (this.hud != null) {\n            this.hud.web263NoteChatChanged(false, false);\n         }\n      }\n\n      @Override\n      public void scrollChat(final int dir) {\n         super.scrollChat(dir);\n         if (this.hud != null) {\n            this.hud.web263NoteChatChanged(false, false);\n         }\n      }\n\n      @Override\n      public void setVisibleMessageFilter(final java.util.function.Predicate<net.minecraft.client.multiplayer.chat.GuiMessage> filter) {\n         super.setVisibleMessageFilter(filter);\n         if (this.hud != null) {\n            this.hud.web263NoteChatChanged(true, false);\n         }\n      }\n\n      @Override\n      public void restoreState(final ChatComponent.State state) {\n         super.restoreState(state);\n         if (this.hud != null) {\n            this.hud.web263NoteChatChanged(true, true);\n         }\n      }\n   "
+  },
+  {
+    "start": 65684,
+    "delete": 0,
+    "insert": "}\n"
+  }
+]

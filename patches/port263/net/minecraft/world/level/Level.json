@@ -1,1 +1,74 @@
-[{"start":2080,"delete":0,"insert":[{"copy":2130,"length":45},";\n"]},{"start":2130,"delete":53,"insert":""},{"start":2833,"delete":0,"insert":["import ",{"copy":35503,"length":48},";\n"]},{"start":6670,"delete":0,"insert":"   private final int web263MinY;\n   private final int web263Height;\n"},{"start":7492,"delete":0,"insert":["      this.web263MinY = dimensionTypeRegistration.value().minY();\n      this.web263Height = ",{"copy":38163,"length":33},".height();\n"]},{"start":33240,"delete":0,"insert":"EntityEvent."},{"start":35503,"delete":43,"insert":""},{"start":38198,"delete":0,"insert":["   }\n\n   @Override\n   public int getMinY() {\n      return this.web263MinY",{"copy":14655,"length":45},") {\n      return this.web263Height;",{"copy":37767,"length":34},"getMaxY() {\n      return this.web263MinY + this.web263Height - 1;\n"]}]
+[
+  {
+    "start": 2068,
+    "delete": 0,
+    "insert": [
+      {
+        "copy": 2118,
+        "length": 45
+      },
+      ";\n"
+    ]
+  },
+  {
+    "start": 2118,
+    "delete": 53,
+    "insert": ""
+  },
+  {
+    "start": 2768,
+    "delete": 0,
+    "insert": [
+      "import ",
+      {
+        "copy": 35862,
+        "length": 48
+      },
+      ";\n"
+    ]
+  },
+  {
+    "start": 6565,
+    "delete": 0,
+    "insert": "   private final int web263MinY;\n   private final int web263Height;\n"
+  },
+  {
+    "start": 7282,
+    "delete": 0,
+    "insert": [
+      "      this.web263MinY = dimensionTypeRegistration.value().minY();\n      this.web263Height = ",
+      {
+        "copy": 38533,
+        "length": 33
+      },
+      ".height();\n"
+    ]
+  },
+  {
+    "start": 33597,
+    "delete": 0,
+    "insert": "EntityEvent."
+  },
+  {
+    "start": 35862,
+    "delete": 43,
+    "insert": ""
+  },
+  {
+    "start": 38568,
+    "delete": 0,
+    "insert": [
+      "   }\n\n   @Override\n   public int getMinY() {\n      return this.web263MinY",
+      {
+        "copy": 14268,
+        "length": 45
+      },
+      ") {\n      return this.web263Height;",
+      {
+        "copy": 38137,
+        "length": 34
+      },
+      "getMaxY() {\n      return this.web263MinY + this.web263Height - 1;\n"
+    ]
+  }
+]

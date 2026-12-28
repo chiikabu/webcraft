@@ -1,1 +1,460 @@
-[{"start":2217,"delete":0,"insert":"   private final java.util.function.Supplier<String> animatePassLabel;\n"},{"start":2471,"delete":0,"insert":["   ",{"copy":2127,"length":37},"web263PendingReleaseMissing;\n"]},{"start":2556,"delete":0,"insert":"      final String label = \"Animate \" + location;\n      this.animatePassLabel = () -> label;\n"},{"start":6647,"delete":0,"insert":"\n         boolean isModelAtlas = LOCATION_BLOCKS.equals(this.location) || LOCATION_ITEMS.equals(this.location);\n         if (!isModelAtlas || (this.web263PendingReleaseMissing != null && this.web263PendingReleaseMissing == this.missingSprite)) {\n            this.web263PendingReleaseMissing = null;\n            this.web263ReleaseStaticCpuImagesNow();\n         }\n      }\n   }\n\n   public void web263ReleaseStaticCpuImages(final @Nullable TextureAtlasSprite expectedMissing) {\n      if (expectedMissing != null && this.missingSprite != expectedMissing) {\n         this.web263PendingReleaseMissing = expectedMissing;\n         return;\n      }\n      this.web263PendingReleaseMissing = null;\n      this.web263ReleaseStaticCpuImagesNow();\n   }\n\n   private void web263ReleaseStaticCpuImagesNow() {\n      List<TextureAtlasSprite> current = this.sprites;\n      for (int i = 0, n = current.size(); i < n; i++) {\n         current.get(i).contents().web263ReleaseStaticCpuImages();\n"},{"start":6760,"delete":290,"insert":""},{"start":7075,"delete":121,"insert":"paddedSprites"},{"start":7224,"delete":85,"insert":""},{"start":7314,"delete":3,"insert":"TextureAtlasSprite"},{"start":7318,"delete":1,"insert":"sprite"},{"start":7320,"delete":1,"insert":":"},{"start":7322,"delete":20,"insert":"this"},{"start":7343,"delete":11,"insert":"sprites"},{"start":7367,"delete":18,"insert":"if"},{"start":7386,"delete":26,"insert":""},{"start":7413,"delete":13,"insert":"!"},{"start":7433,"delete":15,"insert":"isAnimated"},{"start":7449,"delete":7,"insert":"))"},{"start":7457,"delete":1,"insert":"{\n            if"},{"start":7459,"delete":20,"insert":"(sprite"},{"start":7480,"delete":125,"insert":"web263Padding"},{"start":7608,"delete":187,"insert":"="},{"start":7797,"delete":3,"insert":"0)"},{"start":7801,"delete":46,"insert":"{\n               "},{"start":7904,"delete":13,"insert":"\n                  "},{"start":7924,"delete":16,"insert":"web263UploadDirect"},{"start":7941,"delete":14,"insert":"this.texture"},{"start":7964,"delete":0,"insert":"\n               }"},{"start":7977,"delete":12,"insert":"}"},{"start":7990,"delete":1,"insert":"else"},{"start":7992,"delete":78,"insert":"{\n               paddedSprites"},{"start":8075,"delete":5,"insert":"sprite"},{"start":8082,"delete":923,"insert":""},{"start":9046,"delete":0,"insert":["if (!paddedSprites.isEmpty()) {\n         ",{"copy":6760,"length":122},"\n         ",{"copy":6889,"length":54},"\n         ",{"copy":6950,"length":93},"\n         final int batchLimit = 128;\n\n         for (int batchStart = 0, totalPadded = paddedSprites.size(); batchStart < totalPadded; batchStart += batchLimit) {\n            int batchEnd = Math.min(totalPadded, batchStart + batchLimit);\n            int batchCount = batchEnd - batchStart;\n            ",{"copy":7158,"length":19},{"copy":7179,"length":2},"scratchViews",{"copy":7196,"length":19},"batchCount);\n            ",{"copy":7224,"length":40},"batchCount * uboBlockSize);\n\n            for (int i = 0; i < batchCount; i++) {\n               TextureAtlasSprite sprite = paddedSprites.get(batchStart + i);\n               ",{"copy":7426,"length":107},"\n               ",{"copy":7543,"length":49},"\n                  ",{"copy":7605,"length":145},"\n               );\n\n               ",{"copy":7847,"length":57},"\n                  ",{"copy":7917,"length":47},"\n               }\n\n               scratchViews.add(",{"copy":7992,"length":40},")",{"copy":8032,"length":1},"\n            }\n\n            ",{"copy":8098,"length":85},"\n               ",{"copy":8193,"length":58},"\n                  ",{"copy":8264,"length":53},"\n      ",{"copy":10962,"length":60},"      ",{"copy":8378,"length":94},"\n                     ",{"copy":8488,"length":45},"\n                     ",{"copy":8549,"length":94},"\n\n                     for (int i = 0; i < batchCount; i++) {\n                        ",{"copy":8727,"length":32},"scratchViews",{"copy":8774,"length":7},{"copy":8788,"length":11},"\n                        ",{"copy":8818,"length":123},"\n                        renderPass.draw(6, 1, 0, 0);\n                     }",{"copy":11425,"length":52},"\n            "]},{"start":9051,"delete":16,"insert":"int"},{"start":9068,"delete":5,"insert":"i"},{"start":9074,"delete":1,"insert":"="},{"start":9076,"delete":15,"insert":"0; i < scratchViews.size(); i++"},{"start":9094,"delete":58,"insert":"\n               GpuTextureView view = scratchViews.get(i);\n               GpuTexture tex = view.texture();\n               "},{"start":9165,"delete":27,"insert":"\n               tex"},{"start":9201,"delete":0,"insert":"\n            }"},{"start":9202,"delete":0,"insert":[{"copy":6160,"length":32},"buffer);\n"]},{"start":9222,"delete":34,"insert":""},{"start":10501,"delete":5,"insert":"List<"},{"start":10535,"delete":0,"insert":">"},{"start":10536,"delete":14,"insert":"states"},{"start":10551,"delete":1,"insert":"="},{"start":10580,"delete":0,"insert":";\n         for (int i = 0, n = states.size(); i < n; i++"},{"start":10596,"delete":14,"insert":"states.get(i)"},{"start":10640,"delete":0,"insert":"if (++this.web263AnimationTick % net.minecraft.client.renderer.Web263RenderFlags.ANIMATION_UPLOAD_INTERVAL == 0) {\n            "},{"start":10669,"delete":0,"insert":"\n         }"},{"start":10683,"delete":0,"insert":"\n   private int web263AnimationTick;\n"},{"start":10732,"delete":0,"insert":[{"copy":1978,"length":36},"states = this.animatedTexturesStates;\n      int count = states.size();\n      boolean anyDirty = false;\n\n      for (int i = 0; i < count; i++) {\n         "]},{"start":10736,"delete":3,"insert":"state"},{"start":10741,"delete":29,"insert":"get"},{"start":10771,"delete":0,"insert":"i"},{"start":10773,"delete":8,"insert":"needsToDraw"},{"start":10782,"delete":42,"insert":""},{"start":10828,"delete":0,"insert":"\n            anyDirty = true;\n            break;\n         }\n      }\n\n      if (anyDirty) {"},{"start":11040,"delete":19,"insert":""},{"start":11064,"delete":8,"insert":"animatePassLabel"},{"start":11199,"delete":0,"insert":"int i = 0; i < count; i++) {\n                  "},{"start":11244,"delete":1,"insert":"="},{"start":11246,"delete":3,"insert":"state"},{"start":11251,"delete":22,"insert":"get(i"},{"start":11274,"delete":2,"insert":";"},{"start":11488,"delete":0,"insert":["\n         for (int i = 0; i < count; i++) {\n            states",{"copy":12193,"length":1},"get(i)",{"copy":12216,"length":1},"finishUpload",{"copy":12224,"length":1},");\n         }\n"]},{"start":12708,"delete":0,"insert":"      this.web263PendingReleaseMissing = null;\n"}]
+[
+  {
+    "start": 2321,
+    "delete": 0,
+    "insert": "   private final java.util.function.Supplier<String> animatePassLabel;\n"
+  },
+  {
+    "start": 2575,
+    "delete": 0,
+    "insert": [
+      "   ",
+      {
+        "copy": 2129,
+        "length": 37
+      },
+      "web263PendingReleaseMissing;\n"
+    ]
+  },
+  {
+    "start": 2741,
+    "delete": 0,
+    "insert": "      final String label = \"Animate \" + location;\n      this.animatePassLabel = () -> label;\n"
+  },
+  {
+    "start": 7122,
+    "delete": 0,
+    "insert": [
+      "\n         boolean isModelAtlas = LOCATION_BLOCKS.equals(this.location) || LOCATION_ITEMS.equals(this.location);\n         if (!isModelAtlas || (this.web263PendingReleaseMissing != null && this.web263PendingReleaseMissing == this.missingSprite)) {\n            this.web263PendingReleaseMissing = null;\n            this.web263ReleaseStaticCpuImagesNow();\n         }\n      }\n   }\n\n   public void web263ReleaseStaticCpuImages(final @Nullable TextureAtlasSprite expectedMissing) {\n      if (expectedMissing != null && this.missingSprite != expectedMissing) {\n         this.web263PendingReleaseMissing = expectedMissing;\n         return;\n      }\n      this.web263PendingReleaseMissing = null;\n      this.web263ReleaseStaticCpuImagesNow();\n   }\n\n   private void web263ReleaseStaticCpuImagesNow() {",
+      {
+        "copy": 7518,
+        "length": 32
+      },
+      "current = this.sprites;\n      for (int i = 0, n = current.size(); i < n; i++) {\n         current.get(i).contents().web263ReleaseStaticCpuImages();\n"
+    ]
+  },
+  {
+    "start": 7235,
+    "delete": 290,
+    "insert": ""
+  },
+  {
+    "start": 7550,
+    "delete": 121,
+    "insert": "paddedSprites"
+  },
+  {
+    "start": 7699,
+    "delete": 85,
+    "insert": ""
+  },
+  {
+    "start": 7789,
+    "delete": 3,
+    "insert": "TextureAtlasSprite"
+  },
+  {
+    "start": 7793,
+    "delete": 1,
+    "insert": "sprite"
+  },
+  {
+    "start": 7795,
+    "delete": 1,
+    "insert": ":"
+  },
+  {
+    "start": 7797,
+    "delete": 20,
+    "insert": "this"
+  },
+  {
+    "start": 7818,
+    "delete": 11,
+    "insert": "sprites"
+  },
+  {
+    "start": 7842,
+    "delete": 18,
+    "insert": "if"
+  },
+  {
+    "start": 7861,
+    "delete": 26,
+    "insert": ""
+  },
+  {
+    "start": 7888,
+    "delete": 13,
+    "insert": "!"
+  },
+  {
+    "start": 7908,
+    "delete": 15,
+    "insert": "isAnimated"
+  },
+  {
+    "start": 7924,
+    "delete": 7,
+    "insert": "))"
+  },
+  {
+    "start": 7932,
+    "delete": 1,
+    "insert": "{\n            if"
+  },
+  {
+    "start": 7934,
+    "delete": 20,
+    "insert": "(sprite"
+  },
+  {
+    "start": 7955,
+    "delete": 125,
+    "insert": "web263Padding"
+  },
+  {
+    "start": 8083,
+    "delete": 187,
+    "insert": "="
+  },
+  {
+    "start": 8272,
+    "delete": 3,
+    "insert": "0)"
+  },
+  {
+    "start": 8276,
+    "delete": 46,
+    "insert": "{\n               "
+  },
+  {
+    "start": 8379,
+    "delete": 13,
+    "insert": "\n                  "
+  },
+  {
+    "start": 8399,
+    "delete": 16,
+    "insert": "web263UploadDirect"
+  },
+  {
+    "start": 8416,
+    "delete": 14,
+    "insert": "this.texture.texture()"
+  },
+  {
+    "start": 8439,
+    "delete": 0,
+    "insert": "\n               }"
+  },
+  {
+    "start": 8452,
+    "delete": 12,
+    "insert": "}"
+  },
+  {
+    "start": 8465,
+    "delete": 1,
+    "insert": "else"
+  },
+  {
+    "start": 8467,
+    "delete": 78,
+    "insert": "{\n               paddedSprites"
+  },
+  {
+    "start": 8550,
+    "delete": 5,
+    "insert": "sprite"
+  },
+  {
+    "start": 8557,
+    "delete": 963,
+    "insert": ""
+  },
+  {
+    "start": 9561,
+    "delete": 3,
+    "insert": "if"
+  },
+  {
+    "start": 9566,
+    "delete": 40,
+    "insert": "!paddedSprites.isEmpty()"
+  },
+  {
+    "start": 9619,
+    "delete": 0,
+    "insert": [
+      {
+        "copy": 7235,
+        "length": 122
+      },
+      "\n         ",
+      {
+        "copy": 7364,
+        "length": 54
+      },
+      "\n         ",
+      {
+        "copy": 7425,
+        "length": 93
+      },
+      "\n         final int batchLimit = 128;\n\n         "
+    ]
+  },
+  {
+    "start": 9624,
+    "delete": 0,
+    "insert": [
+      "int batchStart = 0, totalPadded = paddedSprites.size(); batchStart < totalPadded; batchStart += batchLimit) {\n            int batchEnd = Math.min(totalPadded, batchStart + batchLimit);\n            int batchCount = batchEnd - batchStart;\n            List<GpuTextureView> scratchViews = new ArrayList<>(batchCount);\n            ",
+      {
+        "copy": 7699,
+        "length": 40
+      },
+      "batchCount * uboBlockSize);\n\n            for (int i = 0; i < batchCount; i++) {\n               TextureAtlasSprite sprite = paddedSprites.get(batchStart + i);\n               ",
+      {
+        "copy": 7901,
+        "length": 107
+      },
+      "\n               ",
+      {
+        "copy": 8018,
+        "length": 49
+      },
+      "\n                  ",
+      {
+        "copy": 8080,
+        "length": 145
+      },
+      "\n               );\n\n               ",
+      {
+        "copy": 8322,
+        "length": 57
+      },
+      "\n                  ",
+      {
+        "copy": 8392,
+        "length": 47
+      },
+      "\n               }\n\n               scratchViews.add(",
+      {
+        "copy": 8467,
+        "length": 40
+      },
+      ");\n            }\n\n            ",
+      {
+        "copy": 8573,
+        "length": 85
+      },
+      "\n               ",
+      {
+        "copy": 8668,
+        "length": 58
+      },
+      "\n                  ",
+      {
+        "copy": 8739,
+        "length": 53
+      },
+      "\n                        .createCommandEncoder()\n                        .createRenderPass(this.animatePassLabel",
+      {
+        "copy": 8903,
+        "length": 56
+      },
+      "\n                     ",
+      {
+        "copy": 8975,
+        "length": 45
+      },
+      "\n                     ",
+      {
+        "copy": 9036,
+        "length": 122
+      },
+      "\n\n                     for (int i = 0; i < batchCount; i++) {\n                        ",
+      {
+        "copy": 9242,
+        "length": 32
+      },
+      "scratchViews.get(i), sampler);\n                        ",
+      {
+        "copy": 9333,
+        "length": 123
+      },
+      "\n                        renderPass.draw(6, 1, 0, 0);\n                     }",
+      {
+        "copy": 11643,
+        "length": 51
+      },
+      "\n\n            for (int i = 0; i < scratchViews.size(); i++) {\n               "
+    ]
+  },
+  {
+    "start": 9644,
+    "delete": 1,
+    "insert": "="
+  },
+  {
+    "start": 9646,
+    "delete": 5,
+    "insert": "scratchViews.get(i"
+  },
+  {
+    "start": 9652,
+    "delete": 0,
+    "insert": ";\n               GpuTexture"
+  },
+  {
+    "start": 9653,
+    "delete": 14,
+    "insert": "tex = view.texture();\n               "
+  },
+  {
+    "start": 9680,
+    "delete": 27,
+    "insert": "\n               tex"
+  },
+  {
+    "start": 9716,
+    "delete": 0,
+    "insert": "\n            }\n\n            MemoryUtil.memFree(buffer);"
+  },
+  {
+    "start": 9737,
+    "delete": 34,
+    "insert": ""
+  },
+  {
+    "start": 10707,
+    "delete": 5,
+    "insert": "List<"
+  },
+  {
+    "start": 10741,
+    "delete": 0,
+    "insert": ">"
+  },
+  {
+    "start": 10742,
+    "delete": 14,
+    "insert": "states"
+  },
+  {
+    "start": 10757,
+    "delete": 1,
+    "insert": "="
+  },
+  {
+    "start": 10786,
+    "delete": 0,
+    "insert": ";\n         for (int i = 0, n = states.size(); i < n; i++"
+  },
+  {
+    "start": 10802,
+    "delete": 14,
+    "insert": "states.get(i)"
+  },
+  {
+    "start": 10846,
+    "delete": 0,
+    "insert": "if (++this.web263AnimationTick % net.minecraft.client.renderer.Web263RenderFlags.ANIMATION_UPLOAD_INTERVAL == 0) {\n            "
+  },
+  {
+    "start": 10875,
+    "delete": 0,
+    "insert": "\n         }"
+  },
+  {
+    "start": 10893,
+    "delete": 0,
+    "insert": "private int web263AnimationTick;\n\n   "
+  },
+  {
+    "start": 10938,
+    "delete": 0,
+    "insert": [
+      {
+        "copy": 1980,
+        "length": 36
+      },
+      "states = this.animatedTexturesStates;\n      int count = states.size();\n      boolean anyDirty = false;\n\n      for (int i = 0; i < count; i++) {\n         "
+    ]
+  },
+  {
+    "start": 10942,
+    "delete": 4,
+    "insert": "states"
+  },
+  {
+    "start": 10947,
+    "delete": 29,
+    "insert": "get"
+  },
+  {
+    "start": 10977,
+    "delete": 0,
+    "insert": "i"
+  },
+  {
+    "start": 10979,
+    "delete": 8,
+    "insert": "needsToDraw"
+  },
+  {
+    "start": 10988,
+    "delete": 42,
+    "insert": ""
+  },
+  {
+    "start": 11034,
+    "delete": 0,
+    "insert": "\n            anyDirty = true;\n            break;\n         }\n      }\n\n      if (anyDirty) {"
+  },
+  {
+    "start": 11246,
+    "delete": 19,
+    "insert": ""
+  },
+  {
+    "start": 11270,
+    "delete": 8,
+    "insert": "animatePassLabel"
+  },
+  {
+    "start": 11417,
+    "delete": 0,
+    "insert": "int i = 0; i < count; i++) {\n                  "
+  },
+  {
+    "start": 11462,
+    "delete": 1,
+    "insert": "="
+  },
+  {
+    "start": 11464,
+    "delete": 4,
+    "insert": "states"
+  },
+  {
+    "start": 11469,
+    "delete": 22,
+    "insert": "get(i"
+  },
+  {
+    "start": 11492,
+    "delete": 2,
+    "insert": ";"
+  },
+  {
+    "start": 11695,
+    "delete": 0,
+    "insert": "         }\n\n         for (int i = 0; i < count; i++) {\n            states.get(i).finishUpload();\n"
+  },
+  {
+    "start": 12962,
+    "delete": 0,
+    "insert": "      this.web263PendingReleaseMissing = null;\n"
+  }
+]

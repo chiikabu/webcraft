@@ -1,1 +1,17 @@
-[{"start":1501,"delete":0,"insert":"long genStart = System.nanoTime();\n            "},{"start":1582,"delete":0,"insert":"{\n               net.minecraft.server.Web263ServerTickProbe.genStage(this.targetStatus.getIndex(), stepName, System.nanoTime() - genStart);\n               if (net.minecraft.server.network.PlayerChunkSender.chunkTransportDebug()) {\n                  System.out.println(\"[DEBUG-stage-hash] chunk=\" + newCenterChunk.getPos().x() + \",\" + newCenterChunk.getPos().z()\n                     + \" stage=\" + stepName + \" hash=\" + net.minecraft.server.network.PlayerChunkSender.web263SectionHash(newCenterChunk));\n               }\n               return "},{"start":1644,"delete":0,"insert":";\n            }"}]
+[
+  {
+    "start": 1501,
+    "delete": 0,
+    "insert": "long genStart = System.nanoTime();\n            "
+  },
+  {
+    "start": 1582,
+    "delete": 0,
+    "insert": "{\n               net.minecraft.server.Web263ServerTickProbe.genStage(this.targetStatus.getIndex(), stepName, System.nanoTime() - genStart);\n               if (net.minecraft.server.network.PlayerChunkSender.chunkTransportDebug()) {\n                  System.out.println(\"[DEBUG-stage-hash] chunk=\" + newCenterChunk.getPos().x() + \",\" + newCenterChunk.getPos().z()\n                     + \" stage=\" + stepName + \" hash=\" + net.minecraft.server.network.PlayerChunkSender.web263SectionHash(newCenterChunk));\n               }\n               return "
+  },
+  {
+    "start": 1644,
+    "delete": 0,
+    "insert": ";\n            }"
+  }
+]

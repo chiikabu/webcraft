@@ -1,1 +1,12 @@
-[{"start":6500,"delete":0,"insert":"   public interface WebBreakSpeedHook {\n      float onBreakSpeed(Player player, BlockState state, float baseSpeed);\n   }\n   public static @Nullable WebBreakSpeedHook webBreakSpeedHook;\n"},{"start":22616,"delete":0,"insert":"      }\n\n      if (webBreakSpeedHook != null) {\n         float override = webBreakSpeedHook.onBreakSpeed(this, state, speed);\n         if (!Float.isNaN(override)) {\n            return Math.max(0.0F, override);\n         }\n"}]
+[
+  {
+    "start": 6711,
+    "delete": 0,
+    "insert": "   public interface WebBreakSpeedHook {\n      float onBreakSpeed(Player player, BlockState state, float baseSpeed);\n   }\n   public static @Nullable WebBreakSpeedHook webBreakSpeedHook;\n"
+  },
+  {
+    "start": 23020,
+    "delete": 0,
+    "insert": "      }\n\n      if (webBreakSpeedHook != null) {\n         float override = webBreakSpeedHook.onBreakSpeed(this, state, speed);\n         if (!Float.isNaN(override)) {\n            return Math.max(0.0F, override);\n         }\n"
+  }
+]

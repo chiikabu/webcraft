@@ -265,8 +265,8 @@ def translator_probe(js, *args):
 const assert=require("node:assert/strict"), fs=require("node:fs"), vm=require("node:vm");
 const ctx={TextDecoder, TextEncoder, performance, console, setTimeout, clearTimeout, Uint8Array};
 ctx.self=ctx.window=ctx;
-vm.runInNewContext(fs.readFileSync(process.argv[1],"utf8").replace("const api={\n/** The method",
- "const api={engineSoundPhysics,compileJvmMethod,soundPhysicsBudget,spriteRolls,\n/** The method")
+vm.runInNewContext(fs.readFileSync(process.argv[1],"utf8").replace("const api={",
+ "const api={engineSoundPhysics,compileJvmMethod,soundPhysicsBudget,spriteRolls,")
  .replace("const fn=factory(_CH,C,Math,BigInt,void 0);","self.constants=C;self.body=body;const fn=factory(_CH,C,Math,BigInt,void 0);"),ctx);
 const T=ctx.EaglerJvmTranslator;
 """ + js, TRANSLATOR, *args)

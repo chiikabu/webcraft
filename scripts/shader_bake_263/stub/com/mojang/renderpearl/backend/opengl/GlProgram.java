@@ -2,7 +2,7 @@
 
 package com.mojang.renderpearl.backend.opengl;
 
-import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
+import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 import com.mojang.renderpearl.util.ShaderCompileException;
 import com.mojang.renderpearl.util.UncheckedAutoCloseable;
 import java.util.List;
@@ -25,12 +25,13 @@ public class GlProgram implements UncheckedAutoCloseable {
 		throw new UnsupportedOperationException("self-check stub");
 	}
 
-	public void setupBindGroupLayouts(final List<BindGroupLayout.UniformDescription> uniforms) {
+	public void setupBindGroupLayouts(final GlStateManager stateManager, final List<CompiledRenderPipeline.CreateInfo.Uniform> uniforms) {
 		throw new UnsupportedOperationException("self-check stub");
 	}
 
 	public void setupBindGroupLayouts(
-		final List<BindGroupLayout.UniformDescription> uniforms, final boolean checkPushConstants, final long activeUniformMask
+		final GlStateManager stateManager, final List<CompiledRenderPipeline.CreateInfo.Uniform> uniforms,
+		final boolean checkPushConstants, final long activeUniformMask
 	) {
 		throw new UnsupportedOperationException("self-check stub");
 	}

@@ -1,1 +1,698 @@
-[{"start":164,"delete":56,"insert":""},{"start":935,"delete":0,"insert":"import java.util.RandomAccess;\n"},{"start":980,"delete":0,"insert":[{"copy":980,"length":35},"AtomicBoolean;\n"]},{"start":4780,"delete":53,"insert":""},{"start":10882,"delete":0,"insert":"   private static final ArrayList<VoxelShape> COLLIDER_SCRATCH = new ArrayList<>(16);\n   private static final AtomicBoolean COLLIDER_SCRATCH_IN_USE = new AtomicBoolean(false);\n"},{"start":12265,"delete":0,"insert":"   public net.minecraft.world.level.biome.MobSpawnSettings web263SpawnSettings;\n   public int web263VisibleEpoch;\n"},{"start":21538,"delete":0,"insert":"      if (!Double.isFinite(xo) || !Double.isFinite(yo)) {\n         return;\n      }\n\n"},{"start":21618,"delete":0,"insert":"      if (!Float.isFinite(xDelta) || !Float.isFinite(yDelta)) {\n         return;\n      }\n\n"},{"start":21883,"delete":0,"insert":"      this.sanitizeYRotO();\n      this.sanitizeXRotO();\n"},{"start":21964,"delete":0,"insert":"         this.sanitizeYRotO();\n         this.sanitizeXRotO();\n"},{"start":46178,"delete":0,"insert":[{"copy":46458,"length":41},".getEntityCollisions(this, below);\n      boolean acquired = COLLIDER_SCRATCH_IN_USE.compareAndSet(false, true);\n      ArrayList"]},{"start":46203,"delete":19,"insert":"acquired ? COLLIDER_SCRATCH : new ArrayList<>(entityColliders.size() + 8);\n      try {\n         collectCollidersInto"},{"start":46241,"delete":0,"insert":"entityColliders, "},{"start":46246,"delete":0,"insert":", colliders"},{"start":46248,"delete":7,"insert":"\n         "},{"start":46299,"delete":14,"insert":"collideAxis"},{"start":46353,"delete":0,"insert":"\n      } finally {\n         if (acquired) {\n            releaseColliderScratch(colliders);\n         }\n      }"},{"start":46407,"delete":0,"insert":["      if (movement.lengthSqr() == 0.0",{"copy":51617,"length":37},"\n\n"]},{"start":46626,"delete":41,"insert":""},{"start":47424,"delete":4,"insert":"boolean acquired = COLLIDER_SCRATCH_IN_USE.compareAndSet(false, true);\n         ArrayList"},{"start":47453,"delete":35,"insert":"acquired ? COLLIDER_SCRATCH : new ArrayList<>(entityColliders.size() + 8);\n         try {\n            collectCollidersInto"},{"start":47534,"delete":0,"insert":", colliders"},{"start":47536,"delete":10,"insert":"\n            "},{"start":47593,"delete":10,"insert":"\n            "},{"start":47727,"delete":11,"insert":"\n\n            "},{"start":47798,"delete":13,"insert":"\n               "},{"start":47933,"delete":13,"insert":"\n               "},{"start":48030,"delete":16,"insert":"\n                  "},{"start":48102,"delete":16,"insert":"\n                  "},{"start":48177,"delete":0,"insert":[{"copy":57468,"length":42}," finally {\n            if (acquired) {\n               releaseColliderScratch(colliders);"]},{"start":49241,"delete":4,"insert":["AABB searchBox =",{"copy":49337,"length":36},";\n      boolean acquired = COLLIDER_SCRATCH_IN_USE.compareAndSet(false, true);\n      ArrayList"]},{"start":49270,"delete":35,"insert":"acquired ? COLLIDER_SCRATCH : new ArrayList<>(entityColliders.size() + 8);\n      try {\n         collectCollidersInto"},{"start":49338,"delete":35,"insert":"searchBox, colliders"},{"start":49375,"delete":7,"insert":"\n         "},{"start":49441,"delete":0,"insert":"\n      } finally {\n         if (acquired) {\n            releaseColliderScratch(colliders);\n         }\n      }"},{"start":49643,"delete":4,"insert":["AABB searchBox =",{"copy":49337,"length":36},";\n      boolean acquired = COLLIDER_SCRATCH_IN_USE.compareAndSet(false, true);\n      ArrayList"]},{"start":49672,"delete":35,"insert":"acquired ? COLLIDER_SCRATCH : new ArrayList<>(entityColliders.size() + 8);\n      try {\n         collectCollidersInto"},{"start":49740,"delete":35,"insert":"searchBox, colliders"},{"start":49777,"delete":7,"insert":"\n         "},{"start":49843,"delete":0,"insert":"\n      } finally {\n         if (acquired) {\n            releaseColliderScratch(colliders);\n         }\n      }"},{"start":50075,"delete":6,"insert":"boolean"},{"start":50082,"delete":35,"insert":"acquired = COLLIDER_SCRATCH_IN_USE.compareAndSet(false, true);\n      ArrayList<VoxelShape> colliders = acquired ? COLLIDER_SCRATCH : new ArrayList<>(entityColliders.size() + 8);\n      try {\n         collectCollidersInto"},{"start":50161,"delete":0,"insert":", colliders"},{"start":50163,"delete":0,"insert":["\n         if (colliders.isEmpty()) {\n            return List.of",{"copy":119984,"length":32},"acquired ? new ArrayList<>(colliders) : colliders;\n      } finally {\n         if (acquired) {\n            releaseColliderScratch(colliders);\n         }\n      }"]},{"start":50188,"delete":16,"insert":"void"},{"start":50205,"delete":35,"insert":"releaseColliderScratch"},{"start":50241,"delete":7,"insert":""},{"start":50254,"delete":127,"insert":"ArrayList"},{"start":50403,"delete":0,"insert":")"},{"start":50404,"delete":1,"insert":"{\n      if"},{"start":50406,"delete":37,"insert":""},{"start":50444,"delete":15,"insert":"colliders"},{"start":50467,"delete":1,"insert":">"},{"start":50469,"delete":40,"insert":"256"},{"start":50532,"delete":6,"insert":"clear"},{"start":50539,"delete":15,"insert":");\n         colliders.trimToSize();\n         colliders.ensureCapacity(16);\n      } else {\n         colliders.clear("},{"start":50572,"delete":0,"insert":["COLLIDER_SCRATCH_IN_USE.set(false);\n   }\n\n   private static void appendEntityColliders(",{"copy":50298,"length":46},"ArrayList<VoxelShape> out) {\n      int entityCount = entityColliders.size();\n      if (entityCount > 0) {\n         if (entityColliders instanceof RandomAccess) {\n            for (int i = 0; i < entityCount; i++) {\n               out.add(entityColliders.get(i)",{"copy":89091,"length":47},"for (VoxelShape collider : entityColliders) {\n               out.add(collider",{"copy":148180,"length":45},"private static void collectCollidersInto(\n      final @Nullable Entity source,\n      final Level level,\n      final List<VoxelShape> entityColliders,\n      final AABB boundingBox,\n      final ArrayList<VoxelShape> out\n   ) {\n      appendEntityColliders(entityColliders, out);\n      "]},{"start":50628,"delete":7,"insert":"if"},{"start":50636,"delete":30,"insert":"("},{"start":50738,"delete":39,"insert":""},{"start":50790,"delete":9,"insert":"out"},{"start":50853,"delete":16,"insert":"for "},{"start":50870,"delete":0,"insert":"VoxelShape blockCollision : "},{"start":50916,"delete":0,"insert":" {\n         out.add(blockCollision)"},{"start":50924,"delete":25,"insert":"}"},{"start":50974,"delete":16,"insert":"void"},{"start":50991,"delete":35,"insert":"collectCollidersInto"},{"start":51064,"delete":1,"insert":"\n      "},{"start":51082,"delete":0,"insert":[",\n      ",{"copy":50298,"length":39},"\n      final AABB boundingBox,\n      final ArrayList<VoxelShape> out\n   ) {\n      appendEntityColliders(entityColliders, out);\n\n      for (VoxelShape blockCollision : ",{"copy":51375,"length":57}," {\n         out.add(blockCollision);\n      }\n   }\n\n   private static double collideAxis(final Axis axis, final AABB boundingBox"]},{"start":51107,"delete":15,"insert":"shapes"},{"start":51124,"delete":5,"insert":"double"},{"start":51130,"delete":20,"insert":"movement"},{"start":51160,"delete":19,"insert":"int"},{"start":51180,"delete":9,"insert":"size"},{"start":51192,"delete":53,"insert":"shapes"},{"start":51252,"delete":5,"insert":""},{"start":51265,"delete":2,"insert":"for"},{"start":51269,"delete":26,"insert":"int i = 0; i < size; i++"},{"start":51308,"delete":9,"insert":"if (Math"},{"start":51318,"delete":6,"insert":"abs"},{"start":51325,"delete":15,"insert":"movement) < 1.0E-7) {\n            return 0.0;\n         }\n\n         movement = shapes.get(i).collide(axis, boundingBox, movement"},{"start":51358,"delete":82,"insert":""},{"start":51447,"delete":17,"insert":"movement"},{"start":51533,"delete":6,"insert":""},{"start":51671,"delete":4,"insert":"double"},{"start":51676,"delete":16,"insert":"rx"},{"start":51695,"delete":4,"insert":"0"},{"start":51700,"delete":4,"insert":"0"},{"start":51705,"delete":14,"insert":"\n         double ry = 0.0;\n         double rz = 0.0;\n         if"},{"start":51721,"delete":4,"insert":"movement.y"},{"start":51726,"delete":4,"insert":"!="},{"start":51731,"delete":11,"insert":"0"},{"start":51743,"delete":23,"insert":"0"},{"start":51782,"delete":19,"insert":"ry"},{"start":51804,"delete":0,"insert":"collideAxis(Axis.Y, boundingBox, shapes, "},{"start":51813,"delete":8,"insert":"y"},{"start":51840,"delete":12,"insert":"ry"},{"start":51878,"delete":16,"insert":"boundingBox"},{"start":51896,"delete":21,"insert":""},{"start":51935,"delete":17,"insert":"0.0"},{"start":51954,"delete":6,"insert":"ry"},{"start":51962,"delete":65,"insert":"0"},{"start":52028,"delete":20,"insert":"0"},{"start":52086,"delete":0,"insert":["boolean zFirst = Math.abs(movement.x) < Math.abs(movement.z);\n         if (zFirst && movement.z != 0.0) {\n            rz = collideAxis(Axis.Z, boundingBox, shapes, movement.z);\n            if (rz != 0.0) {\n               boundingBox = boundingBox.move(0.0, 0.0, rz);\n            }\n         }\n\n         if (movement.x != 0.0) {\n            rx = collideAxis(Axis.X, boundingBox, shapes, movement.x);\n            if (!zFirst && rx != 0.0) {\n               boundingBox = boundingBox.move(rx, 0.0, 0.0",{"copy":147637,"length":38},"if (!zFirst && movement.z != 0.0) {\n            rz = collideAxis(Axis.Z, boundingBox, shapes, movement.z);\n         }\n\n         "]},{"start":52093,"delete":16,"insert":"rx == 0.0 && ry == 0.0 && rz == 0.0 ? Vec3.ZERO : new Vec3(rx, ry, rz)"},{"start":74931,"delete":0,"insert":"Float.isFinite(yRot) ? yRot : this."},{"start":74956,"delete":0,"insert":"Float.isFinite(xRot) ? xRot : this."},{"start":74961,"delete":0,"insert":"\n      this.sanitizeYRotO();\n      this.sanitizeXRotO();"},{"start":96140,"delete":0,"insert":"      this.sanitizeYRotO();\n      this.sanitizeXRotO();\n"},{"start":96247,"delete":0,"insert":"      this.sanitizeYRotO();\n      this.sanitizeXRotO();\n"},{"start":102757,"delete":0,"insert":"float safeYRot = Float.isFinite(yRot) ? yRot : this.getYRot();\n      float safeXRot = Float.isFinite(xRot) ? xRot : this.getXRot();\n      "},{"start":102812,"delete":4,"insert":"safeYRot"},{"start":102818,"delete":4,"insert":"safeXRot"},{"start":102986,"delete":4,"insert":"safeYRot"},{"start":102992,"delete":4,"insert":"safeXRot"},{"start":105483,"delete":0,"insert":["               ",{"copy":5631,"length":32},"NetherPortalBlock.destinationDeferred = false;\n"]},{"start":105720,"delete":0,"insert":["               } else if (",{"copy":5631,"length":32},"NetherPortalBlock.destinationDeferred) {\n                  this.portalCooldown = 0;\n"]},{"start":106689,"delete":0,"insert":"EntityEvent."},{"start":149917,"delete":0,"insert":"Math.abs(yRot) > 360000.0F ? Mth.wrapDegrees(yRot) : "},{"start":149930,"delete":0,"insert":"\n      this.sanitizeYRotO();"},{"start":150239,"delete":0,"insert":"      }\n      this.sanitizeXRotO();\n   }\n\n   private void sanitizeYRotO() {\n      if (!Float.isFinite(this.yRotO)) {\n         this.yRotO = this.yRot;\n      } else {\n         float diff = this.yRot - this.yRotO;\n         if (!Float.isFinite(diff) || Math.abs(diff) > 720.0F) {\n            this.yRotO = this.yRot - Mth.wrapDegrees(diff);\n         }\n      }\n   }\n\n   private void sanitizeXRotO() {\n      if (!Float.isFinite(this.xRotO)) {\n         this.xRotO = this.xRot;\n      } else {\n         float diff = this.xRot - this.xRotO;\n         if (!Float.isFinite(diff) || Math.abs(diff) > 720.0F) {\n            this.xRotO = this.xRot - Mth.wrapDegrees(diff);\n         }\n"}]
+[
+  {
+    "start": 882,
+    "delete": 0,
+    "insert": "import java.util.RandomAccess;\n"
+  },
+  {
+    "start": 927,
+    "delete": 0,
+    "insert": [
+      {
+        "copy": 927,
+        "length": 35
+      },
+      "AtomicBoolean;\n"
+    ]
+  },
+  {
+    "start": 4773,
+    "delete": 53,
+    "insert": ""
+  },
+  {
+    "start": 10535,
+    "delete": 0,
+    "insert": "   private static final ArrayList<VoxelShape> COLLIDER_SCRATCH = new ArrayList<>(16);\n   private static final AtomicBoolean COLLIDER_SCRATCH_IN_USE = new AtomicBoolean(false);\n"
+  },
+  {
+    "start": 11918,
+    "delete": 0,
+    "insert": "   public net.minecraft.world.level.biome.MobSpawnSettings web263SpawnSettings;\n   public int web263VisibleEpoch;\n"
+  },
+  {
+    "start": 21137,
+    "delete": 0,
+    "insert": "      if (!Double.isFinite(xo) || !Double.isFinite(yo)) {\n         return;\n      }\n\n"
+  },
+  {
+    "start": 21217,
+    "delete": 0,
+    "insert": "      if (!Float.isFinite(xDelta) || !Float.isFinite(yDelta)) {\n         return;\n      }\n\n"
+  },
+  {
+    "start": 21484,
+    "delete": 0,
+    "insert": "      this.sanitizeYRotO();\n      this.sanitizeXRotO();\n"
+  },
+  {
+    "start": 21565,
+    "delete": 0,
+    "insert": "         this.sanitizeYRotO();\n         this.sanitizeXRotO();\n"
+  },
+  {
+    "start": 45357,
+    "delete": 0,
+    "insert": [
+      {
+        "copy": 45637,
+        "length": 41
+      },
+      ".getEntityCollisions(this, below);\n      boolean acquired = COLLIDER_SCRATCH_IN_USE.compareAndSet(false, true);\n      ArrayList"
+    ]
+  },
+  {
+    "start": 45382,
+    "delete": 19,
+    "insert": "acquired ? COLLIDER_SCRATCH : new ArrayList<>(entityColliders.size() + 8);\n      try {\n         collectCollidersInto"
+  },
+  {
+    "start": 45420,
+    "delete": 0,
+    "insert": "entityColliders, "
+  },
+  {
+    "start": 45425,
+    "delete": 0,
+    "insert": ", colliders"
+  },
+  {
+    "start": 45427,
+    "delete": 7,
+    "insert": "\n         "
+  },
+  {
+    "start": 45478,
+    "delete": 14,
+    "insert": "collideAxis"
+  },
+  {
+    "start": 45532,
+    "delete": 0,
+    "insert": "\n      } finally {\n         if (acquired) {\n            releaseColliderScratch(colliders);\n         }\n      }"
+  },
+  {
+    "start": 45586,
+    "delete": 0,
+    "insert": [
+      "      if (movement.lengthSqr() == 0.0",
+      {
+        "copy": 50796,
+        "length": 37
+      },
+      "\n\n"
+    ]
+  },
+  {
+    "start": 45805,
+    "delete": 41,
+    "insert": ""
+  },
+  {
+    "start": 46603,
+    "delete": 4,
+    "insert": "boolean acquired = COLLIDER_SCRATCH_IN_USE.compareAndSet(false, true);\n         ArrayList"
+  },
+  {
+    "start": 46632,
+    "delete": 35,
+    "insert": "acquired ? COLLIDER_SCRATCH : new ArrayList<>(entityColliders.size() + 8);\n         try {\n            collectCollidersInto"
+  },
+  {
+    "start": 46713,
+    "delete": 0,
+    "insert": ", colliders"
+  },
+  {
+    "start": 46715,
+    "delete": 10,
+    "insert": "\n            "
+  },
+  {
+    "start": 46772,
+    "delete": 10,
+    "insert": "\n            "
+  },
+  {
+    "start": 46906,
+    "delete": 11,
+    "insert": "\n\n            "
+  },
+  {
+    "start": 46977,
+    "delete": 13,
+    "insert": "\n               "
+  },
+  {
+    "start": 47112,
+    "delete": 13,
+    "insert": "\n               "
+  },
+  {
+    "start": 47209,
+    "delete": 16,
+    "insert": "\n                  "
+  },
+  {
+    "start": 47281,
+    "delete": 16,
+    "insert": "\n                  "
+  },
+  {
+    "start": 47356,
+    "delete": 0,
+    "insert": [
+      {
+        "copy": 56942,
+        "length": 42
+      },
+      " finally {\n            if (acquired) {\n               releaseColliderScratch(colliders);"
+    ]
+  },
+  {
+    "start": 48420,
+    "delete": 4,
+    "insert": [
+      "AABB searchBox =",
+      {
+        "copy": 48516,
+        "length": 36
+      },
+      ";\n      boolean acquired = COLLIDER_SCRATCH_IN_USE.compareAndSet(false, true);\n      ArrayList"
+    ]
+  },
+  {
+    "start": 48449,
+    "delete": 35,
+    "insert": "acquired ? COLLIDER_SCRATCH : new ArrayList<>(entityColliders.size() + 8);\n      try {\n         collectCollidersInto"
+  },
+  {
+    "start": 48517,
+    "delete": 35,
+    "insert": "searchBox, colliders"
+  },
+  {
+    "start": 48554,
+    "delete": 7,
+    "insert": "\n         "
+  },
+  {
+    "start": 48620,
+    "delete": 0,
+    "insert": "\n      } finally {\n         if (acquired) {\n            releaseColliderScratch(colliders);\n         }\n      }"
+  },
+  {
+    "start": 48822,
+    "delete": 4,
+    "insert": [
+      "AABB searchBox =",
+      {
+        "copy": 48516,
+        "length": 36
+      },
+      ";\n      boolean acquired = COLLIDER_SCRATCH_IN_USE.compareAndSet(false, true);\n      ArrayList"
+    ]
+  },
+  {
+    "start": 48851,
+    "delete": 35,
+    "insert": "acquired ? COLLIDER_SCRATCH : new ArrayList<>(entityColliders.size() + 8);\n      try {\n         collectCollidersInto"
+  },
+  {
+    "start": 48919,
+    "delete": 35,
+    "insert": "searchBox, colliders"
+  },
+  {
+    "start": 48956,
+    "delete": 7,
+    "insert": "\n         "
+  },
+  {
+    "start": 49022,
+    "delete": 0,
+    "insert": "\n      } finally {\n         if (acquired) {\n            releaseColliderScratch(colliders);\n         }\n      }"
+  },
+  {
+    "start": 49254,
+    "delete": 6,
+    "insert": "boolean"
+  },
+  {
+    "start": 49261,
+    "delete": 35,
+    "insert": "acquired = COLLIDER_SCRATCH_IN_USE.compareAndSet(false, true);\n      ArrayList<VoxelShape> colliders = acquired ? COLLIDER_SCRATCH : new ArrayList<>(entityColliders.size() + 8);\n      try {\n         collectCollidersInto"
+  },
+  {
+    "start": 49340,
+    "delete": 0,
+    "insert": ", colliders"
+  },
+  {
+    "start": 49342,
+    "delete": 0,
+    "insert": [
+      "\n         if (colliders.isEmpty()) {\n            return List.of",
+      {
+        "copy": 120512,
+        "length": 32
+      },
+      "acquired ? new ArrayList<>(colliders) : colliders;\n      } finally {\n         if (acquired) {\n            releaseColliderScratch(colliders);\n         }\n      }"
+    ]
+  },
+  {
+    "start": 49367,
+    "delete": 16,
+    "insert": "void"
+  },
+  {
+    "start": 49384,
+    "delete": 35,
+    "insert": "releaseColliderScratch"
+  },
+  {
+    "start": 49420,
+    "delete": 7,
+    "insert": ""
+  },
+  {
+    "start": 49433,
+    "delete": 127,
+    "insert": "ArrayList"
+  },
+  {
+    "start": 49582,
+    "delete": 0,
+    "insert": ")"
+  },
+  {
+    "start": 49583,
+    "delete": 1,
+    "insert": "{\n      if"
+  },
+  {
+    "start": 49585,
+    "delete": 37,
+    "insert": ""
+  },
+  {
+    "start": 49623,
+    "delete": 15,
+    "insert": "colliders"
+  },
+  {
+    "start": 49646,
+    "delete": 1,
+    "insert": ">"
+  },
+  {
+    "start": 49648,
+    "delete": 40,
+    "insert": "256"
+  },
+  {
+    "start": 49711,
+    "delete": 6,
+    "insert": "clear"
+  },
+  {
+    "start": 49718,
+    "delete": 15,
+    "insert": ");\n         colliders.trimToSize();\n         colliders.ensureCapacity(16);\n      } else {\n         colliders.clear("
+  },
+  {
+    "start": 49751,
+    "delete": 0,
+    "insert": [
+      "COLLIDER_SCRATCH_IN_USE.set(false);\n   }\n\n   private static void appendEntityColliders(",
+      {
+        "copy": 49477,
+        "length": 46
+      },
+      "ArrayList<VoxelShape> out) {\n      int entityCount = entityColliders.size();\n      if (entityCount > 0) {\n         if (entityColliders instanceof RandomAccess) {\n            for (int i = 0; i < entityCount; i++) {\n               out.add(entityColliders.get(i)",
+      {
+        "copy": 89403,
+        "length": 47
+      },
+      "for (VoxelShape collider : entityColliders) {\n               out.add(collider",
+      {
+        "copy": 149314,
+        "length": 45
+      },
+      "private static void collectCollidersInto(\n      final @Nullable Entity source,\n      final Level level,\n      final List<VoxelShape> entityColliders,\n      final AABB boundingBox,\n      final ArrayList<VoxelShape> out\n   ) {\n      appendEntityColliders(entityColliders, out);\n      "
+    ]
+  },
+  {
+    "start": 49807,
+    "delete": 7,
+    "insert": "if"
+  },
+  {
+    "start": 49815,
+    "delete": 30,
+    "insert": "("
+  },
+  {
+    "start": 49917,
+    "delete": 39,
+    "insert": ""
+  },
+  {
+    "start": 49969,
+    "delete": 9,
+    "insert": "out"
+  },
+  {
+    "start": 50032,
+    "delete": 16,
+    "insert": "for "
+  },
+  {
+    "start": 50049,
+    "delete": 0,
+    "insert": "VoxelShape blockCollision : "
+  },
+  {
+    "start": 50095,
+    "delete": 0,
+    "insert": " {\n         out.add(blockCollision)"
+  },
+  {
+    "start": 50103,
+    "delete": 25,
+    "insert": "}"
+  },
+  {
+    "start": 50153,
+    "delete": 16,
+    "insert": "void"
+  },
+  {
+    "start": 50170,
+    "delete": 35,
+    "insert": "collectCollidersInto"
+  },
+  {
+    "start": 50243,
+    "delete": 1,
+    "insert": "\n      "
+  },
+  {
+    "start": 50261,
+    "delete": 0,
+    "insert": [
+      ",\n      ",
+      {
+        "copy": 49477,
+        "length": 39
+      },
+      "\n      final AABB boundingBox,\n      final ArrayList<VoxelShape> out\n   ) {\n      appendEntityColliders(entityColliders, out);\n\n      for (VoxelShape blockCollision : ",
+      {
+        "copy": 50554,
+        "length": 57
+      },
+      " {\n         out.add(blockCollision);\n      }\n   }\n\n   private static double collideAxis(final Axis axis, final AABB boundingBox"
+    ]
+  },
+  {
+    "start": 50286,
+    "delete": 15,
+    "insert": "shapes"
+  },
+  {
+    "start": 50303,
+    "delete": 5,
+    "insert": "double"
+  },
+  {
+    "start": 50309,
+    "delete": 20,
+    "insert": "movement"
+  },
+  {
+    "start": 50339,
+    "delete": 19,
+    "insert": "int"
+  },
+  {
+    "start": 50359,
+    "delete": 9,
+    "insert": "size"
+  },
+  {
+    "start": 50371,
+    "delete": 53,
+    "insert": "shapes"
+  },
+  {
+    "start": 50431,
+    "delete": 5,
+    "insert": ""
+  },
+  {
+    "start": 50444,
+    "delete": 2,
+    "insert": "for"
+  },
+  {
+    "start": 50448,
+    "delete": 26,
+    "insert": "int i = 0; i < size; i++"
+  },
+  {
+    "start": 50487,
+    "delete": 9,
+    "insert": "if (Math"
+  },
+  {
+    "start": 50497,
+    "delete": 6,
+    "insert": "abs"
+  },
+  {
+    "start": 50504,
+    "delete": 15,
+    "insert": "movement) < 1.0E-7) {\n            return 0.0;\n         }\n\n         movement = shapes.get(i).collide(axis, boundingBox, movement"
+  },
+  {
+    "start": 50537,
+    "delete": 82,
+    "insert": ""
+  },
+  {
+    "start": 50626,
+    "delete": 17,
+    "insert": "movement"
+  },
+  {
+    "start": 50712,
+    "delete": 6,
+    "insert": ""
+  },
+  {
+    "start": 50850,
+    "delete": 4,
+    "insert": "double"
+  },
+  {
+    "start": 50855,
+    "delete": 16,
+    "insert": "rx"
+  },
+  {
+    "start": 50874,
+    "delete": 4,
+    "insert": "0"
+  },
+  {
+    "start": 50879,
+    "delete": 4,
+    "insert": "0"
+  },
+  {
+    "start": 50884,
+    "delete": 14,
+    "insert": "\n         double ry = 0.0;\n         double rz = 0.0;\n         if"
+  },
+  {
+    "start": 50900,
+    "delete": 4,
+    "insert": "movement.y"
+  },
+  {
+    "start": 50905,
+    "delete": 4,
+    "insert": "!="
+  },
+  {
+    "start": 50910,
+    "delete": 11,
+    "insert": "0"
+  },
+  {
+    "start": 50922,
+    "delete": 23,
+    "insert": "0"
+  },
+  {
+    "start": 50961,
+    "delete": 19,
+    "insert": "ry"
+  },
+  {
+    "start": 50983,
+    "delete": 0,
+    "insert": "collideAxis(Axis.Y, boundingBox, shapes, "
+  },
+  {
+    "start": 50992,
+    "delete": 8,
+    "insert": "y"
+  },
+  {
+    "start": 51019,
+    "delete": 12,
+    "insert": "ry"
+  },
+  {
+    "start": 51057,
+    "delete": 16,
+    "insert": "boundingBox"
+  },
+  {
+    "start": 51075,
+    "delete": 21,
+    "insert": ""
+  },
+  {
+    "start": 51114,
+    "delete": 17,
+    "insert": "0.0"
+  },
+  {
+    "start": 51133,
+    "delete": 6,
+    "insert": "ry"
+  },
+  {
+    "start": 51141,
+    "delete": 65,
+    "insert": "0"
+  },
+  {
+    "start": 51207,
+    "delete": 20,
+    "insert": "0"
+  },
+  {
+    "start": 51265,
+    "delete": 0,
+    "insert": [
+      "boolean zFirst = Math.abs(movement.x) < Math.abs(movement.z);\n         if (zFirst && movement.z != 0.0) {\n            rz = collideAxis(Axis.Z, boundingBox, shapes, movement.z);\n            if (rz != 0.0) {\n               boundingBox = boundingBox.move(0.0, 0.0, rz);\n            }\n         }\n\n         if (movement.x != 0.0) {\n            rx = collideAxis(Axis.X, boundingBox, shapes, movement.x);\n            if (!zFirst && rx != 0.0) {\n               boundingBox = boundingBox.move(rx, 0.0, 0.0",
+      {
+        "copy": 148771,
+        "length": 38
+      },
+      "if (!zFirst && movement.z != 0.0) {\n            rz = collideAxis(Axis.Z, boundingBox, shapes, movement.z);\n         }\n\n         "
+    ]
+  },
+  {
+    "start": 51272,
+    "delete": 16,
+    "insert": "rx == 0.0 && ry == 0.0 && rz == 0.0 ? Vec3.ZERO : new Vec3(rx, ry, rz)"
+  },
+  {
+    "start": 75171,
+    "delete": 0,
+    "insert": "Float.isFinite(yRot) ? yRot : this."
+  },
+  {
+    "start": 75196,
+    "delete": 0,
+    "insert": "Float.isFinite(xRot) ? xRot : this."
+  },
+  {
+    "start": 75201,
+    "delete": 0,
+    "insert": "\n      this.sanitizeYRotO();\n      this.sanitizeXRotO();"
+  },
+  {
+    "start": 96478,
+    "delete": 0,
+    "insert": "      this.sanitizeYRotO();\n      this.sanitizeXRotO();\n"
+  },
+  {
+    "start": 96585,
+    "delete": 0,
+    "insert": "      this.sanitizeYRotO();\n      this.sanitizeXRotO();\n"
+  },
+  {
+    "start": 103156,
+    "delete": 0,
+    "insert": "float safeYRot = Float.isFinite(yRot) ? yRot : this.getYRot();\n      float safeXRot = Float.isFinite(xRot) ? xRot : this.getXRot();\n      "
+  },
+  {
+    "start": 103211,
+    "delete": 4,
+    "insert": "safeYRot"
+  },
+  {
+    "start": 103217,
+    "delete": 4,
+    "insert": "safeXRot"
+  },
+  {
+    "start": 103385,
+    "delete": 4,
+    "insert": "safeYRot"
+  },
+  {
+    "start": 103391,
+    "delete": 4,
+    "insert": "safeXRot"
+  },
+  {
+    "start": 105865,
+    "delete": 0,
+    "insert": [
+      "               ",
+      {
+        "copy": 5572,
+        "length": 32
+      },
+      "NetherPortalBlock.destinationDeferred = false;\n"
+    ]
+  },
+  {
+    "start": 106102,
+    "delete": 0,
+    "insert": [
+      "               } else if (",
+      {
+        "copy": 5572,
+        "length": 32
+      },
+      "NetherPortalBlock.destinationDeferred) {\n                  this.portalCooldown = 0;\n"
+    ]
+  },
+  {
+    "start": 107071,
+    "delete": 0,
+    "insert": "EntityEvent."
+  },
+  {
+    "start": 151066,
+    "delete": 0,
+    "insert": "Math.abs(yRot) > 360000.0F ? Mth.wrapDegrees(yRot) : "
+  },
+  {
+    "start": 151079,
+    "delete": 0,
+    "insert": "\n      this.sanitizeYRotO();"
+  },
+  {
+    "start": 151391,
+    "delete": 0,
+    "insert": "      }\n      this.sanitizeXRotO();\n   }\n\n   private void sanitizeYRotO() {\n      if (!Float.isFinite(this.yRotO)) {\n         this.yRotO = this.yRot;\n      } else {\n         float diff = this.yRot - this.yRotO;\n         if (!Float.isFinite(diff) || Math.abs(diff) > 720.0F) {\n            this.yRotO = this.yRot - Mth.wrapDegrees(diff);\n         }\n      }\n   }\n\n   private void sanitizeXRotO() {\n      if (!Float.isFinite(this.xRotO)) {\n         this.xRotO = this.xRot;\n      } else {\n         float diff = this.xRot - this.xRotO;\n         if (!Float.isFinite(diff) || Math.abs(diff) > 720.0F) {\n            this.xRotO = this.xRot - Mth.wrapDegrees(diff);\n         }\n"
+  }
+]

@@ -1,1 +1,12 @@
-[{"start":339,"delete":0,"insert":"   public static java.util.function.BiConsumer<Player, ItemStack> webItemSmeltHook;\n"},{"start":1390,"delete":0,"insert":"      if (this.removeCount > 0 && webItemSmeltHook != null) {\n         webItemSmeltHook.accept(this.player, carried);\n      }\n"}]
+[
+  {
+    "start": 435,
+    "delete": 0,
+    "insert": "   public static java.util.function.BiConsumer<Player, ItemStack> webItemSmeltHook;\n"
+  },
+  {
+    "start": 1629,
+    "delete": 0,
+    "insert": "      if (this.removeCount > 0 && webItemSmeltHook != null) {\n         webItemSmeltHook.accept(this.player, carried);\n      }\n"
+  }
+]

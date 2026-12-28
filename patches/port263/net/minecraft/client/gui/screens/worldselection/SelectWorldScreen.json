@@ -1,1 +1,96 @@
-[{"start":968,"delete":67,"insert":""},{"start":1490,"delete":0,"insert":"   @Nullable\n   public static Runnable importWorldOverride;\n   @Nullable\n   public static Component importWorldTitleOverride;\n   public static java.util.function.@Nullable BiConsumer<SelectWorldScreen, LevelSummary> editWorldModsOverride;\n   public static java.util.function.@Nullable BooleanSupplier showWorldModsHook;\n   private int web263PrewarmTicks;\n"},{"start":1804,"delete":0,"insert":"   private @Nullable Button worldModsButton;\n   private @Nullable Button createButton;\n"},{"start":2521,"delete":0,"insert":"boolean showWorldMods = editWorldModsOverride != null && (showWorldModsHook == null || showWorldModsHook.getAsBoolean());\n      int searchW = showWorldMods ? 156 : 200;\n      "},{"start":2616,"delete":3,"insert":"searchW"},{"start":2955,"delete":0,"insert":["      if (showWorldMods) {\n         this.worldModsButton = subHeader.addChild(\n            Button.builder(\n                  Component.literal(\"World Mods\"),\n                  button -> {\n                     if (this.list != null) {\n                        this.list.getSelectedOpt().ifPresent(entry -> editWorldModsOverride.accept(this, entry.getLevelSummary()));\n                     }\n                  }\n               )\n               .width(74",{"copy":3454,"length":44},"} else {\n         this.worldModsButton = null;\n      }\n      Runnable importWorld = importWorldOverride;\n      if (importWorld != null) {\n         subHeader.addChild(\n            Button.builder(\n                  importWorldTitleOverride != null ? importWorldTitleOverride : Component.literal(\"Import World\"), button -> importWorld.run()\n               )\n               .width(90)\n               .build()\n         );\n      }\n\n"]},{"start":4199,"delete":0,"insert":"this.createButton = "},{"start":4218,"delete":10,"insert":""},{"start":4299,"delete":0,"insert":"{\n         if (!WorldSelectionList.worldListPending()) {\n            "},{"start":4364,"delete":0,"insert":";\n         }\n      }"},{"start":4376,"delete":0,"insert":");"},{"start":4383,"delete":0,"insert":"this.createButton.active = !WorldSelectionList.worldListPending("},{"start":6098,"delete":0,"insert":"LevelSettings."},{"start":6739,"delete":0,"insert":["   }\n\n   public void reloadWorldList",{"copy":6794,"length":55},"reloadWorldList(",{"copy":7069,"length":45},"tick() {\n      super.tick();\n      if (this.createButton != null) {\n         this.createButton.active = !WorldSelectionList.worldListPending();\n      }\n      if (!WorldSelectionList.worldListPending() && this.web263PrewarmTicks < 2 && ++this.web263PrewarmTicks == 2) {\n         CreateWorldScreen.prewarmVanillaContext(this.minecraft);\n      }\n"]},{"start":8683,"delete":0,"insert":"      if (this.worldModsButton != null) {\n         boolean canEdit = summary != null && summary.canEdit();\n         this.worldModsButton.active = canEdit;\n         this.worldModsButton.setTooltip(\n            Tooltip.create(\n               Component.literal(\n                  canEdit ? \"Configure mods & modpack for this world\" : \"Select a world to configure its mods & modpack\"\n               )\n            )\n         );\n      }\n"}]
+[
+  {
+    "start": 968,
+    "delete": 67,
+    "insert": ""
+  },
+  {
+    "start": 1490,
+    "delete": 0,
+    "insert": "   @Nullable\n   public static Runnable importWorldOverride;\n   @Nullable\n   public static Component importWorldTitleOverride;\n   public static java.util.function.@Nullable BiConsumer<SelectWorldScreen, LevelSummary> editWorldModsOverride;\n   public static java.util.function.@Nullable BooleanSupplier showWorldModsHook;\n   private int web263PrewarmTicks;\n"
+  },
+  {
+    "start": 1804,
+    "delete": 0,
+    "insert": "   private @Nullable Button worldModsButton;\n   private @Nullable Button createButton;\n"
+  },
+  {
+    "start": 2521,
+    "delete": 0,
+    "insert": "boolean showWorldMods = editWorldModsOverride != null && (showWorldModsHook == null || showWorldModsHook.getAsBoolean());\n      int searchW = showWorldMods ? 156 : 200;\n      "
+  },
+  {
+    "start": 2616,
+    "delete": 3,
+    "insert": "searchW"
+  },
+  {
+    "start": 2955,
+    "delete": 0,
+    "insert": [
+      "      if (showWorldMods) {\n         this.worldModsButton = subHeader.addChild(\n            Button.builder(\n                  Component.literal(\"World Mods\"),\n                  button -> {\n                     if (this.list != null) {\n                        this.list.getSelectedOpt().ifPresent(entry -> editWorldModsOverride.accept(this, entry.getLevelSummary()));\n                     }\n                  }\n               )\n               .width(74",
+      {
+        "copy": 3454,
+        "length": 44
+      },
+      "} else {\n         this.worldModsButton = null;\n      }\n      Runnable importWorld = importWorldOverride;\n      if (importWorld != null) {\n         subHeader.addChild(\n            Button.builder(\n                  importWorldTitleOverride != null ? importWorldTitleOverride : Component.literal(\"Import World\"), button -> importWorld.run()\n               )\n               .width(90)\n               .build()\n         );\n      }\n\n"
+    ]
+  },
+  {
+    "start": 4199,
+    "delete": 0,
+    "insert": "this.createButton = "
+  },
+  {
+    "start": 4218,
+    "delete": 10,
+    "insert": ""
+  },
+  {
+    "start": 4299,
+    "delete": 0,
+    "insert": "{\n         if (!WorldSelectionList.worldListPending()) {\n            "
+  },
+  {
+    "start": 4364,
+    "delete": 0,
+    "insert": ";\n         }\n      }"
+  },
+  {
+    "start": 4376,
+    "delete": 0,
+    "insert": ");"
+  },
+  {
+    "start": 4383,
+    "delete": 0,
+    "insert": "this.createButton.active = !WorldSelectionList.worldListPending("
+  },
+  {
+    "start": 6098,
+    "delete": 0,
+    "insert": "LevelSettings."
+  },
+  {
+    "start": 6739,
+    "delete": 0,
+    "insert": [
+      "   }\n\n   public void reloadWorldList",
+      {
+        "copy": 6794,
+        "length": 55
+      },
+      "reloadWorldList(",
+      {
+        "copy": 7069,
+        "length": 45
+      },
+      "tick() {\n      super.tick();\n      if (this.createButton != null) {\n         this.createButton.active = !WorldSelectionList.worldListPending();\n      }\n      if (!WorldSelectionList.worldListPending() && this.web263PrewarmTicks < 2 && ++this.web263PrewarmTicks == 2) {\n         CreateWorldScreen.prewarmVanillaContext(this.minecraft);\n      }\n"
+    ]
+  },
+  {
+    "start": 8683,
+    "delete": 0,
+    "insert": "      if (this.worldModsButton != null) {\n         boolean canEdit = summary != null && summary.canEdit();\n         this.worldModsButton.active = canEdit;\n         this.worldModsButton.setTooltip(\n            Tooltip.create(\n               Component.literal(\n                  canEdit ? \"Configure mods & modpack for this world\" : \"Select a world to configure its mods & modpack\"\n               )\n            )\n         );\n      }\n"
+  }
+]

@@ -210,7 +210,7 @@ public final class WebGenWorker {
 			return;
 		}
 		d.generator = noise;
-		d.randomState = RandomState.create(access.lookupOrThrow(Registries.NOISE), seed, noise.generatorSettings().value());
+		d.randomState = RandomState.createForTesting(access.lookupOrThrow(Registries.NOISE), seed, noise.generatorSettings().value());
 		d.heights = LevelHeightAccessor.create(minY, height);
 		d.containers = PalettedContainerFactory.create(access);
 		d.biomeSeed = BiomeManager.obfuscateSeed(seed);
@@ -241,10 +241,10 @@ public final class WebGenWorker {
 			public Holder<Biome> getNoiseBiome(final int qx, final int qy, final int qz) {
 				int cx = QuartPos.toSection(qx) - d.currentX + 1;
 				int cz = QuartPos.toSection(qz) - d.currentZ + 1;
+				int clampedY = Math.clamp((long) qy, dQuartMinY, dQuartMaxY);
 				if (cx < 0 || cx > 2 || cz < 0 || cz > 2 || (cx == 1 && cz == 1)) {
-					return d.currentChunk.getNoiseBiome(qx, qy, qz);
+					return d.currentChunk.getBiome(qx << 2, clampedY << 2, qz << 2);
 				}
-				int clampedY = Mth.clamp(qy, dQuartMinY, dQuartMaxY);
 				int secIdx = (clampedY >> 2) - dMinSectionY;
 				return neighborBiomes[(cz * 3 + cx) * dSectionCount + secIdx].get(qx & 3, clampedY & 3, qz & 3);
 			}
@@ -256,7 +256,7 @@ public final class WebGenWorker {
 				if (cx < 0 || cx > 2 || cz < 0 || cz > 2 || (cx == 1 && cz == 1)) {
 					return d.currentChunk.web263SingleSectionBiome(quartY);
 				}
-				int clampedY = Mth.clamp(quartY, dQuartMinY, dQuartMaxY);
+				int clampedY = Math.clamp((long) quartY, dQuartMinY, dQuartMaxY);
 				int secIdx = (clampedY >> 2) - dMinSectionY;
 				PalettedContainer<Holder<Biome>> c = neighborBiomes[(cz * 3 + cx) * dSectionCount + secIdx];
 				return c.bitsPerEntry() == 0 ? c.get(0, 0, 0) : null;
@@ -376,7 +376,7 @@ public final class WebGenWorker {
 			ChunkPos pos = new ChunkPos(x, z);
 			ProtoChunk chunk = new ProtoChunk(pos, UpgradeData.EMPTY, d.heights, d.containers, null);
 			if (kind == WebGenCodec.KIND_BIOMES) {
-				d.generator.createBiomes(d.randomState, Blender.empty(), null, chunk).join();
+				d.generator.createNoiseBiomes(d.randomState, Blender.empty(), chunk, d.containers).join();
 				out.writeBoolean(true);
 				WebGenCodec.writeBiomes(out, chunk);
 			} else {

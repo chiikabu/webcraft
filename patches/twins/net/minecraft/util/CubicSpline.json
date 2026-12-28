@@ -1,1 +1,97 @@
-[{"start":2424,"delete":0,"insert":"<CubicSpline<I>>"},{"start":2455,"delete":81,"insert":""},{"start":2542,"delete":1,"insert":""},{"start":2556,"delete":39,"insert":"switch "},{"start":2603,"delete":82,"insert":""},{"start":2687,"delete":101,"insert":"\n               "},{"start":2813,"delete":6,"insert":"<I>"},{"start":2820,"delete":37,"insert":"c"},{"start":2858,"delete":199,"insert":"->"},{"start":3070,"delete":10,"insert":"c.value()"},{"start":3082,"delete":53,"insert":"\n               "},{"start":3166,"delete":44,"insert":"m"},{"start":3211,"delete":1,"insert":"->"},{"start":3226,"delete":10,"insert":"m"},{"start":3238,"delete":53,"insert":"\n               "},{"start":3298,"delete":26,"insert":" -> "},{"start":3361,"delete":73,"insert":""},{"start":6500,"delete":0,"insert":"      @SuppressWarnings(\"unchecked\")\n"},{"start":6642,"delete":0,"insert":"(CubicSpline<R>)"},{"start":12716,"delete":6,"insert":"int"},{"start":12723,"delete":17,"insert":"lo = "},{"start":12741,"delete":1,"insert":";\n         int len ="},{"start":12759,"delete":1,"insert":";\n         while"},{"start":12761,"delete":1,"insert":"(len"},{"start":12763,"delete":1,"insert":""},{"start":12766,"delete":0,"insert":"0) {\n            int half = len >>> 1;\n            int mid = lo + half;\n            if ("},{"start":12784,"delete":1,"insert":"mid"},{"start":12787,"delete":0,"insert":" {\n               len = half;\n            } else {\n               lo = mid + 1;\n               len -= half + 1;\n            }\n         }\n         return lo"}]
+[
+  {
+    "start": 2424,
+    "delete": 0,
+    "insert": "<CubicSpline<I>>"
+  },
+  {
+    "start": 2455,
+    "delete": 81,
+    "insert": ""
+  },
+  {
+    "start": 2542,
+    "delete": 1,
+    "insert": ""
+  },
+  {
+    "start": 2556,
+    "delete": 39,
+    "insert": "switch "
+  },
+  {
+    "start": 2603,
+    "delete": 82,
+    "insert": ""
+  },
+  {
+    "start": 2687,
+    "delete": 101,
+    "insert": "\n               "
+  },
+  {
+    "start": 2813,
+    "delete": 6,
+    "insert": "<I>"
+  },
+  {
+    "start": 2820,
+    "delete": 37,
+    "insert": "c"
+  },
+  {
+    "start": 2858,
+    "delete": 199,
+    "insert": "->"
+  },
+  {
+    "start": 3070,
+    "delete": 10,
+    "insert": "c.value()"
+  },
+  {
+    "start": 3082,
+    "delete": 53,
+    "insert": "\n               "
+  },
+  {
+    "start": 3166,
+    "delete": 44,
+    "insert": "m"
+  },
+  {
+    "start": 3211,
+    "delete": 1,
+    "insert": "->"
+  },
+  {
+    "start": 3226,
+    "delete": 10,
+    "insert": "m"
+  },
+  {
+    "start": 3238,
+    "delete": 53,
+    "insert": "\n               "
+  },
+  {
+    "start": 3298,
+    "delete": 26,
+    "insert": " -> "
+  },
+  {
+    "start": 3361,
+    "delete": 73,
+    "insert": ""
+  },
+  {
+    "start": 6497,
+    "delete": 0,
+    "insert": "      @SuppressWarnings(\"unchecked\")\n"
+  },
+  {
+    "start": 6639,
+    "delete": 0,
+    "insert": "(CubicSpline<R>)"
+  }
+]

@@ -1,1 +1,162 @@
-[{"start":1743,"delete":139,"insert":""},{"start":5726,"delete":14,"insert":"GlCompat"},{"start":5756,"delete":2,"insert":"GlCompat"},{"start":5759,"delete":18,"insert":"create"},{"start":6010,"delete":5,"insert":"GlApi"},{"start":6956,"delete":5,"insert":"GlApi"},{"start":6994,"delete":5,"insert":"GlApi"},{"start":7090,"delete":14,"insert":"GlApi"},{"start":9755,"delete":5,"insert":"GlApi"},{"start":10749,"delete":67,"insert":"GlApi"},{"start":10817,"delete":11,"insert":"glTexStorage2D"},{"start":10837,"delete":1,"insert":"mipLevels"},{"start":10859,"delete":5,"insert":""},{"start":10872,"delete":36,"insert":""},{"start":10910,"delete":14,"insert":""},{"start":15556,"delete":5,"insert":"GlApi"}]
+[
+  {
+    "start": 1716,
+    "delete": 139,
+    "insert": ""
+  },
+  {
+    "start": 5662,
+    "delete": 14,
+    "insert": "GlCompat"
+  },
+  {
+    "start": 5692,
+    "delete": 2,
+    "insert": "GlCompat"
+  },
+  {
+    "start": 5695,
+    "delete": 18,
+    "insert": "create"
+  },
+  {
+    "start": 5946,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 6188,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 6213,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 6926,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 6964,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 7060,
+    "delete": 14,
+    "insert": "GlApi"
+  },
+  {
+    "start": 10233,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 10389,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 10448,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 10495,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 10594,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 11028,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 11206,
+    "delete": 58,
+    "insert": "GlApi"
+  },
+  {
+    "start": 11265,
+    "delete": 12,
+    "insert": "glTexStorage2D"
+  },
+  {
+    "start": 11286,
+    "delete": 1,
+    "insert": "mipLevels"
+  },
+  {
+    "start": 11308,
+    "delete": 5,
+    "insert": ""
+  },
+  {
+    "start": 11321,
+    "delete": 48,
+    "insert": ""
+  },
+  {
+    "start": 11371,
+    "delete": 14,
+    "insert": ""
+  },
+  {
+    "start": 11419,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 12689,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 13470,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 14277,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 14370,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 14425,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 14462,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 14513,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 14555,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 16185,
+    "delete": 5,
+    "insert": "GlApi"
+  }
+]

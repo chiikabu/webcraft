@@ -1,1 +1,68 @@
-[{"start":1421,"delete":0,"insert":[{"copy":1499,"length":38},";\n"]},{"start":1499,"delete":49,"insert":""},{"start":2196,"delete":11,"insert":""},{"start":3150,"delete":68,"insert":""},{"start":3330,"delete":152,"insert":""},{"start":6076,"delete":0,"insert":"WorldLoader."},{"start":6212,"delete":0,"insert":"WorldLoader."},{"start":6578,"delete":0,"insert":"HolderLookup."},{"start":7577,"delete":0,"insert":"WorldDimensions."},{"start":8124,"delete":0,"insert":"HolderLookup."},{"start":13876,"delete":0,"insert":"LevelSummary."},{"start":14627,"delete":0,"insert":"LevelSummary."},{"start":28437,"delete":129,"insert":""}]
+[
+  {
+    "start": 1408,
+    "delete": 0,
+    "insert": [
+      {
+        "copy": 1444,
+        "length": 38
+      },
+      ";\n"
+    ]
+  },
+  {
+    "start": 1444,
+    "delete": 49,
+    "insert": ""
+  },
+  {
+    "start": 2141,
+    "delete": 11,
+    "insert": ""
+  },
+  {
+    "start": 3095,
+    "delete": 68,
+    "insert": ""
+  },
+  {
+    "start": 3275,
+    "delete": 152,
+    "insert": ""
+  },
+  {
+    "start": 5955,
+    "delete": 0,
+    "insert": "WorldLoader."
+  },
+  {
+    "start": 6091,
+    "delete": 0,
+    "insert": "WorldLoader."
+  },
+  {
+    "start": 6457,
+    "delete": 0,
+    "insert": "HolderLookup."
+  },
+  {
+    "start": 7456,
+    "delete": 0,
+    "insert": "WorldDimensions."
+  },
+  {
+    "start": 14447,
+    "delete": 0,
+    "insert": "LevelSummary."
+  },
+  {
+    "start": 14650,
+    "delete": 0,
+    "insert": "LevelSummary."
+  },
+  {
+    "start": 28266,
+    "delete": 129,
+    "insert": ""
+  }
+]

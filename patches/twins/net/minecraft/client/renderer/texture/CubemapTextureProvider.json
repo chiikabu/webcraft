@@ -1,0 +1,198 @@
+[
+  {
+    "start": 468,
+    "delete": 0,
+    "insert": [
+      "import com.mojang.renderpearl.backend.opengl.GlApi",
+      {
+        "copy": 142,
+        "length": 32
+      },
+      "backend.opengl.GlTextureAccess;\n"
+    ]
+  },
+  {
+    "start": 523,
+    "delete": 0,
+    "insert": "import java.util.Optional;\nimport java.util.function.Consumer;\nimport net.minecraft.client.Minecraft;\nimport net.minecraft.client.multiplayer.ClientLevel;\n"
+  },
+  {
+    "start": 600,
+    "delete": 0,
+    "insert": ";\nimport net.minecraft.client.web.WebPackResources"
+  },
+  {
+    "start": 689,
+    "delete": 0,
+    "insert": [
+      "Resource",
+      {
+        "copy": 643,
+        "length": 46
+      }
+    ]
+  },
+  {
+    "start": 706,
+    "delete": 0,
+    "insert": "import org.jspecify.annotations.Nullable;\nimport org.teavm.jso.JSBody;\n"
+  },
+  {
+    "start": 925,
+    "delete": 0,
+    "insert": [
+      "   private static final String PANORAMA_NAMESPACE = \"minecraft\";\n   private static final String PANORAMA_PATH = \"textures/gui/title/background/panorama\";\n   private static @Nullable CubemapTextureProvider vanillaInstance;\n   private static boolean levelHookRegistered;\n   private boolean usePredecodedPanorama;\n   private int predecodedSize;\n   private @Nullable ResourceManager predecodedFallbackManager;\n   private boolean evictedForWorld;\n   private boolean evictOnNextLoad;\n   private boolean pendingEvictForWorld;\n   private @Nullable ResourceManager pendingFaceManager;\n   private @Nullable Identifier lastVanillaIdentifier;\n\n   private static boolean isVanillaPanoramaLocation(final Identifier location) {\n      return PANORAMA_NAMESPACE.equals(location.getNamespace()) && PANORAMA_PATH.equals(location.getPath());\n   }\n\n   private void registerVanillaHooks(final Identifier location) {\n      if (!isVanillaPanoramaLocation(location)) {\n         return;\n      }\n      vanillaInstance = this;\n      this.lastVanillaIdentifier = location;\n      if (!levelHookRegistered) {\n         levelHookRegistered = true;\n         Consumer<@Nullable ClientLevel> previous = Minecraft.web263OnLevelChange;\n         Minecraft.web263OnLevelChange = previous == null\n            ? CubemapTextureProvider::onLevelChange\n            : level -> {\n               previous.accept(level);\n               CubemapTextureProvider.onLevelChange(level);\n            };\n      }\n   }\n\n   private static boolean isWorldLoadScreenOpen(final @Nullable Minecraft mc) {\n      if (mc == null || mc.gui == null) {\n         return false;\n      }\n      net.minecraft.client.gui.screens.Screen screen = mc.gui.screen();\n      return screen instanceof net.minecraft.client.gui.screens.LevelLoadingScreen\n         || screen instanceof net.minecraft.client.gui.screens.ConnectScreen;\n   }\n\n   private static void onLevelChange(final @Nullable ClientLevel level) {\n      CubemapTextureProvider inst = vanillaInstance;\n      if (inst == null) {\n         return;\n      }\n      if (level != null) {\n         inst.pendingEvictForWorld = true;\n      } else {\n         inst.pendingEvictForWorld = false;\n         inst.evictedForWorld = false;\n      }\n   }\n\n   public static void tickDeferredWorldEvict(final @Nullable Minecraft mc) {\n      CubemapTextureProvider inst = vanillaInstance;\n      if (inst == null || !inst.pendingEvictForWorld) {\n         return;\n      }\n      if (mc == null || mc.level == null) {\n         inst.pendingEvictForWorld = false;\n         return;\n      }\n      if (isWorldLoadScreenOpen(mc)) {\n         return;\n      }\n      inst.pendingEvictForWorld = false;\n      releasePanoramaBitmaps();\n      inst.evictedForWorld = true;\n   }\n\n   public static void ensureVanillaPanoramaLoaded(final @Nullable ResourceManager resourceManager) {\n      CubemapTextureProvider inst = vanillaInstance;\n      if (inst != null) {\n         inst.evictedForWorld = false;\n      }\n   }\n\n   private static boolean isUnoverriddenVanillaPanorama",
+      {
+        "copy": 964,
+        "length": 57
+      },
+      "location) {\n      ",
+      {
+        "copy": 3306,
+        "length": 39
+      },
+      "Optional<Resource> res = resourceManager.getResource(location.withSuffix(SUFFIXES[i]));\n         if (res.isEmpty()) {\n            return false;\n         }\n         Resource resource = res.get();\n         if (!\"vanilla\".equals(resource.sourcePackId()) || !(resource.source() instanceof WebPackResources)) {\n            return false;\n         }\n      }\n      return true;\n   }\n\n   private static boolean canUploadExternalCubemap() {\n      return GlApi.ready() ? hasWebGl2Canvas() : hasWebGpuDevice();\n   }\n\n   @JSBody(script = \"var s = window.__minecraftPanoramaBitmaps;\"\n      + \" return (s && s.ready && s.bitmaps && s.bitmaps.length === 6 && s.width > 0 && s.width === s.height) ? (s.width | 0) : 0;\")\n   private static native int readyPanoramaSize();\n\n   @JSBody(script = \"var s = window.__minecraftPanoramaBitmaps;\"\n      + \" if (s) {\"\n      + \"   s.consumed = true; s.ready = false;\"\n      + \"   var bmps = s.bitmaps; s.bitmaps = null;\"\n      + \"   if (bmps) { for (var i = 0; i < bmps.length; i++) { try { if (bmps[i]) { bmps[i].close(); } } catch (e) {} } }\"\n      + \" }\"\n      + \" window.__minecraftPanoramaBitmaps = null;\")\n   private static native void releasePanoramaBitmaps();\n\n   @JSBody(script = \"var c = document.getElementById('game_frame'); return !!(c && c.getContext('webgl2'));\")\n   private static native boolean hasWebGl2Canvas();\n\n   @JSBody(script = \"var G = window.__mcgpu;\"\n      + \" return !!(G && G.dev && G.dev.queue && typeof G.dev.queue.copyExternalImageToTexture === 'function' && typeof G.texture === 'function');\")\n   private static native boolean hasWebGpuDevice();\n\n   @JSBody(params = { \"size\" }, script = \"\"\n      + \"var s = window.__minecraftPanoramaBitmaps;\\n\"\n      + \"if (!s || !s.ready || !s.bitmaps || s.bitmaps.length !== 6 || s.width !== size || s.height !== size) { return false; }\\n\"\n      + \"var c = document.getElementById('game_frame');\\n\"\n      + \"var gl = c && c.getContext('webgl2');\\n\"\n      + \"if (!gl || !gl.getParameter(gl.TEXTURE_BINDING_CUBE_MAP)) { return false; }\\n\"\n      + \"var bmps = s.bitmaps;\\n\"\n      + \"var prevPbo = gl.getParameter(gl.PIXEL_UNPACK_BUFFER_BINDING);\\n\"\n      + \"var prevRowLen = gl.getParameter(gl.UNPACK_ROW_LENGTH);\\n\"\n      + \"var prevSkipPx = gl.getParameter(gl.UNPACK_SKIP_PIXELS);\\n\"\n      + \"var prevSkipRows = gl.getParameter(gl.UNPACK_SKIP_ROWS);\\n\"\n      + \"var prevImgH = gl.getParameter(gl.UNPACK_IMAGE_HEIGHT);\\n\"\n      + \"var prevFlipY = gl.getParameter(gl.UNPACK_FLIP_Y_WEBGL);\\n\"\n      + \"var prevPremult = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL);\\n\"\n      + \"var prevColorSpace = gl.getParameter(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL);\\n\"\n      + \"var ok = false;\\n\"\n      + \"try {\\n\"\n      + \"  if (prevPbo) { gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null); }\\n\"\n      + \"  if (prevRowLen !== 0) { gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); }\\n\"\n      + \"  if (prevSkipPx !== 0) { gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0); }\\n\"\n      + \"  if (prevSkipRows !== 0) { gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0); }\\n\"\n      + \"  if (prevImgH !== 0) { gl.pixelStorei(gl.UNPACK_IMAGE_HEIGHT, 0); }\\n\"\n      + \"  if (prevFlipY) { gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0); }\\n\"\n      + \"  if (prevPremult) { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0); }\\n\"\n      + \"  if (prevColorSpace !== gl.NONE) { gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); }\\n\"\n      + \"  for (var face = 0; face < 6; face++) {\\n\"\n      + \"    gl.texSubImage2D(34069 + face, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, bmps[face]);\\n\"\n      + \"  }\\n\"\n      + \"  ok = true;\\n\"\n      + \"} catch (e) {\\n\"\n      + \"  ok = false;\\n\"\n      + \"} finally {\\n\"\n      + \"  try {\\n\"\n      + \"    if (prevColorSpace !== gl.NONE) { gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, prevColorSpace); }\\n\"\n      + \"    if (prevPremult) { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 1); }\\n\"\n      + \"    if (prevFlipY) { gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 1); }\\n\"\n      + \"    if (prevImgH !== 0) { gl.pixelStorei(gl.UNPACK_IMAGE_HEIGHT, prevImgH); }\\n\"\n      + \"    if (prevSkipRows !== 0) { gl.pixelStorei(gl.UNPACK_SKIP_ROWS, prevSkipRows); }\\n\"\n      + \"    if (prevSkipPx !== 0) { gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, prevSkipPx); }\\n\"\n      + \"    if (prevRowLen !== 0) { gl.pixelStorei(gl.UNPACK_ROW_LENGTH, prevRowLen); }\\n\"\n      + \"    if (prevPbo) { gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, prevPbo); }\\n\"\n      + \"  } catch (e2) {}\\n\"\n      + \"}\\n\"\n      + \"if (ok) {\\n\"\n      + \"  s.consumed = true; s.ready = false; s.bitmaps = null; window.__minecraftPanoramaBitmaps = null;\\n\"\n      + \"  for (var k = 0; k < 6; k++) { try { bmps[k].close(); } catch (e3) {} }\\n\"\n      + \"}\\n\"\n      + \"return ok;\")\n   private static native boolean uploadPanoramaWebGl(int size);\n\n   @JSBody(script = \"var G = window.__mcgpu;\"\n      + \" if (!G || typeof G.texture !== 'function') { return; }\"\n      + \" G.__capPrevTexFn = G.texture; G.__capTex = null;\"\n      + \" G.texture = function (w, h, layers, mips, format, usage, label) {\"\n      + \"   var t = G.__capPrevTexFn.call(this, w, h, layers, mips, format, usage, label);\"\n      + \"   G.__capTex = t; return t;\"\n      + \" };\")\n   private static native void beginCaptureWebGpuTexture();\n\n   @JSBody(script = \"var G = window.__mcgpu;\"\n      + \" if (G && G.__capPrevTexFn) { G.texture = G.__capPrevTexFn; G.__capPrevTexFn = null; }\")\n   private static native void endCaptureWebGpuTexture();\n\n   @JSBody(params = { \"size\" }, script = \"\"\n      + \"var G = window.__mcgpu;\\n\"\n      + \"var tex = G ? G.__capTex : null;\\n\"\n      + \"if (G) { G.__capTex = null; }\\n\"\n      + \"var s = window.__minecraftPanoramaBitmaps;\\n\"\n      + \"if (!G || !G.dev || !G.dev.queue || typeof G.dev.queue.copyExternalImageToTexture !== 'function'\\n\"\n      + \"    || !tex || !s || !s.ready || !s.bitmaps || s.bitmaps.length !== 6\\n\"\n      + \"    || s.width !== size || s.height !== size\\n\"\n      + \"    || tex.width !== size || tex.height !== size || tex.depthOrArrayLayers !== 6) {\\n\"\n      + \"  return false;\\n\"\n      + \"}\\n\"\n      + \"var bmps = s.bitmaps;\\n\"\n      + \"var ok = false;\\n\"\n      + \"try {\\n\"\n      + \"  for (var face = 0; face < 6; face++) {\\n\"\n      + \"    G.dev.queue.copyExternalImageToTexture(\\n\"\n      + \"      { source: bmps[face], flipY: false },\\n\"\n      + \"      { texture: tex, mipLevel: 0, origin: { x: 0, y: 0, z: face }, premultipliedAlpha: false },\\n\"\n      + \"      { width: size, height: size, depthOrArrayLayers: 1 }\\n\"\n      + \"    );\\n\"\n      + \"  }\\n\"\n      + \"  ok = true;\\n\"\n      + \"} catch (e) {\\n\"\n      + \"  ok = false;\\n\"\n      + \"}\\n\"\n      + \"if (ok) {\\n\"\n      + \"  s.consumed = true; s.ready = false; s.bitmaps = null; window.__minecraftPanoramaBitmaps = null;\\n\"\n      + \"  for (var k = 0; k < 6; k++) { try { bmps[k].close(); } catch (e2) {} }\\n\"\n      + \"}\\n\"\n      + \"return ok;\")\n   private static native boolean uploadPanoramaWebGpu(int size);\n\n   @Override"
+    ]
+  },
+  {
+    "start": 1053,
+    "delete": 0,
+    "insert": [
+      "\n      this.registerVanillaHooks(identifier);\n      this.usePredecodedPanorama = false;\n      this.predecodedSize = 0;\n      this.predecodedFallbackManager = null;\n      this.evictOnNextLoad = false;\n      this.pendingFaceManager = null;\n      if (isVanillaPanoramaLocation(identifier)) {\n         Minecraft mc = Minecraft.getInstance();\n         if (mc != null && mc.level != null) {\n            if (!isWorldLoadScreenOpen(mc)) {\n               releasePanoramaBitmaps();\n               this.evictOnNextLoad = true;\n               return new TextureContents(new NativeImage(1, 1, false)",
+      {
+        "copy": 2441,
+        "length": 70
+      },
+      "\n            }\n            this.pendingEvictForWorld = true;\n         }\n         if (isUnoverriddenVanillaPanorama(resourceManager, identifier)) {\n            int size = readyPanoramaSize();\n            if (size > 0 && canUploadExternalCubemap()) {\n               this.usePredecodedPanorama = true;\n               this.predecodedSize = size;\n               this.predecodedFallbackManager = resourceManager;\n               return new TextureContents(new NativeImage(1, 1, false), new TextureMetadataSection(true, false, MipmapStrategy.MEAN, 0.0F));\n            }\n         }\n         releasePanoramaBitmaps();\n      }\n      boolean allPresent = true;\n      ",
+      {
+        "copy": 3306,
+        "length": 39
+      },
+      "if (resourceManager.getResource(identifier.withSuffix(SUFFIXES[i])).isEmpty()) {\n            allPresent = false;\n            break;\n         }\n      }\n      if (allPresent) {\n         this.pendingFaceManager = resourceManager;\n         return new TextureContents(new NativeImage(1, 6, false), new TextureMetadataSection(true, false, MipmapStrategy.MEAN, 0.0F));\n      }\n      return this.prepareStateVanilla(resourceManager, identifier);\n   }\n\n   private TextureContents prepareStateVanilla(final ResourceManager resourceManager, final Identifier identifier) throws IOException {"
+    ]
+  },
+  {
+    "start": 2547,
+    "delete": 0,
+    "insert": "   @Override\n"
+  },
+  {
+    "start": 2728,
+    "delete": 6,
+    "insert": [
+      "private static void flipVerticalInPlace(final NativeImage image) {\n      int width = image",
+      {
+        "copy": 2908,
+        "length": 32
+      },
+      "image.getHeight();\n      if (height <= 1 || width <= 0) {\n         return;\n      }\n      int bpp = image.format().components();\n      int rowBytes = width * bpp;\n      java.nio.ByteBuffer pixels = image.getPixelBytes();\n      byte[] topRow = new byte[rowBytes];\n      byte[] botRow = new byte[rowBytes];\n      int half = height >> 1;\n      for (int y = 0; y < half; y++) {\n         int topOff = y * rowBytes;\n         int botOff = (height - 1 - y) * rowBytes;\n         pixels.get(topOff, topRow, 0, rowBytes);\n         pixels.get(botOff, botRow, 0, rowBytes);\n         pixels.put(topOff, botRow, 0, rowBytes);\n         pixels.put(botOff, topRow, 0, rowBytes);\n      }\n   }\n\n   private"
+    ]
+  },
+  {
+    "start": 2752,
+    "delete": 13,
+    "insert": "createDummyResources"
+  },
+  {
+    "start": 2766,
+    "delete": 29,
+    "insert": ""
+  },
+  {
+    "start": 2875,
+    "delete": 94,
+    "insert": ""
+  },
+  {
+    "start": 3068,
+    "delete": 5,
+    "insert": "1"
+  },
+  {
+    "start": 3075,
+    "delete": 6,
+    "insert": "1"
+  },
+  {
+    "start": 3166,
+    "delete": 28,
+    "insert": "this.evictedForWorld"
+  },
+  {
+    "start": 3197,
+    "delete": 100,
+    "insert": "true"
+  },
+  {
+    "start": 3298,
+    "delete": 239,
+    "insert": "\n"
+  },
+  {
+    "start": 3661,
+    "delete": 0,
+    "insert": [
+      "   private @Nullable TextureResources createPredecodedPanorama(final Identifier identifier, final int size) {\n      GpuDevice device = RenderSystem.getDevice();\n      if (GlApi.ready()) {\n         GpuTexture texture = device.createTexture(identifier::toString, 21, GpuFormat.RGBA8_UNORM, size, size, 6, 1);\n         GpuTextureView textureView = device.createTextureView(texture);\n         int glId = GlTextureAccess.glId(texture);\n         if (glId != 0) {\n            GlApi.glBindTexture(34067, glId);\n            if (uploadPanoramaWebGl(size)) {\n               return new TextureResources(texture, textureView, RenderSystem.getSamplerCache().getRepeat(FilterMode.LINEAR));\n            }\n         }\n         textureView.close();\n         texture.close();\n         return null;\n      }\n      if (hasWebGpuDevice()) {\n         GpuTexture texture;\n         beginCaptureWebGpuTexture();\n         try {\n            texture = device.createTexture(\n               identifier::toString, 21 | GpuTexture.USAGE_RENDER_ATTACHMENT, GpuFormat.RGBA8_UNORM, size, size, 6, 1\n            );\n         } finally {\n            endCaptureWebGpuTexture();\n         }\n         GpuTextureView textureView = device.createTextureView(texture);\n         if (uploadPanoramaWebGpu(size)) {\n            return new TextureResources(texture, textureView, RenderSystem.getSamplerCache().getRepeat(FilterMode.LINEAR));\n         }\n         textureView.close();\n         texture.close();\n         return null;\n      }\n      return null;\n   }\n\n   private TextureResources createFaceByFace",
+      {
+        "copy": 964,
+        "length": 96
+      },
+      "GpuDevice device = RenderSystem.getDevice();\n      int width;\n      int height;\n      GpuTexture texture;\n      GpuTextureView textureView",
+      {
+        "copy": 1081,
+        "length": 123
+      },
+      "NativeImage img = first.image();\n         width = img.getWidth();\n         height = img.getHeight();\n         texture = device.createTexture(identifier::toString, 21, GpuFormat.RGBA8_UNORM, width, height, 6, 1);\n         textureView = device.createTextureView(texture);\n         flipVerticalInPlace(img);\n         GpuBufferSlice staging = device.createCommandEncoder().transientMemory().uploadStaging(img.getPixelBytes(), 1L, 16);\n         device.createCommandEncoder().copyBufferToTexture(staging, 0, 0, width, height, texture, 0, 0, width, height, 0, 0);\n      }\n\n      for (int i = 1; i < 6; i++) {\n         ",
+      {
+        "copy": 1509,
+        "length": 104
+      },
+      "\n            NativeImage img = part.image();\n            if (img.getWidth() != width || img.getHeight() != height) {\n               textureView.close();\n               texture.close();\n               throw new IOException(\n                  \"Image dimensions of cubemap '\"\n                     + identifier\n                     ",
+      {
+        "copy": 1862,
+        "length": 36
+      },
+      "\n                     + width\n                     + \"x\"\n                     + height\n                     + \", but part \"\n                     + i\n                     + \" is \"\n                     + img.getWidth()\n                     + \"x\"\n                     + img.getHeight()\n               );\n            }\n            flipVerticalInPlace(img);\n            GpuBufferSlice staging = device.createCommandEncoder().transientMemory().uploadStaging(img.getPixelBytes(), 1L, 16);\n            device.createCommandEncoder().copyBufferToTexture(staging, 0, 0, width, height, texture, 0, 0, width, height, 0, i);\n         }\n      }\n      return new TextureResources(texture, textureView, RenderSystem.getSamplerCache().getRepeat(FilterMode.LINEAR));\n   }\n\n   @Override\n   ",
+      {
+        "copy": 2728,
+        "length": 104
+      },
+      "if (this.evictOnNextLoad) {\n         this.evictOnNextLoad = false;\n         this.pendingFaceManager = null;\n         return this.createDummyResources(identifier);\n      }\n      if (this.usePredecodedPanorama) {\n         int size = this.predecodedSize;\n         ResourceManager fallbackManager = this.predecodedFallbackManager;\n         this.usePredecodedPanorama = false;\n         this.predecodedSize = 0;\n         this.predecodedFallbackManager = null;\n         this.pendingFaceManager = null;\n         TextureResources predecoded = this.createPredecodedPanorama(identifier, size);\n         if (predecoded != null) {\n            this.evictedForWorld = false;\n            return predecoded;\n         }\n         releasePanoramaBitmaps();\n         if (fallbackManager != null) {\n            try {\n               TextureResources res = this.createFaceByFace(fallbackManager, identifier);\n               this.evictedForWorld = false;\n               return res;\n            } catch (IOException ignored) {\n            }\n         }\n      }\n      ResourceManager faceManager = this.pendingFaceManager;\n      if (faceManager != null) {\n         this.pendingFaceManager = null;\n         try {\n            TextureResources res = this.createFaceByFace(faceManager, identifier);\n            this.evictedForWorld = false;\n            return res;\n         } catch (IOException ignored) {\n         }\n      }\n      ",
+      {
+        "copy": 2832,
+        "length": 51
+      },
+      "NativeImage image = state.image();\n      int width = image",
+      {
+        "copy": 2908,
+        "length": 32
+      },
+      "image.getHeight() / 6;\n      if (width <= 0 || height <= 0) {\n         return this.createDummyResources(identifier);\n      }",
+      {
+        "copy": 2970,
+        "length": 196
+      },
+      "java.nio.ByteBuffer allPixels = image.getPixelBytes();\n      int faceBytes = width * height * image.format().components();\n      if (faceBytes > 0 && faceBytes * 6 <= allPixels.remaining()) {\n         for (int i = 0; i < 6; i++) {\n            java.nio.ByteBuffer faceSlice = allPixels.slice(allPixels.position() + i * faceBytes, faceBytes);\n            GpuBufferSlice stagingBuffer = device.createCommandEncoder().transientMemory().uploadStaging(faceSlice, 1L, 16);\n            device.createCommandEncoder().copyBufferToTexture(stagingBuffer, 0, 0, width, height, texture, 0, 0, width, height, 0, i);\n         }\n      } else {\n         GpuBufferSlice stagingBuffer = device.createCommandEncoder().transientMemory().uploadStaging(allPixels, 1L, 16);\n         for (int i = 0; i < 6; i++) {\n            device.createCommandEncoder()\n               ",
+      {
+        "copy": 3387,
+        "length": 51
+      },
+      "image.getWidth(), image",
+      {
+        "copy": 3477,
+        "length": 50
+      },
+      "\n         }\n      }\n      this.evictedForWorld = false;\n      ",
+      {
+        "copy": 3543,
+        "length": 121
+      },
+      "@Override\n"
+    ]
+  },
+  {
+    "start": 3786,
+    "delete": 0,
+    "insert": "   @Override\n"
+  }
+]

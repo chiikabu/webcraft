@@ -1,1 +1,58 @@
-[{"start":1641,"delete":0,"insert":"boolean debugGroups = net.minecraft.SharedConstants.IS_RUNNING_IN_IDE;\n      if (debugGroups) {\n         "},{"start":1701,"delete":0,"insert":"\n      }"},{"start":2217,"delete":0,"insert":[{"copy":909,"length":33},"texList = this.textures;\n      "]},{"start":2222,"delete":0,"insert":"int i = 0, n = texList.size(); i < n; i++) {\n         "},{"start":2257,"delete":1,"insert":"="},{"start":2260,"delete":3,"insert":"exList"},{"start":2264,"delete":8,"insert":"get(i"},{"start":2273,"delete":2,"insert":";"},{"start":2532,"delete":0,"insert":"if (debugGroups) {\n         "},{"start":2559,"delete":0,"insert":"\n      }"}]
+[
+  {
+    "start": 1799,
+    "delete": 0,
+    "insert": "boolean debugGroups = net.minecraft.util.DevUtil.IS_RUNNING_IN_IDE;\n      if (debugGroups) {\n         "
+  },
+  {
+    "start": 1859,
+    "delete": 0,
+    "insert": "\n      }"
+  },
+  {
+    "start": 2217,
+    "delete": 0,
+    "insert": [
+      {
+        "copy": 806,
+        "length": 33
+      },
+      "texList = this.textures;\n      "
+    ]
+  },
+  {
+    "start": 2222,
+    "delete": 0,
+    "insert": "int i = 0, n = texList.size(); i < n; i++) {\n         "
+  },
+  {
+    "start": 2257,
+    "delete": 1,
+    "insert": "="
+  },
+  {
+    "start": 2259,
+    "delete": 4,
+    "insert": "texList"
+  },
+  {
+    "start": 2264,
+    "delete": 8,
+    "insert": "get(i"
+  },
+  {
+    "start": 2273,
+    "delete": 2,
+    "insert": ";"
+  },
+  {
+    "start": 2532,
+    "delete": 0,
+    "insert": "if (debugGroups) {\n         "
+  },
+  {
+    "start": 2559,
+    "delete": 0,
+    "insert": "\n      }"
+  }
+]

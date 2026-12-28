@@ -1,1 +1,217 @@
-[{"start":48,"delete":97,"insert":""},{"start":375,"delete":962,"insert":""},{"start":1379,"delete":793,"insert":""},{"start":2224,"delete":3,"insert":"\t"},{"start":2248,"delete":6,"insert":"BackendCreationException"},{"start":2255,"delete":6,"insert":"UNAVAILABLE"},{"start":2264,"delete":8,"insert":"new BackendCreationException(\n\t\t\"Vulkan is not available in a browser\", BackendCreationException"},{"start":2273,"delete":10,"insert":"Reason.VULKAN_LOADER_MISSING\n\t"},{"start":2285,"delete":11,"insert":"\n\n\tpublic"},{"start":2297,"delete":43,"insert":"static"},{"start":2366,"delete":18,"insert":"checkBackendAvailable() {\n\t\treturn UNAVAILABLE"},{"start":2385,"delete":5,"insert":"\n\t}\n\n\t"},{"start":2399,"delete":4,"insert":"\n\t"},{"start":2428,"delete":7,"insert":"\n\t\t"},{"start":2451,"delete":4,"insert":"\n\t"},{"start":2456,"delete":5,"insert":"\n\n\t"},{"start":2470,"delete":4,"insert":"\n\t"},{"start":2533,"delete":94,"insert":"\n\t\t"},{"start":2633,"delete":23,"insert":"UNAVAILABLE"},{"start":2657,"delete":10,"insert":"\n\t"},{"start":2668,"delete":1058,"insert":"\n\n\t"},{"start":3735,"delete":4,"insert":"\n\t"},{"start":3768,"delete":123,"insert":"\n\t"},{"start":3892,"delete":1200,"insert":"\n\n\t"},{"start":5101,"delete":4,"insert":"\n\t"},{"start":5214,"delete":7,"insert":"\n\t\t"},{"start":5228,"delete":67,"insert":"0L"},{"start":5296,"delete":4,"insert":"\n\t"},{"start":5301,"delete":5,"insert":"\n\n\t"},{"start":5315,"delete":4,"insert":"\n\t"},{"start":5418,"delete":75,"insert":"\n\t\t"},{"start":5499,"delete":94,"insert":"UNAVAILABLE"},{"start":5594,"delete":14657,"insert":"\n\t"}]
+[
+  {
+    "start": 48,
+    "delete": 36,
+    "insert": ""
+  },
+  {
+    "start": 314,
+    "delete": 962,
+    "insert": ""
+  },
+  {
+    "start": 1318,
+    "delete": 793,
+    "insert": ""
+  },
+  {
+    "start": 2163,
+    "delete": 3,
+    "insert": "\t"
+  },
+  {
+    "start": 2187,
+    "delete": 93,
+    "insert": ""
+  },
+  {
+    "start": 2305,
+    "delete": 570,
+    "insert": "UNAVAILABLE"
+  },
+  {
+    "start": 2907,
+    "delete": 303,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 3225,
+    "delete": 10,
+    "insert": "available"
+  },
+  {
+    "start": 3236,
+    "delete": 1,
+    "insert": "in"
+  },
+  {
+    "start": 3238,
+    "delete": 1,
+    "insert": "a"
+  },
+  {
+    "start": 3240,
+    "delete": 388,
+    "insert": "browser"
+  },
+  {
+    "start": 3631,
+    "delete": 0,
+    "insert": "BackendCreationException."
+  },
+  {
+    "start": 3638,
+    "delete": 14,
+    "insert": "VULKAN_LOADER_MISSING\n\t"
+  },
+  {
+    "start": 3654,
+    "delete": 355,
+    "insert": "\n\n\t"
+  },
+  {
+    "start": 4083,
+    "delete": 150,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 4240,
+    "delete": 4,
+    "insert": "UNAVAILABLE"
+  },
+  {
+    "start": 4245,
+    "delete": 7,
+    "insert": "\n\t"
+  },
+  {
+    "start": 4253,
+    "delete": 32,
+    "insert": "\n\n\t@Override\n\tpublic"
+  },
+  {
+    "start": 4286,
+    "delete": 12,
+    "insert": "String"
+  },
+  {
+    "start": 4299,
+    "delete": 228,
+    "insert": "getName"
+  },
+  {
+    "start": 4531,
+    "delete": 22,
+    "insert": "\n\t\treturn"
+  },
+  {
+    "start": 4554,
+    "delete": 19,
+    "insert": "\"Vulkan\";\n\t}\n\n\t@Override\n\tpublic"
+  },
+  {
+    "start": 4574,
+    "delete": 1,
+    "insert": "void"
+  },
+  {
+    "start": 4576,
+    "delete": 37,
+    "insert": "loadLibrary"
+  },
+  {
+    "start": 4615,
+    "delete": 23,
+    "insert": ""
+  },
+  {
+    "start": 4639,
+    "delete": 40,
+    "insert": "throws"
+  },
+  {
+    "start": 4680,
+    "delete": 74,
+    "insert": "BackendCreationException"
+  },
+  {
+    "start": 4756,
+    "delete": 16,
+    "insert": "\n\t\tthrow"
+  },
+  {
+    "start": 4773,
+    "delete": 4,
+    "insert": "UNAVAILABLE"
+  },
+  {
+    "start": 4778,
+    "delete": 13,
+    "insert": "\n\t}\n\n\t@Override\n\tpublic"
+  },
+  {
+    "start": 4792,
+    "delete": 0,
+    "insert": "void unloadLibrary"
+  },
+  {
+    "start": 4793,
+    "delete": 239,
+    "insert": ""
+  },
+  {
+    "start": 5035,
+    "delete": 35,
+    "insert": "\n\t"
+  },
+  {
+    "start": 5071,
+    "delete": 139,
+    "insert": "\n\n\t"
+  },
+  {
+    "start": 5219,
+    "delete": 4,
+    "insert": "\n\t"
+  },
+  {
+    "start": 5332,
+    "delete": 7,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 5346,
+    "delete": 67,
+    "insert": "0L"
+  },
+  {
+    "start": 5414,
+    "delete": 4,
+    "insert": "\n\t"
+  },
+  {
+    "start": 5419,
+    "delete": 5,
+    "insert": "\n\n\t"
+  },
+  {
+    "start": 5433,
+    "delete": 4,
+    "insert": "\n\t"
+  },
+  {
+    "start": 5596,
+    "delete": 50,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 5652,
+    "delete": 94,
+    "insert": "UNAVAILABLE"
+  },
+  {
+    "start": 5747,
+    "delete": 15953,
+    "insert": "\n\t"
+  }
+]

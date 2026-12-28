@@ -1,1 +1,202 @@
-[{"start":181,"delete":0,"insert":"import net.minecraft.client.web.WebAesCfb8;\nimport net.minecraft.util.Crypt;\n"},{"start":208,"delete":3,"insert":"\t"},{"start":225,"delete":6,"insert":"WebAesCfb8"},{"start":232,"delete":6,"insert":"aes"},{"start":239,"delete":4,"insert":"\n\t"},{"start":279,"delete":46,"insert":"\n\n\t"},{"start":359,"delete":6,"insert":"ignored"},{"start":368,"delete":7,"insert":"\n\t\t"},{"start":380,"delete":6,"insert":"aes"},{"start":389,"delete":90,"insert":"Crypt"},{"start":480,"delete":13,"insert":"takePendingAes"},{"start":496,"delete":103,"insert":"\n\t"},{"start":600,"delete":88,"insert":"\n\n\t"},{"start":795,"delete":7,"insert":"\n\t\t"},{"start":806,"delete":13,"insert":"n"},{"start":841,"delete":13,"insert":"\n\t\tByteBuf out = ctx.alloc().heapBuffer(n);\n\t\tif (n == 0) {\n\t\t\treturn out;\n\t\t}\n\t\tif (in.hasArray() && out.hasArray()) {\n\t\t\tint srcOff = in.arrayOffset() + in.readerIndex();\n\t\t\tint dstOff = out.arrayOffset() + out.writerIndex();\n\t\t\tthis.aes.decrypt(in.array(), srcOff, out.array(), dstOff, n);\n\t\t\tin.skipBytes(n);\n\t\t\tout.writerIndex(out.writerIndex() + n);\n\t\t\treturn out;\n\t\t}\n\t\tif"},{"start":855,"delete":0,"insert":"(this.heapIn.length < n) {\n\t\t\tthis."},{"start":864,"delete":0,"insert":"new byte[n];\n\t\t}\n\t\tin.readBytes("},{"start":869,"delete":12,"insert":"heapIn, 0, n"},{"start":883,"delete":104,"insert":"\n\t\tthis.aes.decrypt(this.heapIn, 0, n);\n\t\tout"},{"start":988,"delete":11,"insert":"writeBytes"},{"start":1005,"delete":14,"insert":""},{"start":1030,"delete":54,"insert":"n"},{"start":1086,"delete":7,"insert":"\n\t\t"},{"start":1100,"delete":7,"insert":"out"},{"start":1108,"delete":4,"insert":"\n\t"},{"start":1113,"delete":5,"insert":"\n\n\t"},{"start":1208,"delete":7,"insert":"\n\t\t"},{"start":1219,"delete":13,"insert":"n"},{"start":1254,"delete":114,"insert":"\n\t\tif (n == 0) {\n\t\t\treturn;\n\t\t}\n\t\tif (in.hasArray() && out.hasArray()) {\n\t\t\tout.ensureWritable(n);\n\t\t\tint srcOff = in.arrayOffset() + in.readerIndex();\n\t\t\tint dstOff = out.arrayOffset() + out.writerIndex();\n\t\t\tthis.aes.encrypt(in.array(), srcOff, out.array(), dstOff, n);\n\t\t\tin.skipBytes(n);\n\t\t\tout.writerIndex(out.writerIndex() + n);\n\t\t\treturn;\n\t\t}\n\t\t"},{"start":1377,"delete":7,"insert":"heapIn"},{"start":1394,"delete":10,"insert":"n"},{"start":1407,"delete":10,"insert":"\n\t\t\t"},{"start":1422,"delete":7,"insert":"heapIn"},{"start":1441,"delete":10,"insert":"n"},{"start":1453,"delete":7,"insert":"\n\t\t"},{"start":1461,"delete":8,"insert":"\n\t\tin.readBytes(this.heapIn, 0, n);\n\t\tthis.aes.encrypt(this.heapIn, 0, n);\n\t\t"},{"start":1489,"delete":31,"insert":""},{"start":1531,"delete":28,"insert":"n"},{"start":1561,"delete":4,"insert":"\n\t"}]
+[
+  {
+    "start": 181,
+    "delete": 0,
+    "insert": "import net.minecraft.client.web.WebAesCfb8;\nimport net.minecraft.util.crypto.StreamCryptoUtils;\n"
+  },
+  {
+    "start": 208,
+    "delete": 3,
+    "insert": "\t"
+  },
+  {
+    "start": 225,
+    "delete": 6,
+    "insert": "WebAesCfb8"
+  },
+  {
+    "start": 232,
+    "delete": 6,
+    "insert": "aes"
+  },
+  {
+    "start": 239,
+    "delete": 4,
+    "insert": "\n\t"
+  },
+  {
+    "start": 279,
+    "delete": 46,
+    "insert": "\n\n\t"
+  },
+  {
+    "start": 359,
+    "delete": 6,
+    "insert": "ignored"
+  },
+  {
+    "start": 368,
+    "delete": 7,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 380,
+    "delete": 6,
+    "insert": "aes"
+  },
+  {
+    "start": 389,
+    "delete": 90,
+    "insert": "StreamCryptoUtils"
+  },
+  {
+    "start": 480,
+    "delete": 13,
+    "insert": "takePendingAes"
+  },
+  {
+    "start": 496,
+    "delete": 103,
+    "insert": "\n\t"
+  },
+  {
+    "start": 600,
+    "delete": 88,
+    "insert": "\n\n\t"
+  },
+  {
+    "start": 795,
+    "delete": 7,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 806,
+    "delete": 13,
+    "insert": "n"
+  },
+  {
+    "start": 841,
+    "delete": 13,
+    "insert": "\n\t\tByteBuf out = ctx.alloc().heapBuffer(n);\n\t\tif (n == 0) {\n\t\t\treturn out;\n\t\t}\n\t\tif (in.hasArray() && out.hasArray()) {\n\t\t\tint srcOff = in.arrayOffset() + in.readerIndex();\n\t\t\tint dstOff = out.arrayOffset() + out.writerIndex();\n\t\t\tthis.aes.decrypt(in.array(), srcOff, out.array(), dstOff, n);\n\t\t\tin.skipBytes(n);\n\t\t\tout.writerIndex(out.writerIndex() + n);\n\t\t\treturn out;\n\t\t}\n\t\tif"
+  },
+  {
+    "start": 855,
+    "delete": 0,
+    "insert": "(this.heapIn.length < n) {\n\t\t\tthis."
+  },
+  {
+    "start": 864,
+    "delete": 0,
+    "insert": "new byte[n];\n\t\t}\n\t\tin.readBytes("
+  },
+  {
+    "start": 869,
+    "delete": 12,
+    "insert": "heapIn, 0, n"
+  },
+  {
+    "start": 883,
+    "delete": 104,
+    "insert": "\n\t\tthis.aes.decrypt(this.heapIn, 0, n);\n\t\tout"
+  },
+  {
+    "start": 988,
+    "delete": 11,
+    "insert": "writeBytes"
+  },
+  {
+    "start": 1005,
+    "delete": 14,
+    "insert": ""
+  },
+  {
+    "start": 1030,
+    "delete": 54,
+    "insert": "n"
+  },
+  {
+    "start": 1086,
+    "delete": 7,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 1100,
+    "delete": 7,
+    "insert": "out"
+  },
+  {
+    "start": 1108,
+    "delete": 4,
+    "insert": "\n\t"
+  },
+  {
+    "start": 1113,
+    "delete": 5,
+    "insert": "\n\n\t"
+  },
+  {
+    "start": 1208,
+    "delete": 7,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 1219,
+    "delete": 13,
+    "insert": "n"
+  },
+  {
+    "start": 1254,
+    "delete": 114,
+    "insert": "\n\t\tif (n == 0) {\n\t\t\treturn;\n\t\t}\n\t\tif (in.hasArray() && out.hasArray()) {\n\t\t\tout.ensureWritable(n);\n\t\t\tint srcOff = in.arrayOffset() + in.readerIndex();\n\t\t\tint dstOff = out.arrayOffset() + out.writerIndex();\n\t\t\tthis.aes.encrypt(in.array(), srcOff, out.array(), dstOff, n);\n\t\t\tin.skipBytes(n);\n\t\t\tout.writerIndex(out.writerIndex() + n);\n\t\t\treturn;\n\t\t}\n\t\t"
+  },
+  {
+    "start": 1377,
+    "delete": 7,
+    "insert": "heapIn"
+  },
+  {
+    "start": 1394,
+    "delete": 10,
+    "insert": "n"
+  },
+  {
+    "start": 1407,
+    "delete": 10,
+    "insert": "\n\t\t\t"
+  },
+  {
+    "start": 1422,
+    "delete": 7,
+    "insert": "heapIn"
+  },
+  {
+    "start": 1441,
+    "delete": 10,
+    "insert": "n"
+  },
+  {
+    "start": 1453,
+    "delete": 7,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 1461,
+    "delete": 8,
+    "insert": "\n\t\tin.readBytes(this.heapIn, 0, n);\n\t\tthis.aes.encrypt(this.heapIn, 0, n);\n\t\t"
+  },
+  {
+    "start": 1489,
+    "delete": 31,
+    "insert": ""
+  },
+  {
+    "start": 1531,
+    "delete": 28,
+    "insert": "n"
+  },
+  {
+    "start": 1561,
+    "delete": 4,
+    "insert": "\n\t"
+  }
+]

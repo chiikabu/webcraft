@@ -1,445 +1,440 @@
 [
   {
-    "start": 2567,
+    "start": 2732,
     "delete": 0,
     "insert": [
       "   private @Nullable ByteBufferBuilder web263StagingBuilder;\n   private int web263StagingCapacity;\n   private final MutableBlockPos web263ScratchPos = new MutableBlockPos();\n   private final RandomSource web263Random",
       {
-        "copy": 3708,
+        "copy": 3873,
         "length": 44
       },
       "\n   private @Nullable ClientLevel web263CachedLevel;\n   private long web263CachedGameTime = Long.MIN_VALUE;\n   private int web263CachedCamX;\n   private int web263CachedCamY;\n   private int web263CachedCamZ;\n   private int web263CachedRadius = -1;\n   private int web263CachedRainCount;\n   private int[] web263RainX = new int[0];\n   private int[] web263RainZ = new int[0];\n   private int[] web263RainY0 = new int[0];\n   private int[] web263RainY1 = new int[0];\n   private int[] web263RainLight = new int[0];\n   private int[] web263RainTickOffset = new int[0];\n   private float[] web263RainSpeed = new float[0];\n   private int web263CachedSnowCount;\n   private int[] web263SnowX = new int[0];\n   private int[] web263SnowZ = new int[0];\n   private int[] web263SnowY0 = new int[0];\n   private int[] web263SnowY1 = new int[0];\n   private int[] web263SnowLight = new int[0];\n   private double[] web263SnowU0 = new double[0];\n   private float[] web263SnowUGauss = new float[0];\n   private double[] web263SnowV0 = new double[0];\n   private float[] web263SnowVGauss = new float[0];\n"
     ]
   },
   {
-    "start": 3121,
+    "start": 3286,
     "delete": 0,
     "insert": "   private void ensureColumnCacheCapacity(final int maxColumns) {\n      if (this.web263RainX.length < maxColumns) {\n         this.web263RainX = new int[maxColumns];\n         this.web263RainZ = new int[maxColumns];\n         this.web263RainY0 = new int[maxColumns];\n         this.web263RainY1 = new int[maxColumns];\n         this.web263RainLight = new int[maxColumns];\n         this.web263RainTickOffset = new int[maxColumns];\n         this.web263RainSpeed = new float[maxColumns];\n         this.web263SnowX = new int[maxColumns];\n         this.web263SnowZ = new int[maxColumns];\n         this.web263SnowY0 = new int[maxColumns];\n         this.web263SnowY1 = new int[maxColumns];\n         this.web263SnowLight = new int[maxColumns];\n         this.web263SnowU0 = new double[maxColumns];\n         this.web263SnowUGauss = new float[maxColumns];\n         this.web263SnowV0 = new double[maxColumns];\n         this.web263SnowVGauss = new float[maxColumns];\n      }\n   }\n\n"
   },
   {
-    "start": 3341,
+    "start": 3506,
     "delete": 2,
     "insert": ""
   },
   {
-    "start": 3374,
+    "start": 3539,
     "delete": 1,
     "insert": ""
   },
   {
-    "start": 3387,
+    "start": 3552,
     "delete": 11,
     "insert": "this"
   },
   {
-    "start": 3399,
+    "start": 3564,
     "delete": 0,
     "insert": "web263CachedLevel = null;\n         return;\n      }\n      int "
   },
   {
-    "start": 3462,
+    "start": 3627,
     "delete": 10,
     "insert": "\n      renderState.radius = radius;\n      "
   },
   {
-    "start": 3514,
+    "start": 3679,
     "delete": 10,
     "insert": "\n      "
   },
   {
-    "start": 3566,
+    "start": 3731,
     "delete": 10,
     "insert": "\n      "
   },
   {
-    "start": 3618,
+    "start": 3783,
     "delete": 0,
     "insert": "\n      long ticks = level.getGameTime();\n\n      if (this.web263CachedLevel != level\n         || this.web263CachedGameTime != ticks\n         || this.web263CachedCamX != cameraBlockX\n         || this.web263CachedCamY != cameraBlockY\n         || this.web263CachedCamZ != cameraBlockZ\n         || this.web263CachedRadius != radius) {\n         int side = radius * 2 + 1;\n         this.ensureColumnCacheCapacity(side * side);"
   },
   {
-    "start": 3657,
+    "start": 3822,
     "delete": 21,
     "insert": "this.web263ScratchPos"
   },
   {
-    "start": 3711,
+    "start": 3876,
     "delete": 12,
     "insert": "this"
   },
   {
-    "start": 3724,
+    "start": 3889,
     "delete": 27,
     "insert": "web263Random;\n         int rainCount = 0;\n         int snowCount = 0"
   },
   {
-    "start": 3791,
+    "start": 3956,
     "delete": 12,
     "insert": ""
   },
   {
-    "start": 3831,
+    "start": 3996,
     "delete": 12,
     "insert": ""
   },
   {
-    "start": 3898,
+    "start": 4063,
     "delete": 12,
     "insert": ""
   },
   {
-    "start": 3938,
+    "start": 4103,
     "delete": 12,
     "insert": ""
   },
   {
-    "start": 4094,
+    "start": 4259,
     "delete": 12,
     "insert": ""
   },
   {
-    "start": 4178,
+    "start": 4343,
     "delete": 12,
     "insert": ""
   },
   {
-    "start": 4834,
+    "start": 4999,
     "delete": 28,
     "insert": ""
   },
   {
-    "start": 4867,
+    "start": 5032,
     "delete": 25,
     "insert": [
       "web263RainX[rainCount] = x;\n                        this.web263RainZ[rainCount] = z;\n                        this.web263RainY0[rainCount] = y0;\n                        this.web263RainY1[rainCount] = y1;\n                        this.web263RainLight[rainCount] = lightCoords;\n                        this.web263RainTickOffset[rainCount]",
       {
-        "copy": 9672,
+        "copy": 9501,
         "length": 67
       },
       "\n                        this.web263RainSpeed[rainCount] = 3.0F + "
     ]
   },
   {
-    "start": 4898,
+    "start": 5063,
     "delete": 7,
     "insert": ""
   },
   {
-    "start": 4906,
+    "start": 5071,
     "delete": 11,
     "insert": "nextFloat"
   },
   {
-    "start": 4919,
+    "start": 5084,
     "delete": 43,
     "insert": ";\n                        rainCount++"
   },
   {
-    "start": 5059,
+    "start": 5224,
     "delete": 28,
     "insert": ""
   },
   {
-    "start": 5092,
+    "start": 5257,
     "delete": 24,
     "insert": "web263SnowX[snowCount] = x;\n                        this.web263SnowZ[snowCount] = z;\n                        this.web263SnowY0[snowCount] = y0;\n                        this.web263SnowY1[snowCount] = y1;\n                        this.web263SnowLight[snowCount] = LightCoordsUtil.pack"
   },
   {
-    "start": 5117,
+    "start": 5282,
     "delete": 6,
     "insert": [
       "\n                           ",
       {
-        "copy": 10731,
+        "copy": 10560,
         "length": 49
       }
     ]
   },
   {
-    "start": 5125,
+    "start": 5290,
     "delete": 5,
     "insert": "(LightCoordsUtil"
   },
   {
-    "start": 5131,
+    "start": 5296,
     "delete": 11,
     "insert": "sky(lightCoords) * 3 + 15) / 4\n                        );\n                        this.web263SnowU0[snowCount] = random.nextDouble"
   },
   {
-    "start": 5144,
+    "start": 5309,
     "delete": 1,
     "insert": ";\n                        this.web263SnowUGauss[snowCount]"
   },
   {
-    "start": 5146,
+    "start": 5311,
     "delete": 2,
     "insert": "="
   },
   {
-    "start": 5149,
+    "start": 5314,
     "delete": 36,
     "insert": "(float"
   },
   {
-    "start": 5186,
+    "start": 5351,
     "delete": 0,
     "insert": "random.nextGaussian("
   },
   {
-    "start": 5188,
+    "start": 5353,
     "delete": 0,
     "insert": "\n                        this.web263SnowV0[snowCount] = random.nextDouble();\n                        this.web263SnowVGauss[snowCount] = (float)random.nextGaussian();\n                        snowCount++;"
   },
   {
-    "start": 5274,
+    "start": 5439,
     "delete": 0,
     "insert": [
       "\n         this.web263CachedLevel = level;\n         this.web263CachedGameTime = ticks;\n         this.web263CachedCamX = cameraBlockX;\n         this.web263CachedCamY = cameraBlockY;\n         this.web263CachedCamZ = cameraBlockZ;\n         this.web263CachedRadius = radius;\n         this.web263CachedRainCount = rainCount;\n         this.web263CachedSnowCount = snowCount;\n      }\n\n      ",
       {
-        "copy": 9609,
+        "copy": 9438,
         "length": 49
       },
       "for (int i = 0; i < this.web263CachedRainCount; i++) {\n         ",
       {
-        "copy": 9805,
+        "copy": 9634,
         "length": 39
       },
       "this.web263RainTickOffset[i] + partialTicks) / 32.0F * this.web263RainSpeed[i];\n         ",
       {
-        "copy": 9906,
+        "copy": 9735,
         "length": 51
       },
       "\n         renderState.rainColumns.add(\n            ",
       {
-        "copy": 9971,
+        "copy": 9800,
         "length": 41
       },
       "\n               this.web263RainX[i], this.web263RainZ[i], this.web263RainY0[i], this.web263RainY1[i], 0.0F, wrappedTextureOffset, this.web263RainLight[i]\n            )\n         );\n      }\n\n      if (this.web263CachedSnowCount > 0) {\n         ",
       {
-        "copy": 10377,
+        "copy": 10206,
         "length": 41
       },
       "\n         ",
       {
-        "copy": 10610,
+        "copy": 10439,
         "length": 65
       },
       "\n         for (int i = 0; i < this.web263CachedSnowCount; i++) {\n            float u = (float)(this.web263SnowU0[i] + time * 0.01F * this.web263SnowUGauss[i]);\n            float v = (float)(this.web263SnowV0[i] + time * this.web263SnowVGauss[i] * 0.001F);\n            renderState.snowColumns.add(\n               ",
       {
-        "copy": 10845,
+        "copy": 10674,
         "length": 41
       },
       "\n                  this.web263SnowX[i], this.web263SnowZ[i], this.web263SnowY0[i], this.web263SnowY1[i], u, vOffset + v, this.web263SnowLight[i]\n               )\n            );\n         }\n"
     ]
   },
   {
-    "start": 5426,
+    "start": 5589,
     "delete": 0,
     "insert": "      if (columnCount <= 0) {\n         return;\n      }\n"
   },
   {
-    "start": 6307,
+    "start": 6464,
     "delete": 3,
     "insert": "int"
   },
   {
-    "start": 6311,
+    "start": 6468,
     "delete": 26,
     "insert": "requiredBytes"
   },
   {
-    "start": 6340,
+    "start": 6497,
     "delete": 31,
     "insert": ""
   },
   {
-    "start": 6433,
+    "start": 6590,
     "delete": 0,
     "insert": ";\n         if (this.web263StagingBuilder == null || this.web263StagingCapacity < requiredBytes"
   },
   {
-    "start": 6434,
+    "start": 6591,
     "delete": 0,
     "insert": " {\n            if (this.web263StagingBuilder != null"
   },
   {
-    "start": 6435,
+    "start": 6592,
     "delete": 0,
     "insert": [
       " {\n               this.web263StagingBuilder.close();\n            }\n            this.web263StagingBuilder",
       {
-        "copy": 6337,
+        "copy": 6494,
         "length": 34
       },
       "requiredBytes);\n            this.web263StagingCapacity = requiredBytes;\n         }\n\n         try"
     ]
   },
   {
-    "start": 6498,
+    "start": 6655,
     "delete": 7,
     "insert": "this.web263StagingBuilder"
   },
   {
-    "start": 7116,
+    "start": 7273,
     "delete": 0,
     "insert": "         } finally {\n            this.web263StagingBuilder.clear();\n"
   },
   {
-    "start": 11208,
+    "start": 11037,
     "delete": 0,
     "insert": "int count = columns.size();\n      "
   },
   {
-    "start": 11212,
+    "start": 11041,
     "delete": 0,
     "insert": "count "
   },
   {
-    "start": 11213,
+    "start": 11042,
     "delete": 17,
     "insert": "= 0"
   },
   {
-    "start": 11276,
+    "start": 11105,
     "delete": 0,
-    "insert": "\n         double camX = cameraPos.x;\n         double camY = cameraPos.y;\n         double camZ = cameraPos.z;\n         int camBlockX = Mth.floor(camX);\n         int camBlockZ = Mth.floor(camZ);"
+    "insert": "\n         double camX = cameraPos.x;\n         double camY = cameraPos.y;\n         double camZ = cameraPos.z;\n         int camBlockX = Mth.floor(camX);\n         int camBlockZ = Mth.floor(camZ);\n\n         BufferBuilder fastBb = builder instanceof BufferBuilder bb && bb.web263CanWriteParticleFast() ? bb : null;"
   },
   {
-    "start": 11278,
-    "delete": 0,
-    "insert": "         BufferBuilder fastBb = builder instanceof BufferBuilder bb && bb.web263CanWriteParticleFast() ? bb : null;\n\n"
-  },
-  {
-    "start": 11292,
+    "start": 11121,
     "delete": 0,
     "insert": "int i = 0; i < count; i++) {\n            "
   },
   {
-    "start": 11336,
+    "start": 11165,
     "delete": 1,
     "insert": "="
   },
   {
-    "start": 11345,
+    "start": 11174,
     "delete": 0,
     "insert": ".get(i"
   },
   {
-    "start": 11346,
+    "start": 11175,
     "delete": 2,
     "insert": ";"
   },
   {
-    "start": 11404,
+    "start": 11233,
     "delete": 11,
     "insert": "camX"
   },
   {
-    "start": 11473,
+    "start": 11302,
     "delete": 11,
     "insert": "camZ"
   },
   {
-    "start": 11741,
+    "start": 11570,
     "delete": 22,
     "insert": "camBlockZ"
   },
   {
-    "start": 11788,
+    "start": 11617,
     "delete": 22,
     "insert": "camBlockX"
   },
   {
-    "start": 11871,
+    "start": 11700,
     "delete": 1,
     "insert": "*"
   },
   {
-    "start": 11873,
+    "start": 11702,
     "delete": 1,
     "insert": "0"
   },
   {
-    "start": 11875,
+    "start": 11704,
     "delete": 2,
     "insert": "5F"
   },
   {
-    "start": 11933,
+    "start": 11762,
     "delete": 1,
     "insert": "*"
   },
   {
-    "start": 11935,
+    "start": 11764,
     "delete": 1,
     "insert": "0"
   },
   {
-    "start": 11937,
+    "start": 11766,
     "delete": 2,
     "insert": "5F"
   },
   {
-    "start": 12078,
+    "start": 11907,
     "delete": 11,
     "insert": "camY"
   },
   {
-    "start": 12140,
+    "start": 11969,
     "delete": 11,
     "insert": "camY"
   },
   {
-    "start": 12283,
+    "start": 12112,
     "delete": 7,
     "insert": ""
   },
   {
-    "start": 12475,
+    "start": 12304,
     "delete": 0,
     "insert": "if (fastBb != null) {\n               fastBb.web263WriteParticleQuad(\n                  x0, y1, z0, u0, v0,\n                  x1, y1, z1, u1, v0,\n                  x1, y0, z1, u1, v1,\n                  x0, y0, z0, u0, v1,\n                  color, column.lightCoords\n               );\n            } else {\n               "
   },
   {
-    "start": 12577,
-    "delete": 0,
-    "insert": "   "
+    "start": 12393,
+    "delete": 13,
+    "insert": "\n               "
   },
   {
-    "start": 12679,
-    "delete": 0,
-    "insert": "   "
+    "start": 12495,
+    "delete": 13,
+    "insert": "\n               "
   },
   {
-    "start": 12781,
-    "delete": 0,
-    "insert": "   "
+    "start": 12597,
+    "delete": 13,
+    "insert": "\n               "
   },
   {
-    "start": 12870,
+    "start": 12699,
     "delete": 0,
     "insert": "\n            }"
   },
   {
-    "start": 12899,
+    "start": 12728,
     "delete": 13,
     "insert": ""
   },
   {
-    "start": 12926,
-    "delete": 3,
-    "insert": "earLevel"
+    "start": 12753,
+    "delete": 5,
+    "insert": "clearLevel"
   },
   {
-    "start": 12934,
+    "start": 12762,
     "delete": 0,
-    "insert": "      this.web263CachedLevel = null;\n      this.web263CachedGameTime = Long.MIN_VALUE;\n      this.web263CachedRainCount = 0;\n      this.web263CachedSnowCount = 0;\n      if (this.web263StagingBuilder != null) {\n         this.web263StagingBuilder.close();\n         this.web263StagingBuilder = null;\n         this.web263StagingCapacity = 0;\n      }\n"
+    "insert": "\n      this.web263CachedLevel = null;\n      this.web263CachedGameTime = Long.MIN_VALUE;\n      this.web263CachedRainCount = 0;\n      this.web263CachedSnowCount = 0;\n      if (this.web263StagingBuilder != null) {\n         this.web263StagingBuilder.close();\n         this.web263StagingBuilder = null;\n         this.web263StagingCapacity = 0;\n      }"
   },
   {
-    "start": 13058,
+    "start": 12887,
     "delete": 0,
     "insert": [
       "   ",
       {
-        "copy": 12899,
+        "copy": 12728,
         "length": 41
       },
       "this.clearLevel();\n   }\n\n"

@@ -1,1 +1,197 @@
-[{"start":894,"delete":59,"insert":""},{"start":3375,"delete":0,"insert":["private static final int WEB_SKIN_CACHE_MAX = 256;\n   private final java.util.Map<ResolvableProfile, GameProfile> webPartial = new java.util.LinkedHashMap<>(32, 0.75F, true) {\n      @Override\n      protected boolean removeEldestEntry(final java.util.Map.Entry<ResolvableProfile, GameProfile> eldest) {\n         return this.size() > WEB_SKIN_CACHE_MAX;\n      }\n   };\n   private final java.util.Map",{"copy":2322,"length":54},"webResolved = new java.util.LinkedHashMap<>(32, 0.75F, true) {\n      @Override\n      protected boolean removeEldestEntry(final java.util.Map.Entry",{"copy":2322,"length":54},"eldest) {\n         return this.size() > WEB_SKIN_CACHE_MAX;\n      }\n   };\n   private final java.util.Map",{"copy":1322,"length":83},"webPending = new java.util.HashMap<>();\n\n   @Nullable\n   private",{"copy":2650,"length":34},"webRemote",{"copy":3427,"length":75},"have = this.webResolved.get(profile);\n      if (have != null) {\n         return have;\n      }\n      GameProfile partial = this.webPartial.computeIfAbsent(profile, ResolvableProfile::partialProfile);\n      PlayerSkin skin = net.minecraft.client.web.WebRemoteSkins.get(partial);\n      if (skin == null) {\n         return null;\n      }\n      have = new",{"copy":6337,"length":33},"(partial, skin, profile.skinPatch());\n      this.webResolved.put(profile, have);\n      return have;\n   }\n\n   "]},{"start":3462,"delete":0,"insert":[{"copy":3462,"length":40},"remote = this.webRemote(profile);\n      if (remote != null) {\n         return remote;\n      }"]},{"start":3516,"delete":1,"insert":"vanillaL"},{"start":3610,"delete":0,"insert":"(PlayerSkinRenderCache.RenderInfo)"},{"start":3768,"delete":0,"insert":["Supplier",{"copy":1368,"length":34}," vanilla = this.createVanillaLookup(profile);\n      return () -> {\n         PlayerSkinRenderCache.RenderInfo remote = this.webRemote(profile);\n         return remote != null ? remote : vanilla.get();\n      };\n   }\n\n   private Supplier",{"copy":1574,"length":34}," createVanillaLookup",{"copy":3427,"length":42}]},{"start":3821,"delete":0,"insert":"(PlayerSkinRenderCache.RenderInfo)"},{"start":3943,"delete":0,"insert":["(",{"copy":1342,"length":61},")"]},{"start":3963,"delete":0,"insert":"\n         "},{"start":4465,"delete":0,"insert":[{"copy":2651,"length":33},"remote = this.webRemote(profile);\n      if (remote != null) {\n         "]},{"start":4472,"delete":0,"insert":["CompletableFuture.completedFuture(Optional.of(remote));\n      }\n      GameProfile partial = this.webPartial.get(profile);\n      if (partial == null || !net.minecraft.client.web.WebRemoteSkins.pending(partial)) {\n         return this.vanillaLookup(profile);\n      }",{"copy":3865,"length":7},"return this.webPending.computeIfAbsent(profile, key -> {\n         ",{"copy":3872,"length":62},"result = new CompletableFuture<>();\n         this.pollRemote(key, partial, result, 0);\n         return result;\n      });\n   }\n\n   private",{"copy":4354,"length":63},"vanillaLookup",{"copy":4423,"length":49},"(CompletableFuture<Optional<",{"copy":6338,"length":32},">>)"]},{"start":4515,"delete":0,"insert":["\n   }\n\n   private void pollRemote",{"copy":1796,"length":32},", final GameProfile partial,\n         final",{"copy":1729,"length":63},"result, final int tries) {\n      org.teavm.jso.browser.Window.setTimeout(() -> {\n         ",{"copy":3382,"length":33},"remote = this.webRemote(profile);\n         if (remote != null) {\n            if (this.webPending.get(profile) == result) {\n               this.webPending.remove(profile);\n            }\n            result.complete(Optional.of(remote));\n         } else if (tries >= 600 || !net.minecraft.client.web.WebRemoteSkins.pending(partial)) {\n            this.vanillaLookup(profile).whenComplete((value, error) -> {\n               if (this.webPending.get(profile) == result) {\n                  this.webPending.remove(profile);\n               }\n               result.complete(value != null ? value : Optional.empty());\n            });\n         } else {\n            this.pollRemote(profile, partial, result, tries + 1);\n         }\n      }, 250);"]},{"start":4828,"delete":8,"insert":""},{"start":4845,"delete":0,"insert":"\n      private"},{"start":4879,"delete":8,"insert":""},{"start":4896,"delete":0,"insert":"\n      private"},{"start":4931,"delete":8,"insert":""},{"start":4948,"delete":0,"insert":"\n      private"},{"start":5075,"delete":0,"insert":"PlayerSkin."},{"start":5089,"delete":79,"insert":""},{"start":5752,"delete":0,"insert":" || this.textureView.isClosed()"}]
+[
+  {
+    "start": 894,
+    "delete": 59,
+    "insert": ""
+  },
+  {
+    "start": 3375,
+    "delete": 0,
+    "insert": [
+      "private static final int WEB_SKIN_CACHE_MAX = 256;\n   private final java.util.Map<ResolvableProfile, GameProfile> webPartial = new java.util.LinkedHashMap<>(32, 0.75F, true) {\n      @Override\n      protected boolean removeEldestEntry(final java.util.Map.Entry<ResolvableProfile, GameProfile> eldest) {\n         return this.size() > WEB_SKIN_CACHE_MAX;\n      }\n   };\n   private final java.util.Map<ResolvableProfile, PlayerSkinRenderCache.RenderInfo> webResolved = new java.util.LinkedHashMap<>(32, 0.75F, true) {\n      @Override\n      protected boolean removeEldestEntry(final java.util.Map.Entry<ResolvableProfile, PlayerSkinRenderCache.RenderInfo> eldest) {\n         return this.size() > WEB_SKIN_CACHE_MAX;\n      }\n   };\n   private final java.util.Map",
+      {
+        "copy": 1322,
+        "length": 83
+      },
+      "webPending = new java.util.HashMap<>();\n\n   @Nullable\n   private",
+      {
+        "copy": 2650,
+        "length": 34
+      },
+      "webRemote",
+      {
+        "copy": 3427,
+        "length": 75
+      },
+      "have = this.webResolved.get(profile);\n      if (have != null) {\n         return have;\n      }\n      GameProfile partial = this.webPartial.computeIfAbsent(profile, ResolvableProfile::partialProfile);\n      PlayerSkin skin = net.minecraft.client.web.WebRemoteSkins.get(partial);\n      if (skin == null) {\n         return null;\n      }\n      have = new",
+      {
+        "copy": 6555,
+        "length": 33
+      },
+      "(partial, skin, profile.skinPatch());\n      this.webResolved.put(profile, have);\n      return have;\n   }\n\n   "
+    ]
+  },
+  {
+    "start": 3502,
+    "delete": 0,
+    "insert": [
+      "remote = this.webRemote(profile);\n      if (remote != null) {\n         return remote;\n      }\n      ",
+      {
+        "copy": 4115,
+        "length": 33
+      }
+    ]
+  },
+  {
+    "start": 3516,
+    "delete": 6,
+    "insert": "vanillaLookup"
+  },
+  {
+    "start": 3610,
+    "delete": 0,
+    "insert": "(PlayerSkinRenderCache.RenderInfo)"
+  },
+  {
+    "start": 3768,
+    "delete": 0,
+    "insert": [
+      {
+        "copy": 3671,
+        "length": 43
+      },
+      "vanilla = this.createVanillaLookup(profile);\n      return () -> {\n         PlayerSkinRenderCache.RenderInfo remote = this.webRemote(profile);\n         return remote != null ? remote : vanilla.get();\n      };\n   }\n\n   private Supplier",
+      {
+        "copy": 4602,
+        "length": 34
+      },
+      " createVanillaLookup",
+      {
+        "copy": 4644,
+        "length": 42
+      }
+    ]
+  },
+  {
+    "start": 3821,
+    "delete": 0,
+    "insert": "(PlayerSkinRenderCache.RenderInfo)"
+  },
+  {
+    "start": 3943,
+    "delete": 0,
+    "insert": [
+      "(",
+      {
+        "copy": 1342,
+        "length": 61
+      },
+      ")"
+    ]
+  },
+  {
+    "start": 3963,
+    "delete": 0,
+    "insert": "\n         "
+  },
+  {
+    "start": 4686,
+    "delete": 0,
+    "insert": [
+      {
+        "copy": 2651,
+        "length": 33
+      },
+      "remote = this.webRemote(profile);\n      if (remote != null) {\n         "
+    ]
+  },
+  {
+    "start": 4693,
+    "delete": 0,
+    "insert": [
+      "CompletableFuture.completedFuture(Optional.of(remote));\n      }\n      GameProfile partial = this.webPartial.get(profile);\n      if (partial == null || !net.minecraft.client.web.WebRemoteSkins.pending(partial)) {\n         return this.vanillaLookup(profile);\n      }\n      return this.webPending.computeIfAbsent(profile, key -> {\n         ",
+      {
+        "copy": 1342,
+        "length": 61
+      },
+      " result = new CompletableFuture<>();\n         this.pollRemote(key, partial, result, 0);\n         return result;\n      });\n   }\n\n   private",
+      {
+        "copy": 1729,
+        "length": 63
+      },
+      "vanillaLookup",
+      {
+        "copy": 4644,
+        "length": 49
+      },
+      "(CompletableFuture<Optional<",
+      {
+        "copy": 6556,
+        "length": 32
+      },
+      ">>)"
+    ]
+  },
+  {
+    "start": 4736,
+    "delete": 0,
+    "insert": [
+      "\n   }\n\n   private void pollRemote(final ResolvableProfile profile, final GameProfile partial,\n         final",
+      {
+        "copy": 1729,
+        "length": 63
+      },
+      "result, final int tries) {\n      org.teavm.jso.browser.Window.setTimeout(() -> {\n         ",
+      {
+        "copy": 3382,
+        "length": 33
+      },
+      "remote = this.webRemote(profile);\n         if (remote != null) {\n            if (this.webPending.get(profile) == result) {\n               this.webPending.remove(profile);\n            }\n            result.complete(Optional.of(remote));\n         } else if (tries >= 600 || !net.minecraft.client.web.WebRemoteSkins.pending(partial)) {\n            this.vanillaLookup(profile).whenComplete((value, error) -> {\n               if (this.webPending.get(profile) == result) {\n                  this.webPending.remove(profile);\n               }\n               result.complete(value != null ? value : Optional.empty());\n            });\n         } else {\n            this.pollRemote(profile, partial, result, tries + 1);\n         }\n      }, 250);"
+    ]
+  },
+  {
+    "start": 5049,
+    "delete": 8,
+    "insert": ""
+  },
+  {
+    "start": 5066,
+    "delete": 0,
+    "insert": "\n      private"
+  },
+  {
+    "start": 5100,
+    "delete": 8,
+    "insert": ""
+  },
+  {
+    "start": 5117,
+    "delete": 0,
+    "insert": "\n      private"
+  },
+  {
+    "start": 5152,
+    "delete": 8,
+    "insert": ""
+  },
+  {
+    "start": 5169,
+    "delete": 0,
+    "insert": "\n      private"
+  },
+  {
+    "start": 5296,
+    "delete": 0,
+    "insert": "PlayerSkin."
+  },
+  {
+    "start": 5310,
+    "delete": 79,
+    "insert": ""
+  },
+  {
+    "start": 5973,
+    "delete": 0,
+    "insert": " || this.textureView.isClosed()"
+  }
+]

@@ -338,11 +338,12 @@ class ResourcePackTests(unittest.TestCase):
         self.assertIn("filesChanged || (!newPacks.equals(oldPacks)", options)
         self.assertIn("this.lastGoodPacks = loadingPacks", recovery)
         self.assertIn("this.retryingLastGood ? this.lastGoodPacks : ", recovery)
-        self.assertIn("isRecovery && this.retryingLastGood", recovery)
+        self.assertIn("&& this.retryingLastGood)", recovery)
         generated = ROOT / "port263/java/net/minecraft/client/Options.java"
         if not generated.exists():
             self.skipTest("Options runtime test requires reconstructed sources")
         game = (generated.parent / "Minecraft.java").read_text(encoding="utf8")
+        self.assertIn("if (isRecovery && this.retryingLastGood)", game)
         self.assertIn("this.retryingLastGood ? this.lastGoodPacks : Collections.emptyList()", game)
         harness = IMPORTS + """
 class Harness {
@@ -388,13 +389,19 @@ class Harness {
     def test_shader_winner_and_nested_include_override(self):
         src = (JAVA / "com/mojang/renderpearl/frontend/shaders/BakedShaders.java").read_text(encoding="utf8")
         guard = src[src.index("private static final Pattern INCLUDE"):src.index("/** A resource pack can publish")]
-        harness = IMPORTS + "import java.util.regex.*;\nclass Harness {\n" + guard.replace("BakedShaders.class", "Harness.class")
+        harness = IMPORTS + "import java.util.regex.*;\nclass Harness {\n" + guard.replace("BakedShaders.class", "Harness.class").replace("net.minecraft.resources.FileToIdConverter", "FileToIdConverter")
         harness += r"""
     record Identifier(String getNamespace, String getPath) {
         static Identifier tryParse(String name) {return new Identifier("minecraft", name.split(":")[1]);}
         static Identifier tryBuild(String ns, String path) {return new Identifier(ns,path);}
     }
+    static class FileToIdConverter {
+        final String dir, ext;
+        FileToIdConverter(String dir, String ext) {this.dir = dir; this.ext = ext;}
+        Identifier idToFile(Identifier id) {return new Identifier(id.getNamespace(), dir+"/"+id.getPath()+ext);}
+    }
     static class ShaderType {
+        String getExtension() {return ".vsh";}
         ShaderType idConverter() {return this;}
         Identifier idToFile(Identifier id) {return new Identifier(id.getNamespace(), "shaders/"+id.getPath()+".vsh");}
     }
@@ -444,7 +451,7 @@ class Harness {
             shadow.parent.mkdir(parents=True)
             shadow.write_text("shadowed", encoding="utf8")
             run_java(harness, Path(tmp), tmp)
-        compiler = patch("twins/com/mojang/renderpearl/frontend/shaders/GlslCompiler")
+        compiler = patch("twins/com/mojang/blaze3d/pipeline/GlslCompiler")
         self.assertIn("!baked.matchesSource(key, source, type, shaderSource)", compiler)
         self.assertIn("RuntimeModShader.compile", compiler)
 

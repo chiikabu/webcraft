@@ -270,11 +270,11 @@ final class WebModsWorldBridge {
 	}
 
 	private static boolean isWaterFluid(final Fluid fluid) {
-		return fluid == Fluids.WATER || fluid == Fluids.FLOWING_WATER;
+		return fluid == Fluids.WATER;
 	}
 
 	private static boolean isLavaFluid(final Fluid fluid) {
-		return fluid == Fluids.LAVA || fluid == Fluids.FLOWING_LAVA;
+		return fluid == Fluids.LAVA;
 	}
 
 	private static boolean isFoliageState(final BlockState state, final MapColor mapColor) {
@@ -1281,7 +1281,7 @@ final class WebModsWorldBridge {
 				int wz = baseZ | ((qz << 2) + 2);
 				for (int qx = 0; qx < 4; qx++) {
 					int wx = baseX | ((qx << 2) + 2);
-					Holder<Biome> holder = sec.getNoiseBiome(qx, qy, qz);
+					Holder<Biome> holder = sec.getBiome(qx, qy, qz);
 					pos.set(wx, wy, wz);
 					int pIdx = addBiomeToPalette(holder, level, pos, wx, wz, paletteLen);
 					if (pIdx == paletteLen) {
@@ -2203,7 +2203,7 @@ final class WebModsWorldBridge {
 				}
 				sm.play(new SimpleSoundInstance(event, SoundSource.MASTER, safeVol, safePitch, soundRandom, x, y, z));
 			} else {
-				sm.play(SimpleSoundInstance.forUI(event, safePitch, safeVol));
+				sm.play(SimpleSoundInstance.forUI(BuiltInRegistries.SOUND_EVENT.wrapAsHolder(event), safePitch, safeVol));
 			}
 			return true;
 		} catch (Throwable ignored) {

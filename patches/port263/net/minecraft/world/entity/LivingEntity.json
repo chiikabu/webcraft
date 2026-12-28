@@ -1,1 +1,41 @@
-[{"start":7907,"delete":0,"insert":"   public interface WebServerDamageHook {\n      float onDamage(ServerLevel level, LivingEntity entity, DamageSource source, float amount);\n   }\n   public interface WebServerDeathHook {\n      boolean onDeath(ServerLevel level, LivingEntity entity, DamageSource source);\n   }\n   public static @Nullable WebServerDamageHook webServerDamageHook;\n   public static @Nullable WebServerDeathHook webServerDeathHook;\n"},{"start":48912,"delete":0,"insert":["         if (webServerDamageHook != null) {\n            float modDmg = webServerDamageHook.onDamage",{"copy":51898,"length":43},"if (modDmg < 0.0F",{"copy":141781,"length":46},"\n            if (!Float.isNaN(modDmg)) {\n               damage = modDmg;\n            }\n         }\n"]},{"start":59596,"delete":0,"insert":["         if (webServerDeathHook != null",{"copy":20975,"length":40},"sl && webServerDeathHook.onDeath(sl, this, source)) {\n            if (this.getHealth() <= 0.0F) {\n               ",{"copy":58159,"length":34},"}\n            return;\n         }\n"]}]
+[
+  {
+    "start": 7943,
+    "delete": 0,
+    "insert": "   public interface WebServerDamageHook {\n      float onDamage(ServerLevel level, LivingEntity entity, DamageSource source, float amount);\n   }\n   public interface WebServerDeathHook {\n      boolean onDeath(ServerLevel level, LivingEntity entity, DamageSource source);\n   }\n   public static @Nullable WebServerDamageHook webServerDamageHook;\n   public static @Nullable WebServerDeathHook webServerDeathHook;\n"
+  },
+  {
+    "start": 49606,
+    "delete": 0,
+    "insert": [
+      "         if (webServerDamageHook != null) {\n            float modDmg = webServerDamageHook.onDamage",
+      {
+        "copy": 52631,
+        "length": 43
+      },
+      "if (modDmg < 0.0F",
+      {
+        "copy": 142654,
+        "length": 46
+      },
+      "\n            if (!Float.isNaN(modDmg)) {\n               damage = modDmg;\n            }\n         }\n"
+    ]
+  },
+  {
+    "start": 61373,
+    "delete": 0,
+    "insert": [
+      "         if (webServerDeathHook != null",
+      {
+        "copy": 20738,
+        "length": 40
+      },
+      "sl && webServerDeathHook.onDeath(sl, this, source)) {\n            if (this.getHealth() <= 0.0F) {\n               ",
+      {
+        "copy": 59391,
+        "length": 34
+      },
+      "}\n            return;\n         }\n"
+    ]
+  }
+]

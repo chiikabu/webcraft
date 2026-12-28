@@ -1,1 +1,105 @@
-[{"start":3852,"delete":0,"insert":"   private final int web263MinY;\n   private final int web263Height;\n"},{"start":4365,"delete":0,"insert":["      this.web263MinY = levelHeightAccessor.getMinY();\n      this.web263Height = ",{"copy":14397,"length":32},"\n"]},{"start":12147,"delete":93,"insert":"null"},{"start":12248,"delete":1,"insert":"BlockPos.MutableBlockPos scratchPos = null"},{"start":12261,"delete":3,"insert":"baseX"},{"start":12267,"delete":2,"insert":"this.chunkPos.getMinBlockX();\n      int baseZ = this.chunkPos.getMinBlockZ()"},{"start":12524,"delete":0,"insert":["if (scratchPos == null) {\n               scratchPos = new BlockPos.MutableBlockPos();\n            }\n            int originY = SectionPos.sectionToBlockCoord(sectionY);\n            if (!section.getStates().web263FindBlocks(baseX, originY, baseZ, predicate, consumer, scratchPos)) {\n               if (blockStateConsumer == null) {\n                  ",{"copy":12126,"length":38},"\n                     consumer.accept(pos, state);\n                     return Continuation.CONTINUE;\n                  };\n               }\n               "]},{"start":12590,"delete":13,"insert":"\n               "},{"start":12707,"delete":0,"insert":"\n            }"},{"start":14301,"delete":29,"insert":"web263MinY"},{"start":14397,"delete":29,"insert":["web263Height",{"copy":14236,"length":35},"getMaxY"]},{"start":14428,"delete":0,"insert":" {\n      return this.web263MinY + this.web263Height - 1"},{"start":14691,"delete":0,"insert":["   }\n\n   public @Nullable Holder<Biome> web263SingleSectionBiome(final int quartY) {\n      if (this instanceof ImposterProtoChunk imposter) {\n         return imposter.getWrapped().web263SingleSectionBiome(quartY);\n      }\n      ",{"copy":14825,"length":51},"\n      ",{"copy":14886,"length":69},"\n      ",{"copy":14965,"length":60},"\n      ",{"copy":15035,"length":73},"\n      ",{"copy":15118,"length":35},"web263SingleBiome();\n"]}]
+[
+  {
+    "start": 929,
+    "delete": 0,
+    "insert": "import net.minecraft.core.QuartPos;\n"
+  },
+  {
+    "start": 3803,
+    "delete": 0,
+    "insert": "   private final int web263MinY;\n   private final int web263Height;\n"
+  },
+  {
+    "start": 4316,
+    "delete": 0,
+    "insert": [
+      "      this.web263MinY = levelHeightAccessor.getMinY();\n      this.web263Height = ",
+      {
+        "copy": 14497,
+        "length": 32
+      },
+      "\n"
+    ]
+  },
+  {
+    "start": 12211,
+    "delete": 93,
+    "insert": "null"
+  },
+  {
+    "start": 12312,
+    "delete": 1,
+    "insert": "BlockPos.MutableBlockPos scratchPos = null"
+  },
+  {
+    "start": 12325,
+    "delete": 3,
+    "insert": "baseX"
+  },
+  {
+    "start": 12331,
+    "delete": 2,
+    "insert": "this.chunkPos.getMinBlockX();\n      int baseZ = this.chunkPos.getMinBlockZ()"
+  },
+  {
+    "start": 12588,
+    "delete": 0,
+    "insert": [
+      "if (scratchPos == null) {\n               scratchPos = new BlockPos.MutableBlockPos();\n            }\n            int originY = SectionPos.sectionToBlockCoord(sectionY);\n            if (!section.getStates().web263FindBlocks(baseX, originY, baseZ, predicate, consumer, scratchPos)) {\n               if (blockStateConsumer == null) {\n                  ",
+      {
+        "copy": 12190,
+        "length": 38
+      },
+      "\n                     consumer.accept(pos, state);\n                     return Continuation.CONTINUE;\n                  };\n               }\n               "
+    ]
+  },
+  {
+    "start": 12654,
+    "delete": 13,
+    "insert": "\n               "
+  },
+  {
+    "start": 12771,
+    "delete": 0,
+    "insert": "\n            }"
+  },
+  {
+    "start": 14401,
+    "delete": 29,
+    "insert": "web263MinY"
+  },
+  {
+    "start": 14497,
+    "delete": 29,
+    "insert": [
+      "web263Height",
+      {
+        "copy": 14336,
+        "length": 35
+      },
+      "getMaxY"
+    ]
+  },
+  {
+    "start": 14528,
+    "delete": 0,
+    "insert": " {\n      return this.web263MinY + this.web263Height - 1"
+  },
+  {
+    "start": 14791,
+    "delete": 0,
+    "insert": [
+      "   }\n\n   public @Nullable Holder<Biome> web263SingleSectionBiome(final int quartY) {\n      if (this instanceof ImposterProtoChunk imposter) {\n         return imposter.getWrapped().web263SingleSectionBiome(quartY);\n      }\n      int quartMinY = QuartPos.fromBlock(this.getMinY());\n      int quartMaxY = quartMinY + QuartPos.fromBlock(this.getHeight()) - 1;\n      int clampedQuartY = Math.clamp(quartY, quartMinY, quartMaxY);\n      ",
+      {
+        "copy": 14982,
+        "length": 40
+      },
+      "QuartPos.toBlock(clampedQuartY));\n      ",
+      {
+        "copy": 15042,
+        "length": 35
+      },
+      "web263SingleBiome();\n"
+    ]
+  }
+]

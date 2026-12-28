@@ -1,1 +1,337 @@
-[{"start":537,"delete":0,"insert":"import java.util.function.DoubleUnaryOperator;\n"},{"start":1503,"delete":0,"insert":"   public interface WebMouseButtonHook {\n      boolean onButton(int button, int action, int modifiers);\n   }\n\n   public interface WebMouseScrollHook {\n      boolean onScroll(double dx, double dy);\n   }\n\n   public interface WebMouseMovementHook {\n      void onMovement(double timeDelta);\n   }\n\n   public interface WebTurnPlayerHook {\n      boolean onTurnPlayer(double dx, double dy, double timeDelta);\n   }\n\n   public interface WebModOverlayMouseButtonHook {\n      boolean onMouseButton(Screen screen, double mouseX, double mouseY, int button, int action, int modifiers);\n   }\n\n   public interface WebModOverlayMouseScrollHook {\n      boolean onMouseScroll(Screen screen, double mouseX, double mouseY, double scrollX, double scrollY);\n   }\n\n   public interface WebModOverlayMouseMoveHook {\n      boolean onMouseMove(Screen screen, double mouseX, double mouseY, boolean dragging, int button, double dx, double dy);\n   }\n\n   public static @Nullable WebMouseButtonHook webMouseButtonHook;\n   public static @Nullable WebMouseScrollHook webMouseScrollHook;\n   public static @Nullable WebModOverlayMouseButtonHook webModOverlayMouseButtonHook;\n   public static @Nullable WebModOverlayMouseScrollHook webModOverlayMouseScrollHook;\n   public static @Nullable WebModOverlayMouseMoveHook webModOverlayMouseMoveHook;\n   public static @Nullable DoubleUnaryOperator webTurnSensitivityHook;\n   public static @Nullable WebMouseMovementHook webMouseMovementHook;\n   public static @Nullable WebTurnPlayerHook webTurnPlayerHook;\n   public static @Nullable Runnable webMouseGrabHook;\n   public static @Nullable Runnable webMouseReleaseHook;\n   public static boolean webVirtualScreenOpen;\n"},{"start":2765,"delete":0,"insert":"         if (webMouseButtonHook != null && webMouseButtonHook.onButton(rawButtonInfo.button(), action, rawButtonInfo.modifiers())) {\n            return;\n         }\n"},{"start":3575,"delete":0,"insert":" && !webVirtualScreenOpen"},{"start":3823,"delete":0,"insert":["               if (webModOverlayMouseButtonHook != null\n                  && webModOverlayMouseButtonHook.onMouseButton(screen, xm, ym, rawButtonInfo.button(), action, rawButtonInfo.modifiers())",{"copy":8345,"length":46},"\n"]},{"start":5823,"delete":0,"insert":" && !webVirtualScreenOpen"},{"start":7266,"delete":0,"insert":"         if (webMouseScrollHook != null && webMouseScrollHook.onScroll(xoffset, yoffset)) {\n            return;\n         }\n"},{"start":7991,"delete":0,"insert":"Screen scrollScreen = "},{"start":8018,"delete":0,"insert":[";\n               if (webModOverlayMouseScrollHook != null\n                  && webModOverlayMouseScrollHook.onMouseScroll(scrollScreen, ",{"copy":8033,"length":37},{"copy":8345,"length":46},"\n               scrollScreen"]},{"start":8087,"delete":27,"insert":"scrollScreen"},{"start":8187,"delete":0,"insert":" && !webVirtualScreenOpen"},{"start":8461,"delete":0,"insert":"               if (this.minecraft.options.keyZoom.isDown()) {\n                  this.minecraft.gameRenderer.mainCamera().adjustZoom(wheel);\n                  return;\n               }\n"},{"start":11542,"delete":0,"insert":"            boolean overlayConsumedMove = false;"},{"start":11555,"delete":3,"insert":"if (webModOverlayMouseMoveHook != null)"},{"start":11576,"delete":0,"insert":["boolean dragging = ",{"copy":11970,"length":56},";\n               int dragBtn = dragging ? this.activeButton.button() : -1;\n               double dragDx = dragging ?",{"copy":12056,"length":42}," : 0.0;\n               double dragDy = dragging ?",{"copy":12126,"length":42}," : 0.0;\n               overlayConsumedMove = webModOverlayMouseMoveHook.onMouseMove("]},{"start":11582,"delete":12,"insert":", "},{"start":11600,"delete":109,"insert":""},{"start":11711,"delete":165,"insert":"dragging"},{"start":11878,"delete":29,"insert":"dragBtn,"},{"start":11908,"delete":3,"insert":"dragDx,"},{"start":11912,"delete":24,"insert":"dragDy"},{"start":11970,"delete":18,"insert":""},{"start":11989,"delete":37,"insert":"overlayConsumedMove"},{"start":12045,"delete":141,"insert":""},{"start":12222,"delete":28,"insert":"Moved"},{"start":12257,"delete":28,"insert":""},{"start":12325,"delete":2,"insert":"20"},{"start":12398,"delete":2,"insert":"20"},{"start":12408,"delete":5,"insert":"Mov"},{"start":12641,"delete":0,"insert":[{"copy":8375,"length":34},{"copy":11967,"length":78},{"copy":12042,"length":73},{"copy":12112,"length":74},"   try {\n   ",{"copy":12192,"length":95},{"copy":4613,"length":38},"var19",{"copy":4656,"length":71},"var19, \"mouseDragged",{"copy":4747,"length":198},{"copy":5016,"length":56},"\n"]},{"start":12830,"delete":0,"insert":["         } else if (webMouseMovementHook != null",{"copy":12756,"length":49},"webMouseMovementHook.onMovement(mousea);\n"]},{"start":13494,"delete":6,"insert":"       "},{"start":13569,"delete":7,"insert":"\n       "},{"start":13613,"delete":7,"insert":"\n       if (webTurnSensitivityHook != null) {\n          double mod = webTurnSensitivityHook.applyAsDouble(sensitivityMod);\n          if (Double.isFinite(mod) && mod >= 0.0) {\n             sensitivityMod = mod;\n          }\n       }\n       "},{"start":13655,"delete":7,"insert":"\n       "},{"start":13672,"delete":7,"insert":"\n       "},{"start":13689,"delete":7,"insert":"\n       boolean zoomed = this.minecraft.options.keyZoom.isDown();\n       "},{"start":13971,"delete":6,"insert":"       "},{"start":14082,"delete":10,"insert":"\n          "},{"start":14117,"delete":10,"insert":"\n          "},{"start":14152,"delete":10,"insert":"\n          double scopeMod = zoomed ? sensitivityMod * 0.343 : sensitivityMod;\n          "},{"start":14188,"delete":14,"insert":"scopeMod"},{"start":14203,"delete":10,"insert":"\n          "},{"start":14239,"delete":14,"insert":"scopeMod"},{"start":14254,"delete":7,"insert":["\n       } else if (zoomed) {\n          ",{"copy":13748,"length":88},"\n          ",{"copy":13846,"length":88},"\n          xo = dx;\n          yo = dy;\n       "]},{"start":14535,"delete":27,"insert":"double turnX = "},{"start":14616,"delete":1,"insert":";\n         double turnY ="},{"start":14672,"delete":0,"insert":[";\n         if (webTurnPlayerHook == null || !webTurnPlayerHook.onTurnPlayer(turnX, turnY, mousea)) {\n",{"copy":8857,"length":34},"turn(turnX, turnY"]},{"start":14674,"delete":0,"insert":"\n         }"},{"start":15999,"delete":0,"insert":"      if (webVirtualScreenOpen) {\n         return;\n      }\n"},{"start":16607,"delete":0,"insert":"            if (webMouseGrabHook != null) {\n               webMouseGrabHook.run();\n            }\n"},{"start":16964,"delete":0,"insert":"         if (webMouseReleaseHook != null) {\n            webMouseReleaseHook.run();\n         }\n"}]
+[
+  {
+    "start": 537,
+    "delete": 0,
+    "insert": "import java.util.function.DoubleUnaryOperator;\n"
+  },
+  {
+    "start": 1503,
+    "delete": 0,
+    "insert": "   public interface WebMouseButtonHook {\n      boolean onButton(int button, int action, int modifiers);\n   }\n\n   public interface WebMouseScrollHook {\n      boolean onScroll(double dx, double dy);\n   }\n\n   public interface WebMouseMovementHook {\n      void onMovement(double timeDelta);\n   }\n\n   public interface WebTurnPlayerHook {\n      boolean onTurnPlayer(double dx, double dy, double timeDelta);\n   }\n\n   public interface WebModOverlayMouseButtonHook {\n      boolean onMouseButton(Screen screen, double mouseX, double mouseY, int button, int action, int modifiers);\n   }\n\n   public interface WebModOverlayMouseScrollHook {\n      boolean onMouseScroll(Screen screen, double mouseX, double mouseY, double scrollX, double scrollY);\n   }\n\n   public interface WebModOverlayMouseMoveHook {\n      boolean onMouseMove(Screen screen, double mouseX, double mouseY, boolean dragging, int button, double dx, double dy);\n   }\n\n   public static @Nullable WebMouseButtonHook webMouseButtonHook;\n   public static @Nullable WebMouseScrollHook webMouseScrollHook;\n   public static @Nullable WebModOverlayMouseButtonHook webModOverlayMouseButtonHook;\n   public static @Nullable WebModOverlayMouseScrollHook webModOverlayMouseScrollHook;\n   public static @Nullable WebModOverlayMouseMoveHook webModOverlayMouseMoveHook;\n   public static @Nullable DoubleUnaryOperator webTurnSensitivityHook;\n   public static @Nullable WebMouseMovementHook webMouseMovementHook;\n   public static @Nullable WebTurnPlayerHook webTurnPlayerHook;\n   public static @Nullable Runnable webMouseGrabHook;\n   public static @Nullable Runnable webMouseReleaseHook;\n   public static boolean webVirtualScreenOpen;\n"
+  },
+  {
+    "start": 2818,
+    "delete": 0,
+    "insert": "         if (webMouseButtonHook != null && webMouseButtonHook.onButton(rawButtonInfo.button(), action, rawButtonInfo.modifiers())) {\n            return;\n         }\n"
+  },
+  {
+    "start": 3628,
+    "delete": 0,
+    "insert": " && !webVirtualScreenOpen"
+  },
+  {
+    "start": 3876,
+    "delete": 0,
+    "insert": [
+      "               if (webModOverlayMouseButtonHook != null\n                  && webModOverlayMouseButtonHook.onMouseButton(screen, xm, ym, rawButtonInfo.button(), action, rawButtonInfo.modifiers())",
+      {
+        "copy": 8149,
+        "length": 46
+      },
+      "\n"
+    ]
+  },
+  {
+    "start": 5876,
+    "delete": 0,
+    "insert": " && !webVirtualScreenOpen"
+  },
+  {
+    "start": 7011,
+    "delete": 0,
+    "insert": "         if (webMouseScrollHook != null && webMouseScrollHook.onScroll(xoffset, yoffset)) {\n            return;\n         }\n"
+  },
+  {
+    "start": 7795,
+    "delete": 0,
+    "insert": "Screen scrollScreen = "
+  },
+  {
+    "start": 7822,
+    "delete": 0,
+    "insert": [
+      ";\n               if (webModOverlayMouseScrollHook != null\n                  && webModOverlayMouseScrollHook.onMouseScroll(scrollScreen, ",
+      {
+        "copy": 7837,
+        "length": 37
+      },
+      {
+        "copy": 8149,
+        "length": 46
+      },
+      "\n               scrollScreen"
+    ]
+  },
+  {
+    "start": 7891,
+    "delete": 27,
+    "insert": "scrollScreen"
+  },
+  {
+    "start": 7991,
+    "delete": 0,
+    "insert": " && !webVirtualScreenOpen"
+  },
+  {
+    "start": 8265,
+    "delete": 0,
+    "insert": "               if (this.minecraft.options.keyZoom.isDown()) {\n                  this.minecraft.gameRenderer.mainCamera().adjustZoom(wheel);\n                  return;\n               }\n"
+  },
+  {
+    "start": 12464,
+    "delete": 0,
+    "insert": "            boolean overlayConsumedMove = false;"
+  },
+  {
+    "start": 12477,
+    "delete": 3,
+    "insert": "if (webModOverlayMouseMoveHook != null)"
+  },
+  {
+    "start": 12498,
+    "delete": 0,
+    "insert": [
+      "boolean dragging = ",
+      {
+        "copy": 12892,
+        "length": 56
+      },
+      ";\n               int dragBtn = dragging ? this.activeButton.button() : -1;\n               double dragDx = dragging ?",
+      {
+        "copy": 12978,
+        "length": 42
+      },
+      " : 0.0;\n               double dragDy = dragging ?",
+      {
+        "copy": 13048,
+        "length": 42
+      },
+      " : 0.0;\n               overlayConsumedMove = webModOverlayMouseMoveHook.onMouseMove("
+    ]
+  },
+  {
+    "start": 12504,
+    "delete": 12,
+    "insert": ", "
+  },
+  {
+    "start": 12522,
+    "delete": 109,
+    "insert": ""
+  },
+  {
+    "start": 12633,
+    "delete": 165,
+    "insert": "dragging"
+  },
+  {
+    "start": 12800,
+    "delete": 29,
+    "insert": "dragBtn,"
+  },
+  {
+    "start": 12830,
+    "delete": 3,
+    "insert": "dragDx,"
+  },
+  {
+    "start": 12834,
+    "delete": 24,
+    "insert": "dragDy"
+  },
+  {
+    "start": 12892,
+    "delete": 18,
+    "insert": ""
+  },
+  {
+    "start": 12911,
+    "delete": 37,
+    "insert": "overlayConsumedMove"
+  },
+  {
+    "start": 12967,
+    "delete": 141,
+    "insert": ""
+  },
+  {
+    "start": 13139,
+    "delete": 33,
+    "insert": "mouseMoved"
+  },
+  {
+    "start": 13179,
+    "delete": 28,
+    "insert": ""
+  },
+  {
+    "start": 13244,
+    "delete": 5,
+    "insert": "var20"
+  },
+  {
+    "start": 13317,
+    "delete": 5,
+    "insert": "var20"
+  },
+  {
+    "start": 13325,
+    "delete": 12,
+    "insert": "mouseMoved"
+  },
+  {
+    "start": 13563,
+    "delete": 0,
+    "insert": [
+      "               }\n\n               if (this.activeButton != null && this.mousePressedTime > 0.0) {\n                  double dx = getScaledXPos(window, this.accumulatedDX);\n                  double dy = getScaledYPos(window, this.accumulatedDY);\n\n                  try {\n                     screen.mouseDragged(new MouseButtonEvent(xm, ym, this.activeButton), dx, dy);",
+      {
+        "copy": 4666,
+        "length": 38
+      },
+      "var19",
+      {
+        "copy": 4709,
+        "length": 71
+      },
+      "var19, \"mouseDragged",
+      {
+        "copy": 4800,
+        "length": 198
+      },
+      {
+        "copy": 5069,
+        "length": 56
+      },
+      "\n"
+    ]
+  },
+  {
+    "start": 13752,
+    "delete": 0,
+    "insert": [
+      "         } else if (webMouseMovementHook != null",
+      {
+        "copy": 13678,
+        "length": 49
+      },
+      "webMouseMovementHook.onMovement(mousea);\n"
+    ]
+  },
+  {
+    "start": 14416,
+    "delete": 6,
+    "insert": "       "
+  },
+  {
+    "start": 14491,
+    "delete": 7,
+    "insert": "\n       "
+  },
+  {
+    "start": 14535,
+    "delete": 7,
+    "insert": "\n       if (webTurnSensitivityHook != null) {\n          double mod = webTurnSensitivityHook.applyAsDouble(sensitivityMod);\n          if (Double.isFinite(mod) && mod >= 0.0) {\n             sensitivityMod = mod;\n          }\n       }\n       "
+  },
+  {
+    "start": 14577,
+    "delete": 7,
+    "insert": "\n       "
+  },
+  {
+    "start": 14594,
+    "delete": 7,
+    "insert": "\n       "
+  },
+  {
+    "start": 14611,
+    "delete": 7,
+    "insert": "\n       boolean zoomed = this.minecraft.options.keyZoom.isDown();\n       "
+  },
+  {
+    "start": 14893,
+    "delete": 6,
+    "insert": "       "
+  },
+  {
+    "start": 15004,
+    "delete": 10,
+    "insert": "\n          "
+  },
+  {
+    "start": 15039,
+    "delete": 10,
+    "insert": "\n          "
+  },
+  {
+    "start": 15074,
+    "delete": 10,
+    "insert": "\n          double scopeMod = zoomed ? sensitivityMod * 0.343 : sensitivityMod;\n          "
+  },
+  {
+    "start": 15110,
+    "delete": 14,
+    "insert": "scopeMod"
+  },
+  {
+    "start": 15125,
+    "delete": 10,
+    "insert": "\n          "
+  },
+  {
+    "start": 15161,
+    "delete": 14,
+    "insert": "scopeMod"
+  },
+  {
+    "start": 15176,
+    "delete": 7,
+    "insert": [
+      "\n       } else if (zoomed) {\n          ",
+      {
+        "copy": 14670,
+        "length": 88
+      },
+      "\n          ",
+      {
+        "copy": 14768,
+        "length": 88
+      },
+      "\n          xo = dx;\n          yo = dy;\n       "
+    ]
+  },
+  {
+    "start": 15457,
+    "delete": 27,
+    "insert": "double turnX = "
+  },
+  {
+    "start": 15538,
+    "delete": 1,
+    "insert": ";\n         double turnY ="
+  },
+  {
+    "start": 15594,
+    "delete": 0,
+    "insert": ";\n         if (webTurnPlayerHook == null || !webTurnPlayerHook.onTurnPlayer(turnX, turnY, mousea)) {\n            this.minecraft.player.turn(turnX, turnY"
+  },
+  {
+    "start": 15596,
+    "delete": 0,
+    "insert": "\n         }"
+  },
+  {
+    "start": 17018,
+    "delete": 0,
+    "insert": "      if (webVirtualScreenOpen) {\n         return;\n      }\n"
+  },
+  {
+    "start": 17626,
+    "delete": 0,
+    "insert": "            if (webMouseGrabHook != null) {\n               webMouseGrabHook.run();\n            }\n"
+  },
+  {
+    "start": 18021,
+    "delete": 0,
+    "insert": "         if (webMouseReleaseHook != null) {\n            webMouseReleaseHook.run();\n         }\n"
+  }
+]

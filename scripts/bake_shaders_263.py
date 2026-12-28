@@ -36,9 +36,10 @@ BAKE_DIR = HERE / "shader_bake_263"
 REPO = HERE.parent
 TWIN_ROOT = REPO / "target_teavm_263" / "src" / "main" / "java"
 TWIN_FILES = [
-    "com/mojang/renderpearl/api/pipeline/ShaderSource.java",
+    "com/mojang/blaze3d/pipeline/ShaderSource.java",
+    "com/mojang/blaze3d/pipeline/GlslCompiler.java",
     "com/mojang/renderpearl/frontend/shaders/BakedShaders.java",
-    "com/mojang/renderpearl/frontend/shaders/GlslCompiler.java",
+    "com/mojang/renderpearl/frontend/shaders/PipelineValidator.java",
     "com/mojang/renderpearl/frontend/shaders/RuntimeModShader.java",
     "com/mojang/renderpearl/frontend/shaders/SPIRVModule.java",
     "com/mojang/renderpearl/frontend/shaders/SpvUtil.java",

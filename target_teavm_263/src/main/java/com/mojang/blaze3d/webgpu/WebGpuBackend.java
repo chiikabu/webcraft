@@ -8,7 +8,7 @@ import com.mojang.renderpearl.api.device.GpuDebugOptions;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.frontend.FrontendGpuDevice;
-import com.mojang.renderpearl.frontend.shaders.GlslCompiler;
+import com.mojang.blaze3d.pipeline.GlslCompiler;
 import java.nio.ByteBuffer;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.sdl.SDLBrowser;
@@ -131,13 +131,13 @@ public class WebGpuBackend implements GpuBackend {
 	}
 
 	@Override
-	public GpuDevice createDevice(final GpuDebugOptions debugOptions) throws BackendCreationException {
+	public GpuDevice createDevice(final String applicationName, final int applicationVersion, final GpuDebugOptions debugOptions) throws BackendCreationException {
 		if (!live) {
 			throw unavailable("canvas not bound (probe state: " + WebGpuNatives.state() + ")");
 		}
 		GlslCompiler.reflectionOnly = true;
 		try {
-			return new FrontendGpuDevice(new WebGpuDevice());
+			return new FrontendGpuDevice(new WebGpuDevice(), debugOptions);
 		} catch (RuntimeException e) {
 			System.out.println("[26.3-web] webgpu: device creation failed: " + e);
 			fallBackToGl("device creation failed: " + e);

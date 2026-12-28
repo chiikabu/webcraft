@@ -3,9 +3,9 @@ package net.minecraft.client.web.lod;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.data.AtlasIds;
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.BlockTags;
@@ -545,17 +545,6 @@ public final class WebLodMaterials {
 			} catch (Throwable ignored) {
 			}
 			if (atlas == null) {
-				try {
-					if (mc.getTextureManager() != null) {
-						AbstractTexture tex = mc.getTextureManager().getTexture(BLOCKS_ATLAS_TEXTURE_ID);
-						if (tex instanceof TextureAtlas ta) {
-							atlas = ta;
-						}
-					}
-				} catch (Throwable ignored) {
-				}
-			}
-			if (atlas == null) {
 				return false;
 			}
 
@@ -564,8 +553,12 @@ public final class WebLodMaterials {
 			int w;
 			int h;
 			try {
-				view = atlas.getTextureView();
-				sampler = atlas.getSampler();
+				TextureResources texRes = atlas.getTexture();
+				if (texRes == null) {
+					return false;
+				}
+				view = texRes.textureView();
+				sampler = texRes.sampler();
 				if (view == null || sampler == null) {
 					return false;
 				}

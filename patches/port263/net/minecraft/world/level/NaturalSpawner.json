@@ -1,1 +1,152 @@
-[{"start":554,"delete":52,"insert":""},{"start":1696,"delete":139,"insert":""},{"start":2202,"delete":6,"insert":""},{"start":2536,"delete":12,"insert":""},{"start":4133,"delete":0,"insert":"naturalMobSpawns = entity.web263SpawnSettings;\n                  if (naturalMobSpawns == null || (level.getGameTime() + entity.getId()) % 10L == 0L) {\n                     "},{"start":4238,"delete":0,"insert":"\n                     entity.web263SpawnSettings = naturalMobSpawns;"},{"start":4257,"delete":0,"insert":"}\n\n                  MobSpawnSettings."},{"start":7353,"delete":0,"insert":"BlockPos."},{"start":7379,"delete":0,"insert":"BlockPos."},{"start":7599,"delete":0,"insert":"MobSpawnSettings."},{"start":8502,"delete":0,"insert":"MobSpawnSettings."},{"start":8551,"delete":0,"insert":"\n                           "},{"start":8617,"delete":0,"insert":"\n                        "},{"start":10409,"delete":0,"insert":"BlockPos."},{"start":10569,"delete":0,"insert":"LevelData."},{"start":11248,"delete":0,"insert":"MobSpawnSettings."},{"start":11290,"delete":0,"insert":"BlockPos."},{"start":13121,"delete":0,"insert":"MobSpawnSettings."},{"start":13889,"delete":0,"insert":"MobSpawnSettings."},{"start":14080,"delete":0,"insert":"MobSpawnSettings."},{"start":15338,"delete":0,"insert":"Heightmap."},{"start":16501,"delete":0,"insert":"MobSpawnSettings."},{"start":16915,"delete":0,"insert":"MobSpawnSettings."},{"start":17037,"delete":0,"insert":"MobSpawnSettings."},{"start":20428,"delete":0,"insert":"BlockPos."},{"start":20454,"delete":0,"insert":"BlockPos."},{"start":22769,"delete":0,"insert":"MobSpawnSettings."},{"start":23697,"delete":0,"insert":"MobSpawnSettings."},{"start":24503,"delete":0,"insert":"net.minecraft.server.Web263ServerLoad.scaleMobCap(\n            "},{"start":24597,"delete":0,"insert":"\n         )"}]
+[
+  {
+    "start": 554,
+    "delete": 52,
+    "insert": ""
+  },
+  {
+    "start": 1696,
+    "delete": 139,
+    "insert": ""
+  },
+  {
+    "start": 2202,
+    "delete": 6,
+    "insert": ""
+  },
+  {
+    "start": 2536,
+    "delete": 12,
+    "insert": ""
+  },
+  {
+    "start": 4133,
+    "delete": 0,
+    "insert": "naturalMobSpawns = entity.web263SpawnSettings;\n                  if (naturalMobSpawns == null || (level.getGameTime() + entity.getId()) % 10L == 0L) {\n                     "
+  },
+  {
+    "start": 4238,
+    "delete": 0,
+    "insert": "\n                     entity.web263SpawnSettings = naturalMobSpawns;"
+  },
+  {
+    "start": 4257,
+    "delete": 0,
+    "insert": "}\n\n                  MobSpawnSettings."
+  },
+  {
+    "start": 7353,
+    "delete": 0,
+    "insert": "BlockPos."
+  },
+  {
+    "start": 7379,
+    "delete": 0,
+    "insert": "BlockPos."
+  },
+  {
+    "start": 7599,
+    "delete": 0,
+    "insert": "MobSpawnSettings."
+  },
+  {
+    "start": 8502,
+    "delete": 0,
+    "insert": "MobSpawnSettings."
+  },
+  {
+    "start": 8551,
+    "delete": 0,
+    "insert": "\n                           "
+  },
+  {
+    "start": 8617,
+    "delete": 0,
+    "insert": "\n                        "
+  },
+  {
+    "start": 10409,
+    "delete": 0,
+    "insert": "BlockPos."
+  },
+  {
+    "start": 10569,
+    "delete": 0,
+    "insert": "LevelData."
+  },
+  {
+    "start": 11248,
+    "delete": 0,
+    "insert": "MobSpawnSettings."
+  },
+  {
+    "start": 11290,
+    "delete": 0,
+    "insert": "BlockPos."
+  },
+  {
+    "start": 13121,
+    "delete": 0,
+    "insert": "MobSpawnSettings."
+  },
+  {
+    "start": 13889,
+    "delete": 0,
+    "insert": "MobSpawnSettings."
+  },
+  {
+    "start": 14080,
+    "delete": 0,
+    "insert": "MobSpawnSettings."
+  },
+  {
+    "start": 15336,
+    "delete": 0,
+    "insert": "Heightmap."
+  },
+  {
+    "start": 16499,
+    "delete": 0,
+    "insert": "MobSpawnSettings."
+  },
+  {
+    "start": 16913,
+    "delete": 0,
+    "insert": "MobSpawnSettings."
+  },
+  {
+    "start": 17035,
+    "delete": 0,
+    "insert": "MobSpawnSettings."
+  },
+  {
+    "start": 20428,
+    "delete": 0,
+    "insert": "BlockPos."
+  },
+  {
+    "start": 20454,
+    "delete": 0,
+    "insert": "BlockPos."
+  },
+  {
+    "start": 22769,
+    "delete": 0,
+    "insert": "MobSpawnSettings."
+  },
+  {
+    "start": 23697,
+    "delete": 0,
+    "insert": "MobSpawnSettings."
+  },
+  {
+    "start": 24503,
+    "delete": 0,
+    "insert": "net.minecraft.server.Web263ServerLoad.scaleMobCap(\n            "
+  },
+  {
+    "start": 24597,
+    "delete": 0,
+    "insert": "\n         )"
+  }
+]

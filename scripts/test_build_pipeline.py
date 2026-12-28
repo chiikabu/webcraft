@@ -29,7 +29,7 @@ import minecraft_xz as mx
 import ogvp_v7
 import serve_minecraft_web as server
 import webgpu_stage_wgsl as wgsl
-from buildlib import artifacts, engine_cache, io_utils, tools
+from buildlib import artifacts, engine_cache, io_utils, sources as source_cache, tools
 
 
 class Workspace(unittest.TestCase):
@@ -47,6 +47,26 @@ class Workspace(unittest.TestCase):
 
 
 class Helpers(Workspace):
+    def test_retired_cleanup_uses_active_topology_roots(self):
+        patches = self.root / "patches"
+        patches.mkdir()
+        raw = {"p/A": "p/A\n"}
+        edits = [{"start": 0, "delete": 0, "insert": "+"}]
+        io_utils.write_stamp(patches / "a.json", edits)
+        output = {"path": "legacy/java/p/A.java", "edits": "a.json",
+                  "sha256": io_utils.text_sha256("+p/A\n")}
+        manifest = {"classes": {"p/A": {"raw": io_utils.text_sha256(raw["p/A"]),
+                                           "outputs": [output]}}}
+        io_utils.write_stamp(patches / "manifest.json", manifest)
+        stamp = self.root / "sources.json"
+        source_cache.apply_patches(manifest, raw, self.root, patches, stamp,
+                                   managed_roots={"legacy/java"})
+        legacy = self.root / output["path"]
+        self.assertTrue(legacy.exists())
+        source_cache.apply_patches({"classes": {}}, raw, self.root, patches, stamp,
+                                   managed_roots={"legacy/java"})
+        self.assertFalse(legacy.exists())
+
     def test_inline_js_minifier_discards_stale_cache_without_strict(self):
         source = '"use strict";\n(function () { return 1; }());\n'
         key = ("js", io_utils.text_sha256(source))
@@ -244,7 +264,7 @@ class Reconstruction(Workspace):
         self.lib = self.write("libraries/a.jar", b"first")
         self.write("libraries/b.jar", b"second")
         self.manifest = {
-            "minecraft": {"sha1": build.sha(jar, "sha1"), "size": jar.stat().st_size, "version": "test"},
+            "minecraft": {"sha1": build.sha(jar, "sha1"), "size": jar.stat().st_size, "version": "26.4.1"},
             "decompiler": {"url": "unused/vine.jar", "sha256": io_utils.bytes_sha256(b"vine")},
             "classes": {}, "libraries": ["a.jar", "b.jar"], "jar_sources": 4,
         }
@@ -252,7 +272,13 @@ class Reconstruction(Workspace):
         for name in ("p/B", "p/A", "p/D", "p/C"):
             self.family(name, isolated=name in ("p/C", "p/D"))
         self.save()
-        self.inputs = build.Inputs(SimpleNamespace(minecraft_dir=self.root, jar=jar, jdk17=None, jdk25="fake"))
+        self.inputs = build.Inputs(SimpleNamespace(minecraft_dir=self.root, jar=jar, jdk17=None,
+                                                   jdk25="fake", topology=None))
+        # Keep the fixture's cache layout compact while retaining the real
+        # 26.4 topology checks above.
+        self.inputs.build_root = self.build
+        self.inputs.patched_jar = str(self.build / "client-26.4.1-patched.jar")
+        self.inputs.maven = str(self.build / "teavm/maven")
         self.stack.enter_context(patch.object(build, "java", return_value="java"))
         self.tool = self.stack.enter_context(patch.object(tools, "tool_fingerprint", return_value="25"))
         self.calls = []
@@ -260,7 +286,9 @@ class Reconstruction(Workspace):
         self.barrier = None
         self.fail_on = None
         self.raw = self.build / "raw"
-        self.out = self.root / "port263/java/p"
+        self.root.joinpath("port264/java").mkdir(parents=True)
+        self.root.joinpath("target_teavm_264/src/main/java").mkdir(parents=True)
+        self.out = self.root / "port264/java/p"
         self.stamp = self.build / "sources.json"
 
     def save(self):
@@ -273,7 +301,7 @@ class Reconstruction(Workspace):
         self.texts[name] = raw
         edits = name + ".json"
         io_utils.write_stamp(self.patches / edits, [{"start": 0, "delete": 0, "insert": "+"}])
-        output = {"path": "port263/java/" + name + ".java", "edits": edits, "sha256": io_utils.text_sha256("+" + raw)}
+        output = {"path": "port264/java/" + name + ".java", "edits": edits, "sha256": io_utils.text_sha256("+" + raw)}
         self.manifest["classes"][name] = {"isolated": isolated, "raw": io_utils.text_sha256(raw), "outputs": [output]}
 
     def invoke(self, cmd, stdout, stderr):
@@ -1201,7 +1229,12 @@ class CommandLine(Workspace):
                 patch.object(build, "Inputs", return_value=SimpleNamespace()), \
                 patch.object(build, "find_naga", return_value=None), patch.dict(build.STEPS, link=step):
             build.main()
-        return step.call_args.args[0]
+        options = step.call_args.args[0]
+        options.topology = build.BuildTopology("26.4.1")
+        options.build_root = self.build
+        options.site_dir = self.root / "site-26.4.1"
+        options.require_topology = lambda _step: None
+        return options
 
     def test_defaults_and_fast(self):
         default = self.options()
@@ -1238,7 +1271,7 @@ class CommandLine(Workspace):
         options.patched_jar = str(self.write("client.jar"))
         with patch.object(build, "run") as run, patch.object(build.engine_cache, "process_engine"):
             build.step_link(options)
-        self.assertIn("-Pweb263.wasmFull=true", run.call_args.args[0])
+        self.assertIn("-Pweb264.wasmFull=true", run.call_args.args[0])
 
     def test_link_preserves_java_tool_options(self):
         options = self.options()
@@ -1253,16 +1286,27 @@ class CommandLine(Workspace):
                          "-XX:ActiveProcessorCount=4 -Xss32m")
 
     def test_package_orders_stage_and_extreme_html_without_gradle(self):
-        info = {"version": "26.3.1", "schemaVersion": 1, "minecraftVersion": "26.3",
-                "releases": [{"version": "26.3.1"}]}
+        info = {"version": "26.4.1", "schemaVersion": 1, "minecraftVersion": "26.4.1",
+                "releases": [{"version": "26.4.1"}]}
         feed = self.write("webcraft-version.json", io_utils.json_bytes(info))
+        patches = self.root / "patches"
+        patches.mkdir()
+        io_utils.write_stamp(patches / "manifest.json", {
+            "minecraft": {"version": "26.4.1", "sha1": "", "size": 0},
+            "classes": {}, "libraries": [],
+        })
+        self.write("port_version.json", io_utils.json_bytes({"version": "26.4.1"}))
+        (self.root / "port264/java").mkdir(parents=True)
+        (self.root / "target_teavm_264/src/main/java").mkdir(parents=True)
         commands = []
         def stage(inputs):
             self.assertTrue(inputs.no_relays)
             commands.append("stage")
-            self.write("site/webcraft-version.json", feed.read_bytes())
+            self.write("site-26.4.1/webcraft-version.json", feed.read_bytes())
 
-        with patch.object(build, "ROOT", str(self.root)), patch.object(build, "step_site", stage), \
+        with patch.object(build, "ROOT", str(self.root)), patch.object(build, "PATCHES", str(patches)), \
+                patch.object(build, "PORT_VERSION", str(self.root / "port_version.json")), \
+                patch.object(build, "step_site", stage), \
                 patch.object(server, "compression_plan", return_value=(Mock(), [])) as compression, \
                 patch.object(build.engine_cache, "process_engine", side_effect=lambda *a, **kw: commands.append("engine")), \
                 patch.object(build, "run", side_effect=commands.append), \
@@ -1280,7 +1324,7 @@ class CommandLine(Workspace):
             compression.return_value = (None, None)
             with self.assertRaisesRegex(SystemExit, "Brotli"):
                 build.main()
-            info["releases"][0]["version"] = "26.3.2"
+            info["releases"][0]["version"] = "26.4.2"
             feed.write_bytes(io_utils.json_bytes(info))
             with self.assertRaisesRegex(SystemExit, "release feed"):
                 build.main()
@@ -1298,7 +1342,7 @@ class CommandLine(Workspace):
             **recipe, "jar_sha256": build.sha(maven_marker)
         }) + b"\n")
         inputs = SimpleNamespace(manifest={"compiler": recipe}, maven=str(stamp.parent / "maven"),
-                                 force=False, need=lambda _: "java")
+                                 build_root=self.build, force=False, need=lambda _: "java")
         with patch.object(build, "BUILD", self.build), patch.object(build, "PATCHES", patch_file.parent), \
                 patch.object(build, "run") as run:
             build.step_compiler(inputs)
@@ -1319,7 +1363,7 @@ class CommandLine(Workspace):
             **recipe, "jar_sha256": build.sha(maven_marker)
         }) + b"\n")
         inputs = SimpleNamespace(manifest={"compiler": {**recipe, "commit": "changed"}},
-                                 maven=str(stamp.parent / "maven"), force=False,
+                                 maven=str(stamp.parent / "maven"), build_root=self.build, force=False,
                                  need=lambda _: "java")
         with patch.object(build, "BUILD", self.build), patch.object(build, "PATCHES", patch_file.parent), \
                 patch.object(build, "run") as run:
@@ -1333,7 +1377,7 @@ class CommandLine(Workspace):
         maven_marker = self.write("build/teavm/maven/org/teavm/teavm-core/test/teavm-core-test.jar", b"jar")
         self.write("build/teavm/source/.git/config", b"gitdir")
         inputs = SimpleNamespace(manifest={"compiler": recipe}, maven=str(self.build / "teavm" / "maven"),
-                                 force=True, need=lambda _: "java")
+                                 build_root=self.build, force=True, need=lambda _: "java")
         with patch.object(build, "BUILD", self.build), patch.object(build, "PATCHES", patch_file.parent), \
                 patch.object(subprocess, "check_output", return_value="abc\n"), \
                 patch.object(build, "run") as run:
@@ -1357,14 +1401,14 @@ class CommandLine(Workspace):
         self.assertEqual(staged.parent, self.root)
         self.assertNotEqual(staged, self.root / "site")
         for name in ("index.html", "assets.bin.gz", "assets_index.json.gz", "objects.bin.gz",
-                     "wasm-gc/classes263.wasm", "wasm-gc/classes263.wasm-runtime.js"):
+                     "wasm-gc/classes264.wasm", "wasm-gc/classes264.wasm-runtime.js"):
             (staged / name).parent.mkdir(exist_ok=True)
             (staged / name).write_bytes(b"new")
         (staged / "shard_meta.json").write_bytes(b'{"bakedSha256":"same"}')
 
     def test_site_preserved_on_staging_and_rename_failures(self):
         options = self.site_options()
-        old = self.write("site/index.html", b"working")
+        old = self.write("site-26.4.1/index.html", b"working")
         replace = os.replace
         with patch.object(build, "ROOT", str(self.root)), patch.object(build, "java", return_value="java"), \
                 patch.object(build, "build_wgsl_translator", return_value=None), patch.object(build, "run") as run:
@@ -1389,16 +1433,17 @@ class CommandLine(Workspace):
 
     def test_fast_site_arguments(self):
         options = self.site_options()
-        self.write("site/shard_meta.json", b'{"bakedSha256":"same"}')
-        warm = self.write("site/shader-warm.json", b"warm")
+        self.write("site-26.4.1/shard_meta.json", b'{"bakedSha256":"same"}')
+        warm = self.write("site-26.4.1/shader-warm.json", b"warm")
         with patch.object(build, "ROOT", str(self.root)), patch.object(build, "java", return_value="java"), \
                 patch.object(build, "build_wgsl_translator", return_value=None) as translator, \
                 patch.object(build, "run", side_effect=self.stage) as run, patch.object(build, "find_naga", return_value=None):
             build.step_site(options)
         self.assertEqual(warm.read_bytes(), b"warm")
-        self.assertEqual((self.root / "site/index.html").read_bytes(), b"new")
+        self.assertEqual((self.root / "site-26.4.1/index.html").read_bytes(), b"new")
         self.assertEqual(list(self.root.iterdir()), [warm.parent])
-        translator.assert_called_once_with(force=True, wasm_opt=False, optional=True)
+        translator.assert_called_once_with(force=True, wasm_opt=False, optional=True,
+                                           build_root=options.build_root)
         args = run.call_args.args[0]
         self.assertEqual(args[args.index("--brotli-quality") + 1], "4")
         self.assertIn("--no-cache", args)

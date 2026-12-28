@@ -1,1 +1,56 @@
-[{"start":180,"delete":0,"insert":"import java.io.ByteArrayInputStream;\nimport java.io.DataInputStream;\n"},{"start":1022,"delete":0,"insert":"   @FunctionalInterface\n   public interface GzipInflater {\n      byte[] inflate(byte[] compressed) throws IOException;\n   }\n\n   public static @org.jspecify.annotations.Nullable GzipInflater gzipInflater;\n\n"},{"start":1584,"delete":0,"insert":["         if (!asText && gzipInflater != null) {\n            try (",{"copy":1611,"length":35},") {\n               CompoundTag structureTag = readStructure(rawInput);\n               ",{"copy":1952,"length":53},"\n            }\n            return var7;\n         }\n"]},{"start":2324,"delete":0,"insert":["      GzipInflater inflater = gzipInflater;\n      if (inflater != null) {\n         byte[] compressed = input.readAllBytes();\n         try {\n            byte[] raw = inflater.inflate(compressed);\n            try (DataInputStream dataInput = new DataInputStream(new ByteArrayInputStream(raw))) {\n               return NbtIo.read(dataInput",{"copy":2363,"length":32},"\n            }\n         } catch (IOException | RuntimeException e) {\n            return NbtIo.readCompressed(new ByteArrayInputStream(compressed), NbtAccounter.unlimitedHeap());\n         }\n      }\n"]},{"start":2636,"delete":0,"insert":"StringBuilder contentsBuilder = new StringBuilder();\n         char[] copyBuf = new char[8192];\n         int copied;\n         while ((copied = reader.read(copyBuf)) != -1) {\n            contentsBuilder.append(copyBuf, 0, copied);\n         }\n         "},{"start":2654,"delete":6,"insert":"contentsBuilder"},{"start":2661,"delete":15,"insert":"toString"}]
+[
+  {
+    "start": 180,
+    "delete": 0,
+    "insert": "import java.io.ByteArrayInputStream;\nimport java.io.DataInputStream;\n"
+  },
+  {
+    "start": 1022,
+    "delete": 0,
+    "insert": "   @FunctionalInterface\n   public interface GzipInflater {\n      byte[] inflate(byte[] compressed) throws IOException;\n   }\n\n   public static @org.jspecify.annotations.Nullable GzipInflater gzipInflater;\n\n"
+  },
+  {
+    "start": 1584,
+    "delete": 0,
+    "insert": [
+      "         if (!asText && gzipInflater != null) {\n            try (",
+      {
+        "copy": 1611,
+        "length": 35
+      },
+      ") {\n               CompoundTag structureTag = readStructure(rawInput);\n               ",
+      {
+        "copy": 1952,
+        "length": 53
+      },
+      "\n            }\n            return var7;\n         }\n"
+    ]
+  },
+  {
+    "start": 2324,
+    "delete": 0,
+    "insert": [
+      "      GzipInflater inflater = gzipInflater;\n      if (inflater != null) {\n         byte[] compressed = input.readAllBytes();\n         try {\n            byte[] raw = inflater.inflate(compressed);\n            try (DataInputStream dataInput = new DataInputStream(new ByteArrayInputStream(raw))) {\n               return NbtIo.read(dataInput",
+      {
+        "copy": 2363,
+        "length": 32
+      },
+      "\n            }\n         } catch (IOException | RuntimeException e) {\n            return NbtIo.readCompressed(new ByteArrayInputStream(compressed), NbtAccounter.unlimitedHeap());\n         }\n      }\n"
+    ]
+  },
+  {
+    "start": 2636,
+    "delete": 0,
+    "insert": "StringBuilder contentsBuilder = new StringBuilder();\n         char[] copyBuf = new char[8192];\n         int copied;\n         while ((copied = reader.read(copyBuf)) != -1) {\n            contentsBuilder.append(copyBuf, 0, copied);\n         }\n         "
+  },
+  {
+    "start": 2654,
+    "delete": 6,
+    "insert": "contentsBuilder"
+  },
+  {
+    "start": 2661,
+    "delete": 15,
+    "insert": "toString"
+  }
+]

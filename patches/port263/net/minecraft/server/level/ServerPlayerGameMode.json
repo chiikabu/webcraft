@@ -1,1 +1,31 @@
-[{"start":1870,"delete":0,"insert":"   public interface WebServerBlockBreakHook {\n      boolean onBlockBreak(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state);\n   }\n   public interface WebServerBlockUseHook {\n      boolean onBlockUse(ServerLevel level, ServerPlayer player, InteractionHand hand, BlockHitResult hitResult, BlockState state);\n   }\n   public static @Nullable WebServerBlockBreakHook webServerBlockBreakHook;\n   public static @Nullable WebServerBlockUseHook webServerBlockUseHook;\n"},{"start":13552,"delete":0,"insert":["            if (webServerBlockBreakHook != null && webServerBlockBreakHook.onBlockBreak(this.level, this.player, pos, state)) {\n               ",{"copy":13333,"length":50},"\n               return false;\n            }\n"]},{"start":16512,"delete":0,"insert":["      if (webServerBlockUseHook != null && level instanceof ServerLevel sl && webServerBlockUseHook.onBlockUse(sl, player, hand, hitResult, state",{"copy":16573,"length":52},"\n"]}]
+[
+  {
+    "start": 1870,
+    "delete": 0,
+    "insert": "   public interface WebServerBlockBreakHook {\n      boolean onBlockBreak(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state);\n   }\n   public interface WebServerBlockUseHook {\n      boolean onBlockUse(ServerLevel level, ServerPlayer player, InteractionHand hand, BlockHitResult hitResult, BlockState state);\n   }\n   public static @Nullable WebServerBlockBreakHook webServerBlockBreakHook;\n   public static @Nullable WebServerBlockUseHook webServerBlockUseHook;\n"
+  },
+  {
+    "start": 13698,
+    "delete": 0,
+    "insert": [
+      "            if (webServerBlockBreakHook != null && webServerBlockBreakHook.onBlockBreak(this.level, this.player, pos, state)) {\n               ",
+      {
+        "copy": 13479,
+        "length": 50
+      },
+      "\n               return false;\n            }\n"
+    ]
+  },
+  {
+    "start": 16658,
+    "delete": 0,
+    "insert": [
+      "      if (webServerBlockUseHook != null && level instanceof ServerLevel sl && webServerBlockUseHook.onBlockUse(sl, player, hand, hitResult, state",
+      {
+        "copy": 16719,
+        "length": 52
+      },
+      "\n"
+    ]
+  }
+]

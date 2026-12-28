@@ -1,1 +1,167 @@
-[{"start":2685,"delete":6,"insert":"int i ="},{"start":2697,"delete":4,"insert":"v;\n      return v < (float)i && i != Integer"},{"start":2702,"delete":8,"insert":"MIN_VALUE ? i - 1 : i"},{"start":2769,"delete":6,"insert":"int i ="},{"start":2781,"delete":4,"insert":"v;\n      return v < (double)i && i != Integer"},{"start":2786,"delete":8,"insert":"MIN_VALUE ? i - 1 : i"},{"start":2855,"delete":6,"insert":"long l ="},{"start":2868,"delete":4,"insert":"v;\n      return v < (double)l && l != Long"},{"start":2873,"delete":8,"insert":"MIN_VALUE ? l - 1L : l"},{"start":3086,"delete":6,"insert":"int i ="},{"start":3098,"delete":4,"insert":"v;\n      return v > (float)i && i != Integer"},{"start":3103,"delete":7,"insert":"MAX_VALUE ? i + 1 : i"},{"start":3168,"delete":6,"insert":"int i ="},{"start":3180,"delete":4,"insert":"v;\n      return v > (double)i && i != Integer"},{"start":3185,"delete":7,"insert":"MAX_VALUE ? i + 1 : i"},{"start":7054,"delete":0,"insert":"      if (!Float.isFinite(angle)) {\n         return 0.0F;\n      }\n\n"},{"start":7362,"delete":0,"insert":"      if (!Double.isFinite(angle)) {\n         return 0.0;\n      }\n\n"},{"start":7666,"delete":0,"insert":"      if (!Float.isFinite(angle)) {\n         return 0.0F;\n      }\n\n"},{"start":20277,"delete":12,"insert":"      if"},{"start":20291,"delete":0,"insert":"!Float.isFinite("},{"start":20295,"delete":9,"insert":""},{"start":20305,"delete":9,"insert":""},{"start":20327,"delete":4,"insert":"return"},{"start":20332,"delete":3,"insert":"Float.isFinite"},{"start":20337,"delete":4,"insert":"rom"},{"start":20343,"delete":5,"insert":"? from : 0"},{"start":20349,"delete":7,"insert":"0F"},{"start":20373,"delete":5,"insert":"diff ="},{"start":20385,"delete":2,"insert":"+"},{"start":20405,"delete":0,"insert":"% (float) (Math.PI * 2.0);\n      if (diff < 0.0F) "},{"start":20421,"delete":1,"insert":"+"},{"start":20444,"delete":0,"insert":".0"},{"start":20456,"delete":0,"insert":"      diff -= (float) Math.PI;\n"}]
+[
+  {
+    "start": 3022,
+    "delete": 6,
+    "insert": "int i ="
+  },
+  {
+    "start": 3034,
+    "delete": 4,
+    "insert": "v;\n      return v < (float)i && i != Integer"
+  },
+  {
+    "start": 3039,
+    "delete": 8,
+    "insert": "MIN_VALUE ? i - 1 : i"
+  },
+  {
+    "start": 3106,
+    "delete": 6,
+    "insert": "int i ="
+  },
+  {
+    "start": 3118,
+    "delete": 4,
+    "insert": "v;\n      return v < (double)i && i != Integer"
+  },
+  {
+    "start": 3123,
+    "delete": 8,
+    "insert": "MIN_VALUE ? i - 1 : i"
+  },
+  {
+    "start": 3192,
+    "delete": 6,
+    "insert": "long l ="
+  },
+  {
+    "start": 3205,
+    "delete": 4,
+    "insert": "v;\n      return v < (double)l && l != Long"
+  },
+  {
+    "start": 3210,
+    "delete": 8,
+    "insert": "MIN_VALUE ? l - 1L : l"
+  },
+  {
+    "start": 3423,
+    "delete": 6,
+    "insert": "int i ="
+  },
+  {
+    "start": 3435,
+    "delete": 4,
+    "insert": "v;\n      return v > (float)i && i != Integer"
+  },
+  {
+    "start": 3440,
+    "delete": 7,
+    "insert": "MAX_VALUE ? i + 1 : i"
+  },
+  {
+    "start": 3505,
+    "delete": 6,
+    "insert": "int i ="
+  },
+  {
+    "start": 3517,
+    "delete": 4,
+    "insert": "v;\n      return v > (double)i && i != Integer"
+  },
+  {
+    "start": 3522,
+    "delete": 7,
+    "insert": "MAX_VALUE ? i + 1 : i"
+  },
+  {
+    "start": 6829,
+    "delete": 0,
+    "insert": "      if (!Float.isFinite(angle)) {\n         return 0.0F;\n      }\n\n"
+  },
+  {
+    "start": 7137,
+    "delete": 0,
+    "insert": "      if (!Double.isFinite(angle)) {\n         return 0.0;\n      }\n\n"
+  },
+  {
+    "start": 7441,
+    "delete": 0,
+    "insert": "      if (!Float.isFinite(angle)) {\n         return 0.0F;\n      }\n\n"
+  },
+  {
+    "start": 20150,
+    "delete": 12,
+    "insert": "      if"
+  },
+  {
+    "start": 20164,
+    "delete": 0,
+    "insert": "!Float.isFinite("
+  },
+  {
+    "start": 20168,
+    "delete": 9,
+    "insert": ""
+  },
+  {
+    "start": 20178,
+    "delete": 9,
+    "insert": ""
+  },
+  {
+    "start": 20200,
+    "delete": 4,
+    "insert": "return"
+  },
+  {
+    "start": 20205,
+    "delete": 3,
+    "insert": "Float.isFinite"
+  },
+  {
+    "start": 20209,
+    "delete": 5,
+    "insert": "from"
+  },
+  {
+    "start": 20216,
+    "delete": 5,
+    "insert": "? from : 0"
+  },
+  {
+    "start": 20222,
+    "delete": 7,
+    "insert": "0F"
+  },
+  {
+    "start": 20246,
+    "delete": 5,
+    "insert": "diff ="
+  },
+  {
+    "start": 20258,
+    "delete": 2,
+    "insert": "+"
+  },
+  {
+    "start": 20278,
+    "delete": 0,
+    "insert": "% (float) (Math.PI * 2.0);\n      if (diff < 0.0F) "
+  },
+  {
+    "start": 20294,
+    "delete": 1,
+    "insert": "+"
+  },
+  {
+    "start": 20317,
+    "delete": 0,
+    "insert": ".0"
+  },
+  {
+    "start": 20329,
+    "delete": 0,
+    "insert": "      diff -= (float) Math.PI;\n"
+  }
+]

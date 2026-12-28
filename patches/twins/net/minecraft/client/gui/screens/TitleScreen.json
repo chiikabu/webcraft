@@ -1,514 +1,631 @@
 [
   {
-    "start": 127,
+    "start": 43,
+    "delete": 42,
+    "insert": ""
+  },
+  {
+    "start": 169,
     "delete": 119,
     "insert": ""
   },
   {
-    "start": 300,
+    "start": 342,
     "delete": 0,
     "insert": "import java.util.function.Function;\n"
   },
   {
-    "start": 482,
+    "start": 524,
     "delete": 116,
     "insert": ""
   },
   {
-    "start": 774,
+    "start": 816,
     "delete": 61,
     "insert": ""
   },
   {
-    "start": 1009,
+    "start": 1051,
     "delete": 70,
     "insert": ""
   },
   {
-    "start": 1154,
+    "start": 1236,
     "delete": 281,
     "insert": ""
   },
   {
-    "start": 1646,
+    "start": 1540,
+    "delete": 67,
+    "insert": ""
+  },
+  {
+    "start": 1755,
     "delete": 52,
     "insert": ""
   },
   {
-    "start": 1745,
+    "start": 1854,
     "delete": 0,
     "insert": [
       {
-        "copy": 1745,
+        "copy": 1854,
         "length": 45
       },
-      "CubeMapTexture;\n"
+      "CubemapTextureProvider;\n"
     ]
   },
   {
-    "start": 2277,
+    "start": 2485,
     "delete": 0,
     "insert": [
       {
-        "copy": 2216,
+        "copy": 2424,
         "length": 59
       },
       ".LevelStorageAccess;\n"
     ]
   },
   {
-    "start": 2696,
+    "start": 2904,
     "delete": 0,
     "insert": "public static @Nullable Function<Screen, Screen> profileScreen;\n   public static @Nullable Function<Screen, Screen> relaysScreen;\n   public static @Nullable Function<Screen, Screen> modsScreen;\n   "
   },
   {
-    "start": 2736,
+    "start": 2944,
     "delete": 118,
     "insert": ""
   },
   {
-    "start": 2955,
+    "start": 3163,
     "delete": 0,
     "insert": "   private int web263FramesRendered;\n   private @Nullable PlainTextButton web263UpdateButton;\n   private @Nullable String web263UpdateButtonVersion;\n"
   },
   {
-    "start": 3382,
+    "start": 3590,
     "delete": 416,
     "insert": ""
   },
   {
-    "start": 4261,
+    "start": 4538,
     "delete": 0,
-    "insert": "   // Nothing of the game's own is left to do here (no Realms, no friends list); kept for mods that hook this tick.\n   @Override\n   public void tick() {\n      super.tick();\n   }\n\n"
+    "insert": [
+      "   // Nothing of the game's own is left to do here (no Realms, no friends list); kept for mods that hook this tick.\n   ",
+      {
+        "copy": 3708,
+        "length": 40
+      },
+      "super.tick();\n   }\n\n"
+    ]
   },
   {
-    "start": 4301,
+    "start": 4578,
     "delete": 0,
-    "insert": "      CubeMapTexture.ensureVanillaPanoramaLoaded(this.minecraft.getResourceManager());\n"
+    "insert": "      CubemapTextureProvider.ensureVanillaPanoramaLoaded(this.minecraft.getResourceManager());\n"
   },
   {
-    "start": 4780,
+    "start": 5057,
     "delete": 3,
     "insert": "if"
   },
   {
-    "start": 4784,
+    "start": 5061,
     "delete": 15,
     "insert": "(profileScreen"
   },
   {
-    "start": 4800,
+    "start": 5077,
     "delete": 0,
     "insert": "!"
   },
   {
-    "start": 4802,
+    "start": 5079,
     "delete": 12,
     "insert": "null"
   },
   {
-    "start": 4815,
+    "start": 5092,
     "delete": 13,
     "insert": "&&"
   },
   {
-    "start": 4829,
+    "start": 5106,
     "delete": 0,
     "insert": "modsScreen !"
   },
   {
-    "start": 4831,
+    "start": 5108,
     "delete": 9,
     "insert": "null) {\n         "
   },
   {
-    "start": 4850,
+    "start": 5127,
     "delete": 2,
     "insert": "spacing"
   },
   {
-    "start": 4853,
+    "start": 5130,
     "delete": 22,
     "insert": "\n         "
   },
   {
-    "start": 4900,
+    "start": 5177,
     "delete": 23,
     "insert": "\n            Button"
   },
   {
-    "start": 4924,
+    "start": 5201,
     "delete": 7,
     "insert": "builder"
   },
   {
-    "start": 4932,
+    "start": 5209,
     "delete": 34,
     "insert": "Component.literal(\"Edit"
   },
   {
-    "start": 4967,
-    "delete": 66,
+    "start": 5244,
+    "delete": 82,
     "insert": "Profile\""
   },
   {
-    "start": 5034,
-    "delete": 373,
+    "start": 5327,
+    "delete": 402,
     "insert": ""
   },
   {
-    "start": 5447,
+    "start": 5769,
     "delete": 24,
     "insert": "profileScreen.apply"
   },
   {
-    "start": 5476,
+    "start": 5798,
     "delete": 60,
     "insert": ""
   },
   {
-    "start": 5539,
+    "start": 5861,
     "delete": 41,
     "insert": "\n               "
   },
   {
-    "start": 5581,
+    "start": 5903,
     "delete": 11,
     "insert": "bounds"
   },
   {
-    "start": 5598,
+    "start": 5920,
     "delete": 37,
     "insert": "width / 2 - 100"
   },
   {
-    "start": 5637,
+    "start": 5959,
     "delete": 1,
     "insert": "topPos, 98"
   },
   {
-    "start": 5643,
+    "start": 5965,
     "delete": 8,
     "insert": [
       {
-        "copy": 8051,
+        "copy": 8605,
         "length": 34
       }
     ]
   },
   {
-    "start": 5653,
+    "start": 5975,
     "delete": 40,
     "insert": "\n         "
   },
   {
-    "start": 5718,
+    "start": 6040,
     "delete": 23,
     "insert": "\n            Button"
   },
   {
-    "start": 5742,
+    "start": 6064,
     "delete": 13,
     "insert": "builder"
   },
   {
-    "start": 5756,
+    "start": 6078,
     "delete": 2,
     "insert": "Component.literal(\"Mods...\")"
   },
   {
-    "start": 5798,
+    "start": 6120,
     "delete": 30,
     "insert": "modsScreen.apply"
   },
   {
-    "start": 5833,
+    "start": 6155,
     "delete": 0,
     "insert": [
       {
-        "copy": 8951,
+        "copy": 9505,
         "length": 42
       },
       "+ 2"
     ]
   },
   {
-    "start": 5834,
+    "start": 6156,
     "delete": 0,
     "insert": [
       " topPos, 98, 20)\n               .build()\n         );\n      } else if (profileScreen != null) {\n         topPos += spacing;",
       {
-        "copy": 7767,
+        "copy": 8321,
         "length": 82
       },
       "Edit Profile\"), var1x ->"
     ]
   },
   {
-    "start": 5850,
+    "start": 6172,
     "delete": 7,
     "insert": "gui.setScreen(profileScreen.apply(this"
   },
   {
-    "start": 5859,
+    "start": 6181,
     "delete": 6,
     "insert": ""
   },
   {
-    "start": 5866,
+    "start": 6188,
     "delete": 29,
     "insert": "\n               "
   },
   {
-    "start": 5896,
+    "start": 6218,
     "delete": 11,
     "insert": "bounds"
   },
   {
-    "start": 5913,
+    "start": 6235,
     "delete": 37,
     "insert": "width / 2 - 100"
   },
   {
-    "start": 5952,
+    "start": 6274,
     "delete": 1,
     "insert": "topPos, 200"
   },
   {
-    "start": 5958,
+    "start": 6280,
     "delete": 0,
     "insert": [
       "\n               .build()\n         );\n      } else if (modsScreen != null) {\n         topPos += spacing;\n         this.addRenderableWidget(\n            Button.builder(Component.literal(\"Mods...",
       {
-        "copy": 6055,
+        "copy": 6377,
         "length": 42
       },
       "modsScreen.apply",
       {
-        "copy": 8946,
+        "copy": 9500,
         "length": 52
       }
     ]
   },
   {
-    "start": 5966,
+    "start": 6288,
     "delete": 0,
     "insert": [
       ", 200",
       {
-        "copy": 8046,
+        "copy": 8600,
         "length": 39
       }
     ]
   },
   {
-    "start": 5968,
-    "delete": 7,
-    "insert": "\n      }\n\n      "
-  },
-  {
-    "start": 6307,
-    "delete": 0,
-    "insert": "if (relaysScreen != null) {\n         "
-  },
-  {
-    "start": 6332,
-    "delete": 0,
-    "insert": [
-      "\n            Button.builder(Component.literal(\"Relays",
-      {
-        "copy": 6055,
-        "length": 42
-      },
-      "relaysScreen.apply(this)))\n               ",
-      {
-        "copy": 6425,
-        "length": 43
-      },
-      "\n               .build()"
-    ]
-  },
-  {
-    "start": 6342,
-    "delete": 0,
-    "insert": [
-      ");\n      } else {\n         ",
-      {
-        "copy": 7777,
-        "length": 38
-      }
-    ]
-  },
-  {
-    "start": 6476,
-    "delete": 7,
-    "insert": "\n         "
-  },
-  {
-    "start": 6485,
+    "start": 6290,
     "delete": 0,
     "insert": "\n      }"
   },
   {
-    "start": 6812,
-    "delete": 3,
-    "insert": "this.addRenderableWidget(net.minecraft.client.web.CreditsScreen.authorButton"
+    "start": 6629,
+    "delete": 0,
+    "insert": "if (relaysScreen != null) {\n         "
   },
   {
-    "start": 6820,
-    "delete": 26,
-    "insert": ","
+    "start": 6654,
+    "delete": 13,
+    "insert": [
+      {
+        "copy": 8356,
+        "length": 47
+      },
+      "Relays\"),"
+    ]
   },
   {
-    "start": 6847,
-    "delete": 20,
-    "insert": ""
+    "start": 6668,
+    "delete": 15,
+    "insert": [
+      {
+        "copy": 5731,
+        "length": 37
+      }
+    ]
   },
   {
-    "start": 6872,
-    "delete": 172,
-    "insert": "font"
+    "start": 6684,
+    "delete": 13,
+    "insert": [
+      "relaysScreen.apply",
+      {
+        "copy": 8495,
+        "length": 32
+      }
+    ]
   },
   {
-    "start": 7058,
+    "start": 6716,
+    "delete": 13,
+    "insert": " "
+  },
+  {
+    "start": 6736,
+    "delete": 13,
+    "insert": " "
+  },
+  {
+    "start": 6752,
+    "delete": 0,
+    "insert": [
+      {
+        "copy": 8601,
+        "length": 48
+      },
+      " else {\n         this.addRenderableWidget("
+    ]
+  },
+  {
+    "start": 6765,
+    "delete": 16,
+    "insert": "Button.builder("
+  },
+  {
+    "start": 6817,
+    "delete": 13,
+    "insert": " "
+  },
+  {
+    "start": 6854,
+    "delete": 19,
+    "insert": "stop"
+  },
+  {
+    "start": 6875,
     "delete": 0,
     "insert": ")"
   },
   {
-    "start": 7059,
-    "delete": 8,
-    "insert": "\n      this.web263UpdateButton = null;\n      this.web263UpdateButtonVersion = null;\n      net.minecraft.client.web.WebUpdater.triggerCheckOnce();\n      this.web263SyncUpdateButton();\n   }\n\n   private void web263SyncUpdateButton() {\n      if (!net.minecraft.client.web.WebUpdater.isUpdateAvailable()) {\n         return;\n      }\n      String ver = net.minecraft.client.web.WebUpdater.availableVersion();\n      if (this.web263UpdateButton != null && Objects.equals(this.web263UpdateButtonVersion, ver)) {\n         return;\n      }\n      if (this.web263UpdateButton != null) {\n         this.removeWidget(this.web263UpdateButton);\n         this.web263UpdateButton = null;\n      }\n      Component label = Component.literal(ver.isEmpty() ? \"Update available\" : (\"Update available (v\" + ver + \")\"))\n         .withStyle(net.minecraft.ChatFormatting.GOLD);\n      int btnWidth = this.font.width(label);\n      PlainTextButton btn = new PlainTextButton(\n         Math.max(2, this.width - btnWidth - 6),\n         6,\n         btnWidth,\n         10,\n         label,\n         var1x -> net.minecraft.client.web.WebUpdater.openPrompt(),\n         this.font\n      );\n      btn.setTooltip(Tooltip.create(Component.literal(\"Click to view changelog and update\")));\n      this.web263UpdateButton = this.addRenderableWidget(btn);\n      this.web263UpdateButtonVersion = ver;"
+    "start": 6876,
+    "delete": 18,
+    "insert": "bounds"
   },
   {
-    "start": 7520,
+    "start": 6900,
+    "delete": 9,
+    "insert": "width / 2 + 2"
+  },
+  {
+    "start": 6911,
+    "delete": 4,
+    "insert": "topPos"
+  },
+  {
+    "start": 6917,
+    "delete": 20,
+    "insert": "98"
+  },
+  {
+    "start": 6939,
+    "delete": 4,
+    "insert": "20"
+  },
+  {
+    "start": 6944,
+    "delete": 25,
+    "insert": ""
+  },
+  {
+    "start": 6970,
+    "delete": 55,
+    "insert": "build"
+  },
+  {
+    "start": 7038,
+    "delete": 0,
+    "insert": ";"
+  },
+  {
+    "start": 7045,
+    "delete": 2,
+    "insert": "}"
+  },
+  {
+    "start": 7374,
+    "delete": 0,
+    "insert": "this.addRenderableWidget(net.minecraft.client.web.CreditsScreen.authorButton(this, this.font, this.height));\n      this.web263UpdateButton = null;\n      this.web263UpdateButtonVersion = null;\n      net.minecraft.client.web.WebUpdater.triggerCheckOnce();\n      this.web263SyncUpdateButton();\n   }\n\n   private void web263SyncUpdateButton() {\n      if (!net.minecraft.client.web.WebUpdater.isUpdateAvailable()) {\n         return;\n      }\n      String ver = net.minecraft.client.web.WebUpdater.availableVersion();\n      "
+  },
+  {
+    "start": 7383,
+    "delete": 25,
+    "insert": "web263UpdateButton"
+  },
+  {
+    "start": 7409,
+    "delete": 0,
+    "insert": "!"
+  },
+  {
+    "start": 7410,
+    "delete": 0,
+    "insert": " null && Objects.equals(this.web263UpdateButtonVersion, ver)) {\n         return;\n      }\n      if (this.web263UpdateButton !"
+  },
+  {
+    "start": 7434,
+    "delete": 25,
+    "insert": "removeWidget(this.web263UpdateButton);\n         this.web263UpdateButton = null;\n      }\n      Component label = Component.literal(ver.isEmpty() ? \"Update available\" : (\"Update available (v\" + ver + \")\"))\n         .withStyle(net.minecraft.ChatFormatting.GOLD);\n      int btnWidth = this.font.width(label);\n      PlainTextButton btn"
+  },
+  {
+    "start": 7466,
+    "delete": 25,
+    "insert": "PlainTextButton"
+  },
+  {
+    "start": 7492,
+    "delete": 21,
+    "insert": "\n         Math.max"
+  },
+  {
+    "start": 7514,
+    "delete": 92,
+    "insert": "2"
+  },
+  {
+    "start": 7613,
+    "delete": 6,
+    "insert": "width - btnWidth - 6),\n         6,\n         btnWidth,\n         10,\n         label,\n         var1x -> net.minecraft.client.web.WebUpdater.openPrompt(),\n         this.font\n      "
+  },
+  {
+    "start": 7628,
+    "delete": 1,
+    "insert": "btn.setTooltip(Tooltip.create(Component.literal(\"Click to view changelog and update\")));\n      this.web263UpdateButton = this.addRenderableWidget(btn);\n      this.web263UpdateButtonVersion = ver;"
+  },
+  {
+    "start": 8082,
     "delete": 0,
     "insert": "\n               "
   },
   {
-    "start": 7563,
+    "start": 8125,
     "delete": 0,
     "insert": ",\n               net.minecraft.client.web.CreditsScreen.guard(this"
   },
   {
-    "start": 7631,
+    "start": 8193,
     "delete": 0,
     "insert": "\n            )"
   },
   {
-    "start": 8464,
+    "start": 9018,
     "delete": 0,
     "insert": "net.minecraft.client.web.CreditsScreen.guard(this, "
   },
   {
-    "start": 8475,
+    "start": 9029,
     "delete": 141,
     "insert": ""
   },
   {
-    "start": 8655,
+    "start": 9209,
     "delete": 6,
     "insert": "new JoinMultiplayerScreen(this)"
   },
   {
-    "start": 8671,
+    "start": 9225,
     "delete": 0,
     "insert": ")"
   },
   {
-    "start": 8797,
+    "start": 9351,
     "delete": 211,
     "insert": "return"
   },
   {
-    "start": 9013,
+    "start": 9567,
     "delete": 147,
     "insert": ""
   },
   {
-    "start": 11101,
+    "start": 11655,
     "delete": 19,
     "insert": ""
   },
   {
-    "start": 12448,
+    "start": 13002,
     "delete": 19,
     "insert": ""
   },
   {
-    "start": 13496,
+    "start": 14000,
     "delete": 0,
-    "insert": "      CubeMapTexture.ensureVanillaPanoramaLoaded(this.minecraft.getResourceManager());\n"
+    "insert": "      CubemapTextureProvider.ensureVanillaPanoramaLoaded(this.minecraft.getResourceManager());\n"
   },
   {
-    "start": 13904,
+    "start": 14386,
     "delete": 0,
     "insert": "      this.web263SyncUpdateButton();\n"
   },
   {
-    "start": 14326,
+    "start": 14808,
     "delete": 0,
     "insert": [
       "net.minecraft.client.web.CreditsScreen.line(graphics, this.font, this.height",
       {
-        "copy": 14293,
+        "copy": 14775,
         "length": 33
       }
     ]
   },
   {
-    "start": 14335,
+    "start": 14817,
     "delete": 26,
     "insert": "minecraft.gui.overlay"
   },
   {
-    "start": 14364,
+    "start": 14846,
     "delete": 15,
     "insert": "="
   },
   {
-    "start": 14381,
+    "start": 14863,
     "delete": 4,
     "insert": "null"
   },
   {
-    "start": 14398,
+    "start": 14880,
     "delete": 0,
     "insert": "if ("
   },
   {
-    "start": 14403,
+    "start": 14885,
     "delete": 25,
     "insert": "web263FramesRendered < 3) {\n            this"
   },
   {
-    "start": 14429,
+    "start": 14911,
     "delete": 18,
     "insert": [
       "web263FramesRendered++",
       {
-        "copy": 9783,
+        "copy": 10337,
         "length": 32
       },
       "this.minecraft.getAtlasManager"
     ]
   },
   {
-    "start": 14448,
-    "delete": 27,
+    "start": 14930,
+    "delete": 8,
     "insert": ").web263WarmStep("
   },
   {
-    "start": 14477,
+    "start": 14940,
     "delete": 0,
     "insert": "\n         }"
   },
   {
-    "start": 14634,
+    "start": 15046,
     "delete": 621,
     "insert": ""
   },
   {
-    "start": 15341,
+    "start": 15753,
     "delete": 19,
     "insert": ""
   }

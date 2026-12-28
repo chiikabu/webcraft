@@ -905,7 +905,7 @@ public final class GlslEs {
 	}
 
 	private static final Pattern SAMPLER_BUFFER_DECL = Pattern.compile(
-		"(?m)^([ \\t]*uniform[ \\t]+)(?:(?:highp|mediump|lowp)[ \\t]+)?([iu]?)samplerBuffer([ \\t]+)(\\w+)([ \\t]*;[ \\t]*)$"
+		"\\b(?:(?:highp|mediump|lowp)[ \\t]+)?([iu]?)samplerBuffer([ \\t]+)(\\w+)\\b"
 	);
 
 	static String lowerTextureBuffers(String source) {
@@ -920,15 +920,16 @@ public final class GlslEs {
 			if (samplers == null) {
 				samplers = new java.util.ArrayList<>(2);
 			}
-			samplers.add(decl.group(4));
+			String name = decl.group(3);
+			if (!samplers.contains(name)) {
+				samplers.add(name);
+			}
 			rewritten.append(source, from, decl.start())
-				.append(decl.group(1))
 				.append("highp ")
-				.append(decl.group(2))
+				.append(decl.group(1))
 				.append("sampler2D")
-				.append(decl.group(3))
-				.append(decl.group(4))
-				.append(decl.group(5));
+				.append(decl.group(2))
+				.append(name);
 			from = decl.end();
 		}
 		if (samplers == null) {

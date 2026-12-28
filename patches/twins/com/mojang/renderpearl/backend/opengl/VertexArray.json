@@ -1,1 +1,536 @@
-[{"start":169,"delete":11,"insert":""},{"start":182,"delete":179,"insert":""},{"start":547,"delete":119,"insert":""},{"start":834,"delete":5,"insert":"GlApi"},{"start":860,"delete":0,"insert":"\n   public final int[] web263Offsets = web263Unset();\n\n   private static int[] web263Unset() {\n      int[] a = new int[16];\n      java.util.Arrays.fill(a, -1);\n      return a;\n   }"},{"start":901,"delete":0,"insert":"BackendRenderPipeline."},{"start":939,"delete":0,"insert":"\n      "},{"start":945,"delete":14,"insert":"GlCompat"},{"start":1009,"delete":0,"insert":"\n   "},{"start":1369,"delete":5,"insert":"GlApi"},{"start":1589,"delete":26,"insert":"activeAttribs"},{"start":1643,"delete":27,"insert":"activeBufferIndex"},{"start":1698,"delete":25,"insert":"activeStride"},{"start":1751,"delete":26,"insert":"activeDivisor"},{"start":1805,"delete":5,"insert":"activeChannelCount;\n      privat"},{"start":1812,"delete":5,"insert":"final"},{"start":1822,"delete":2,"insert":""},{"start":1825,"delete":0,"insert":" activeGlType"},{"start":1857,"delete":27,"insert":"activeIsInteger"},{"start":1916,"delete":30,"insert":"activeIsNormalized"},{"start":1974,"delete":27,"insert":"activeElementOffset"},{"start":2058,"delete":0,"insert":"BackendRenderPipeline."},{"start":2157,"delete":0,"insert":[{"copy":1583,"length":33},"\n         ",{"copy":1637,"length":34},"\n         "]},{"start":2162,"delete":0,"insert":[{"copy":224,"length":33}]},{"start":2232,"delete":5,"insert":""},{"start":2314,"delete":5,"insert":""},{"start":2408,"delete":0,"insert":[{"copy":1692,"length":32},"\n         ",{"copy":1745,"length":33},"\n        ",{"copy":1798,"length":35},"   ",{"copy":1847,"length":38},"\n         ",{"copy":1906,"length":41},"\n         ",{"copy":1968,"length":34},"\n         "]},{"start":2420,"delete":5,"insert":""},{"start":2458,"delete":0,"insert":[{"copy":224,"length":33}]},{"start":2590,"delete":5,"insert":["this.web263Offsets",{"copy":3185,"length":42},"\n            GlApi"]},{"start":2651,"delete":5,"insert":""},{"start":2805,"delete":5,"insert":""},{"start":2889,"delete":5,"insert":""},{"start":2975,"delete":5,"insert":""},{"start":3075,"delete":5,"insert":""},{"start":3167,"delete":5,"insert":""},{"start":3227,"delete":0,"insert":"\n         }\n\n         int count = 0;\n         for (int i = 0; i < 16; i++) {\n            if (bufferIndex[i] != -1) {\n               count++;\n            }\n         }\n\n         this.activeAttribs = new int[count];\n         this.activeBufferIndex = new int[count];\n         this.activeStride = new int[count];\n         this.activeDivisor = new int[count];\n         this.activeChannelCount = new int[count];\n         this.activeGlType = new int[count];\n         this.activeIsInteger = new boolean[count];\n         this.activeIsNormalized = new boolean[count];\n         this.activeElementOffset = new int[count];\n\n         int out = 0;\n         for (int i = 0; i < 16; i++) {\n            int slot = bufferIndex[i];\n            if (slot != -1) {\n               this.activeAttribs[out] = i;\n               this.activeBufferIndex[out] = slot;\n               this.activeStride[out] = bufferStride[slot];\n               this.activeDivisor[out] = bufferDivisor[slot];\n               this.activeChannelCount[out] = channelCount[i];\n               this.activeGlType[out] = glType[i];\n               this.activeIsInteger[out] = isInteger[i];\n               this.activeIsNormalized[out] = isNormalized[i];\n               this.activeElementOffset[out] = elementOffset[i];\n               out++;\n            }"},{"start":3459,"delete":0,"insert":"int lastBoundHandle = -1;\n         int[] attribs = this.activeAttribs;\n         "},{"start":3464,"delete":0,"insert":"int i = 0, n = attribs.length; i < n; i++) {\n            "},{"start":3485,"delete":1,"insert":"attribs[i]"},{"start":3487,"delete":41,"insert":""},{"start":3541,"delete":61,"insert":""},{"start":3631,"delete":1,"insert":"activeB"},{"start":3643,"delete":14,"insert":"i"},{"start":3672,"delete":5,"insert":"GpuBufferSlice"},{"start":3678,"delete":1,"insert":"slice = "},{"start":3711,"delete":0,"insert":";\n            if (slice"},{"start":3738,"delete":3,"insert":""},{"start":3861,"delete":3,"insert":""},{"start":3879,"delete":38,"insert":"int handle ="},{"start":3929,"delete":32,"insert":"slice"},{"start":3980,"delete":0,"insert":[";\n            if (handle != lastBoundHandle) {\n               ",{"copy":3882,"length":36},"handle"]},{"start":3998,"delete":0,"insert":"lastBoundHandle = handle;\n            }\n\n            "},{"start":4017,"delete":32,"insert":"slice"},{"start":4066,"delete":1,"insert":"activeE"},{"start":4080,"delete":14,"insert":"i"},{"start":4109,"delete":3,"insert":""},{"start":4121,"delete":1,"insert":"activeI"},{"start":4131,"delete":14,"insert":"i"},{"start":4165,"delete":8,"insert":"GlApi"},{"start":4216,"delete":3,"insert":""},{"start":4240,"delete":1,"insert":"activeC"},{"start":4253,"delete":14,"insert":"i"},{"start":4275,"delete":1,"insert":"activeG"},{"start":4282,"delete":14,"insert":"i"},{"start":4304,"delete":6,"insert":"active"},{"start":4317,"delete":17,"insert":"i"},{"start":4364,"delete":3,"insert":""},{"start":4382,"delete":3,"insert":""},{"start":4409,"delete":8,"insert":"GlApi"},{"start":4459,"delete":3,"insert":""},{"start":4496,"delete":3,"insert":""},{"start":4504,"delete":1,"insert":"activeC"},{"start":4517,"delete":14,"insert":"i"},{"start":4552,"delete":3,"insert":""},{"start":4560,"delete":1,"insert":"activeG"},{"start":4567,"delete":14,"insert":"i"},{"start":4602,"delete":3,"insert":""},{"start":4610,"delete":1,"insert":"activeI"},{"start":4623,"delete":14,"insert":"i"},{"start":4658,"delete":3,"insert":""},{"start":4666,"delete":6,"insert":"active"},{"start":4679,"delete":17,"insert":"i"},{"start":4717,"delete":3,"insert":""},{"start":4747,"delete":3,"insert":""},{"start":4765,"delete":3,"insert":""},{"start":4783,"delete":8,"insert":"GlApi"},{"start":4835,"delete":6,"insert":"active"},{"start":4849,"delete":17,"insert":"i"},{"start":4869,"delete":14,"insert":""},{"start":5123,"delete":0,"insert":"BackendRenderPipeline."},{"start":5175,"delete":5,"insert":"GlApi"},{"start":5232,"delete":5,"insert":"GlApi"},{"start":5539,"delete":0,"insert":[{"copy":224,"length":33}]},{"start":5686,"delete":22,"insert":"GlApi"},{"start":5811,"delete":0,"insert":[{"copy":224,"length":33}]},{"start":5943,"delete":5,"insert":["this.web263Offsets",{"copy":3185,"length":42},"\n            GlApi"]},{"start":6435,"delete":22,"insert":"GlApi"},{"start":6579,"delete":22,"insert":"GlApi"},{"start":6733,"delete":22,"insert":"GlApi"},{"start":7529,"delete":22,"insert":"GlApi"},{"start":7618,"delete":22,"insert":"GlApi"}]
+[
+  {
+    "start": 553,
+    "delete": 119,
+    "insert": ""
+  },
+  {
+    "start": 840,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 866,
+    "delete": 0,
+    "insert": [
+      "\n   public final int[] web263Offsets = web263Unset();\n\n   private static int[] web263Unset() {\n      int[] a",
+      {
+        "copy": 1769,
+        "length": 49
+      },
+      "Arrays.fill(a, -1);\n      return a;\n   }"
+    ]
+  },
+  {
+    "start": 945,
+    "delete": 0,
+    "insert": "\n      "
+  },
+  {
+    "start": 951,
+    "delete": 14,
+    "insert": "GlCompat"
+  },
+  {
+    "start": 1015,
+    "delete": 0,
+    "insert": "\n   "
+  },
+  {
+    "start": 1375,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 1595,
+    "delete": 53,
+    "insert": "activeAttribs"
+  },
+  {
+    "start": 1676,
+    "delete": 54,
+    "insert": "activeBufferIndex"
+  },
+  {
+    "start": 1758,
+    "delete": 52,
+    "insert": "activeStride"
+  },
+  {
+    "start": 1838,
+    "delete": 53,
+    "insert": "activeDivisor"
+  },
+  {
+    "start": 1919,
+    "delete": 6,
+    "insert": "activeChannelCount;\n      private"
+  },
+  {
+    "start": 1926,
+    "delete": 5,
+    "insert": "final"
+  },
+  {
+    "start": 1936,
+    "delete": 29,
+    "insert": ""
+  },
+  {
+    "start": 1966,
+    "delete": 0,
+    "insert": " activeGlType"
+  },
+  {
+    "start": 1998,
+    "delete": 54,
+    "insert": "activeIsInteger"
+  },
+  {
+    "start": 2084,
+    "delete": 57,
+    "insert": "activeIsNormalized"
+  },
+  {
+    "start": 2169,
+    "delete": 54,
+    "insert": "activeElementOffset"
+  },
+  {
+    "start": 2314,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 2369,
+    "delete": 0,
+    "insert": [
+      {
+        "copy": 1589,
+        "length": 60
+      },
+      "\n         ",
+      {
+        "copy": 1670,
+        "length": 61
+      },
+      "\n         "
+    ]
+  },
+  {
+    "start": 2444,
+    "delete": 5,
+    "insert": ""
+  },
+  {
+    "start": 2526,
+    "delete": 5,
+    "insert": ""
+  },
+  {
+    "start": 2620,
+    "delete": 0,
+    "insert": [
+      "int maxAttribs = CreateInfo.MAX_VERTEX_ATTRIBS;\n         int[] bufferIndex = new int[maxAttribs];\n         int[] channelCount = new int[maxAttribs];\n         int[] glType = new int[maxAttribs];\n         ",
+      {
+        "copy": 1988,
+        "length": 34
+      },
+      "maxAttribs];\n         ",
+      {
+        "copy": 2074,
+        "length": 37
+      },
+      "maxAttribs];\n         int[] elementOffset = new int[maxAttribs];\n         "
+    ]
+  },
+  {
+    "start": 2632,
+    "delete": 5,
+    "insert": ""
+  },
+  {
+    "start": 2802,
+    "delete": 5,
+    "insert": [
+      "this.web263Offsets",
+      {
+        "copy": 3397,
+        "length": 42
+      },
+      "\n            GlApi"
+    ]
+  },
+  {
+    "start": 2863,
+    "delete": 5,
+    "insert": ""
+  },
+  {
+    "start": 3017,
+    "delete": 5,
+    "insert": ""
+  },
+  {
+    "start": 3101,
+    "delete": 5,
+    "insert": ""
+  },
+  {
+    "start": 3187,
+    "delete": 5,
+    "insert": ""
+  },
+  {
+    "start": 3287,
+    "delete": 5,
+    "insert": ""
+  },
+  {
+    "start": 3379,
+    "delete": 5,
+    "insert": ""
+  },
+  {
+    "start": 3461,
+    "delete": 5,
+    "insert": "int count = 0;\n         for (int i = 0; i < maxAttribs; i++) {\n            if (bufferIndex[i] != -1) {\n               count++;\n            }\n         }\n\n         this.activeAttribs = new int[count];\n         this.activeBufferIndex = new int[count];\n         this.activeStride = new int[count];\n         this.activeDivisor = new int[count];\n         this.activeChannelCount = new int[count];\n         this.activeGlType = new int[count];\n         this.activeIsInteger = new boolean[count];\n         this.activeIsNormalized = new boolean[count];\n         this.activeElementOffset = new int[count];\n\n         int out = 0;\n         for (int i = 0; i < maxAttribs; i++) {\n            int slot = bufferIndex[i];\n            if (slot != -1) {\n               this.activeAttribs[out] = i;\n               this.activeBufferIndex[out] = slot;\n               this.activeStride[out] = bufferStride[slot];\n               this.activeDivisor[out] = bufferDivisor[slot];\n               this.activeChannelCount[out] = channelCount[i];\n               this.activeGlType[out] = glType[i];\n               this.activeIsInteger[out] = isInteger[i];\n               this.activeIsNormalized[out] = isNormalized[i];\n               this.activeElementOffset[out] = elementOffset[i];\n               out++;\n            }\n         }\n\n         GlApi"
+  },
+  {
+    "start": 3596,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 3651,
+    "delete": 0,
+    "insert": "int lastBoundHandle = -1;\n         int[] attribs = this.activeAttribs;\n         "
+  },
+  {
+    "start": 3656,
+    "delete": 0,
+    "insert": "int i = 0, n = attribs.length; i < n; i++) {\n            "
+  },
+  {
+    "start": 3677,
+    "delete": 1,
+    "insert": "attribs[i]"
+  },
+  {
+    "start": 3679,
+    "delete": 68,
+    "insert": ""
+  },
+  {
+    "start": 3760,
+    "delete": 61,
+    "insert": ""
+  },
+  {
+    "start": 3850,
+    "delete": 11,
+    "insert": "activeBufferIndex"
+  },
+  {
+    "start": 3862,
+    "delete": 14,
+    "insert": "i"
+  },
+  {
+    "start": 3878,
+    "delete": 18,
+    "insert": "\n            GpuBufferSlice"
+  },
+  {
+    "start": 3897,
+    "delete": 1,
+    "insert": "slice = "
+  },
+  {
+    "start": 3930,
+    "delete": 0,
+    "insert": ";\n            if (slice"
+  },
+  {
+    "start": 3941,
+    "delete": 19,
+    "insert": "\n               "
+  },
+  {
+    "start": 4067,
+    "delete": 16,
+    "insert": "\n            "
+  },
+  {
+    "start": 4084,
+    "delete": 42,
+    "insert": "\n\n            int handle ="
+  },
+  {
+    "start": 4138,
+    "delete": 32,
+    "insert": "slice"
+  },
+  {
+    "start": 4189,
+    "delete": 0,
+    "insert": ";\n            if (handle != lastBoundHandle) {\n               GlApi.glBindBuffer(34962, handle"
+  },
+  {
+    "start": 4207,
+    "delete": 0,
+    "insert": "lastBoundHandle = handle;\n            }\n\n            "
+  },
+  {
+    "start": 4226,
+    "delete": 32,
+    "insert": "slice"
+  },
+  {
+    "start": 4275,
+    "delete": 13,
+    "insert": "activeElementOffset"
+  },
+  {
+    "start": 4289,
+    "delete": 14,
+    "insert": "i"
+  },
+  {
+    "start": 4305,
+    "delete": 16,
+    "insert": "\n            "
+  },
+  {
+    "start": 4330,
+    "delete": 9,
+    "insert": "activeIsInteger"
+  },
+  {
+    "start": 4340,
+    "delete": 14,
+    "insert": "i"
+  },
+  {
+    "start": 4358,
+    "delete": 24,
+    "insert": "\n               GlApi"
+  },
+  {
+    "start": 4406,
+    "delete": 22,
+    "insert": "\n                  "
+  },
+  {
+    "start": 4449,
+    "delete": 12,
+    "insert": "activeChannelCount"
+  },
+  {
+    "start": 4462,
+    "delete": 14,
+    "insert": "i"
+  },
+  {
+    "start": 4484,
+    "delete": 6,
+    "insert": "activeGlType"
+  },
+  {
+    "start": 4491,
+    "delete": 14,
+    "insert": "i"
+  },
+  {
+    "start": 4513,
+    "delete": 12,
+    "insert": "activeStride"
+  },
+  {
+    "start": 4526,
+    "delete": 17,
+    "insert": "i"
+  },
+  {
+    "start": 4557,
+    "delete": 19,
+    "insert": "\n               "
+  },
+  {
+    "start": 4578,
+    "delete": 16,
+    "insert": "\n            "
+  },
+  {
+    "start": 4602,
+    "delete": 24,
+    "insert": "\n               GlApi"
+  },
+  {
+    "start": 4649,
+    "delete": 22,
+    "insert": "\n                  "
+  },
+  {
+    "start": 4686,
+    "delete": 22,
+    "insert": "\n                  "
+  },
+  {
+    "start": 4713,
+    "delete": 12,
+    "insert": "activeChannelCount"
+  },
+  {
+    "start": 4726,
+    "delete": 14,
+    "insert": "i"
+  },
+  {
+    "start": 4742,
+    "delete": 22,
+    "insert": "\n                  "
+  },
+  {
+    "start": 4769,
+    "delete": 6,
+    "insert": "activeGlType"
+  },
+  {
+    "start": 4776,
+    "delete": 14,
+    "insert": "i"
+  },
+  {
+    "start": 4792,
+    "delete": 22,
+    "insert": "\n                  "
+  },
+  {
+    "start": 4819,
+    "delete": 12,
+    "insert": "activeIsNormalized"
+  },
+  {
+    "start": 4832,
+    "delete": 14,
+    "insert": "i"
+  },
+  {
+    "start": 4848,
+    "delete": 22,
+    "insert": "\n                  "
+  },
+  {
+    "start": 4875,
+    "delete": 12,
+    "insert": "activeStride"
+  },
+  {
+    "start": 4888,
+    "delete": 17,
+    "insert": "i"
+  },
+  {
+    "start": 4907,
+    "delete": 22,
+    "insert": "\n                  "
+  },
+  {
+    "start": 4940,
+    "delete": 19,
+    "insert": "\n               "
+  },
+  {
+    "start": 4961,
+    "delete": 16,
+    "insert": "\n            "
+  },
+  {
+    "start": 4978,
+    "delete": 22,
+    "insert": "\n\n            GlApi"
+  },
+  {
+    "start": 5044,
+    "delete": 13,
+    "insert": "activeDivisor"
+  },
+  {
+    "start": 5058,
+    "delete": 17,
+    "insert": "i"
+  },
+  {
+    "start": 5078,
+    "delete": 14,
+    "insert": ""
+  },
+  {
+    "start": 5411,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 5468,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 5705,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 5912,
+    "delete": 22,
+    "insert": "GlApi"
+  },
+  {
+    "start": 6169,
+    "delete": 5,
+    "insert": [
+      "this.web263Offsets",
+      {
+        "copy": 3397,
+        "length": 42
+      },
+      "\n            GlApi"
+    ]
+  },
+  {
+    "start": 6661,
+    "delete": 22,
+    "insert": "GlApi"
+  },
+  {
+    "start": 6805,
+    "delete": 22,
+    "insert": "GlApi"
+  },
+  {
+    "start": 6959,
+    "delete": 22,
+    "insert": "GlApi"
+  },
+  {
+    "start": 7070,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 7205,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 7735,
+    "delete": 22,
+    "insert": "GlApi"
+  },
+  {
+    "start": 7824,
+    "delete": 22,
+    "insert": "GlApi"
+  }
+]

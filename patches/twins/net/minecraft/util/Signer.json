@@ -1,1 +1,132 @@
-[{"start":65,"delete":0,"insert":"import java.io.ByteArrayOutputStream;\n"},{"start":98,"delete":32,"insert":""},{"start":182,"delete":3,"insert":"\t"},{"start":222,"delete":5,"insert":"\n\n\t"},{"start":265,"delete":5,"insert":"\n\n\t"},{"start":313,"delete":7,"insert":"\n\t\t"},{"start":371,"delete":4,"insert":"\n\t"},{"start":376,"delete":5,"insert":"\n\n\t"},{"start":454,"delete":7,"insert":"\n\t\tif (!\"SHA256withRSA\".equals(algorithm)) {\n\t\t\tthrow new IllegalArgumentException(algorithm);\n\t\t}\n\t\t"},{"start":480,"delete":10,"insert":"\n\t\t\t"},{"start":495,"delete":22,"insert":"\n\t\t\t\tByteArrayOutputStream"},{"start":518,"delete":6,"insert":"buf"},{"start":527,"delete":21,"insert":"new ByteArrayOutputStream"},{"start":549,"delete":9,"insert":""},{"start":560,"delete":54,"insert":"\n\t\t\t\t"},{"start":629,"delete":14,"insert":"payload -> buf.write(payload, 0, payload.length)"},{"start":645,"delete":13,"insert":"\n\t\t\t\t"},{"start":665,"delete":6,"insert":"Crypt"},{"start":677,"delete":0,"insert":"privateKey, buf.toByteArray()"},{"start":679,"delete":10,"insert":"\n\t\t\t"},{"start":708,"delete":4,"insert":"e"},{"start":715,"delete":13,"insert":"\n\t\t\t\t"},{"start":786,"delete":4,"insert":"e"},{"start":792,"delete":10,"insert":"\n\t\t\t"},{"start":803,"delete":7,"insert":"\n\t\t"},{"start":812,"delete":4,"insert":"\n\t"}]
+[
+  {
+    "start": 65,
+    "delete": 0,
+    "insert": "import java.io.ByteArrayOutputStream;\n"
+  },
+  {
+    "start": 98,
+    "delete": 32,
+    "insert": ""
+  },
+  {
+    "start": 182,
+    "delete": 3,
+    "insert": "\t"
+  },
+  {
+    "start": 222,
+    "delete": 5,
+    "insert": "\n\n\t"
+  },
+  {
+    "start": 265,
+    "delete": 5,
+    "insert": "\n\n\t"
+  },
+  {
+    "start": 313,
+    "delete": 7,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 371,
+    "delete": 4,
+    "insert": "\n\t"
+  },
+  {
+    "start": 376,
+    "delete": 5,
+    "insert": "\n\n\t"
+  },
+  {
+    "start": 454,
+    "delete": 7,
+    "insert": "\n\t\tif (!\"SHA256withRSA\".equals(algorithm)) {\n\t\t\tthrow new IllegalArgumentException(algorithm);\n\t\t}\n\t\t"
+  },
+  {
+    "start": 480,
+    "delete": 10,
+    "insert": "\n\t\t\t"
+  },
+  {
+    "start": 495,
+    "delete": 22,
+    "insert": "\n\t\t\t\tByteArrayOutputStream"
+  },
+  {
+    "start": 518,
+    "delete": 6,
+    "insert": "buf"
+  },
+  {
+    "start": 527,
+    "delete": 21,
+    "insert": "new ByteArrayOutputStream"
+  },
+  {
+    "start": 549,
+    "delete": 9,
+    "insert": ""
+  },
+  {
+    "start": 560,
+    "delete": 54,
+    "insert": "\n\t\t\t\t"
+  },
+  {
+    "start": 629,
+    "delete": 14,
+    "insert": "payload -> buf.write(payload, 0, payload.length)"
+  },
+  {
+    "start": 645,
+    "delete": 13,
+    "insert": "\n\t\t\t\t"
+  },
+  {
+    "start": 665,
+    "delete": 6,
+    "insert": "net.minecraft.util.crypto.SigningCryptoUtils"
+  },
+  {
+    "start": 677,
+    "delete": 0,
+    "insert": "privateKey, buf.toByteArray()"
+  },
+  {
+    "start": 679,
+    "delete": 10,
+    "insert": "\n\t\t\t"
+  },
+  {
+    "start": 708,
+    "delete": 4,
+    "insert": "e"
+  },
+  {
+    "start": 715,
+    "delete": 13,
+    "insert": "\n\t\t\t\t"
+  },
+  {
+    "start": 786,
+    "delete": 4,
+    "insert": "e"
+  },
+  {
+    "start": 792,
+    "delete": 10,
+    "insert": "\n\t\t\t"
+  },
+  {
+    "start": 803,
+    "delete": 7,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 812,
+    "delete": 4,
+    "insert": "\n\t"
+  }
+]

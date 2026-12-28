@@ -1647,7 +1647,7 @@ public final class WebMods {
 			boolean emittedTooltip = ModsScreen.replayNativeDrawCommands(
 				graphics, mc.font, cmdCount, mc.level != null);
 			if (emittedTooltip) {
-				graphics.extractDeferredElements(mouseX, mouseY, pt);
+				graphics.extractDeferredElements();
 			}
 		}
 	}
@@ -2601,7 +2601,7 @@ public final class WebMods {
 	private static void playUiClickSound() {
 		Minecraft mc = Minecraft.getInstance();
 		if (mc != null && mc.getSoundManager() != null) {
-			mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+			mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK));
 		}
 	}
 
@@ -7854,11 +7854,18 @@ public final class WebMods {
 		double mouseX = 0.0;
 		double mouseY = 0.0;
 		int mouseButtons = 0;
-		if (mc != null && mc.mouseHandler != null) {
-			mouseX = mc.mouseHandler.xpos();
-			mouseY = mc.mouseHandler.ypos();
-			mouseButtons = (mc.mouseHandler.isLeftPressed() ? 1 : 0) | (mc.mouseHandler.isRightPressed() ? 2 : 0)
-				| (mc.mouseHandler.isMiddlePressed() ? 4 : 0);
+		if (mc != null && mc.mouseHandler != null && mc.getWindow() != null) {
+			com.mojang.blaze3d.platform.Window mouseWin = mc.getWindow();
+			double scaleX = mouseWin.getGuiScaledWidth() > 0
+				? ((double) mouseWin.getScreenWidth() / (double) mouseWin.getGuiScaledWidth()) : 1.0;
+			double scaleY = mouseWin.getGuiScaledHeight() > 0
+				? ((double) mouseWin.getScreenHeight() / (double) mouseWin.getGuiScaledHeight()) : 1.0;
+			mouseX = mc.mouseHandler.getScaledXPos(mouseWin) * scaleX;
+			mouseY = mc.mouseHandler.getScaledYPos(mouseWin) * scaleY;
+			int sdlMask = org.lwjgl.sdl.SDLMouse.SDL_GetMouseState(null, null);
+			mouseButtons = ((sdlMask & org.lwjgl.sdl.SDLMouse.SDL_BUTTON_LMASK) != 0 ? 1 : 0)
+				| ((sdlMask & org.lwjgl.sdl.SDLMouse.SDL_BUTTON_RMASK) != 0 ? 2 : 0)
+				| ((sdlMask & org.lwjgl.sdl.SDLMouse.SDL_BUTTON_MMASK) != 0 ? 4 : 0);
 		}
 		if (hasPlayer) {
 			selectedHotbarSlot = p.getInventory() != null ? p.getInventory().getSelectedSlot() : 0;

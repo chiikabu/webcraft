@@ -1,1 +1,101 @@
-[{"start":319,"delete":0,"insert":"@Nullable\n   "},{"start":357,"delete":0,"insert":"\n   @Nullable\n   private final String webSocketUri;"},{"start":684,"delete":0,"insert":["      this.webSocketUri = null",{"copy":580,"length":39},"String webSocketUri) {\n      this.hostAndPort = null;\n      this.webSocketUri = webSocketUri;\n   }\n\n   public boolean isWebSocket() {\n      return this.webSocketUri != null;",{"copy":1433,"length":32},"isWebSocketUri(final String input) {\n      String trimmed = input.trim();\n      int schemeLength;\n      if (trimmed.regionMatches(true, 0, \"ws://\", 0, 5)) {\n         schemeLength = 5;\n      } else if (trimmed.regionMatches(true, 0, \"wss://\", 0, 6)) {\n         schemeLength = 6",{"copy":2177,"length":33},"false;\n      }\n\n      if (trimmed.length() == schemeLength) {\n         return false;\n      }\n\n      char first = trimmed.charAt(schemeLength);\n      return first != '/' && first != '?' && first != '#';\n"]},{"start":719,"delete":0,"insert":"      if (this.webSocketUri != null) {\n         return this.webSocketUri;\n      }\n\n"},{"start":908,"delete":0,"insert":" this.webSocketUri != null ? 25565 :"},{"start":1070,"delete":0,"insert":"      } else if (isWebSocketUri(input)) {\n         return new ServerAddress(input.trim());\n"},{"start":1502,"delete":0,"insert":["      if (isWebSocketUri(input)",{"copy":2153,"length":33},"\n\n"]},{"start":2042,"delete":0,"insert":" this.webSocketUri != null ? this.webSocketUri :"},{"start":2250,"delete":1,"insert":"\n            "},{"start":2253,"delete":0,"insert":"java.util.Objects.equals("},{"start":2269,"delete":8,"insert":", "},{"start":2303,"delete":0,"insert":"\n               &&"},{"start":2304,"delete":0,"insert":"java.util.Objects.equals(this.webSocketUri, serverAddress.webSocketUri)\n            "},{"start":2379,"delete":0,"insert":" this.webSocketUri != null ? this.webSocketUri.hashCode() :"}]
+[
+  {
+    "start": 530,
+    "delete": 0,
+    "insert": "@Nullable\n   "
+  },
+  {
+    "start": 568,
+    "delete": 0,
+    "insert": "\n   @Nullable\n   private final String webSocketUri;"
+  },
+  {
+    "start": 1043,
+    "delete": 0,
+    "insert": "      this.webSocketUri = null;\n"
+  },
+  {
+    "start": 1088,
+    "delete": 0,
+    "insert": [
+      "private ServerAddress(final String webSocketUri) {\n      this.hostAndPort = null;\n      this.webSocketUri = webSocketUri;\n      this.properties = QueryProperties.EMPTY;\n   }\n\n   public boolean isWebSocket() {\n      return this.webSocketUri != null;",
+      {
+        "copy": 2869,
+        "length": 32
+      },
+      "isWebSocketUri(final String input) {\n      String trimmed = input.trim();\n      int schemeLength;\n      if (trimmed.regionMatches(true, 0, \"ws://\", 0, 5)) {\n         schemeLength = 5;\n      } else if (trimmed.regionMatches(true, 0, \"wss://\", 0, 6)) {\n         schemeLength = 6;\n      } else {\n         return false;\n      }\n\n      if (trimmed.length() == schemeLength) {\n         return false;\n      }\n\n      char first = trimmed.charAt(schemeLength);\n      return first != '/' && first != '?' && first != '#';\n   }\n\n   "
+    ]
+  },
+  {
+    "start": 1113,
+    "delete": 1,
+    "insert": "\n      if (this.webSocketUri != null) {\n         return this.webSocketUri;\n      }\n\n"
+  },
+  {
+    "start": 1303,
+    "delete": 0,
+    "insert": " this.webSocketUri != null ? 25565 :"
+  },
+  {
+    "start": 1663,
+    "delete": 0,
+    "insert": [
+      "      if (this.webSocketUri != null) {\n         ",
+      {
+        "copy": 1669,
+        "length": 53
+      },
+      "webSocketUri, 25565",
+      {
+        "copy": 1771,
+        "length": 36
+      },
+      "\n      }\n\n"
+    ]
+  },
+  {
+    "start": 1935,
+    "delete": 0,
+    "insert": "      } else if (isWebSocketUri(input)) {\n         return new ServerAddress(input.trim());\n"
+  },
+  {
+    "start": 2938,
+    "delete": 0,
+    "insert": "      if (isWebSocketUri(input)) {\n         return true;\n      }\n\n"
+  },
+  {
+    "start": 3278,
+    "delete": 0,
+    "insert": "      if (this.webSocketUri != null) {\n         return this.webSocketUri;\n      }\n\n"
+  },
+  {
+    "start": 3497,
+    "delete": 1,
+    "insert": "\n         "
+  },
+  {
+    "start": 3551,
+    "delete": 0,
+    "insert": "\n         &&"
+  },
+  {
+    "start": 3552,
+    "delete": 0,
+    "insert": "Objects.equals(this.webSocketUri, that.webSocketUri)\n         "
+  },
+  {
+    "start": 3702,
+    "delete": 0,
+    "insert": "Objects.hashCode("
+  },
+  {
+    "start": 3718,
+    "delete": 0,
+    "insert": ");\n      result = 31 * result + Objects"
+  },
+  {
+    "start": 3728,
+    "delete": 0,
+    "insert": "this.webSocketUri"
+  }
+]

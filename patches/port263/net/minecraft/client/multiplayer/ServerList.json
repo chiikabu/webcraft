@@ -1,1 +1,336 @@
-[{"start":131,"delete":3,"insert":"io"},{"start":135,"delete":10,"insert":"ByteArrayInputStream"},{"start":159,"delete":3,"insert":"io"},{"start":163,"delete":9,"insert":"ByteArrayOutputStream"},{"start":174,"delete":0,"insert":"import java.io.DataInputStream;\nimport java.io.DataOutputStream;\nimport java.io.File;\nimport java.io.IOException;\n"},{"start":262,"delete":0,"insert":"import net.minecraft.client.OptionsStorage;\n"},{"start":1062,"delete":0,"insert":"   private File serversFile() {\n      return new File(this.minecraft.gameDirectory, \"servers.dat\");\n   }\n\n"},{"start":1065,"delete":0,"insert":"public enum LoadStatus {\n      LOADED, ABSENT, FAILED\n   }\n\n   // The reconstructed JAR compiles against the desktop OptionsStorage. WebMain installs\n   // the browser's checked methods before the first screen can read or write servers.dat.\n   public interface Storage {\n      @Nullable byte[] read(File file) throws IOException;\n      boolean write(File file, byte[] contents) throws IOException;\n   }\n\n   public static Storage storage = new Storage() {\n      public byte[] read(File file) throws IOException {\n         return OptionsStorage.readBytes(file);\n      }\n\n      public boolean write(File file, byte[] contents) throws IOException {\n         OptionsStorage.writeBytes(file, contents);\n         return true;\n      }\n   };\n\n   "},{"start":1092,"delete":0,"insert":"this.loadChecked();\n   }\n\n   public LoadStatus loadChecked() {\n      "},{"start":1097,"delete":74,"insert":""},{"start":1181,"delete":0,"insert":["byte[] stored = storage.read(this.serversFile());\n         if (stored",{"copy":1289,"length":30}," LoadStatus.ABSENT",{"copy":1319,"length":23}]},{"start":1210,"delete":35,"insert":"new DataInputStream"},{"start":1246,"delete":0,"insert":"new ByteArrayInputStream(stored"},{"start":1247,"delete":22,"insert":""},{"start":1319,"delete":0,"insert":[" LoadStatus.FAILED;\n         }\n         ListTag servers = tag.getList(\"servers\").orElseThrow();\n         List<ServerData> loadedVisible = Lists.newArrayList();\n         List<ServerData> loadedHidden = Lists.newArrayList();\n         for (int i = 0; i < servers.size(); ++i",{"copy":1932,"length":46},"s.getCompound(i).orElseThrow(",{"copy":1473,"length":32},"String(\"name\").isEmpty() || serverTag.getString(\"ip\").isEmpty()) {\n               throw new IOException(\"Missing server name or address at index \" + i);\n            }",{"copy":1411,"length":77},{"copy":1491,"length":40}," ? loadedHidden : loadedVisible).add(serverData)"]},{"start":1343,"delete":2,"insert":"his"},{"start":1346,"delete":25,"insert":"serverList"},{"start":1373,"delete":13,"insert":"lear"},{"start":1388,"delete":0,"insert":";\n         this"},{"start":1389,"delete":7,"insert":"serverList.addAll"},{"start":1397,"delete":76,"insert":"loadedVisible"},{"start":1485,"delete":65,"insert":""},{"start":1572,"delete":3,"insert":"clear"},{"start":1576,"delete":10,"insert":""},{"start":1598,"delete":27,"insert":""},{"start":1630,"delete":1,"insert":"hiddenS"},{"start":1644,"delete":0,"insert":"All"},{"start":1645,"delete":10,"insert":"loadedHidden"},{"start":1657,"delete":14,"insert":""},{"start":1681,"delete":2,"insert":"return LoadStatus.LOADED"},{"start":1710,"delete":4,"insert":"error"},{"start":1769,"delete":15,"insert":"error"},{"start":1786,"delete":0,"insert":"\n         return LoadStatus.FAILED;"},{"start":1825,"delete":0,"insert":"      this.saveChecked();\n   }\n\n   public boolean saveChecked() {\n"},{"start":1882,"delete":13,"insert":"         boolean"},{"start":1896,"delete":0,"insert":"hasIcons = appendServers"},{"start":1897,"delete":19,"insert":"serverTags,"},{"start":1932,"delete":97,"insert":""},{"start":2048,"delete":3,"insert":"hasIcons |= appendServers("},{"start":2061,"delete":62,"insert":","},{"start":2145,"delete":97,"insert":""},{"start":2250,"delete":0,"insert":"\n         if (this.writeServers(serverTags)) {"},{"start":2263,"delete":0,"insert":"return true;\n         }\n         if (hasIcons) {\n            // Retry the same snapshot without optional favicons. Leave the live icons alone.\n            for (int i = 0; i < "},{"start":2274,"delete":3,"insert":"size"},{"start":2278,"delete":9,"insert":"); ++i) {\n               serverTags.getCompound(i).orElseThrow().remove(\"icon\");\n            }\n            return this.writeServers(serverTags"},{"start":2300,"delete":483,"insert":""},{"start":2809,"delete":4,"insert":"error"},{"start":2868,"delete":15,"insert":"error"},{"start":2893,"delete":0,"insert":["\n      return false",{"copy":4608,"length":34},"appendServers(final ListTag tags, final List<ServerData> servers",{"copy":3955,"length":32},"boolean hasIcons = false;\n      for (ServerData server : servers) {\n         CompoundTag tag = server.write();\n         byte[] iconBytes = server.getIconBytes();\n         if (iconBytes != null) {\n            hasIcons = true;\n            // Base64 must fit the 65535-byte modified UTF field in NBT.\n            if (iconBytes.length > 32768) {\n               tag.remove(\"icon\");\n            }\n         }\n         tag.putBoolean(\"hidden\", hidden);\n         tags.add(tag);\n      }\n      return hasIcons;\n   }\n\n   private boolean writeServers(final ListTag serverTags) throws IOException {\n      ",{"copy":2311,"length":36},"\n",{"copy":2351,"length":44},"ByteArrayOutputStream buffer = new ByteArrayOutputStream();\n      NbtIo.write(tag, new DataOutputStream(buffer));\n      return storage.write(this.serversFile(), buffer.toByteArray());"]},{"start":5150,"delete":0,"insert":"LoadStatus st = "},{"start":5159,"delete":0,"insert":"Checked"},{"start":5176,"delete":0,"insert":"st "},{"start":5177,"delete":0,"insert":["= LoadStatus.LOADED",{"copy":1297,"length":34},"\n         if ("]},{"start":5203,"delete":1,"insert":""},{"start":5205,"delete":13,"insert":"||"},{"start":5251,"delete":0,"insert":") {\n            list.saveChecked()"},{"start":5263,"delete":23,"insert":""}]
+[
+  {
+    "start": 91,
+    "delete": 3,
+    "insert": "io"
+  },
+  {
+    "start": 95,
+    "delete": 10,
+    "insert": "ByteArrayInputStream"
+  },
+  {
+    "start": 119,
+    "delete": 3,
+    "insert": "io"
+  },
+  {
+    "start": 123,
+    "delete": 9,
+    "insert": "ByteArrayOutputStream"
+  },
+  {
+    "start": 134,
+    "delete": 0,
+    "insert": "import java.io.DataInputStream;\nimport java.io.DataOutputStream;\nimport java.io.File;\nimport java.io.IOException;\n"
+  },
+  {
+    "start": 250,
+    "delete": 0,
+    "insert": "import net.minecraft.client.OptionsStorage;\n"
+  },
+  {
+    "start": 1047,
+    "delete": 0,
+    "insert": "private File serversFile() {\n      return new File(this.minecraft.gameDirectory, \"servers.dat\");\n   }\n\n   public enum LoadStatus {\n      LOADED, ABSENT, FAILED\n   }\n\n   // The reconstructed JAR compiles against the desktop OptionsStorage. WebMain installs\n   // the browser's checked methods before the first screen can read or write servers.dat.\n   public interface Storage {\n      @Nullable byte[] read(File file) throws IOException;\n      boolean write(File file, byte[] contents) throws IOException;\n   }\n\n   public static Storage storage = new Storage() {\n      public byte[] read(File file) throws IOException {\n         return OptionsStorage.readBytes(file);\n      }\n\n      public boolean write(File file, byte[] contents) throws IOException {\n         OptionsStorage.writeBytes(file, contents);\n         return true;\n      }\n   };\n\n   "
+  },
+  {
+    "start": 1074,
+    "delete": 0,
+    "insert": "this.loadChecked();\n   }\n\n   public LoadStatus loadChecked() {\n      "
+  },
+  {
+    "start": 1089,
+    "delete": 85,
+    "insert": "byte[]"
+  },
+  {
+    "start": 1175,
+    "delete": 3,
+    "insert": "stored"
+  },
+  {
+    "start": 1181,
+    "delete": 5,
+    "insert": "storage"
+  },
+  {
+    "start": 1197,
+    "delete": 30,
+    "insert": "serversFile"
+  },
+  {
+    "start": 1228,
+    "delete": 23,
+    "insert": ""
+  },
+  {
+    "start": 1268,
+    "delete": 3,
+    "insert": "stored"
+  },
+  {
+    "start": 1301,
+    "delete": 0,
+    "insert": " LoadStatus.ABSENT"
+  },
+  {
+    "start": 1324,
+    "delete": 0,
+    "insert": [
+      "CompoundTag tag = NbtIo.read(new DataInputStream(new ByteArrayInputStream(stored)",
+      {
+        "copy": 1251,
+        "length": 50
+      },
+      " LoadStatus.FAILED;\n         }\n         ListTag servers = "
+    ]
+  },
+  {
+    "start": 1328,
+    "delete": 14,
+    "insert": "getList"
+  },
+  {
+    "start": 1354,
+    "delete": 14,
+    "insert": "orElseThrow"
+  },
+  {
+    "start": 1370,
+    "delete": 0,
+    "insert": ";\n         List<ServerData> loadedVisible = new ArrayList<>();\n         List<ServerData> loadedHidden = new ArrayList<>();\n         for (int i = 0; i < servers"
+  },
+  {
+    "start": 1371,
+    "delete": 7,
+    "insert": [
+      "size(); ++i",
+      {
+        "copy": 1914,
+        "length": 40
+      },
+      "servers.getCompound(i).orElseThrow();\n            if "
+    ]
+  },
+  {
+    "start": 1388,
+    "delete": 0,
+    "insert": ".getString(\"name\").isEmpty()"
+  },
+  {
+    "start": 1389,
+    "delete": 2,
+    "insert": "|| serverTag.getString(\"ip\").isEmpty())"
+  },
+  {
+    "start": 1393,
+    "delete": 0,
+    "insert": "\n               throw new IOException(\"Missing server name or address at index \" + i);\n            }"
+  },
+  {
+    "start": 1470,
+    "delete": 3,
+    "insert": ""
+  },
+  {
+    "start": 1513,
+    "delete": 0,
+    "insert": " ? loadedHidden : loadedVisible"
+  },
+  {
+    "start": 1514,
+    "delete": 39,
+    "insert": ""
+  },
+  {
+    "start": 1570,
+    "delete": 13,
+    "insert": "\n         "
+  },
+  {
+    "start": 1584,
+    "delete": 23,
+    "insert": "\n\n         "
+  },
+  {
+    "start": 1623,
+    "delete": 3,
+    "insert": "clear"
+  },
+  {
+    "start": 1627,
+    "delete": 10,
+    "insert": ""
+  },
+  {
+    "start": 1639,
+    "delete": 14,
+    "insert": ""
+  },
+  {
+    "start": 1663,
+    "delete": 1,
+    "insert": "this.serverList.addAll(loadedVisible"
+  },
+  {
+    "start": 1665,
+    "delete": 0,
+    "insert": [
+      {
+        "copy": 1112,
+        "length": 51
+      },
+      "this.hiddenServerList.addAll(loadedHidden);\n         return LoadStatus.LOADED"
+    ]
+  },
+  {
+    "start": 1692,
+    "delete": 4,
+    "insert": "error"
+  },
+  {
+    "start": 1751,
+    "delete": 15,
+    "insert": "error"
+  },
+  {
+    "start": 1768,
+    "delete": 0,
+    "insert": "\n         return LoadStatus.FAILED;"
+  },
+  {
+    "start": 1807,
+    "delete": 0,
+    "insert": "      this.saveChecked();\n   }\n\n   public boolean saveChecked() {\n"
+  },
+  {
+    "start": 1864,
+    "delete": 13,
+    "insert": "         boolean"
+  },
+  {
+    "start": 1878,
+    "delete": 0,
+    "insert": "hasIcons = appendServers"
+  },
+  {
+    "start": 1879,
+    "delete": 19,
+    "insert": "serverTags,"
+  },
+  {
+    "start": 1914,
+    "delete": 97,
+    "insert": ""
+  },
+  {
+    "start": 2020,
+    "delete": 13,
+    "insert": "\n         hasIcons |= appendServers("
+  },
+  {
+    "start": 2043,
+    "delete": 62,
+    "insert": ","
+  },
+  {
+    "start": 2127,
+    "delete": 97,
+    "insert": ""
+  },
+  {
+    "start": 2232,
+    "delete": 0,
+    "insert": "\n         if (this.writeServers(serverTags)) {"
+  },
+  {
+    "start": 2245,
+    "delete": 0,
+    "insert": "return true;\n         }\n         if (hasIcons) {\n            // Retry the same snapshot without optional favicons. Leave the live icons alone.\n            for (int i = 0; i < "
+  },
+  {
+    "start": 2256,
+    "delete": 3,
+    "insert": "size"
+  },
+  {
+    "start": 2260,
+    "delete": 9,
+    "insert": "); ++i) {\n               serverTags.getCompound(i).orElseThrow().remove(\"icon\");\n            }\n            return this.writeServers(serverTags"
+  },
+  {
+    "start": 2282,
+    "delete": 483,
+    "insert": ""
+  },
+  {
+    "start": 2791,
+    "delete": 4,
+    "insert": "error"
+  },
+  {
+    "start": 2850,
+    "delete": 15,
+    "insert": "error"
+  },
+  {
+    "start": 2875,
+    "delete": 0,
+    "insert": [
+      "\n      return false;\n   }\n\n   private static boolean appendServers(final ListTag tags, final List<ServerData> servers, final boolean hidden) {\n      boolean hasIcons = false;\n      for (ServerData server : servers) {\n         CompoundTag tag = server.write();\n         byte[] iconBytes = server.getIconBytes();\n         if (iconBytes != null) {\n            hasIcons = true;\n            // Base64 must fit the 65535-byte modified UTF field in NBT.\n            if (iconBytes.length > 32768) {\n               tag.remove(\"icon\");\n            }\n         }\n         tag.putBoolean(\"hidden\", hidden);\n         tags.add(tag);\n      }\n      return hasIcons;\n   }\n\n   private boolean writeServers(final ListTag serverTags) throws IOException {\n      ",
+      {
+        "copy": 2293,
+        "length": 36
+      },
+      "\n      tag.put(\"servers\", serverTags);\n      ByteArrayOutputStream buffer = new ByteArrayOutputStream();\n      NbtIo.write(tag, new DataOutputStream(buffer));\n      return storage.write(this.serversFile(), buffer.toByteArray());"
+    ]
+  },
+  {
+    "start": 5132,
+    "delete": 0,
+    "insert": "LoadStatus st = "
+  },
+  {
+    "start": 5137,
+    "delete": 4,
+    "insert": "loadChecked"
+  },
+  {
+    "start": 5158,
+    "delete": 0,
+    "insert": "st "
+  },
+  {
+    "start": 5159,
+    "delete": 0,
+    "insert": [
+      "= LoadStatus.LOADED",
+      {
+        "copy": 1279,
+        "length": 34
+      },
+      "\n         if ("
+    ]
+  },
+  {
+    "start": 5185,
+    "delete": 1,
+    "insert": ""
+  },
+  {
+    "start": 5187,
+    "delete": 14,
+    "insert": "|| "
+  },
+  {
+    "start": 5233,
+    "delete": 0,
+    "insert": ") {\n            list.saveChecked()"
+  },
+  {
+    "start": 5245,
+    "delete": 23,
+    "insert": ""
+  }
+]

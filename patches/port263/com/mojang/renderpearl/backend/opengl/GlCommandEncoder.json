@@ -1,666 +1,1097 @@
 [
   {
-    "start": 1301,
+    "start": 1511,
     "delete": 43,
     "insert": ""
   },
   {
-    "start": 1667,
+    "start": 1690,
+    "delete": 26,
+    "insert": ""
+  },
+  {
+    "start": 1817,
     "delete": 159,
     "insert": ""
   },
   {
-    "start": 2130,
+    "start": 2280,
     "delete": 0,
     "insert": "   private static final int[] DRAW_BUF_EMPTY = new int[0];\n   private static final int[] DRAW_BUF_0 = { 36064 };\n   private static final int[] DRAW_BUF_NONE = { 0 };\n"
   },
   {
-    "start": 2559,
+    "start": 2709,
     "delete": 0,
-    "insert": "   private @Nullable GlRenderPass web263ReusablePass;\n   private boolean web263PassInUse;\n"
+    "insert": [
+      "   private final ReferenceArrayList<@Nullable FrameBufferAttachment> subpassColorScratch = new ReferenceArrayList<>()",
+      {
+        "copy": 2609,
+        "length": 57
+      },
+      "singleColorScratch = new ArrayList<>(1);\n   private final int[][] drawBufScratch = new int[9][];\n   private @Nullable GlRenderPass web263ReusablePass;\n   private boolean web263PassInUse;\n"
+    ]
   },
   {
-    "start": 3063,
+    "start": 2842,
+    "delete": 0,
+    "insert": "      this.singleColorScratch.add(null);\n"
+  },
+  {
+    "start": 3224,
+    "delete": 0,
+    "insert": [
+      "   private int getSingleColorFbo(final FrameBufferAttachment colorAttachment, final @Nullable FrameBufferAttachment depthAttachment, final int mipLevel) {\n      this.singleColorScratch.set(0, colorAttachment);\n      ",
+      {
+        "copy": 8683,
+        "length": 81
+      },
+      "this.singleColorScratch, depthAttachment, mipLevel);\n      this.singleColorScratch.set(0, null);\n      return fbo;\n   }\n\n"
+    ]
+  },
+  {
+    "start": 3262,
     "delete": 0,
     "insert": "      if (this.web263ReusablePass != null) {\n         this.web263ReusablePass.web263ClearRefs();\n         this.web263ReusablePass = null;\n      }\n      this.web263PassInUse = false;\n"
   },
   {
-    "start": 3324,
+    "start": 3523,
     "delete": 0,
     "insert": [
       "if (!this.",
       {
-        "copy": 2692,
+        "copy": 2891,
         "length": 53
       },
       ") {\n         this.currentSubmitIndex++;",
       {
-        "copy": 3587,
+        "copy": 3821,
         "length": 40
       },
       "\n         return;\n      }\n      "
     ]
   },
   {
-    "start": 3364,
+    "start": 3598,
     "delete": 5,
     "insert": "GlApi"
   },
   {
-    "start": 4531,
+    "start": 4491,
     "delete": 5,
     "insert": "GlApi"
   },
   {
-    "start": 5100,
-    "delete": 0,
-    "insert": "int colorAttachmentCount = colorAttachments.size();\n      "
+    "start": 4724,
+    "delete": 5,
+    "insert": "GlApi"
   },
   {
-    "start": 5105,
-    "delete": 0,
-    "insert": "int i = 0; i < colorAttachmentCount; i++) {\n         "
+    "start": 4781,
+    "delete": 5,
+    "insert": "GlApi"
   },
   {
-    "start": 5153,
+    "start": 5328,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 5350,
+    "delete": 0,
+    "insert": ");\n      List<Attachment> attachments = descriptor.attachments("
+  },
+  {
+    "start": 5371,
+    "delete": 11,
+    "insert": ""
+  },
+  {
+    "start": 5393,
+    "delete": 2,
+    "insert": ""
+  },
+  {
+    "start": 5453,
+    "delete": 11,
+    "insert": ""
+  },
+  {
+    "start": 5475,
+    "delete": 2,
+    "insert": ""
+  },
+  {
+    "start": 5523,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 5669,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 5813,
+    "delete": 0,
+    "insert": "int i = 0; i < attachments.size(); i++) {\n         "
+  },
+  {
+    "start": 5835,
     "delete": 1,
     "insert": "="
   },
   {
-    "start": 5171,
+    "start": 5837,
+    "delete": 10,
+    "insert": "attachments"
+  },
+  {
+    "start": 5848,
+    "delete": 11,
+    "insert": "get"
+  },
+  {
+    "start": 5860,
     "delete": 0,
-    "insert": ".get(i"
+    "insert": "i"
   },
   {
-    "start": 5172,
-    "delete": 2,
-    "insert": ";"
-  },
-  {
-    "start": 5710,
-    "delete": 27,
-    "insert": "colorAttachmentCount > 0"
-  },
-  {
-    "start": 5755,
-    "delete": 0,
-    "insert": "int i = 0; i < colorAttachmentCount; i++) {\n            "
-  },
-  {
-    "start": 5803,
+    "start": 5861,
     "delete": 1,
-    "insert": "="
+    "insert": ";\n         GlTextureView"
   },
   {
-    "start": 5821,
-    "delete": 0,
-    "insert": ".get(i"
+    "start": 5863,
+    "delete": 42,
+    "insert": "view = "
   },
   {
-    "start": 5822,
-    "delete": 2,
-    "insert": ";"
-  },
-  {
-    "start": 7216,
+    "start": 5944,
     "delete": 0,
     "insert": [
-      "int colorCount =",
+      ";",
       {
-        "copy": 7310,
-        "length": 37
+        "copy": 5864,
+        "length": 41
       },
-      "\n      "
+      "view"
     ]
   },
   {
-    "start": 7222,
+    "start": 6026,
+    "delete": 24,
+    "insert": "view"
+  },
+  {
+    "start": 6152,
+    "delete": 23,
+    "insert": "getSingleColorFbo"
+  },
+  {
+    "start": 6176,
+    "delete": 90,
+    "insert": "view"
+  },
+  {
+    "start": 6272,
     "delete": 0,
-    "insert": "drawBuffers;\n      if (colorCount == 1) {\n         drawBuffers = colorAttachments.get(0) != null ? DRAW_BUF_0 : DRAW_BUF_NONE;\n      } else if (colorCount == 0) {\n         drawBuffers = DRAW_BUF_EMPTY;\n      } else {\n         "
+    "insert": ", 0"
   },
   {
-    "start": 7244,
-    "delete": 35,
-    "insert": "colorCount"
-  },
-  {
-    "start": 7282,
-    "delete": 1,
-    "insert": "   "
-  },
-  {
-    "start": 7311,
-    "delete": 35,
-    "insert": "colorCount"
-  },
-  {
-    "start": 7365,
-    "delete": 2,
-    "insert": "   drawBuffers[ix]"
-  },
-  {
-    "start": 7368,
-    "delete": 1,
-    "insert": "= "
-  },
-  {
-    "start": 7401,
-    "delete": 1,
-    "insert": ""
-  },
-  {
-    "start": 7403,
-    "delete": 31,
-    "insert": "?"
-  },
-  {
-    "start": 7445,
-    "delete": 12,
-    "insert": ""
-  },
-  {
-    "start": 7458,
-    "delete": 36,
-    "insert": ":"
-  },
-  {
-    "start": 7524,
+    "start": 6360,
     "delete": 5,
     "insert": "GlApi"
   },
   {
-    "start": 7590,
+    "start": 6474,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 6573,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 6717,
+    "delete": 4,
+    "insert": "Collections"
+  },
+  {
+    "start": 6722,
+    "delete": 2,
+    "insert": "emptyList"
+  },
+  {
+    "start": 6728,
+    "delete": 39,
+    "insert": "view"
+  },
+  {
+    "start": 6991,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 7038,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 7138,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 7242,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 7320,
+    "delete": 0,
+    "insert": "if (!net.minecraft.client.renderer.Web263RenderFlags.TBDR_FUSE) {\n         "
+  },
+  {
+    "start": 7367,
+    "delete": 0,
+    "insert": "\n      }"
+  },
+  {
+    "start": 7416,
     "delete": 0,
     "insert": [
-      "      if (!this.web263PassInUse) {\n         this.web263PassInUse = true;\n         GlRenderPass pass = this.web263ReusablePass;\n         if (pass == null) {\n            ",
+      "\n      if (!this.web263PassInUse) {\n         this.web263PassInUse = true;\n         GlRenderPass pass = this.web263ReusablePass;\n         if (pass == null) {\n            ",
       {
-        "copy": 7596,
+        "copy": 7423,
         "length": 47
       },
       "\n            ",
       {
-        "copy": 7650,
+        "copy": 7477,
         "length": 93
       },
       "\n            pass =",
       {
-        "copy": 7756,
-        "length": 37
+        "copy": 7583,
+        "length": 72
       },
-      "colorCount, scissorState);\n            this.web263ReusablePass = pass",
+      "\n            this.web263ReusablePass = pass",
       {
-        "copy": 19156,
+        "copy": 8346,
         "length": 32
       },
-      "pass.web263Reset(colorCount, ",
-      {
-        "copy": 7670,
-        "length": 80
-      },
-      "   }\n         return pass;\n      }\n"
+      "pass.web263Reset(descriptor.layout(), renderArea.x(), renderArea.y(), renderArea.width(), renderArea.height());\n         }\n         return pass;\n      }"
     ]
   },
   {
-    "start": 7793,
-    "delete": 35,
+    "start": 7816,
+    "delete": 2,
+    "insert": ""
+  },
+  {
+    "start": 7819,
+    "delete": 11,
     "insert": "colorCount"
   },
   {
-    "start": 7964,
+    "start": 7833,
+    "delete": 8,
+    "insert": ""
+  },
+  {
+    "start": 7880,
+    "delete": 1,
+    "insert": ""
+  },
+  {
+    "start": 7889,
+    "delete": 41,
+    "insert": "int[]"
+  },
+  {
+    "start": 7931,
+    "delete": 23,
+    "insert": "drawBuffers;\n      if (colorCount == 0) {\n         drawBuffers"
+  },
+  {
+    "start": 7957,
+    "delete": 26,
+    "insert": "DRAW_BUF_EMPTY"
+  },
+  {
+    "start": 7991,
+    "delete": 28,
+    "insert": "} else if "
+  },
+  {
+    "start": 8020,
+    "delete": 0,
+    "insert": "colorCount == 1) {\n         drawBuffers = "
+  },
+  {
+    "start": 8053,
+    "delete": 0,
+    "insert": [
+      "getByte(0) != -1 ? DRAW_BUF_0 : DRAW_BUF_NONE;\n      } else if (colorCount < this.drawBufScratch.length) {\n         drawBuffers = this.drawBufScratch[colorCount];\n         if (drawBuffers == null) {\n            drawBuffers = new int[colorCount];\n            this.drawBufScratch[colorCount] = drawBuffers",
+      {
+        "copy": 4234,
+        "length": 37
+      },
+      "drawBuffers = new int[colorCount];\n      }\n\n      this.subpassColorScratch.clear();\n      this.subpassColorScratch."
+    ]
+  },
+  {
+    "start": 8058,
+    "delete": 1,
+    "insert": "colorCount"
+  },
+  {
+    "start": 8061,
+    "delete": 8,
+    "insert": "\n      "
+  },
+  {
+    "start": 8089,
+    "delete": 18,
+    "insert": "colorCount"
+  },
+  {
+    "start": 8232,
+    "delete": 0,
+    "insert": "if (colorCount > 1) {\n               "
+  },
+  {
+    "start": 8272,
+    "delete": 23,
+    "insert": "}\n            this.subpassColorScratch"
+  },
+  {
+    "start": 8378,
+    "delete": 0,
+    "insert": "if (colorCount > 1) {\n               "
+  },
+  {
+    "start": 8397,
+    "delete": 0,
+    "insert": "\n            }\n            this.subpassColorScratch.set(i, null);"
+  },
+  {
+    "start": 8764,
+    "delete": 23,
+    "insert": "this.subpassColorScratch"
+  },
+  {
+    "start": 8804,
+    "delete": 0,
+    "insert": ");\n      this.subpassColorScratch.clear("
+  },
+  {
+    "start": 8869,
     "delete": 5,
     "insert": "GlApi"
   },
   {
-    "start": 8714,
+    "start": 9089,
     "delete": 5,
     "insert": "GlApi"
   },
   {
-    "start": 8752,
+    "start": 9503,
     "delete": 5,
     "insert": "GlApi"
   },
   {
-    "start": 9282,
+    "start": 9879,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 9917,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 10170,
+    "delete": 117,
+    "insert": "getSingleColorFbo"
+  },
+  {
+    "start": 10311,
+    "delete": 1,
+    "insert": ""
+  },
+  {
+    "start": 10456,
     "delete": 0,
     "insert": "if (!net.minecraft.client.renderer.Web263RenderFlags.TBDR_FUSE) {\n         "
   },
   {
-    "start": 9326,
+    "start": 10503,
     "delete": 0,
     "insert": "\n      }"
   },
   {
-    "start": 9797,
+    "start": 10655,
     "delete": 5,
     "insert": "GlApi"
   },
   {
-    "start": 9835,
-    "delete": 5,
-    "insert": "GlApi"
-  },
-  {
-    "start": 10285,
-    "delete": 0,
-    "insert": "if (!net.minecraft.client.renderer.Web263RenderFlags.TBDR_FUSE) {\n         "
-  },
-  {
-    "start": 10329,
-    "delete": 0,
-    "insert": "\n      }"
-  },
-  {
-    "start": 10446,
-    "delete": 5,
-    "insert": "GlApi"
-  },
-  {
-    "start": 10561,
+    "start": 10776,
     "delete": 0,
     "insert": [
       "      if (depthTexture.getMipLevels() == 1",
       {
-        "copy": 8971,
+        "copy": 10142,
         "length": 132
       },
       "emptyList(), (GlTexture)depthTexture, 0",
       {
-        "copy": 9169,
-        "length": 90
+        "copy": 10340,
+        "length": 93
       },
       "256);\n         if (!net.minecraft.client.renderer.Web263RenderFlags.TBDR_FUSE) {\n            ",
       {
-        "copy": 9282,
-        "length": 44
+        "copy": 10456,
+        "length": 47
       },
       "\n         }\n         return;\n      }\n"
     ]
   },
   {
-    "start": 10756,
+    "start": 10974,
     "delete": 5,
     "insert": "GlApi"
   },
   {
-    "start": 10831,
+    "start": 11049,
     "delete": 5,
     "insert": "GlApi"
   },
   {
-    "start": 12125,
+    "start": 11082,
     "delete": 5,
     "insert": "GlApi"
   },
   {
-    "start": 13253,
+    "start": 11347,
     "delete": 5,
     "insert": "GlApi"
   },
   {
-    "start": 18071,
+    "start": 11674,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 11750,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 11783,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 13180,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 13361,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 13401,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 13437,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 13473,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 13547,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 13752,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 14569,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 14978,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 15036,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 15082,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 15130,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 15166,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 15202,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 15276,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 15584,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 15632,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 16447,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 16514,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 16583,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 16623,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 16760,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 16897,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 16945,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 17968,
+    "delete": 3,
+    "insert": ""
+  },
+  {
+    "start": 17998,
+    "delete": 0,
+    "insert": "mipLevel, "
+  },
+  {
+    "start": 18160,
+    "delete": 3,
+    "insert": ""
+  },
+  {
+    "start": 18188,
+    "delete": 0,
+    "insert": "mipLevel, "
+  },
+  {
+    "start": 18715,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 19422,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 19579,
     "delete": 0,
     "insert": [
-      "      if (net.minecraft.client.renderer.Web263RenderFlags.TBDR_FUSE) {\n         int srcFbo",
+      "      if (net.minecraft.client.renderer.Web263RenderFlags.TBDR_FUSE) {\n         int srcFbo = this.getSingleColorFbo",
       {
-        "copy": 8991,
-        "length": 137
+        "copy": 19655,
+        "length": 33
       },
-      "textureView.texture()), null, 0",
+      ", null, 0);\n         this.stateManager._glBindFramebuffer(36008, srcFbo);\n         this.stateManager._glBindFramebuffer(36009, 0);\n         GlApi.glBlitFramebuffer(",
       {
-        "copy": 9169,
-        "length": 46
-      },
-      "36008, srcFbo);\n         GlStateManager._glBindFramebuffer(36009, 0);\n         GlApi.glBlitFramebuffer(",
-      {
-        "copy": 18272,
+        "copy": 19783,
         "length": 83
       },
       "\n         if (GlApi.canInvalidatePresentedColor()) {\n            GlApi.glInvalidateFramebuffer(36008, 36064);\n         }\n         ",
       {
-        "copy": 28710,
-        "length": 34
+        "copy": 32029,
+        "length": 37
       },
       "36008, 0);\n         return;\n      }\n"
     ]
   },
   {
-    "start": 18821,
+    "start": 20367,
     "delete": 15,
     "insert": "GlApi"
   },
   {
-    "start": 19188,
+    "start": 20734,
     "delete": 5,
     "insert": "GlApi"
   },
   {
-    "start": 19456,
+    "start": 21002,
     "delete": 15,
     "insert": "GlApi"
   },
   {
-    "start": 19625,
+    "start": 21171,
     "delete": 5,
     "insert": "GlApi"
   },
   {
-    "start": 20090,
+    "start": 21671,
     "delete": 5,
     "insert": "GlApi"
   },
   {
-    "start": 20310,
+    "start": 21891,
     "delete": 5,
     "insert": "GlApi"
   },
   {
-    "start": 20991,
+    "start": 22478,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 22597,
     "delete": 20,
     "insert": "GlApi"
   },
   {
-    "start": 21132,
+    "start": 22738,
     "delete": 15,
     "insert": "GlApi"
   },
   {
-    "start": 21273,
+    "start": 22879,
     "delete": 20,
     "insert": "GlApi"
   },
   {
-    "start": 21435,
+    "start": 23041,
     "delete": 15,
     "insert": "GlApi"
   },
   {
-    "start": 22445,
+    "start": 23497,
     "delete": 5,
     "insert": "GlApi"
   },
   {
-    "start": 22830,
+    "start": 24041,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 24426,
     "delete": 19,
     "insert": ""
   },
   {
-    "start": 23126,
+    "start": 24722,
     "delete": 2,
     "insert": "instanceof"
   },
   {
-    "start": 23129,
+    "start": 24725,
     "delete": 4,
     "insert": "Ubo ubo"
   },
   {
-    "start": 23155,
-    "delete": 755,
+    "start": 24751,
+    "delete": 771,
     "insert": ""
   },
   {
-    "start": 23925,
+    "start": 25537,
     "delete": 5,
     "insert": "slice"
   },
   {
-    "start": 23976,
+    "start": 25588,
     "delete": 36,
     "insert": "\n                  GlApi"
   },
   {
-    "start": 24038,
+    "start": 25650,
     "delete": 5,
     "insert": "ubo.blockBinding()"
   },
   {
-    "start": 24056,
+    "start": 25668,
     "delete": 5,
     "insert": "slice"
   },
   {
-    "start": 24082,
+    "start": 25694,
     "delete": 5,
     "insert": "slice"
   },
   {
-    "start": 24098,
+    "start": 25710,
     "delete": 5,
     "insert": "slice"
   },
   {
-    "start": 24114,
+    "start": 25726,
     "delete": 39,
     "insert": "\n               }"
   },
   {
-    "start": 24154,
+    "start": 25766,
     "delete": 71,
     "insert": "else"
   },
   {
-    "start": 24226,
+    "start": 25838,
     "delete": 1,
     "insert": "if"
   },
   {
-    "start": 24228,
+    "start": 25840,
     "delete": 65,
     "insert": "(dirtyUniform"
   },
   {
-    "start": 24294,
+    "start": 25906,
     "delete": 30,
     "insert": "instanceof "
   },
   {
-    "start": 24328,
-    "delete": 220,
+    "start": 25940,
+    "delete": 212,
     "insert": "utb"
   },
   {
-    "start": 24551,
-    "delete": 1011,
+    "start": 26155,
+    "delete": 1318,
     "insert": "\n                  "
   },
   {
-    "start": 25600,
+    "start": 27514,
     "delete": 5,
     "insert": "utb.samplerIndex()"
   },
   {
-    "start": 25607,
+    "start": 27521,
     "delete": 39,
     "insert": "\n                  GlApi"
   },
   {
-    "start": 25668,
+    "start": 27582,
     "delete": 5,
     "insert": "utb.texture()"
   },
   {
-    "start": 25675,
+    "start": 27589,
     "delete": 34,
     "insert": "\n                  "
   },
   {
-    "start": 25724,
+    "start": 27638,
     "delete": 5,
     "insert": "slice"
   },
   {
-    "start": 25775,
+    "start": 27689,
     "delete": 39,
     "insert": "\n                  GlApi"
   },
   {
-    "start": 25857,
+    "start": 27771,
     "delete": 5,
     "insert": "utb.format()"
   },
   {
-    "start": 25876,
+    "start": 27790,
     "delete": 5,
     "insert": "slice"
   },
   {
-    "start": 25902,
+    "start": 27816,
     "delete": 42,
     "insert": "\n               }"
   },
   {
-    "start": 25945,
+    "start": 27859,
     "delete": 103,
     "insert": "else"
   },
   {
-    "start": 26049,
+    "start": 27963,
     "delete": 1,
     "insert": "if"
   },
   {
-    "start": 26051,
+    "start": 27965,
     "delete": 65,
     "insert": "(dirtyUniform"
   },
   {
-    "start": 26117,
+    "start": 28031,
     "delete": 30,
     "insert": "instanceof "
   },
   {
-    "start": 26155,
-    "delete": 234,
+    "start": 28069,
+    "delete": 228,
     "insert": "sampler"
   },
   {
-    "start": 26392,
-    "delete": 142,
-    "insert": "\n                  TextureViewAndSampler"
+    "start": 28300,
+    "delete": 227,
+    "insert": "\n                  "
   },
   {
-    "start": 26549,
-    "delete": 116,
-    "insert": ""
-  },
-  {
-    "start": 26718,
+    "start": 28616,
     "delete": 31,
     "insert": "\n                  "
   },
   {
-    "start": 26753,
-    "delete": 15,
-    "insert": "viewAndSampler"
-  },
-  {
-    "start": 26779,
+    "start": 28676,
     "delete": 34,
     "insert": "\n                     int samplerIndex = sampler.samplerIndex();\n                     "
   },
   {
-    "start": 26856,
-    "delete": 15,
-    "insert": "viewAndSampler"
-  },
-  {
-    "start": 26879,
+    "start": 28775,
     "delete": 34,
     "insert": "\n                     "
   },
   {
-    "start": 26951,
-    "delete": 14,
+    "start": 28850,
+    "delete": 5,
     "insert": "samplerIndex"
   },
   {
-    "start": 26967,
+    "start": 28857,
     "delete": 34,
     "insert": "\n                     "
   },
   {
-    "start": 27043,
+    "start": 28933,
     "delete": 34,
     "insert": "\n                     "
   },
   {
-    "start": 27088,
+    "start": 28978,
     "delete": 34,
     "insert": "\n                     "
   },
   {
-    "start": 27156,
+    "start": 29046,
     "delete": 37,
     "insert": "\n                        "
   },
   {
-    "start": 27208,
+    "start": 29098,
     "delete": 42,
     "insert": "\n                        GlApi"
   },
   {
-    "start": 27284,
+    "start": 29174,
     "delete": 34,
     "insert": "\n                     "
   },
   {
-    "start": 27326,
+    "start": 29216,
     "delete": 37,
     "insert": "\n                        "
   },
   {
-    "start": 27377,
+    "start": 29267,
     "delete": 37,
     "insert": "\n                        "
   },
   {
-    "start": 27454,
+    "start": 29347,
     "delete": 34,
     "insert": "\n                     "
   },
   {
-    "start": 27489,
+    "start": 29382,
     "delete": 40,
     "insert": "\n\n                     GlApi"
   },
   {
-    "start": 27544,
-    "delete": 14,
+    "start": 29437,
+    "delete": 5,
     "insert": "samplerIndex"
   },
   {
-    "start": 27572,
-    "delete": 15,
-    "insert": "viewAndSampler"
+    "start": 29491,
+    "delete": 39,
+    "insert": "\n                     GlApi"
   },
   {
-    "start": 27608,
+    "start": 29590,
+    "delete": 39,
+    "insert": "\n                     GlApi"
+  },
+  {
+    "start": 29719,
+    "delete": 31,
+    "insert": "\n                  "
+  },
+  {
+    "start": 29751,
+    "delete": 39,
+    "insert": "\n               }"
+  },
+  {
+    "start": 29791,
+    "delete": 71,
+    "insert": "else if (dirtyUniform instanceof InputAttachment inputAttachment) {\n                  int samplerIndex"
+  },
+  {
+    "start": 29865,
+    "delete": 302,
+    "insert": "inputAttachment"
+  },
+  {
+    "start": 30183,
+    "delete": 197,
+    "insert": "\n                  GlTextureView"
+  },
+  {
+    "start": 30392,
+    "delete": 105,
+    "insert": ""
+  },
+  {
+    "start": 30542,
+    "delete": 31,
+    "insert": "\n                  "
+  },
+  {
+    "start": 30577,
+    "delete": 12,
+    "insert": "textureView"
+  },
+  {
+    "start": 30600,
     "delete": 34,
     "insert": "\n                     "
   },
   {
-    "start": 27714,
+    "start": 30675,
+    "delete": 11,
+    "insert": "samplerIndex"
+  },
+  {
+    "start": 30688,
     "delete": 34,
     "insert": "\n                     "
   },
   {
-    "start": 27850,
+    "start": 30742,
+    "delete": 12,
+    "insert": "textureView"
+  },
+  {
+    "start": 30765,
+    "delete": 34,
+    "insert": "\n                     "
+  },
+  {
+    "start": 30842,
+    "delete": 39,
+    "insert": "\n                     GlApi"
+  },
+  {
+    "start": 30896,
+    "delete": 11,
+    "insert": "samplerIndex"
+  },
+  {
+    "start": 30912,
+    "delete": 39,
+    "insert": "\n                     GlApi"
+  },
+  {
+    "start": 30981,
+    "delete": 12,
+    "insert": "textureView"
+  },
+  {
+    "start": 31010,
+    "delete": 39,
+    "insert": "\n                     GlApi"
+  },
+  {
+    "start": 31079,
+    "delete": 12,
+    "insert": "textureView"
+  },
+  {
+    "start": 31109,
+    "delete": 12,
+    "insert": "textureView"
+  },
+  {
+    "start": 31139,
     "delete": 303,
     "insert": ""
   },
   {
-    "start": 28704,
-    "delete": 0,
-    "insert": "      if (this.web263PassInUse) {\n         this.web263PassInUse = false;\n         if (this.web263ReusablePass != null) {\n            this.web263ReusablePass.web263ClearRefs();\n         }\n      }\n"
+    "start": 31713,
+    "delete": 5,
+    "insert": "GlApi"
   },
   {
-    "start": 28710,
+    "start": 32029,
     "delete": 0,
-    "insert": "if (!net.minecraft.client.renderer.Web263RenderFlags.TBDR_FUSE) {\n         "
+    "insert": "if (this.web263PassInUse) {\n         this.web263PassInUse = false;\n         if (this.web263ReusablePass != null) {\n            this.web263ReusablePass.web263ClearRefs();\n         }\n      }\n      if (!net.minecraft.client.renderer.Web263RenderFlags.TBDR_FUSE) {\n         "
   },
   {
-    "start": 28754,
+    "start": 32076,
     "delete": 0,
     "insert": "\n      }"
   }

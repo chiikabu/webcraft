@@ -100,6 +100,7 @@ MOD_ENGINE_INTERMEDIARY = "intermediary-121.pack"
 MOD_ENGINE_PIN = REPO / "scripts" / "mod_engine" / "fabric_api.json"
 ENGINE_PARTS_MARK = "/*ENGINE_PARTS*/null/*ENGINE_PARTS_END*/"
 ASSET_URLS_MARK = "/*ASSET_URLS*/null/*ASSET_URLS_END*/"
+TARGET_VERSION_MARK = "/*TARGET_VERSION*/null/*TARGET_VERSION_END*/"
 WGSL_TRANSLATOR_WASM = "minecraft_web_wgsl.wasm"
 
 ENGINE_DEBUG_FILES = ("classes263.wasm-deobfuscator.wasm", "classes263.wasm.teadbg")
@@ -1014,6 +1015,17 @@ def stage_page(args, jar, out, work):
     had_asset_urls_mark = ASSET_URLS_MARK in html
     if had_asset_urls_mark:
         html = html.replace(ASSET_URLS_MARK, compact_json(asset_urls).decode("utf-8") if asset_urls else "null")
+    if TARGET_VERSION_MARK in html:
+        port_cfg = {}
+        try:
+            port_cfg = json.loads((REPO / "port_version.json").read_text(encoding="utf-8"))
+        except Exception:
+            pass
+        target_ver = {
+            "version": str(port_cfg.get("version") or "26.3"),
+            "assetIndex": str(port_cfg.get("asset_index_id") or ""),
+        }
+        html = html.replace(TARGET_VERSION_MARK, compact_json(target_ver).decode("utf-8"))
     experiments = getattr(args, "experiments", ()) or ()
     exp_content = ",".join(experiments)
     if 'name="webcraft-experiments"' in html:

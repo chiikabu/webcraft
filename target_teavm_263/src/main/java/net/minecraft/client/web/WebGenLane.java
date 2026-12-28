@@ -214,11 +214,13 @@ public final class WebGenLane implements Web263GenOffload.Handler {
 		final WorldGenRegion region,
 		final ChunkAccess chunk
 	) {
-		if (disabled || (stage != ChunkStatus.BIOMES && stage != ChunkStatus.TERRAIN)) {
+		// 26.4.1 splits biome generation into NOISE_BIOMES + block-resolution BIOMES upscaling;
+		// run inline on the integrated server worker thread until WebGenWorker is updated.
+		if (true || disabled || (stage != ChunkStatus.BIOMES && stage != ChunkStatus.TERRAIN)) {
 			return null;
 		}
 		ServerLevel level = context.level();
-		if (!(chunk instanceof ProtoChunk) || chunk.getBelowZeroRetrogen() != null || chunk.isUpgrading()
+		if (!(chunk instanceof ProtoChunk) || chunk.isUpgrading()
 			|| Blender.of(region) != Blender.empty()
 			|| !(context.generator() instanceof NoiseBasedChunkGenerator)
 			|| dimensionsDeclined.contains(level.dimension())) {
@@ -475,7 +477,7 @@ public final class WebGenLane implements Web263GenOffload.Handler {
 		Web263GenOffload.handler = null;
 		try {
 			CompletableFuture<ChunkAccess> inline = p.stage == ChunkStatus.BIOMES
-				? ChunkStatusTasks.generateBiomes(p.context, p.step, p.cache, p.chunk)
+				? ChunkStatusTasks.upscaleBiomes(p.context, p.step, p.cache, p.chunk)
 				: ChunkStatusTasks.buildTerrain(p.context, p.step, p.cache, p.chunk);
 			inline.whenComplete((c, t) -> {
 				if (t != null) {

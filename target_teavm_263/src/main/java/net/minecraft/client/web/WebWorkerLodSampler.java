@@ -12,7 +12,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.BiomeResolver;
+import net.minecraft.world.level.biome.NoiseBiomeResolver;
 import net.minecraft.world.level.biome.BiomeSpecialEffects;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -121,7 +121,7 @@ public final class WebWorkerLodSampler {
 	private static @Nullable ServerLevel cachedLevel;
 	private static String cachedLevelDimKey = "";
 	private static @Nullable RandomState cachedRandomState;
-	private static @Nullable BiomeResolver cachedBiomeResolver;
+	private static @Nullable NoiseBiomeResolver cachedBiomeResolver;
 	private static boolean cachedIsFlat;
 	private static int cachedFlatY;
 	private static int cachedFlatRgb;
@@ -946,7 +946,7 @@ public final class WebWorkerLodSampler {
 		if (keys[slot + 1] == key) {
 			return vals[slot + 1];
 		}
-		final int h = gen.getBaseHeight(wx, wz, Heightmap.Types.OCEAN_FLOOR_WG, level, rs) - 1;
+		final int h = gen.getFirstFreeHeight(wx, wz, Heightmap.Types.OCEAN_FLOOR_WG, level, rs) - 1;
 		final short sh = (short) h;
 		if (keys[slot] == HEIGHT_CACHE_EMPTY) {
 			keys[slot] = key;
@@ -1062,7 +1062,7 @@ public final class WebWorkerLodSampler {
 		final ServerLevel level,
 		final ChunkGenerator gen,
 		final RandomState rs,
-		final BiomeResolver biomeResolver,
+		final NoiseBiomeResolver biomeResolver,
 		final int cx,
 		final int cz,
 		final int seaLevel,
@@ -1144,7 +1144,7 @@ public final class WebWorkerLodSampler {
 						// Always compare WORLD_SURFACE_WG at (lowWx, lowWz) — the exact same (x, z)
 						// where minC (OCEAN_FLOOR_WG) was measured — and clamp <= seaLevel - 1 so
 						// cliff walls bordering rivers/bays never produce water towers.
-						int rawSurf = gen.getBaseHeight(lowWx, lowWz, Heightmap.Types.WORLD_SURFACE_WG, level, rs) - 1;
+						int rawSurf = gen.getFirstFreeHeight(lowWx, lowWz, Heightmap.Types.WORLD_SURFACE_WG, level, rs) - 1;
 						surfY = resolveSubmergedSurfaceY(minC, rawSurf, seaLevel);
 					}
 					if (surfY != EMPTY_Y && surfY > minC) {
@@ -1203,7 +1203,7 @@ public final class WebWorkerLodSampler {
 		final ServerLevel level,
 		final ChunkGenerator gen,
 		final RandomState rs,
-		final BiomeResolver biomeResolver,
+		final NoiseBiomeResolver biomeResolver,
 		final int cx,
 		final int cz,
 		final int seaLevel,
@@ -1285,7 +1285,7 @@ public final class WebWorkerLodSampler {
 						// Always compare WORLD_SURFACE_WG at (lowWx, lowWz) — the exact same (x, z)
 						// where minC (OCEAN_FLOOR_WG) was measured — and clamp <= seaLevel - 1 so
 						// cliff walls bordering rivers/bays never produce water towers.
-						int rawSurf = gen.getBaseHeight(lowWx, lowWz, Heightmap.Types.WORLD_SURFACE_WG, level, rs) - 1;
+						int rawSurf = gen.getFirstFreeHeight(lowWx, lowWz, Heightmap.Types.WORLD_SURFACE_WG, level, rs) - 1;
 						surfY = resolveSubmergedSurfaceY(minC, rawSurf, seaLevel);
 					}
 					if (surfY != EMPTY_Y && surfY > minC) {
@@ -1336,7 +1336,7 @@ public final class WebWorkerLodSampler {
 		final ServerLevel level,
 		final ChunkGenerator gen,
 		final RandomState rs,
-		final BiomeResolver biomeResolver,
+		final NoiseBiomeResolver biomeResolver,
 		final int cx,
 		final int cz,
 		final int gridN,
@@ -1391,7 +1391,7 @@ public final class WebWorkerLodSampler {
 				} else if (((wx | wz) & 3) == 0) {
 					h = sampleOceanFloorHeightCached(level, gen, rs, wx, wz);
 				} else {
-					h = gen.getBaseHeight(wx, wz, Heightmap.Types.OCEAN_FLOOR_WG, level, rs) - 1;
+					h = gen.getFirstFreeHeight(wx, wz, Heightmap.Types.OCEAN_FLOOR_WG, level, rs) - 1;
 				}
 
 				if (isEnd) {
@@ -1418,7 +1418,7 @@ public final class WebWorkerLodSampler {
 				if (solidY != EMPTY_Y && solidY < seaLevel) {
 					int surfY = isSurfaceWaterBiome(bPath)
 						? (seaLevel - 1)
-						: resolveSubmergedSurfaceY(solidY, gen.getBaseHeight(surfSampleX, surfSampleZ, Heightmap.Types.WORLD_SURFACE_WG, level, rs) - 1, seaLevel);
+						: resolveSubmergedSurfaceY(solidY, gen.getFirstFreeHeight(surfSampleX, surfSampleZ, Heightmap.Types.WORLD_SURFACE_WG, level, rs) - 1, seaLevel);
 					if (surfY != EMPTY_Y && surfY <= seaLevel - 1 && solidY < surfY) {
 						hasWater = true;
 						sWaterY[idx] = (short) surfY;

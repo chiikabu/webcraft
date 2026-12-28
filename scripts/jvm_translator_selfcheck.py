@@ -2391,7 +2391,7 @@ def check_css_and_java_mod_sources() -> list:
     w_srv_main_src = (web_root_dir / "WebServerMain.java").read_text(encoding="utf-8")
     assert "currentWorldId()" in w_lifecycle_src, "WebWorkerLifecycle.java missing currentWorldId()"
     assert "CH_LOD" in w_lod_bridge_src and "acceptProceduralChunk" in w_lod_bridge_src and "acceptProceduralBilinear3x3(" in w_lod_bridge_src and "acceptProceduralBilinear5x5(" in w_lod_bridge_src and "FLAG_HAS_MATERIALS" in w_lod_bridge_src and "FLAG_BILINEAR_3X3" in w_lod_bridge_src and "FLAG_BILINEAR_5X5" in w_lod_bridge_src and "SCRATCH_CORNER_Y_9" in w_lod_bridge_src and "SCRATCH_CORNER_Y_25" in w_lod_bridge_src and "drainPendingBatches(" in w_lod_bridge_src and "clearPendingBatches(" in w_lod_bridge_src, "WebWorkerLodBridge.java missing CH_LOD / acceptProceduralBilinear / drainPendingBatches / clearPendingBatches"
-    assert "tickIdle(" in w_lod_sampler_src and "getBaseHeight(" in w_lod_sampler_src and "MAX_RADIUS_CHUNKS = 256" in w_lod_sampler_src and "WORLD_SURFACE_WG" in w_lod_sampler_src and "blendRgb256" in w_lod_sampler_src and "FLAG_HAS_MATERIALS" in w_lod_sampler_src and "FLAG_BILINEAR_3X3" in w_lod_sampler_src and "FLAG_BILINEAR_5X5" in w_lod_sampler_src and "sampleChunkBilinear3x3(" in w_lod_sampler_src and "appendBilinear3x3ToPacket(" in w_lod_sampler_src and "sampleChunkBilinear5x5(" in w_lod_sampler_src and "computeStartRing(" in w_lod_sampler_src and "computeInnerSkipRadius(" in w_lod_sampler_src and "computeDetailRing(" in w_lod_sampler_src and "isSurfaceWaterBiome(" in w_lod_sampler_src and "WebLodMaterials" in w_lod_sampler_src, "WebWorkerLodSampler.java missing Phase-8/9/10/11/11b/11c/11d symbols"
+    assert "tickIdle(" in w_lod_sampler_src and "getFirstFreeHeight(" in w_lod_sampler_src and "MAX_RADIUS_CHUNKS = 256" in w_lod_sampler_src and "WORLD_SURFACE_WG" in w_lod_sampler_src and "blendRgb256" in w_lod_sampler_src and "FLAG_HAS_MATERIALS" in w_lod_sampler_src and "FLAG_BILINEAR_3X3" in w_lod_sampler_src and "FLAG_BILINEAR_5X5" in w_lod_sampler_src and "sampleChunkBilinear3x3(" in w_lod_sampler_src and "appendBilinear3x3ToPacket(" in w_lod_sampler_src and "sampleChunkBilinear5x5(" in w_lod_sampler_src and "computeStartRing(" in w_lod_sampler_src and "computeInnerSkipRadius(" in w_lod_sampler_src and "computeDetailRing(" in w_lod_sampler_src and "isSurfaceWaterBiome(" in w_lod_sampler_src and "WebLodMaterials" in w_lod_sampler_src, "WebWorkerLodSampler.java missing Phase-8/9/10/11/11b/11c/11d symbols"
     assert "CH_LOD" in w_net_src, "WebWorkerNet.java missing CH_LOD channel"
     assert "WebWorkerLodSampler.tickIdle" in w_srv_main_src, "WebServerMain.java missing idle WebWorkerLodSampler.tickIdle"
 
@@ -2497,10 +2497,10 @@ def check_css_and_java_mod_sources() -> list:
     )
     assert "web263DefaultDeprecated" in cl_twin and ".renamed()" in cl_twin, "ClientLanguage.java missing guarded deprecated.renamed() handling (selectWorld.allowCommands)"
     cm_twin = _read_twin_or_patch(
-        "target_teavm_263/src/main/java/net/minecraft/client/renderer/texture/CubeMapTexture.java",
-        "patches/twins/net/minecraft/client/renderer/texture/CubeMapTexture.json",
+        "target_teavm_263/src/main/java/net/minecraft/client/renderer/texture/CubemapTextureProvider.java",
+        "patches/twins/net/minecraft/client/renderer/texture/CubemapTextureProvider.json",
     )
-    assert "pendingEvictForWorld" in cm_twin and "tickDeferredWorldEvict" in cm_twin, "CubeMapTexture.java missing deferred world panorama eviction"
+    assert "pendingEvictForWorld" in cm_twin and "tickDeferredWorldEvict" in cm_twin, "CubemapTextureProvider.java missing deferred world panorama eviction"
     llt_patch = (REPO / "patches" / "port263" / "net" / "minecraft" / "client" / "multiplayer" / "LevelLoadTracker.json").read_text(encoding="utf-8")
     assert "hasExplicitFocus" in llt_patch, "LevelLoadTracker.json missing explicit chunk-cache center guard"
     srd_patch = (REPO / "patches" / "port263" / "net" / "minecraft" / "client" / "renderer" / "chunk" / "SectionRenderDispatcher.json").read_text(encoding="utf-8")

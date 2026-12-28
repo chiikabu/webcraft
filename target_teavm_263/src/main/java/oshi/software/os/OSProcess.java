@@ -7,5 +7,7 @@ public interface OSProcess {
 	long getKernelTime();
 	long getUpTime();
 	long getResidentSetSize();
+	long getResidentMemory();
+	long getPrivateResidentMemory();
 	long getVirtualSize();
 }

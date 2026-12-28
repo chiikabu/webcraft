@@ -1,1 +1,101 @@
-[{"start":1568,"delete":71,"insert":""},{"start":2201,"delete":73,"insert":""},{"start":3633,"delete":0,"insert":"   public static java.util.function.@Nullable Consumer<Screen> webScreenChangeHook;\n\n   public interface WebModScreenOverlayHook {\n      void render(Screen screen, GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick);\n   }\n\n   public static volatile boolean webModHudOverlayActive;\n   public static java.util.function.@Nullable BiConsumer<GuiGraphicsExtractor, DeltaTracker> webModHudOverlayHook;\n   public static @Nullable WebModScreenOverlayHook webModScreenOverlayHook;\n"},{"start":4111,"delete":0,"insert":"   private long web263CachedHudHash = -1L;\n   private boolean web263LastBuildHadToasts;\n   private boolean web263PrevHadToasts;\n   private long web263ToastTransitionMs;\n"},{"start":6438,"delete":0,"insert":["      long nowMs = net.minecraft.util.Util.getMillis();\n      boolean toastAnimating = nowMs - this.web263ToastTransitionMs < 800L;\n      boolean eligibleForHudCache = net.minecraft.client.renderer.Web263RenderFlags.HUD_CACHE\n         && shouldRenderLevel\n         && resourcesLoaded\n         && this.overlay == null\n         && this.screen == null\n         && ",{"copy":5688,"length":51},"\n         && !this.minecraft.options.showSubtitles().get()\n         && !toastAnimating\n         && !webModHudOverlayActive;\n      if (eligibleForHudCache && this.web263CachedHudHash != -1L && this.minecraft.gameRenderer.web263HasRetainedHud()) {\n         long fp = this.hud.web263HudFingerprint();\n         if (fp != -1L && fp == this.web263CachedHudHash) {\n      ",{"copy":6704,"length":41},"      this.guiRenderState.isHudHidden = this.hud.isHidden();\n            this.guiRenderState.web263ReuseCachedHud = true;\n            return;\n         }\n      }\n\n"]},{"start":6980,"delete":0,"insert":["         if (webModHudOverlayHook != null && !this.hud.isHidden()) {\n            webModHudOverlayHook.accept",{"copy":6954,"length":35},"}\n"]},{"start":7852,"delete":0,"insert":["            if (webModScreenOverlayHook != null",{"copy":7644,"length":36},"      webModScreenOverlayHook.render(this.screen, ",{"copy":7143,"length":39},"getGameTimeDeltaPartialTick",{"copy":7203,"length":1},"true",{"copy":7204,"length":3},"\n            }\n"]},{"start":8622,"delete":0,"insert":"this.web263LastBuildHadToasts = false;\n      "},{"start":8644,"delete":0,"insert":"\n         int beforeToasts = this.guiRenderState.web263ElementAddedCount;"},{"start":8763,"delete":0,"insert":"         }\n         if (this.guiRenderState.web263ElementAddedCount != beforeToasts) {\n            this.web263LastBuildHadToasts = true;\n"},{"start":8905,"delete":0,"insert":"int beforeSub = this.guiRenderState.web263ElementAddedCount;\n      "},{"start":8941,"delete":0,"insert":"\n      if (this.guiRenderState.web263ElementAddedCount != beforeSub) {\n         this.web263LastBuildHadToasts = true;\n      }"},{"start":9121,"delete":0,"insert":["\n      if (this.web263LastBuildHadToasts != this.web263PrevHadToasts) {\n         this.web263PrevHadToasts = this.web263LastBuildHadToasts;\n         this.web263ToastTransitionMs = nowMs;\n      }\n\n      if (net.minecraft.client.renderer.Web263RenderFlags.HUD_CACHE\n         && shouldRenderLevel\n         && resourcesLoaded\n         && this.overlay == null\n         && this.screen == null\n         && ",{"copy":5688,"length":51},"\n         && !this.minecraft.options.showSubtitles().get()\n         && (nowMs - this.web263ToastTransitionMs >= 800L)\n         && !webModHudOverlayActive) {\n         long fp = this.hud.web263HudFingerprint();\n         if (fp != -1L) {\n            this.web263CachedHudHash = fp;\n            this.guiRenderState.web263CacheableHud = true",{"copy":12797,"length":37},"web263CachedHudHash = -1L;\n         }\n      } else {\n         this.web263CachedHudHash = -1L;\n      }\n"]},{"start":11465,"delete":0,"insert":"      if (webScreenChangeHook != null) {\n         webScreenChangeHook.accept(this.screen);\n      }\n"},{"start":13230,"delete":604,"insert":""},{"start":15428,"delete":248,"insert":""}]
+[
+  {
+    "start": 1568,
+    "delete": 71,
+    "insert": ""
+  },
+  {
+    "start": 2201,
+    "delete": 73,
+    "insert": ""
+  },
+  {
+    "start": 3603,
+    "delete": 0,
+    "insert": "   public static java.util.function.@Nullable Consumer<Screen> webScreenChangeHook;\n\n   public interface WebModScreenOverlayHook {\n      void render(Screen screen, GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick);\n   }\n\n   public static volatile boolean webModHudOverlayActive;\n   public static java.util.function.@Nullable BiConsumer<GuiGraphicsExtractor, DeltaTracker> webModHudOverlayHook;\n   public static @Nullable WebModScreenOverlayHook webModScreenOverlayHook;\n"
+  },
+  {
+    "start": 4081,
+    "delete": 0,
+    "insert": "   private long web263CachedHudHash = -1L;\n   private boolean web263LastBuildHadToasts;\n   private boolean web263PrevHadToasts;\n   private long web263ToastTransitionMs;\n"
+  },
+  {
+    "start": 7500,
+    "delete": 0,
+    "insert": [
+      "      long nowMs = net.minecraft.util.Util.getMillis();\n      boolean toastAnimating = nowMs - this.web263ToastTransitionMs < 800L;\n      boolean eligibleForHudCache = net.minecraft.client.renderer.Web263RenderFlags.HUD_CACHE\n         && shouldRenderLevel\n         && resourcesLoaded\n         && this.overlay == null\n         && this.screen == null\n         && ",
+      {
+        "copy": 5658,
+        "length": 51
+      },
+      "\n         && !this.minecraft.options.showSubtitles().get()\n         && !toastAnimating\n         && !webModHudOverlayActive;\n      if (eligibleForHudCache && this.web263CachedHudHash != -1L && this.minecraft.gameRenderer.web263HasRetainedHud()) {\n         long fp = this.hud.web263HudFingerprint();\n         if (fp != -1L && fp == this.web263CachedHudHash) {\n            this.guiRenderState.reset();\n            this.guiRenderState.isHudHidden = this.hud.isHidden();\n            this.guiRenderState.web263ReuseCachedHud = true;\n            return;\n         }\n      }\n\n"
+    ]
+  },
+  {
+    "start": 8028,
+    "delete": 0,
+    "insert": "         if (webModHudOverlayHook != null && !this.hud.isHidden()) {\n            webModHudOverlayHook.accept(graphics, deltaTracker);\n         }\n"
+  },
+  {
+    "start": 8792,
+    "delete": 0,
+    "insert": "            if (webModScreenOverlayHook != null && this.screen != null) {\n               webModScreenOverlayHook.render(this.screen, graphics, xMouse, yMouse, deltaTracker.getGameTimeDeltaPartialTick(true));\n            }\n"
+  },
+  {
+    "start": 9562,
+    "delete": 0,
+    "insert": "this.web263LastBuildHadToasts = false;\n      "
+  },
+  {
+    "start": 9584,
+    "delete": 0,
+    "insert": "\n         int beforeToasts = this.guiRenderState.web263ElementAddedCount;"
+  },
+  {
+    "start": 9703,
+    "delete": 0,
+    "insert": "         }\n         if (this.guiRenderState.web263ElementAddedCount != beforeToasts) {\n            this.web263LastBuildHadToasts = true;\n"
+  },
+  {
+    "start": 9845,
+    "delete": 0,
+    "insert": "int beforeSub = this.guiRenderState.web263ElementAddedCount;\n      "
+  },
+  {
+    "start": 9881,
+    "delete": 0,
+    "insert": "\n      if (this.guiRenderState.web263ElementAddedCount != beforeSub) {\n         this.web263LastBuildHadToasts = true;\n      }"
+  },
+  {
+    "start": 10061,
+    "delete": 0,
+    "insert": [
+      "\n      if (this.web263LastBuildHadToasts != this.web263PrevHadToasts) {\n         this.web263PrevHadToasts = this.web263LastBuildHadToasts;\n         this.web263ToastTransitionMs = nowMs;\n      }\n\n      if (net.minecraft.client.renderer.Web263RenderFlags.HUD_CACHE\n         && shouldRenderLevel\n         && resourcesLoaded\n         && this.overlay == null\n         && this.screen == null\n         && ",
+      {
+        "copy": 5658,
+        "length": 51
+      },
+      "\n         && !this.minecraft.options.showSubtitles().get()\n         && (nowMs - this.web263ToastTransitionMs >= 800L)\n         && !webModHudOverlayActive) {\n         long fp = this.hud.web263HudFingerprint();\n         if (fp != -1L) {\n            this.web263CachedHudHash = fp;\n            this.guiRenderState.web263CacheableHud = true",
+      {
+        "copy": 14076,
+        "length": 37
+      },
+      "web263CachedHudHash = -1L;\n         }\n      } else {\n         this.web263CachedHudHash = -1L;\n      }\n"
+    ]
+  },
+  {
+    "start": 12673,
+    "delete": 0,
+    "insert": "      if (webScreenChangeHook != null) {\n         webScreenChangeHook.accept(this.screen);\n      }\n"
+  },
+  {
+    "start": 14509,
+    "delete": 586,
+    "insert": ""
+  },
+  {
+    "start": 16689,
+    "delete": 248,
+    "insert": ""
+  }
+]

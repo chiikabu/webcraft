@@ -1,1 +1,107 @@
-[{"start":50,"delete":102,"insert":""},{"start":173,"delete":433,"insert":""},{"start":684,"delete":44,"insert":""},{"start":750,"delete":158,"insert":""},{"start":955,"delete":134,"insert":""},{"start":1190,"delete":2085,"insert":"@Nullable"},{"start":3293,"delete":91,"insert":""},{"start":3402,"delete":432,"insert":""},{"start":3934,"delete":6,"insert":""},{"start":3949,"delete":0,"insert":" final"},{"start":3983,"delete":5,"insert":[{"copy":1229,"length":54}]},{"start":4026,"delete":4373,"insert":""},{"start":8508,"delete":7,"insert":"@Override\n   protected"},{"start":8521,"delete":8,"insert":"init"},{"start":8530,"delete":40,"insert":""},{"start":8585,"delete":3892,"insert":""},{"start":12487,"delete":1350,"insert":""},{"start":13896,"delete":68,"insert":""},{"start":14017,"delete":133,"insert":""}]
+[
+  {
+    "start": 50,
+    "delete": 51,
+    "insert": ""
+  },
+  {
+    "start": 122,
+    "delete": 844,
+    "insert": ""
+  },
+  {
+    "start": 1044,
+    "delete": 443,
+    "insert": ""
+  },
+  {
+    "start": 1509,
+    "delete": 104,
+    "insert": ""
+  },
+  {
+    "start": 1660,
+    "delete": 43,
+    "insert": ""
+  },
+  {
+    "start": 1804,
+    "delete": 1138,
+    "insert": "@Nullable"
+  },
+  {
+    "start": 2960,
+    "delete": 10,
+    "insert": ""
+  },
+  {
+    "start": 2977,
+    "delete": 832,
+    "insert": "lastScreen"
+  },
+  {
+    "start": 3910,
+    "delete": 6,
+    "insert": ""
+  },
+  {
+    "start": 3926,
+    "delete": 0,
+    "insert": "final "
+  },
+  {
+    "start": 3933,
+    "delete": 16,
+    "insert": "lastScreen"
+  },
+  {
+    "start": 3965,
+    "delete": 5,
+    "insert": "Component.translatable(\"gui.socialInteractions.title\")"
+  },
+  {
+    "start": 3984,
+    "delete": 16,
+    "insert": "lastScreen"
+  },
+  {
+    "start": 4003,
+    "delete": 381,
+    "insert": "lastScreen"
+  },
+  {
+    "start": 4420,
+    "delete": 5,
+    "insert": "onClose"
+  },
+  {
+    "start": 4436,
+    "delete": 3,
+    "insert": "this.minecraft.gui.setScreen"
+  },
+  {
+    "start": 4445,
+    "delete": 258,
+    "insert": "lastScreen"
+  },
+  {
+    "start": 4758,
+    "delete": 5304,
+    "insert": ""
+  },
+  {
+    "start": 10077,
+    "delete": 2917,
+    "insert": ""
+  },
+  {
+    "start": 13053,
+    "delete": 144,
+    "insert": ""
+  },
+  {
+    "start": 13250,
+    "delete": 164,
+    "insert": ""
+  }
+]

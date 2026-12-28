@@ -1,1 +1,38 @@
-[{"start":1112,"delete":0,"insert":[{"copy":1417,"length":45},";\n"]},{"start":1417,"delete":53,"insert":""},{"start":20859,"delete":0,"insert":"EntityEvent."},{"start":22921,"delete":0,"insert":"Entity owner = this.level().getEntity(ownerId);\n         if (owner != null && ownerId != this.getId()) {\n            "},{"start":23014,"delete":31,"insert":"owner"},{"start":23056,"delete":0,"insert":"\n         } else {\n            LOGGER.debug(\"Discarding fishing hook with untracked owner (id: {}) on client.\", ownerId);\n         }"}]
+[
+  {
+    "start": 1112,
+    "delete": 0,
+    "insert": [
+      {
+        "copy": 1417,
+        "length": 45
+      },
+      ";\n"
+    ]
+  },
+  {
+    "start": 1417,
+    "delete": 53,
+    "insert": ""
+  },
+  {
+    "start": 20780,
+    "delete": 0,
+    "insert": "EntityEvent."
+  },
+  {
+    "start": 22811,
+    "delete": 0,
+    "insert": "Entity owner = this.level().getEntity(ownerId);\n         if (owner != null && ownerId != this.getId()) {\n            "
+  },
+  {
+    "start": 22904,
+    "delete": 31,
+    "insert": "owner"
+  },
+  {
+    "start": 22946,
+    "delete": 0,
+    "insert": "\n         } else {\n            LOGGER.debug(\"Discarding fishing hook with untracked owner (id: {}) on client.\", ownerId);\n         }"
+  }
+]

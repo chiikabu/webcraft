@@ -1,1 +1,7 @@
-[{"start":658,"delete":11,"insert":"(a, b) -> a + b"}]
+[
+  {
+    "start": 1330,
+    "delete": 11,
+    "insert": "(a, b) -> a + b"
+  }
+]

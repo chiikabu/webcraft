@@ -1,1 +1,34 @@
-[{"start":391,"delete":0,"insert":"import java.util.function.Consumer;\n"},{"start":688,"delete":0,"insert":"\n   @Nullable\n   public static Consumer<LanServerList> webDiscovery = null;\n"},{"start":2878,"delete":0,"insert":["      public synchronized void addWebServer(final String motd, final String address) {\n         if (address == null) {\n            return;\n         }\n\n         ",{"copy":3253,"length":39},"\n            ",{"copy":3308,"length":42},"\n               server.updatePingTime();\n               return;\n            }\n         }\n\n         ",{"copy":3524,"length":47},"\n         this.isDirty = true;\n      }\n\n"]}]
+[
+  {
+    "start": 379,
+    "delete": 0,
+    "insert": "import java.util.function.Consumer;\n"
+  },
+  {
+    "start": 676,
+    "delete": 0,
+    "insert": "\n   @Nullable\n   public static Consumer<LanServerList> webDiscovery = null;\n"
+  },
+  {
+    "start": 2863,
+    "delete": 0,
+    "insert": [
+      "      public synchronized void addWebServer(final String motd, final String address) {\n         if (address == null) {\n            return;\n         }\n\n         ",
+      {
+        "copy": 3238,
+        "length": 39
+      },
+      "\n            ",
+      {
+        "copy": 3293,
+        "length": 42
+      },
+      "\n               server.updatePingTime();\n               return;\n            }\n         }\n\n         ",
+      {
+        "copy": 3509,
+        "length": 47
+      },
+      "\n         this.isDirty = true;\n      }\n\n"
+    ]
+  }
+]

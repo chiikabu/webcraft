@@ -1,1 +1,653 @@
-[{"start":5628,"delete":0,"insert":[{"copy":5439,"length":44},".NativeModuleInfo;\n"]},{"start":7756,"delete":67,"insert":""},{"start":9060,"delete":61,"insert":""},{"start":9414,"delete":0,"insert":[{"copy":9060,"length":59},".LevelStorageAccess;\n"]},{"start":11130,"delete":0,"insert":"LevelSettings."},{"start":11534,"delete":19,"insert":""},{"start":12382,"delete":0,"insert":"ServerStatus."},{"start":12826,"delete":0,"insert":"   private volatile boolean exited;\n"},{"start":13291,"delete":0,"insert":"   public static int maxPrepareLevelsSteps = Integer.MAX_VALUE;\n   public static long taskDrainBudgetNanos;\n"},{"start":15354,"delete":0,"insert":["@Nullable\n   public static ServerLoopHost loopHost;\n   public static boolean web263SkipRunServer;\n   private boolean web263FrameDriven;\n   private boolean web263InitFailed;\n   private Throwable web263StartError;\n\n   public interface ServerLoopHost {\n      ",{"copy":15368,"length":35},"Function<Thread, S> factory);\n\n      void halted(MinecraftServer server);\n   }\n\n   "]},{"start":15439,"delete":7,"insert":"\n      ServerLoopHost host = loopHost;\n      if (host != null) {\n         return host.spin(factory);\n      }\n\n      "},{"start":16008,"delete":19,"insert":""},{"start":27943,"delete":0,"insert":"      int steps = 0;\n"},{"start":28260,"delete":0,"insert":" && ++steps < maxPrepareLevelsSteps"},{"start":28262,"delete":0,"insert":["\n\n      if",{"copy":28222,"length":39}," {\n         LOGGER.info(\"Opening the world with {} of {} initial chunks still generating\", chunkLoadCounter.pendingChunks(), chunkLoadCounter.totalChunks());\n      }"]},{"start":30911,"delete":0,"insert":"long debugNextMillis = 0L;\n      "},{"start":31003,"delete":0,"insert":["\n         if (Util.getMillis() >= debugNextMillis) {\n            debugNextMillis = Util.getMillis() + 2000L;\n            for (ServerLevel dl",{"copy":39466,"length":45},"dl.getChunkSource().chunkMap.hasWork()) {\n                  LOGGER.info(\"[DEBUG-stop] {} {}\", dl.dimension().identifier(), dl.getChunkSource().chunkMap.debugWork())",{"copy":39577,"length":32},"\n            java.util.function.Supplier<String> dbg = net.minecraft.world.level.chunk.status.Web263GenOffload.debugState;\n            if (dbg != null",{"copy":41660,"length":32},"[DEBUG-stop] host {}\", dbg.get());\n            }\n         }"]},{"start":31406,"delete":6,"insert":"level"},{"start":31451,"delete":6,"insert":"level"},{"start":31502,"delete":6,"insert":"level"},{"start":32238,"delete":0,"insert":"ServerLoopHost host = loopHost;\n      if (host != null) {\n         host.halted(this);\n      } else "},{"start":32538,"delete":0,"insert":"if (!this.web263FrameDriven) {\n               "},{"start":32601,"delete":0,"insert":["\n            }\n\n            this.web263InitFailed = true",{"copy":24032,"length":32},{"copy":32623,"length":41},"\n            ",{"copy":32674,"length":53},"\n            ",{"copy":32737,"length":39}]},{"start":32623,"delete":164,"insert":""},{"start":32806,"delete":0,"insert":" && !this.web263FrameDriven"},{"start":32822,"delete":37,"insert":""},{"start":32864,"delete":8,"insert":"runServerFrame"},{"start":32873,"delete":1733,"insert":""},{"start":34610,"delete":642,"insert":""},{"start":35309,"delete":0,"insert":["if (this.web263FrameDriven) {\n            this.web263StartError = var69",{"copy":24032,"length":32}]},{"start":35368,"delete":10,"insert":"\n            "},{"start":35436,"delete":10,"insert":"\n            "},{"start":35494,"delete":10,"insert":"\n            "},{"start":35639,"delete":10,"insert":"\n            "},{"start":35697,"delete":13,"insert":"\n               "},{"start":35789,"delete":10,"insert":"\n            "},{"start":35807,"delete":13,"insert":"\n               "},{"start":35886,"delete":0,"insert":["\n            }\n\n            this.onServerCrash(report);\n         }\n      } finally {\n         if (!this.web263FrameDriven) {\n            this.exitServerLoop();\n         }\n      }\n   }\n\n   public boolean startServerLoop() throws IOException {\n      if (web263SkipRunServer)",{"copy":32488,"length":50},"return false;\n         } else {\n            ",{"copy":32623,"length":41},"\n            ",{"copy":32674,"length":53},"\n            ",{"copy":32737,"length":39},"\n            return true;\n         }\n      } else {\n         this.web263FrameDriven = true;\n         this.web263InitFailed = false;\n         this.web263StartError = null;\n         this.runServer();\n         Throwable error = this.web263StartError;\n         this.web263StartError = null;\n         if (error instanceof IOException) {\n            throw (IOException)error;\n         } else if (error instanceof RuntimeException) {\n            throw (RuntimeException)error;\n         } else if (error instanceof Error) {\n            throw (Error)error;\n         } else if (error != null) {\n            throw new IllegalStateException(error);\n         } else {\n            return !this.web263InitFailed;\n         }\n      }\n   }\n\n   public void runServerFrame(final boolean idleUntilNextTick) {\n      long thisTickNanos;\n      ",{"copy":32854,"length":113},"\n         thisTickNanos = 0L;\n         ",{"copy":33018,"length":41},"\n         ",{"copy":33075,"length":55},"\n      } else {\n         ",{"copy":33167,"length":58},"\n         ",{"copy":33241,"length":64},"\n         ",{"copy":33321,"length":70},"\n            ",{"copy":33410,"length":120},"\n            ",{"copy":33549,"length":45},"\n            LOGGER.warn(\n               ",{"copy":33647,"length":137},"\n            );\n            ",{"copy":33824,"length":48},"\n            ",{"copy":33891,"length":55},"\n         }\n      }\n\n      ",{"copy":33991,"length":40},"\n      ",{"copy":34044,"length":42},"\n         ",{"copy":34102,"length":44},"\n         ",{"copy":34162,"length":94},"\n      }\n\n      ",{"copy":34284,"length":40},"\n\n      ",{"copy":34338,"length":39},"useNested(this::createProfiler)) {\n         ",{"copy":34422,"length":38},"\n         ",{"copy":34476,"length":41},"\n         profiler.push(\"nextTickWait\");\n         ",{"copy":34579,"length":32},"\n         ",{"copy":34627,"length":106},"\n         if (taskDrainBudgetNanos > 0L) {\n            this.delayedTasksMaxNextTickTimeNanos = Math.min(\n               this.delayedTasksMaxNextTickTimeNanos, Util.getNanos() + taskDrainBudgetNanos\n            );\n         }\n         this.startMeasuringTaskExecutionTime();\n         if (idleUntilNextTick) {\n            this.waitUntilNextTick()",{"copy":41488,"length":37},"runAllTasks();"]},{"start":35913,"delete":13,"insert":[{"copy":36690,"length":32}]},{"start":35927,"delete":6,"insert":[");\n         if (sprinting) {\n            this.tickRateManager.endTickWork(",{"copy":46963,"length":49},"this.logFullTickTime("]},{"start":35963,"delete":0,"insert":"this.endMetricsRecordingTick();\n      }\n\n      this.isReady = true;\n      JvmProfiler.INSTANCE.onServerTick(this.smoothedTickTimeMillis);\n   }\n\n   public void exitServerLoop() {\n      "},{"start":35968,"delete":13,"insert":"\n         "},{"start":36001,"delete":13,"insert":"\n         "},{"start":36032,"delete":10,"insert":"\n      "},{"start":36069,"delete":13,"insert":"\n         "},{"start":36135,"delete":10,"insert":"\n      "},{"start":36156,"delete":13,"insert":"\n         this.exited = true;\n         "},{"start":36189,"delete":11,"insert":""},{"start":37804,"delete":0,"insert":["   public boolean drainIdleTasks(final long deadlineNanos) {\n      ",{"copy":34579,"length":32},"\n      ",{"copy":34627,"length":45},"min(deadlineNanos, this.nextTickTimeNanos);",{"copy":38126,"length":33},"return Util.getNanos() >= this.delayedTasksMaxNextTickTimeNanos;\n   }\n\n"]},{"start":38253,"delete":0,"insert":", false"},{"start":40722,"delete":0,"insert":"public static boolean worldScreenshotsSupported = true;\n\n   "},{"start":40784,"delete":0,"insert":"worldScreenshotsSupported ? "},{"start":40816,"delete":0,"insert":" : Optional.empty()"},{"start":41949,"delete":0,"insert":"long __web263Load = System.nanoTime();\n      "},{"start":41977,"delete":0,"insert":["\n      int __web263Backlog = 0;\n      for (ServerLevel __lvl",{"copy":29175,"length":35},"ServerChunkCache __sc = __lvl.getChunkSource();\n         __web263Backlog += __sc.chunkMap.web263GenerationBacklog() + __sc.getPendingTasksCount();\n      }\n      Web263ServerLoad.setChunkBacklog(__web263Backlog);\n      Web263ServerLoad.endTick(System.nanoTime() - __web263Load);"]},{"start":48672,"delete":0,"insert":" this.exited ||"},{"start":73504,"delete":19,"insert":""},{"start":73816,"delete":19,"insert":""},{"start":73907,"delete":19,"insert":""}]
+[
+  {
+    "start": 5627,
+    "delete": 0,
+    "insert": [
+      {
+        "copy": 5438,
+        "length": 44
+      },
+      ".NativeModuleInfo;\n"
+    ]
+  },
+  {
+    "start": 9077,
+    "delete": 61,
+    "insert": ""
+  },
+  {
+    "start": 9431,
+    "delete": 0,
+    "insert": [
+      {
+        "copy": 9077,
+        "length": 59
+      },
+      ".LevelStorageAccess;\n"
+    ]
+  },
+  {
+    "start": 11246,
+    "delete": 0,
+    "insert": "LevelSettings."
+  },
+  {
+    "start": 11741,
+    "delete": 19,
+    "insert": ""
+  },
+  {
+    "start": 12586,
+    "delete": 0,
+    "insert": "ServerStatus."
+  },
+  {
+    "start": 13028,
+    "delete": 0,
+    "insert": "   private volatile boolean exited;\n"
+  },
+  {
+    "start": 13513,
+    "delete": 0,
+    "insert": "   public static int maxPrepareLevelsSteps = Integer.MAX_VALUE;\n   public static long taskDrainBudgetNanos;\n"
+  },
+  {
+    "start": 15576,
+    "delete": 0,
+    "insert": [
+      "@Nullable\n   public static ServerLoopHost loopHost;\n   public static boolean web263SkipRunServer;\n   private boolean web263FrameDriven;\n   private boolean web263InitFailed;\n   private Throwable web263StartError;\n\n   public interface ServerLoopHost {\n      ",
+      {
+        "copy": 15590,
+        "length": 35
+      },
+      "Function<Thread, S> factory);\n\n      void halted(MinecraftServer server);\n   }\n\n   "
+    ]
+  },
+  {
+    "start": 15661,
+    "delete": 1,
+    "insert": "\n      ServerLoopHost host = loopHost;\n      if (host != null) {\n         return host.spin(factory);\n      }\n\n"
+  },
+  {
+    "start": 16230,
+    "delete": 19,
+    "insert": ""
+  },
+  {
+    "start": 28391,
+    "delete": 0,
+    "insert": "      int steps = 0;\n"
+  },
+  {
+    "start": 28708,
+    "delete": 0,
+    "insert": " && ++steps < maxPrepareLevelsSteps"
+  },
+  {
+    "start": 28710,
+    "delete": 0,
+    "insert": [
+      "\n\n      if",
+      {
+        "copy": 28670,
+        "length": 39
+      },
+      " {\n         LOGGER.info(\"Opening the world with {} of {} initial chunks still generating\", chunkLoadCounter.pendingChunks(), chunkLoadCounter.totalChunks());\n      }"
+    ]
+  },
+  {
+    "start": 31370,
+    "delete": 0,
+    "insert": "long debugNextMillis = 0L;\n      "
+  },
+  {
+    "start": 31462,
+    "delete": 0,
+    "insert": [
+      "\n         if (Util.getMillis() >= debugNextMillis) {\n            debugNextMillis = Util.getMillis() + 2000L;\n            for (ServerLevel dl",
+      {
+        "copy": 39925,
+        "length": 45
+      },
+      "dl.getChunkSource().chunkMap.hasWork()) {\n                  LOGGER.info(\"[DEBUG-stop] {} {}\", dl.dimension().identifier(), dl.getChunkSource().chunkMap.debugWork())",
+      {
+        "copy": 40036,
+        "length": 32
+      },
+      "\n            java.util.function.Supplier<String> dbg = net.minecraft.world.level.chunk.status.Web263GenOffload.debugState;\n            if (dbg != null",
+      {
+        "copy": 42119,
+        "length": 32
+      },
+      "[DEBUG-stop] host {}\", dbg.get());\n            }\n         }"
+    ]
+  },
+  {
+    "start": 31865,
+    "delete": 6,
+    "insert": "level"
+  },
+  {
+    "start": 31910,
+    "delete": 6,
+    "insert": "level"
+  },
+  {
+    "start": 31961,
+    "delete": 6,
+    "insert": "level"
+  },
+  {
+    "start": 32697,
+    "delete": 0,
+    "insert": "ServerLoopHost host = loopHost;\n      if (host != null) {\n         host.halted(this);\n      } else "
+  },
+  {
+    "start": 32997,
+    "delete": 0,
+    "insert": "if (!this.web263FrameDriven) {\n               "
+  },
+  {
+    "start": 33060,
+    "delete": 0,
+    "insert": [
+      "\n            }\n\n            this.web263InitFailed = true",
+      {
+        "copy": 24267,
+        "length": 32
+      },
+      {
+        "copy": 33082,
+        "length": 41
+      },
+      "\n            ",
+      {
+        "copy": 33133,
+        "length": 53
+      },
+      "\n            ",
+      {
+        "copy": 33196,
+        "length": 39
+      }
+    ]
+  },
+  {
+    "start": 33082,
+    "delete": 164,
+    "insert": ""
+  },
+  {
+    "start": 33265,
+    "delete": 0,
+    "insert": " && !this.web263FrameDriven"
+  },
+  {
+    "start": 33281,
+    "delete": 4,
+    "insert": "this.runServerFrame(true);\n         }\n      }"
+  },
+  {
+    "start": 33286,
+    "delete": 13,
+    "insert": [
+      {
+        "copy": 35733,
+        "length": 35
+      },
+      "if (this.web263FrameDriven) {\n            this.web263StartError = var69;\n         } else {\n            ",
+      {
+        "copy": 35768,
+        "length": 59
+      },
+      "\n            ",
+      {
+        "copy": 35837,
+        "length": 58
+      },
+      "\n            ",
+      {
+        "copy": 35905,
+        "length": 48
+      },
+      "\n            ",
+      {
+        "copy": 35963,
+        "length": 134
+      }
+    ]
+  },
+  {
+    "start": 33317,
+    "delete": 5,
+    "insert": "report"
+  },
+  {
+    "start": 33323,
+    "delete": 8,
+    "insert": "saveToFile"
+  },
+  {
+    "start": 33332,
+    "delete": 1,
+    "insert": "file,"
+  },
+  {
+    "start": 33334,
+    "delete": 7,
+    "insert": "ReportType"
+  },
+  {
+    "start": 33342,
+    "delete": 80,
+    "insert": "CRASH"
+  },
+  {
+    "start": 33442,
+    "delete": 13,
+    "insert": "LOGGER.error(\"This"
+  },
+  {
+    "start": 33456,
+    "delete": 1,
+    "insert": "crash"
+  },
+  {
+    "start": 33458,
+    "delete": 23,
+    "insert": [
+      {
+        "copy": 36194,
+        "length": 35
+      }
+    ]
+  },
+  {
+    "start": 33482,
+    "delete": 33,
+    "insert": "toAbsolutePath"
+  },
+  {
+    "start": 33517,
+    "delete": 71,
+    "insert": ")"
+  },
+  {
+    "start": 33626,
+    "delete": 13,
+    "insert": "LOGGER.error(\"We"
+  },
+  {
+    "start": 33640,
+    "delete": 1,
+    "insert": "were unable to save"
+  },
+  {
+    "start": 33646,
+    "delete": 0,
+    "insert": " crash report to disk"
+  },
+  {
+    "start": 33647,
+    "delete": 35,
+    "insert": "\""
+  },
+  {
+    "start": 33684,
+    "delete": 738,
+    "insert": ""
+  },
+  {
+    "start": 34450,
+    "delete": 0,
+    "insert": [
+      "this.onServerCrash(report);\n         }\n      } finally {\n         if (!this.web263FrameDriven) {\n            this.exitServerLoop();\n         }\n      }\n   }\n\n   public boolean startServerLoop() throws IOException {\n      if (web263SkipRunServer)",
+      {
+        "copy": 32947,
+        "length": 50
+      },
+      "return false;\n         } else {\n            ",
+      {
+        "copy": 33082,
+        "length": 41
+      },
+      "\n            ",
+      {
+        "copy": 33133,
+        "length": 53
+      },
+      "\n            ",
+      {
+        "copy": 33196,
+        "length": 39
+      },
+      "\n            return true;\n         }\n      } else {\n         this.web263FrameDriven = true;\n         this.web263InitFailed = false;\n         this.web263StartError = null;\n         this.runServer();\n         Throwable error = this.web263StartError;\n         this.web263StartError = null;\n         if (error instanceof IOException) {\n            throw (IOException)error;\n         } else if (error instanceof RuntimeException) {\n            throw (RuntimeException)error;\n         } else if (error instanceof Error) {\n            throw (Error)error;\n         } else if (error != null) {\n            throw new IllegalStateException(error);\n         } else {\n            return !this.web263InitFailed;\n         }\n      }\n   }\n\n   public void runServerFrame(final boolean idleUntilNextTick) {\n      long thisTickNanos;\n      ",
+      {
+        "copy": 33313,
+        "length": 113
+      },
+      "\n         thisTickNanos = 0L;\n         ",
+      {
+        "copy": 33477,
+        "length": 41
+      },
+      "\n         ",
+      {
+        "copy": 33534,
+        "length": 55
+      },
+      "\n      } else {\n         ",
+      {
+        "copy": 33626,
+        "length": 58
+      },
+      "\n         ",
+      {
+        "copy": 33700,
+        "length": 64
+      },
+      "\n         ",
+      {
+        "copy": 33780,
+        "length": 70
+      },
+      "\n            ",
+      {
+        "copy": 33869,
+        "length": 120
+      },
+      "\n            ",
+      {
+        "copy": 34008,
+        "length": 45
+      },
+      "\n            LOGGER.warn(\n               ",
+      {
+        "copy": 34106,
+        "length": 137
+      },
+      "\n            );\n            ",
+      {
+        "copy": 34283,
+        "length": 48
+      },
+      "\n            ",
+      {
+        "copy": 34350,
+        "length": 55
+      },
+      "\n         }\n      }\n\n      "
+    ]
+  },
+  {
+    "start": 34490,
+    "delete": 13,
+    "insert": "\n      "
+  },
+  {
+    "start": 34545,
+    "delete": 16,
+    "insert": "\n         "
+  },
+  {
+    "start": 34605,
+    "delete": 16,
+    "insert": "\n         "
+  },
+  {
+    "start": 34715,
+    "delete": 13,
+    "insert": "\n      "
+  },
+  {
+    "start": 34729,
+    "delete": 14,
+    "insert": "\n\n      "
+  },
+  {
+    "start": 34783,
+    "delete": 14,
+    "insert": "\n\n      "
+  },
+  {
+    "start": 34836,
+    "delete": 3,
+    "insert": "useNested"
+  },
+  {
+    "start": 34844,
+    "delete": 1,
+    "insert": "::"
+  },
+  {
+    "start": 34859,
+    "delete": 2,
+    "insert": ""
+  },
+  {
+    "start": 34865,
+    "delete": 16,
+    "insert": "\n         "
+  },
+  {
+    "start": 34919,
+    "delete": 16,
+    "insert": "\n         "
+  },
+  {
+    "start": 34976,
+    "delete": 16,
+    "insert": "\n         "
+  },
+  {
+    "start": 35022,
+    "delete": 16,
+    "insert": "\n         "
+  },
+  {
+    "start": 35070,
+    "delete": 16,
+    "insert": "\n         "
+  },
+  {
+    "start": 35192,
+    "delete": 0,
+    "insert": [
+      "\n         if (taskDrainBudgetNanos > 0L) {\n            ",
+      {
+        "copy": 35086,
+        "length": 45
+      },
+      "min("
+    ]
+  },
+  {
+    "start": 35208,
+    "delete": 0,
+    "insert": [
+      "this.",
+      {
+        "copy": 14077,
+        "length": 32
+      },
+      ", Util.getNanos() + taskDrainBudgetNanos\n            );\n         }\n         "
+    ]
+  },
+  {
+    "start": 35247,
+    "delete": 16,
+    "insert": "\n         if (idleUntilNextTick) {\n            "
+  },
+  {
+    "start": 35286,
+    "delete": 960,
+    "insert": ""
+  },
+  {
+    "start": 36279,
+    "delete": 6,
+    "insert": "this"
+  },
+  {
+    "start": 36286,
+    "delete": 5,
+    "insert": "runAllTasks"
+  },
+  {
+    "start": 36292,
+    "delete": 51,
+    "insert": ""
+  },
+  {
+    "start": 36372,
+    "delete": 13,
+    "insert": [
+      {
+        "copy": 35309,
+        "length": 32
+      }
+    ]
+  },
+  {
+    "start": 36386,
+    "delete": 6,
+    "insert": [
+      ");\n         if (sprinting) {\n            ",
+      {
+        "copy": 35395,
+        "length": 33
+      },
+      {
+        "copy": 47481,
+        "length": 49
+      },
+      "this.logFullTickTime("
+    ]
+  },
+  {
+    "start": 36422,
+    "delete": 0,
+    "insert": [
+      "this.endMetricsRecordingTick();\n      }\n\n      this.isReady = true;\n      ",
+      {
+        "copy": 35650,
+        "length": 63
+      },
+      "\n   }\n\n   public void exitServerLoop() {\n      "
+    ]
+  },
+  {
+    "start": 36427,
+    "delete": 13,
+    "insert": "\n         "
+  },
+  {
+    "start": 36460,
+    "delete": 13,
+    "insert": "\n         "
+  },
+  {
+    "start": 36491,
+    "delete": 10,
+    "insert": "\n      "
+  },
+  {
+    "start": 36528,
+    "delete": 13,
+    "insert": "\n         "
+  },
+  {
+    "start": 36594,
+    "delete": 10,
+    "insert": "\n      "
+  },
+  {
+    "start": 36615,
+    "delete": 13,
+    "insert": "\n         this.exited = true;\n         "
+  },
+  {
+    "start": 36648,
+    "delete": 11,
+    "insert": ""
+  },
+  {
+    "start": 38263,
+    "delete": 0,
+    "insert": [
+      "   public boolean drainIdleTasks(final long deadlineNanos) {\n      ",
+      {
+        "copy": 35038,
+        "length": 32
+      },
+      "\n      ",
+      {
+        "copy": 35086,
+        "length": 45
+      },
+      "min(deadlineNanos, this.nextTickTimeNanos);",
+      {
+        "copy": 38585,
+        "length": 33
+      },
+      "return Util.getNanos() >= this.delayedTasksMaxNextTickTimeNanos;\n   }\n\n"
+    ]
+  },
+  {
+    "start": 38712,
+    "delete": 0,
+    "insert": ", false"
+  },
+  {
+    "start": 41181,
+    "delete": 0,
+    "insert": "public static boolean worldScreenshotsSupported = true;\n\n   "
+  },
+  {
+    "start": 41243,
+    "delete": 0,
+    "insert": "worldScreenshotsSupported ? "
+  },
+  {
+    "start": 41275,
+    "delete": 0,
+    "insert": " : Optional.empty()"
+  },
+  {
+    "start": 42408,
+    "delete": 0,
+    "insert": "long __web263Load = System.nanoTime();\n      "
+  },
+  {
+    "start": 42436,
+    "delete": 0,
+    "insert": [
+      "\n      int __web263Backlog = 0;\n      for (ServerLevel __lvl",
+      {
+        "copy": 29623,
+        "length": 35
+      },
+      "ServerChunkCache __sc = __lvl.getChunkSource();\n         __web263Backlog += __sc.chunkMap.web263GenerationBacklog() + __sc.getPendingTasksCount();\n      }\n      Web263ServerLoad.setChunkBacklog(__web263Backlog);\n      Web263ServerLoad.endTick(System.nanoTime() - __web263Load);"
+    ]
+  },
+  {
+    "start": 49190,
+    "delete": 0,
+    "insert": " this.exited ||"
+  },
+  {
+    "start": 74289,
+    "delete": 19,
+    "insert": ""
+  },
+  {
+    "start": 74598,
+    "delete": 19,
+    "insert": ""
+  },
+  {
+    "start": 74689,
+    "delete": 19,
+    "insert": ""
+  }
+]

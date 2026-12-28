@@ -1,1 +1,57 @@
-[{"start":4086,"delete":0,"insert":"if (net.minecraft.client.Minecraft.workerWorldHost != null && net.minecraft.client.Minecraft.workerWorldHost.active()) {\n         net.minecraft.client.Minecraft.workerWorldHost.requestStop(new TitleScreen());\n      } else {\n         "},{"start":4134,"delete":0,"insert":"\n      }"}]
+[
+  {
+    "start": 2537,
+    "delete": 19,
+    "insert": "Button.builder"
+  },
+  {
+    "start": 2557,
+    "delete": 114,
+    "insert": "\n               "
+  },
+  {
+    "start": 2721,
+    "delete": 13,
+    "insert": "\n               "
+  },
+  {
+    "start": 2757,
+    "delete": 16,
+    "insert": "\n                  "
+  },
+  {
+    "start": 2795,
+    "delete": 16,
+    "insert": "\n                  "
+  },
+  {
+    "start": 2918,
+    "delete": 0,
+    "insert": "\n            )\n            .bounds(this.width / 2 - 100"
+  },
+  {
+    "start": 2919,
+    "delete": 0,
+    "insert": " this.height / 4 + 96, 200, 20)"
+  },
+  {
+    "start": 2932,
+    "delete": 11,
+    "insert": ""
+  },
+  {
+    "start": 2944,
+    "delete": 71,
+    "insert": "build("
+  },
+  {
+    "start": 4202,
+    "delete": 0,
+    "insert": "if (net.minecraft.client.Minecraft.workerWorldHost != null && net.minecraft.client.Minecraft.workerWorldHost.active()) {\n         net.minecraft.client.Minecraft.workerWorldHost.requestStop(new TitleScreen());\n      } else {\n         "
+  },
+  {
+    "start": 4250,
+    "delete": 0,
+    "insert": "\n      }"
+  }
+]

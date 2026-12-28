@@ -1,1 +1,82 @@
-[{"start":34,"delete":3765,"insert":""},{"start":3868,"delete":488,"insert":""},{"start":4378,"delete":404,"insert":""},{"start":4825,"delete":25,"insert":""},{"start":4890,"delete":12,"insert":"Screen"},{"start":4908,"delete":3902,"insert":""},{"start":8819,"delete":196,"insert":""},{"start":9051,"delete":768,"insert":""},{"start":9848,"delete":0,"insert":"@Nullable "},{"start":9887,"delete":5,"insert":[{"copy":5890,"length":37}]},{"start":9930,"delete":1913,"insert":""},{"start":11952,"delete":7,"insert":"@Override\n   protected"},{"start":11965,"delete":9414,"insert":"init"},{"start":21395,"delete":64,"insert":"onClose"},{"start":21462,"delete":40336,"insert":""}]
+[
+  {
+    "start": 34,
+    "delete": 3770,
+    "insert": ""
+  },
+  {
+    "start": 3873,
+    "delete": 434,
+    "insert": ""
+  },
+  {
+    "start": 4329,
+    "delete": 404,
+    "insert": ""
+  },
+  {
+    "start": 4776,
+    "delete": 25,
+    "insert": ""
+  },
+  {
+    "start": 4841,
+    "delete": 12,
+    "insert": "Screen"
+  },
+  {
+    "start": 4859,
+    "delete": 3902,
+    "insert": ""
+  },
+  {
+    "start": 8770,
+    "delete": 196,
+    "insert": ""
+  },
+  {
+    "start": 9002,
+    "delete": 768,
+    "insert": ""
+  },
+  {
+    "start": 9799,
+    "delete": 0,
+    "insert": "@Nullable "
+  },
+  {
+    "start": 9838,
+    "delete": 5,
+    "insert": [
+      {
+        "copy": 5841,
+        "length": 37
+      }
+    ]
+  },
+  {
+    "start": 9881,
+    "delete": 1844,
+    "insert": ""
+  },
+  {
+    "start": 11834,
+    "delete": 7,
+    "insert": "@Override\n   protected"
+  },
+  {
+    "start": 11847,
+    "delete": 9684,
+    "insert": "init"
+  },
+  {
+    "start": 21547,
+    "delete": 64,
+    "insert": "onClose"
+  },
+  {
+    "start": 21614,
+    "delete": 40424,
+    "insert": ""
+  }
+]

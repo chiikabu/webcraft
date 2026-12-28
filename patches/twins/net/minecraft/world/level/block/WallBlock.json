@@ -1,1 +1,246 @@
-[{"start":128,"delete":0,"insert":"import java.util.HashMap;\n"},{"start":150,"delete":64,"insert":""},{"start":2307,"delete":0,"insert":"private static ShapeTable standardShapes;\n   private static ShapeTable standardCollisionShapes;\n   private static Map<Long, ShapeTable> customShapeTables;\n   "},{"start":2321,"delete":32,"insert":"ShapeTable"},{"start":2379,"delete":32,"insert":"ShapeTable"},{"start":3076,"delete":15,"insert":"getShapeTable"},{"start":3136,"delete":15,"insert":"getShapeTable"},{"start":3184,"delete":20,"insert":"static"},{"start":3205,"delete":11,"insert":"ShapeTable"},{"start":3217,"delete":10,"insert":"getShapeTable"},{"start":3281,"delete":0,"insert":"if (postHeight == 16.0F && wallTop == 14.0F) {\n         if (standardShapes == null) {\n            standardShapes = new ShapeTable(16.0F, 14.0F);\n         }\n         return standardShapes;\n      }\n      if (postHeight == 24.0F && wallTop == 24.0F) {\n         if (standardCollisionShapes == null) {\n            standardCollisionShapes = new ShapeTable(24.0F, 24.0F);\n         }\n         return standardCollisionShapes;\n      }\n      long key = ((long)Float.floatToIntBits(postHeight) << 32) | (Float.floatToIntBits(wallTop) & 0xFFFFFFFFL);\n      if (customShapeTables == null) {\n         customShapeTables = new HashMap<>();\n      }\n      ShapeTable table = customShapeTables.get(key);\n      if (table == null) {\n         table = new ShapeTable(postHeight, wallTop);\n         customShapeTables.put(key, table);\n      }\n      return table;\n   }\n\n   private static final class ShapeTable {\n      private final float postHeight;\n      private final float wallTop;\n      private final VoxelShape[] table = new VoxelShape[162];\n      private "},{"start":3292,"delete":0,"insert":["post;\n      private VoxelShape lowNorth;\n      private VoxelShape lowEast;\n      private VoxelShape lowSouth;\n      private VoxelShape lowWest;\n      private VoxelShape tallNorth;\n      private VoxelShape tallEast;\n      private VoxelShape tallSouth;\n      private VoxelShape tallWest;\n\n      ShapeTable",{"copy":3227,"length":47},"\n         this.postHeight = postHeight;\n         this.wallTop = wallTop;\n      }\n\n      VoxelShape get(final BlockState state) {\n         boolean up = state.getValue(UP);\n         WallSide north = state.getValue(NORTH);\n         WallSide east = state.getValue(EAST);\n         WallSide south = state.getValue(SOUTH);\n         WallSide west = state.getValue(WEST);\n         int idx = (up ? 81 : 0)\n            + north.ordinal() * 27\n            + east.ordinal() * 9\n            + south.ordinal() * 3\n            + west.ordinal();\n         VoxelShape shape = this.table[idx];\n         if (shape == null) {\n            shape = this.compute(up, north, east, south, west);\n            this.table[idx] = shape;\n         }\n         return shape;\n      }\n\n      private VoxelShape compute(final boolean up, final WallSide north, final WallSide east, final WallSide south, final WallSide west) {\n         if (this.post == null) {\n            this."]},{"start":3322,"delete":0,"insert":"this."},{"start":3334,"delete":28,"insert":"\n            "},{"start":3440,"delete":0,"insert":"this."},{"start":3461,"delete":7,"insert":"\n            "},{"start":3547,"delete":0,"insert":"this."},{"start":3571,"delete":14,"insert":"\n            "},{"start":3590,"delete":20,"insert":"lowNorth = low.get"},{"start":3611,"delete":5,"insert":"Direction.NORTH);\n            this.lowEast"},{"start":3617,"delete":2,"insert":"="},{"start":3620,"delete":1,"insert":"low.get(Direction.EAST);\n            this.lowSouth = low.get(Direction.SOUTH);\n            this.lowWest = low.get(Direction.WEST);\n            this.tallNorth = tall.get(Direction.NORTH);\n            this.tallEast = tall.get(Direction.EAST);\n            this.tallSouth = tall.get(Direction.SOUTH);\n            this.tallWest = tall.get(Direction.WEST);\n         }"},{"start":3650,"delete":18,"insert":"up"},{"start":3671,"delete":0,"insert":"this."},{"start":3693,"delete":14,"insert":"\n         if"},{"start":3709,"delete":16,"insert":"north"},{"start":3726,"delete":13,"insert":"!= "},{"start":3747,"delete":32,"insert":""},{"start":3780,"delete":10,"insert":"NONE"},{"start":3831,"delete":6,"insert":"north == WallSide.LOW ? this.lowNorth : this.tallNorth);\n         }\n         if"},{"start":3839,"delete":1,"insert":"south != "},{"start":3848,"delete":6,"insert":""},{"start":3855,"delete":26,"insert":"NONE"},{"start":3884,"delete":20,"insert":"\n            shape"},{"start":3905,"delete":0,"insert":"= Shapes.or(shape, south == WallSide.LOW ? this.lowSouth : this.tallSouth);\n         }\n         if (west != WallSide."},{"start":3909,"delete":0,"insert":")"},{"start":3910,"delete":2,"insert":["{\n            shape = Shapes.or(shape, west == WallSide.LOW ? this.lowWest : this.tallWest);\n         }\n         if (east != WallSide.NONE",{"copy":3790,"length":41},"east == WallSide.LOW ? this.lowEast : this.tallEast);\n         }\n         if (shape !="]},{"start":3927,"delete":21,"insert":")"},{"start":3949,"delete":3,"insert":"{\n            shape"},{"start":3953,"delete":2,"insert":"="},{"start":3956,"delete":0,"insert":"shape.optimize"},{"start":3957,"delete":115,"insert":""},{"start":4085,"delete":11,"insert":"\n         "},{"start":4117,"delete":15,"insert":""},{"start":4313,"delete":5,"insert":"get"},{"start":4525,"delete":5,"insert":"get"}]
+[
+  {
+    "start": 42,
+    "delete": 0,
+    "insert": "import java.util.HashMap;\n"
+  },
+  {
+    "start": 64,
+    "delete": 64,
+    "insert": ""
+  },
+  {
+    "start": 2183,
+    "delete": 0,
+    "insert": "private static ShapeTable standardShapes;\n   private static ShapeTable standardCollisionShapes;\n   private static Map<Long, ShapeTable> customShapeTables;\n   "
+  },
+  {
+    "start": 2197,
+    "delete": 32,
+    "insert": "ShapeTable"
+  },
+  {
+    "start": 2255,
+    "delete": 32,
+    "insert": "ShapeTable"
+  },
+  {
+    "start": 2952,
+    "delete": 15,
+    "insert": "getShapeTable"
+  },
+  {
+    "start": 3012,
+    "delete": 15,
+    "insert": "getShapeTable"
+  },
+  {
+    "start": 3060,
+    "delete": 20,
+    "insert": "static"
+  },
+  {
+    "start": 3081,
+    "delete": 11,
+    "insert": "ShapeTable"
+  },
+  {
+    "start": 3093,
+    "delete": 10,
+    "insert": "getShapeTable"
+  },
+  {
+    "start": 3157,
+    "delete": 0,
+    "insert": "if (postHeight == 16.0F && wallTop == 14.0F) {\n         if (standardShapes == null) {\n            standardShapes = new ShapeTable(16.0F, 14.0F);\n         }\n         return standardShapes;\n      }\n      if (postHeight == 24.0F && wallTop == 24.0F) {\n         if (standardCollisionShapes == null) {\n            standardCollisionShapes = new ShapeTable(24.0F, 24.0F);\n         }\n         return standardCollisionShapes;\n      }\n      long key = ((long)Float.floatToIntBits(postHeight) << 32) | (Float.floatToIntBits(wallTop) & 0xFFFFFFFFL);\n      if (customShapeTables == null) {\n         customShapeTables = new HashMap<>();\n      }\n      ShapeTable table = customShapeTables.get(key);\n      if (table == null) {\n         table = new ShapeTable(postHeight, wallTop);\n         customShapeTables.put(key, table);\n      }\n      return table;\n   }\n\n   private static final class ShapeTable {\n      private final float postHeight;\n      private final float wallTop;\n      private final VoxelShape[] table = new VoxelShape[162];\n      private "
+  },
+  {
+    "start": 3168,
+    "delete": 0,
+    "insert": [
+      "post;\n      private VoxelShape lowNorth;\n      private VoxelShape lowEast;\n      private VoxelShape lowSouth;\n      private VoxelShape lowWest;\n      private VoxelShape tallNorth;\n      private VoxelShape tallEast;\n      private VoxelShape tallSouth;\n      private VoxelShape tallWest;\n\n      ShapeTable",
+      {
+        "copy": 3103,
+        "length": 47
+      },
+      "\n         this.postHeight = postHeight;\n         this.wallTop = wallTop;\n      }\n\n      VoxelShape get(final BlockState state) {\n         boolean up = state.getValue(UP);\n         WallSide north = state.getValue(NORTH);\n         WallSide east = state.getValue(EAST);\n         WallSide south = state.getValue(SOUTH);\n         WallSide west = state.getValue(WEST);\n         int idx = (up ? 81 : 0)\n            + north.ordinal() * 27\n            + east.ordinal() * 9\n            + south.ordinal() * 3\n            + west.ordinal();\n         VoxelShape shape = this.table[idx];\n         if (shape == null) {\n            shape = this.compute(up, north, east, south, west);\n            this.table[idx] = shape;\n         }\n         return shape;\n      }\n\n      private VoxelShape compute(final boolean up, final WallSide north, final WallSide east, final WallSide south, final WallSide west) {\n         if (this.post == null) {\n            this."
+    ]
+  },
+  {
+    "start": 3198,
+    "delete": 0,
+    "insert": "this."
+  },
+  {
+    "start": 3210,
+    "delete": 28,
+    "insert": "\n            "
+  },
+  {
+    "start": 3316,
+    "delete": 0,
+    "insert": "this."
+  },
+  {
+    "start": 3337,
+    "delete": 7,
+    "insert": "\n            "
+  },
+  {
+    "start": 3423,
+    "delete": 0,
+    "insert": "this."
+  },
+  {
+    "start": 3447,
+    "delete": 14,
+    "insert": "\n            "
+  },
+  {
+    "start": 3466,
+    "delete": 20,
+    "insert": "lowNorth = low.get"
+  },
+  {
+    "start": 3487,
+    "delete": 5,
+    "insert": "Direction.NORTH);\n            this.lowEast"
+  },
+  {
+    "start": 3493,
+    "delete": 2,
+    "insert": "="
+  },
+  {
+    "start": 3496,
+    "delete": 1,
+    "insert": "low.get(Direction.EAST);\n            this.lowSouth = low.get(Direction.SOUTH);\n            this.lowWest = low.get(Direction.WEST);\n            this.tallNorth = tall.get(Direction.NORTH);\n            this.tallEast = tall.get(Direction.EAST);\n            this.tallSouth = tall.get(Direction.SOUTH);\n            this.tallWest = tall.get(Direction.WEST);\n         }"
+  },
+  {
+    "start": 3526,
+    "delete": 18,
+    "insert": "up"
+  },
+  {
+    "start": 3547,
+    "delete": 0,
+    "insert": "this."
+  },
+  {
+    "start": 3569,
+    "delete": 14,
+    "insert": "\n         if"
+  },
+  {
+    "start": 3585,
+    "delete": 16,
+    "insert": "north"
+  },
+  {
+    "start": 3602,
+    "delete": 13,
+    "insert": "!= "
+  },
+  {
+    "start": 3623,
+    "delete": 32,
+    "insert": ""
+  },
+  {
+    "start": 3656,
+    "delete": 10,
+    "insert": "NONE"
+  },
+  {
+    "start": 3707,
+    "delete": 6,
+    "insert": "north == WallSide.LOW ? this.lowNorth : this.tallNorth);\n         }\n         if"
+  },
+  {
+    "start": 3715,
+    "delete": 1,
+    "insert": "south != "
+  },
+  {
+    "start": 3724,
+    "delete": 6,
+    "insert": ""
+  },
+  {
+    "start": 3731,
+    "delete": 26,
+    "insert": "NONE"
+  },
+  {
+    "start": 3760,
+    "delete": 20,
+    "insert": "\n            shape"
+  },
+  {
+    "start": 3781,
+    "delete": 0,
+    "insert": "= Shapes.or(shape, south == WallSide.LOW ? this.lowSouth : this.tallSouth);\n         }\n         if (west != WallSide."
+  },
+  {
+    "start": 3785,
+    "delete": 0,
+    "insert": ")"
+  },
+  {
+    "start": 3786,
+    "delete": 2,
+    "insert": [
+      "{\n            shape = Shapes.or(shape, west == WallSide.LOW ? this.lowWest : this.tallWest);\n         }\n         if (east != WallSide.NONE",
+      {
+        "copy": 3666,
+        "length": 41
+      },
+      "east == WallSide.LOW ? this.lowEast : this.tallEast);\n         }\n         if (shape !="
+    ]
+  },
+  {
+    "start": 3803,
+    "delete": 21,
+    "insert": ")"
+  },
+  {
+    "start": 3825,
+    "delete": 3,
+    "insert": "{\n            shape"
+  },
+  {
+    "start": 3829,
+    "delete": 2,
+    "insert": "="
+  },
+  {
+    "start": 3832,
+    "delete": 0,
+    "insert": "shape.optimize"
+  },
+  {
+    "start": 3833,
+    "delete": 115,
+    "insert": ""
+  },
+  {
+    "start": 3961,
+    "delete": 11,
+    "insert": "\n         "
+  },
+  {
+    "start": 3993,
+    "delete": 15,
+    "insert": ""
+  },
+  {
+    "start": 4189,
+    "delete": 5,
+    "insert": "get"
+  },
+  {
+    "start": 4401,
+    "delete": 5,
+    "insert": "get"
+  }
+]

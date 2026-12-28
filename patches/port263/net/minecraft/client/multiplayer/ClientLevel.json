@@ -1,673 +1,518 @@
 [
   {
-    "start": 885,
+    "start": 835,
     "delete": 0,
     "insert": "import java.util.function.Consumer;\n"
   },
   {
-    "start": 7135,
+    "start": 7134,
     "delete": 0,
     "insert": "   public interface WebBlockChangeHook {\n      void onBlockChanged(int x, int y, int z);\n   }\n\n   public static int web263LightUpdateSeq;\n   public static @Nullable Consumer<Entity> webEntityLoadHook;\n   public static @Nullable Consumer<Entity> webEntityUnloadHook;\n   public static @Nullable WebBlockChangeHook webBlockChangeHook;\n"
   },
   {
-    "start": 12975,
-    "delete": 0,
-    "insert": "      this.getBiomeManager().enablePositionCache();\n"
-  },
-  {
-    "start": 14417,
+    "start": 14319,
     "delete": 0,
     "insert": [
-      "private boolean web263IsThroughputMod",
+      "private boolean web263IsThroughputMode() {\n      return this.minecraft.gui == null\n         || this.minecraft.gui.overlay() != null\n         || ",
       {
-        "copy": 41985,
-        "length": 34
-      },
-      "gui == null\n         || this.minecraft.gui.overlay() != null\n         || ",
-      {
-        "copy": 15433,
+        "copy": 15335,
         "length": 39
       },
-      {
-        "copy": 1282,
-        "length": 33
-      },
-      "LevelLoadingScreen;\n   }\n\n   "
+      "net.minecraft.client.gui.screens.LevelLoadingScreen;\n   }\n\n   "
     ]
   },
   {
-    "start": 14449,
+    "start": 14348,
     "delete": 0,
-    "insert": "\n      this.pollLightUpdates(0L, this.web263IsThroughputMode());\n   }\n\n   private void pollLightUpdates(final long deadlineOverride, final boolean throughput) {"
+    "insert": ") {\n      this.pollLightUpdates(0L, this.web263IsThroughputMode());\n   }\n\n   private void pollLightUpdates(final long deadlineOverride, final boolean throughput"
   },
   {
-    "start": 14503,
+    "start": 14405,
     "delete": 0,
     "insert": "if (size == 0) {\n         return;\n      }\n      "
   },
   {
-    "start": 14507,
+    "start": 14409,
     "delete": 20,
-    "insert": "maxUpdates;\n      int minUpdates;\n      long deadline;\n      if (throughput) {\n         maxUpdates = size;\n         minUpdates"
+    "insert": "maxUpdates;\n      int minUpdates;\n      long deadline;\n      if (throughput) {\n         maxUpdates = size;\n         minUpdates = 8;\n         deadline = deadlineOverride != 0L ? deadlineOverride : System.nanoTime() + 16_000_000L;\n      } else {\n         maxUpdates"
   },
   {
-    "start": 14530,
-    "delete": 0,
-    "insert": "8;\n         deadline = deadlineOverride != 0L ? deadlineOverride : System.nanoTime() + 16_000_000L;\n      } else {\n         maxUpdates = "
-  },
-  {
-    "start": 14535,
+    "start": 14437,
     "delete": 1,
     "insert": ">="
   },
   {
-    "start": 14537,
+    "start": 14439,
     "delete": 4,
     "insert": [
       {
-        "copy": 7468,
+        "copy": 7467,
         "length": 33
       }
     ]
   },
   {
-    "start": 14544,
+    "start": 14445,
     "delete": 0,
-    "insert": "size : "
+    "insert": " size :"
   },
   {
-    "start": 14553,
-    "delete": 21,
-    "insert": "64, size / 3)"
+    "start": 14455,
+    "delete": 2,
+    "insert": "64"
   },
   {
-    "start": 14575,
+    "start": 14466,
+    "delete": 2,
+    "insert": "3);\n         minUpdates = 1;\n         long budgetNs = WEB263_LOW_MEM ? (size >= 64 ? 2_100_000L : 1_500_000L"
+  },
+  {
+    "start": 14472,
+    "delete": 0,
+    "insert": "("
+  },
+  {
+    "start": 14476,
+    "delete": 0,
+    "insert": " >= 64 ? 3_600_000L : 2_400_000L)"
+  },
+  {
+    "start": 14477,
     "delete": 8,
-    "insert": "\n         minUpdates = 1;\n         long budgetNs = WEB263_LOW_MEM ? (size >= 64 ? 2_100_000L : 1_500_000L) : (size >= 64 ? 3_600_000L : 2_400_000L);\n         deadline = deadlineOverride != 0L ? deadlineOverride : System.nanoTime() + budgetNs;\n      }\n      int ran = 0;\n      "
+    "insert": "\n         deadline = deadlineOverride != 0L ? deadlineOverride : System.nanoTime() + budgetNs;\n      }\n      int ran = 0;\n      "
   },
   {
-    "start": 14603,
+    "start": 14505,
     "delete": 20,
     "insert": "maxUpdates"
   },
   {
-    "start": 14774,
+    "start": 14676,
     "delete": 0,
     "insert": [
       "         ran++;\n         if (ran >= minUpdates && System.nanoTime() >= deadline",
       {
-        "copy": 14716,
+        "copy": 14618,
         "length": 33
       },
       "\n      }\n      if (ran > 0) {\n         web263LightUpdateSeq++;\n"
     ]
   },
   {
-    "start": 21603,
+    "start": 21505,
     "delete": 0,
     "insert": "            if (net.minecraft.client.renderer.Web263RenderFlags.TICK_CULLING\n               && net.minecraft.client.renderer.Web263Culling.tickCulled(entity, this.minecraft.player)) {\n               net.minecraft.client.renderer.Web263Culling.culledEntityTicks++;\n               entity.commonTick();\n               return;\n            }\n\n            net.minecraft.client.renderer.Web263Culling.fullEntityTicks++;\n"
   },
   {
-    "start": 22866,
+    "start": 22768,
     "delete": 0,
     "insert": [
       "boolean throughput = this.web263IsThroughputMode();\n      int queueSize",
       {
-        "copy": 14464,
+        "copy": 14366,
         "length": 39
       },
       "long start = System.nanoTime();\n      long totalBudget = throughput\n         ? 16_000_000L\n         : (WEB263_LOW_MEM ? (queueSize >= 64 ? 3_500_000L : 2_500_000L) : (queueSize >= 64 ? 6_000_000L : 4_000_000L));\n      long updateDeadline = start + totalBudget;\n      long pollDeadline = start + (totalBudget * 3L) / 5L;\n      "
     ]
   },
   {
-    "start": 22933,
+    "start": 22835,
     "delete": 0,
     "insert": "pollDeadline, throughput"
   },
   {
-    "start": 22985,
+    "start": 22887,
     "delete": 0,
     "insert": "long lightMin = throughput ? 6_000_000L : 1_000_000L;\n      long lightDeadline = Math.max(updateDeadline, System.nanoTime() + lightMin);\n      net.minecraft.world.level.lighting.LightEngine.web263ClientDeadlineNanos = lightDeadline;\n      try {\n         if ("
   },
   {
-    "start": 23041,
+    "start": 22943,
     "delete": 0,
     "insert": " > 0) {\n            web263LightUpdateSeq++"
   },
   {
-    "start": 23042,
+    "start": 22944,
     "delete": 0,
     "insert": "\n         }\n      } finally {\n         net.minecraft.world.level.lighting.LightEngine.web263ClientDeadlineNanos = 0L;\n      }"
   },
   {
-    "start": 23172,
+    "start": 23074,
     "delete": 0,
     "insert": "ChunkPos pos = levelChunk.getPos();\n      "
   },
   {
-    "start": 23222,
-    "delete": 19,
-    "insert": "pos"
+    "start": 23124,
+    "delete": 10,
+    "insert": "pos, false);\n      web263LightUpdateSeq++;\n      this"
   },
   {
-    "start": 23251,
-    "delete": 0,
-    "insert": "      web263LightUpdateSeq++;\n"
-  },
-  {
-    "start": 23262,
-    "delete": 0,
+    "start": 23135,
+    "delete": 6,
     "insert": [
       {
-        "copy": 23378,
-        "length": 96
-      },
-      "getBiomeManager().clearPositionCache();\n      this."
+        "copy": 23280,
+        "length": 70
+      }
     ]
   },
   {
-    "start": 23288,
+    "start": 23145,
+    "delete": 5,
+    "insert": "pos.z())"
+  },
+  {
+    "start": 23190,
     "delete": 19,
     "insert": "pos"
   },
   {
-    "start": 23463,
-    "delete": 0,
-    "insert": "      this.getBiomeManager().clearPositionCache();\n"
-  },
-  {
-    "start": 23623,
-    "delete": 0,
-    "insert": "      this.getBiomeManager().clearPositionCache();\n"
-  },
-  {
-    "start": 23977,
+    "start": 23879,
     "delete": 0,
     "insert": "      Consumer<Entity> hook = webEntityLoadHook;\n      if (hook != null) {\n         hook.accept(entity);\n      }\n"
   },
   {
-    "start": 24211,
+    "start": 24113,
     "delete": 0,
     "insert": "         Consumer<Entity> hook = webEntityUnloadHook;\n         if (hook != null) {\n            hook.accept(entity);\n         }\n"
   },
   {
-    "start": 25192,
+    "start": 25006,
     "delete": 0,
     "insert": [
       "int samples = switch (",
       {
-        "copy": 16363,
+        "copy": 16265,
         "length": 40
       },
-      ") {\n         case ALL -> WEB263_LOW_MEM ? 250 : 667;\n         case DECREASED -> WEB263_LOW_MEM ? 167 : 334;\n         case MINIMAL -> WEB263_LOW_MEM ? 120 : 167;\n      };\n\n      this.web263AmbientBase =",
+      ") {\n         case ALL -> WEB263_LOW_MEM ? 250 : 667;\n         case DECREASED -> WEB263_LOW_MEM ? 167 : 334;\n         case MINIMAL -> WEB263_LOW_MEM ? 120 : 167;\n      };\n\n      this.web263AmbientBase = this.environmentAttributes().getDimensionValue",
       {
-        "copy": 27290,
-        "length": 33
-      },
-      "DimensionValue",
-      {
-        "copy": 27328,
+        "copy": 27142,
         "length": 40
       },
       ");\n      this.web263TickUniformBiome = null;\n      this.web263TickUniformAmbient = null;\n\n      "
     ]
   },
   {
-    "start": 25212,
+    "start": 25026,
     "delete": 3,
     "insert": "samples"
   },
   {
-    "start": 25406,
+    "start": 25220,
     "delete": 0,
     "insert": "\n      this.web263AmbientBase = null;\n      this.web263TickUniformBiome = null;\n      this.web263TickUniformAmbient = null;\n"
   },
   {
-    "start": 26310,
+    "start": 26130,
     "delete": 0,
     "insert": [
-      "      if (this.isOutsideBuildHeight(y)) {\n         return;\n      }\n\n      LevelChunk chunk = this.get",
+      "if (this.isOutsideBuildHeight(y)) {\n         return;\n      }\n\n      LevelChunk chunk = this.getChunk(SectionPos.blockToSectionCoord(x), SectionPos.blockToSectionCoord(z));\n      if (chunk.isEmpty()) {\n         return;\n      }\n\n      ",
       {
-        "copy": 19717,
-        "length": 37
-      },
-      "x",
-      {
-        "copy": 19764,
-        "length": 34
-      },
-      "z));\n      if (chunk.isEmpty()) {\n         return;\n      }\n\n      ",
-      {
-        "copy": 5778,
+        "copy": 5777,
         "length": 32
       },
-      "LevelChunkSection section = chunk.getSection(chunk.getSectionIndex(y));\n      boolean onlyAir = section.hasOnlyAir();\n      if (onlyAir && (markerParticleTarget == null || !markerParticleTarget.defaultBlockState().isAir())) {\n         List<AmbientParticle> base = this.web263AmbientBase;\n         if (base == null) {\n            base =",
+      "LevelChunkSection section = chunk.getSection(chunk.getSectionIndex(y));\n      boolean onlyAir = section.hasOnlyAir();\n      if (onlyAir && (markerParticleTarget == null || !markerParticleTarget.defaultBlockState().isAir())) {\n         List<AmbientParticle> base = this.web263AmbientBase;\n         if (base == null) {\n            base = this.environmentAttributes().getDimensionValue(EnvironmentAttributes.AMBIENT_PARTICLES);\n         }\n         if (base.isEmpty() && !section.getBiomes().maybeHas(WEB263_HAS_AMBIENT_PARTICLES)) {\n            return;\n         }\n         pos.set(x, y, z);",
       {
-        "copy": 27290,
-        "length": 33
-      },
-      "Dimension",
-      {
-        "copy": 27323,
-        "length": 45
-      },
-      ");\n         }\n         if (base.isEmpty() && !section.getBiomes().maybeHas(WEB263_HAS_AMBIENT_PARTICLES)) {\n            return;\n         }\n         pos.set(x, y, z);",
-      {
-        "copy": 27249,
+        "copy": 27063,
         "length": 47
       },
       "web263AmbientParticlesFromSection(section",
       {
-        "copy": 27368,
+        "copy": 27182,
         "length": 413
       },
-      "\n         return;\n      }\n\n"
+      "\n         return;\n      }\n\n      "
     ]
   },
   {
-    "start": 26359,
+    "start": 26173,
     "delete": 4,
     "insert": [
       "onlyAir ?",
       {
-        "copy": 5290,
+        "copy": 5278,
         "length": 39
       },
       ".AIR.defaultBlockState() : section"
     ]
   },
   {
-    "start": 26378,
+    "start": 26192,
     "delete": 3,
     "insert": "x & 15, y & 15, z & 15"
   },
   {
-    "start": 26390,
+    "start": 26204,
     "delete": 0,
     "insert": "if (!onlyAir) {\n         "
   },
   {
-    "start": 26459,
-    "delete": 0,
-    "insert": "   "
+    "start": 26266,
+    "delete": 7,
+    "insert": "\n         "
   },
   {
-    "start": 26483,
+    "start": 26297,
     "delete": 4,
     "insert": "state"
   },
   {
-    "start": 26502,
+    "start": 26316,
     "delete": 3,
     "insert": ""
   },
   {
-    "start": 26514,
-    "delete": 0,
-    "insert": "   "
+    "start": 26321,
+    "delete": 7,
+    "insert": "\n         "
   },
   {
-    "start": 26552,
-    "delete": 0,
-    "insert": "   "
+    "start": 26356,
+    "delete": 10,
+    "insert": "\n            "
   },
   {
-    "start": 26611,
-    "delete": 0,
-    "insert": "   "
+    "start": 26415,
+    "delete": 10,
+    "insert": "\n            "
   },
   {
-    "start": 26681,
-    "delete": 0,
-    "insert": "   "
+    "start": 26485,
+    "delete": 10,
+    "insert": "\n            "
   },
   {
-    "start": 26753,
-    "delete": 0,
-    "insert": "   "
+    "start": 26554,
+    "delete": 13,
+    "insert": "\n               "
   },
   {
-    "start": 26842,
-    "delete": 0,
-    "insert": "   "
+    "start": 26643,
+    "delete": 13,
+    "insert": "\n               "
   },
   {
-    "start": 26884,
-    "delete": 0,
-    "insert": "   "
+    "start": 26685,
+    "delete": 13,
+    "insert": "\n               "
   },
   {
-    "start": 26980,
+    "start": 26794,
     "delete": 0,
     "insert": "\n            }"
   },
   {
-    "start": 27203,
+    "start": 27017,
     "delete": 0,
     "insert": "onlyAir || "
   },
   {
-    "start": 27296,
+    "start": 27110,
     "delete": 21,
     "insert": "web263AmbientParticlesFromSection"
   },
   {
-    "start": 27318,
+    "start": 27132,
     "delete": 50,
     "insert": "section"
   },
   {
-    "start": 27790,
+    "start": 27604,
     "delete": 0,
     "insert": [
-      "   }\n\n   private static Holder<Biome> web263LastAmbientBiome;\n   private static boolean web263LastAmbientBiomeHas;\n   private static final java.util.function.Predicate<Holder<Biome>> WEB263_HAS_AMBIENT_PARTICLES = biome -> {\n      if (biome != web263LastAmbientBiome) {\n         web263LastAmbientBiomeHas = biome.value().getAttributes().contains",
+      "   }\n\n   private static Holder<Biome> web263LastAmbientBiome;\n   private static boolean web263LastAmbientBiomeHas;\n   private static final java.util.function.Predicate<Holder<Biome>> WEB263_HAS_AMBIENT_PARTICLES = biome -> {\n      if (biome != web263LastAmbientBiome) {\n         web263LastAmbientBiomeHas = biome.value().getAttributes().contains(EnvironmentAttributes.AMBIENT_PARTICLES);\n         web263LastAmbientBiome = biome;\n      }\n\n      return web263LastAmbientBiomeHas;\n   };\n\n   public static void web263ResetStaticCaches() {\n      web263LastAmbientBiome = null;\n      web263LastAmbientBiomeHas = false;\n   }\n\n   private static final boolean WEB263_LOW_MEM = Boolean.getBoolean(\"minecraft.lowmem\") || Boolean.getBoolean(\"web263.lowmemCull\");\n   private @Nullable List<AmbientParticle> web263AmbientBase;\n   private @Nullable Holder<Biome> web263TickUniformBiome;\n   private @Nullable List<AmbientParticle> web263TickUniformAmbient;\n\n   private List<AmbientParticle> web263AmbientParticlesFromSection(\n      final",
       {
-        "copy": 27328,
-        "length": 40
-      },
-      ");\n         web263LastAmbientBiome = biome;\n      }\n\n      return web263LastAmbientBiomeHas;\n   };\n\n   public static void web263ResetStaticCaches() {\n      web263LastAmbientBiome = null;\n      web263LastAmbientBiomeHas = false;\n   }\n\n   private static final boolean WEB263_LOW_MEM = Boolean.getBoolean(\"minecraft.lowmem\") || Boolean.getBoolean(\"web263.lowmemCull\");\n   private @Nullable List<AmbientParticle> web263AmbientBase;\n   private",
-      {
-        "copy": 26028,
-        "length": 11
-      },
-      "Holder<Biome>",
-      {
-        "copy": 26044,
-        "length": 1
-      },
-      "web263TickUniformBiome;\n   private @Nullable List<AmbientParticle> web263TickUniformAmbient;\n\n   private List<AmbientParticle> web263AmbientParticlesFromSection(\n      final ",
-      {
-        "copy": 5778,
-        "length": 32
-      },
-      "LevelChunkSection section, final BlockPos pos\n   ) {\n     ",
-      {
-        "copy": 5777,
+        "copy": 5776,
         "length": 33
       },
-      "PalettedContainerRO<Holder<Biome>> biomes = section.getBiomes();\n      if (biomes instanceof",
+      "LevelChunkSection section, final BlockPos pos\n   ) {\n      net.minecraft.world.level.chunk.PalettedContainerRO<Holder<Biome>> biomes = section.getBiomes();\n      if (biomes instanceof net.minecraft.world.level.chunk.PalettedContainer<Holder<Biome>> pc) {\n         Holder<Biome> single = pc.web263SingleValue();\n         if (single != null) {\n            if (single == this.web263TickUniformBiome && this.web263TickUniformAmbient != null) {\n               return this.web263TickUniformAmbient;\n            }\n            List<AmbientParticle> resolved;\n            if (!WEB263_HAS_AMBIENT_PARTICLES.test(single)) {\n               List<AmbientParticle> base = this.web263AmbientBase;\n               resolved = base != null ? base : this.environmentAttributes().getDimensionValue(EnvironmentAttributes.AMBIENT_PARTICLES",
       {
-        "copy": 5777,
-        "length": 33
-      },
-      "PalettedContainer<Holder<Biome>> pc) {\n         Holder<Biome> single = pc.web263SingleValue();\n         if (single != null) {\n            if (single == this.web263TickUniformBiome && this.web263TickUniformAmbient != null) {\n               return this.web263TickUniformAmbient;\n            }\n            List<AmbientParticle> resolved;\n            if (!WEB263_HAS_AMBIENT_PARTICLES.test(single)) {\n               List<AmbientParticle> base = this.web263AmbientBase;\n               resolved = base != null ? base :",
-      {
-        "copy": 27290,
-        "length": 33
-      },
-      "Dimension",
-      {
-        "copy": 27323,
-        "length": 45
-      },
-      {
-        "copy": 19434,
+        "copy": 19336,
         "length": 39
       },
-      "resolved = this.environmentAttributes",
+      "resolved =",
       {
-        "copy": 19762,
-        "length": 2
-      },
-      {
-        "copy": 27319,
-        "length": 49
-      },
-      {
-        "copy": 19765,
-        "length": 2
-      },
-      {
-        "copy": 19798,
-        "length": 3
-      },
-      {
-        "copy": 19809,
-        "length": 1
-      },
-      ";\n            }\n            this.web263TickUniformBiome = single;\n            this.web263TickUniformAmbient = resolved;\n            return resolved;\n         }\n      }\n      if (!biomes.maybeHas(WEB263_HAS_AMBIENT_PARTICLES)) {\n         List<AmbientParticle> base = this.web263AmbientBase;\n         return base != null ? base",
-      {
-        "copy": 27288,
-        "length": 32
-      },
-      "getDimensionValue",
-      {
-        "copy": 27328,
-        "length": 40
-      },
-      {
-        "copy": 25820,
-        "length": 2
-      },
-      {
-        "copy": 25833,
-        "length": 22
-      },
-      {
-        "copy": 27290,
+        "copy": 27104,
         "length": 84
       },
-      ";\n"
+      ";\n            }\n            this.web263TickUniformBiome = single;\n            this.web263TickUniformAmbient = resolved;\n            return resolved;\n         }\n      }\n      if (!biomes.maybeHas(WEB263_HAS_AMBIENT_PARTICLES)) {\n         List<AmbientParticle> base = this.web263AmbientBase;\n         return base != null ? base : this.environmentAttributes().getDimensionValue(EnvironmentAttributes.AMBIENT_PARTICLES);\n      }\n\n      return this.environmentAttributes().getValue(EnvironmentAttributes.AMBIENT_PARTICLES, pos);\n"
     ]
   },
   {
-    "start": 35622,
+    "start": 35436,
     "delete": 0,
     "insert": "      WebBlockChangeHook hook = webBlockChangeHook;\n      if (hook != null) {\n         hook.onBlockChanged(pos.getX(), pos.getY(), pos.getZ());\n      }\n"
   },
   {
-    "start": 35813,
+    "start": 35627,
     "delete": 0,
     "insert": "      WebBlockChangeHook hook = webBlockChangeHook;\n      if (hook != null) {\n         hook.onBlockChanged(pos.getX(), pos.getY(), pos.getZ());\n      }\n"
   },
   {
-    "start": 40015,
+    "start": 39823,
     "delete": 0,
     "insert": "         int particleDistance = this.minecraft.options.particleDistance().get();\n         double maxDistanceSqr = (double)(particleDistance * particleDistance);\n"
   },
   {
-    "start": 40201,
+    "start": 40009,
     "delete": 6,
     "insert": "maxDistanceSqr"
   },
   {
-    "start": 42521,
+    "start": 42476,
     "delete": 0,
-    "insert": "   private static final ThreadLocal<int[][]> WEB263_BIOME_TINT_SCRATCH = ThreadLocal.withInitial(() -> new int[][]{new int[225 * 3], new int[225 * 3]});\n\n"
+    "insert": "int bx = pos.getX();\n      int by = pos.getY();\n      int bz = pos.getZ();\n      "
   },
   {
-    "start": 42692,
-    "delete": 0,
-    "insert": "int bx = pos.getX();\n      int by = pos.getY();\n      int bz = pos.getZ();\n      net.minecraft.world.level.biome.BiomeManager bm = this.getBiomeManager();\n      "
-  },
-  {
-    "start": 42748,
-    "delete": 4,
-    "insert": "bm"
-  },
-  {
-    "start": 42762,
-    "delete": 3,
-    "insert": "bx, by, bz"
-  },
-  {
-    "start": 42776,
+    "start": 42560,
     "delete": 10,
     "insert": "bx"
   },
   {
-    "start": 42788,
+    "start": 42572,
     "delete": 10,
     "insert": "bz"
   },
   {
-    "start": 42963,
+    "start": 42747,
     "delete": 8,
     "insert": "boolean"
   },
   {
-    "start": 42972,
+    "start": 42756,
     "delete": 6,
-    "insert": [
-      "checkSwamp = colorResolver == BiomeColors.GRASS_COLOR_RESOLVER;\n         Biome lastBiome = null;\n         int lastColor = 0;\n\n         if (count >= 16 &&",
-      {
-        "copy": 5091,
-        "length": 33
-      },
-      "BiomeManager.simdFiddleBatchHook != null) {\n            int needInts = count * 3;\n            int[][] pair = WEB263_BIOME_TINT_SCRATCH.get();\n            if (pair[0].length < needInts) {\n               pair[0]"
-    ]
+    "insert": "checkSwamp"
   },
   {
-    "start": 42985,
-    "delete": 108,
-    "insert": "int[needInts]"
-  },
-  {
-    "start": 43094,
-    "delete": 33,
-    "insert": "\n               pair[1]"
-  },
-  {
-    "start": 43134,
-    "delete": 17,
-    "insert": "int[needInts]"
-  },
-  {
-    "start": 43152,
-    "delete": 16,
-    "insert": "\n            }\n            int[] coords = pair[0];\n            int[] outQuarts = pair[1];\n            int idx = 0;\n            for"
-  },
-  {
-    "start": 43170,
-    "delete": 6,
-    "insert": "int dz = -dist; dz <= dist; dz++) {\n               int sz = bz + dz;\n               for (int dx = -dist; dx <= dist; dx++) {\n                  coords[idx] = bx + dx;\n                  coords[idx + 1] = by;\n                  coords[idx + 2] = sz;\n                  idx += 3;\n               }\n            }\n            if (bm"
-  },
-  {
-    "start": 43177,
-    "delete": 7,
-    "insert": "resolveBiomeQuartsBatch"
-  },
-  {
-    "start": 43185,
-    "delete": 0,
-    "insert": "coords, count, outQuarts"
-  },
-  {
-    "start": 43189,
-    "delete": 20,
-    "insert": "\n               int qIdx = 0;\n               for (int dz = -dist; dz <= dist; dz++) {\n                  int sz = bz + dz;\n                  for (int dx = -dist; dx <= dist; dx++) {\n                     int sx = bx + dx;\n                     Biome biome = bm"
-  },
-  {
-    "start": 43210,
+    "start": 42765,
     "delete": 3,
-    "insert": "getNoiseBiomeAtQuart"
+    "insert": "colorResolver"
   },
   {
-    "start": 43214,
+    "start": 42769,
+    "delete": 12,
+    "insert": "== BiomeColors"
+  },
+  {
+    "start": 42782,
     "delete": 6,
-    "insert": "outQuarts[qIdx], outQuarts[qIdx + 1], outQuarts[qIdx + 2])"
+    "insert": "GRASS_COLOR_RESOLVER;\n         Biome"
   },
   {
-    "start": 43221,
-    "delete": 5,
-    "insert": "value"
-  },
-  {
-    "start": 43228,
+    "start": 42789,
     "delete": 1,
-    "insert": ";\n                     qIdx"
+    "insert": "lastBiome"
   },
   {
-    "start": 43230,
-    "delete": 6,
-    "insert": "+= 3;\n                     int color;\n                     if (biome == lastBiome\n                        && (!checkSwamp || biome"
-  },
-  {
-    "start": 43237,
+    "start": 42791,
     "delete": 5,
-    "insert": "getSpecialEffects"
+    "insert": "="
   },
   {
-    "start": 43244,
-    "delete": 8,
-    "insert": ""
+    "start": 42797,
+    "delete": 11,
+    "insert": "null;\n         int"
   },
   {
-    "start": 43253,
+    "start": 42809,
+    "delete": 10,
+    "insert": "lastColor"
+  },
+  {
+    "start": 42820,
+    "delete": 1,
+    "insert": "="
+  },
+  {
+    "start": 42822,
+    "delete": 55,
+    "insert": "0"
+  },
+  {
+    "start": 42947,
     "delete": 5,
-    "insert": "grassColorModifier"
+    "insert": "for"
   },
   {
-    "start": 43260,
-    "delete": 0,
-    "insert": [
-      " !=",
-      {
-        "copy": 5091,
-        "length": 33
-      },
-      "BiomeSpecialEffects.GrassColorModifier.SWAMP"
-    ]
-  },
-  {
-    "start": 43261,
-    "delete": 0,
-    "insert": ") {\n                        color = lastColor"
-  },
-  {
-    "start": 43262,
+    "start": 42954,
     "delete": 16,
-    "insert": "\n                     }"
+    "insert": "int dz = -dist; dz <= dist; dz++"
   },
   {
-    "start": 43279,
+    "start": 42986,
     "delete": 0,
-    "insert": "else {\n                        "
+    "insert": "int sz = bz + dz;\n            for (int dx = -dist; dx <= dist; dx++) {\n               int sx = bx + dx;\n               "
   },
   {
-    "start": 43310,
-    "delete": 30,
-    "insert": "biome"
-  },
-  {
-    "start": 43342,
+    "start": 42998,
     "delete": 14,
     "insert": "sx"
   },
   {
-    "start": 43358,
+    "start": 43014,
+    "delete": 14,
+    "insert": "by"
+  },
+  {
+    "start": 43030,
     "delete": 14,
     "insert": "sz"
   },
   {
-    "start": 43374,
-    "delete": 13,
-    "insert": "\n                        lastBiome = biome;\n                        lastColor = color;\n                     }\n                     "
+    "start": 43046,
+    "delete": 16,
+    "insert": "\n               Biome"
   },
   {
-    "start": 43415,
-    "delete": 13,
-    "insert": "\n                     "
+    "start": 43063,
+    "delete": 5,
+    "insert": "biome"
   },
   {
-    "start": 43460,
-    "delete": 13,
-    "insert": "\n                     "
+    "start": 43071,
+    "delete": 23,
+    "insert": ""
   },
   {
-    "start": 43503,
+    "start": 43124,
     "delete": 0,
     "insert": [
-      "\n                  }",
+      ";\n               int color;\n               if (biome == lastBiome\n                  && (!checkSwamp || biome.getSpecialEffects().grassColorModifier() !=",
       {
-        "copy": 17826,
-        "length": 34
+        "copy": 5079,
+        "length": 33
       },
-      {
-        "copy": 43525,
-        "length": 75
-      },
-      "\n            }\n         }\n\n         for (int dz = -dist; dz <= dist; dz++) {\n            int sz = bz + dz;\n            for (int dx = -dist; dx <= dist; dx++) {\n               int sx = bx + dx;\n               Biome biome = bm.getBiome(sx, by, sz).value();\n               int color;\n               if (biome == lastBiome\n                  && (!checkSwamp || biome.getSpecialEffects().grassColorModifier() != net.minecraft.world.level.biome.BiomeSpecialEffects.GrassColorModifier.SWAMP)) {\n                  color = lastColor;\n               } else {\n                  color = colorResolver.getColor(biome, sx, sz);\n                  lastBiome = biome;\n                  lastColor = color;\n               }\n               totalRed += ARGB.red(color);\n               totalGreen += ARGB.green(color);\n               totalBlue += ARGB.blue(color);\n            }"
+      "BiomeSpecialEffects.GrassColorModifier.SWAMP)) {\n                  color = lastColor;\n               } else {\n                  color = colorResolver.getColor(biome"
     ]
+  },
+  {
+    "start": 43126,
+    "delete": 14,
+    "insert": "sx"
+  },
+  {
+    "start": 43142,
+    "delete": 14,
+    "insert": "sz"
+  },
+  {
+    "start": 43158,
+    "delete": 13,
+    "insert": "\n                  lastBiome = biome;\n                  lastColor = color;\n               }\n               "
+  },
+  {
+    "start": 43199,
+    "delete": 13,
+    "insert": "\n               "
+  },
+  {
+    "start": 43244,
+    "delete": 13,
+    "insert": "\n               "
+  },
+  {
+    "start": 43287,
+    "delete": 0,
+    "insert": "\n            }"
   }
 ]

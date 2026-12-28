@@ -5,10 +5,10 @@ package net.minecraft.client.web;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.CompactVectorArray;
 import com.mojang.blaze3d.vertex.MeshData;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormatElement;
 import com.mojang.blaze3d.vertex.VertexSorting;
 import com.mojang.renderpearl.api.pipeline.IndexType;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
-import com.mojang.renderpearl.api.vertex.VertexFormatElement;
 import java.nio.ByteBuffer;
 import java.util.List;
 import net.minecraft.client.renderer.Web263Culling;
@@ -432,9 +432,14 @@ public final class WebSimdKernels {
 		);
 		long op = perlinOutPtr;
 		float[] bufArr = SamplerContext.web263RawValues(buffer);
-		for (int i = 0; i < total; i++) {
-			bufArr[i] += MemoryUtil.memGetFloat(op);
-			op += 4L;
+		for (int iz = 0; iz < nz; iz++) {
+			for (int ix = 0; ix < nx; ix++) {
+				int base = volume.indexUnchecked(ix, 0, iz);
+				for (int iy = 0; iy < ny; iy++) {
+					bufArr[base + iy] += MemoryUtil.memGetFloat(op);
+					op += 4L;
+				}
+			}
 		}
 		return true;
 	}
@@ -478,9 +483,14 @@ public final class WebSimdKernels {
 		);
 		long op = perlinOutPtr;
 		float[] bufArr = SamplerContext.web263RawValues(buffer);
-		for (int i = 0; i < total; i++) {
-			bufArr[i] += MemoryUtil.memGetFloat(op);
-			op += 4L;
+		for (int iz = 0; iz < nz; iz++) {
+			for (int ix = 0; ix < nx; ix++) {
+				int base = volume.indexUnchecked(ix, 0, iz);
+				for (int iy = 0; iy < ny; iy++) {
+					bufArr[base + iy] += MemoryUtil.memGetFloat(op);
+					op += 4L;
+				}
+			}
 		}
 		return true;
 	}
@@ -552,18 +562,28 @@ public final class WebSimdKernels {
 				outAddr, 0
 			);
 			long op = perlinOutPtr;
-			for (int i = 0; i < total; i++) {
-				bufArr[i] += MemoryUtil.memGetFloat(op);
-				op += 4L;
+			for (int iz = 0; iz < nz; iz++) {
+				for (int ix = 0; ix < nx; ix++) {
+					int base = volume.indexUnchecked(ix, 0, iz);
+					for (int iy = 0; iy < ny; iy++) {
+						bufArr[base + iy] += MemoryUtil.memGetFloat(op);
+						op += 4L;
+					}
+				}
 			}
 			return true;
 		}
 
 		if (!overwrite) {
 			long op = perlinOutPtr;
-			for (int i = 0; i < total; i++) {
-				MemoryUtil.memPutFloat(op, bufArr[i]);
-				op += 4L;
+			for (int iz = 0; iz < nz; iz++) {
+				for (int ix = 0; ix < nx; ix++) {
+					int base = volume.indexUnchecked(ix, 0, iz);
+					for (int iy = 0; iy < ny; iy++) {
+						MemoryUtil.memPutFloat(op, bufArr[base + iy]);
+						op += 4L;
+					}
+				}
 			}
 		}
 
@@ -583,9 +603,14 @@ public final class WebSimdKernels {
 		}
 
 		long op = perlinOutPtr;
-		for (int i = 0; i < total; i++) {
-			bufArr[i] = MemoryUtil.memGetFloat(op);
-			op += 4L;
+		for (int iz = 0; iz < nz; iz++) {
+			for (int ix = 0; ix < nx; ix++) {
+				int base = volume.indexUnchecked(ix, 0, iz);
+				for (int iy = 0; iy < ny; iy++) {
+					bufArr[base + iy] = MemoryUtil.memGetFloat(op);
+					op += 4L;
+				}
+			}
 		}
 		return true;
 	}
@@ -647,18 +672,28 @@ public final class WebSimdKernels {
 				outAddr, 0
 			);
 			long op = perlinOutPtr;
-			for (int i = 0; i < total; i++) {
-				bufArr[i] += MemoryUtil.memGetFloat(op);
-				op += 4L;
+			for (int iz = 0; iz < nz; iz++) {
+				for (int ix = 0; ix < nx; ix++) {
+					int base = volume.indexUnchecked(ix, 0, iz);
+					for (int iy = 0; iy < ny; iy++) {
+						bufArr[base + iy] += MemoryUtil.memGetFloat(op);
+						op += 4L;
+					}
+				}
 			}
 			return true;
 		}
 
 		if (!overwrite) {
 			long op = perlinOutPtr;
-			for (int i = 0; i < total; i++) {
-				MemoryUtil.memPutFloat(op, bufArr[i]);
-				op += 4L;
+			for (int iz = 0; iz < nz; iz++) {
+				for (int ix = 0; ix < nx; ix++) {
+					int base = volume.indexUnchecked(ix, 0, iz);
+					for (int iy = 0; iy < ny; iy++) {
+						MemoryUtil.memPutFloat(op, bufArr[base + iy]);
+						op += 4L;
+					}
+				}
 			}
 		}
 
@@ -679,9 +714,14 @@ public final class WebSimdKernels {
 		}
 
 		long op = perlinOutPtr;
-		for (int i = 0; i < total; i++) {
-			bufArr[i] = MemoryUtil.memGetFloat(op);
-			op += 4L;
+		for (int iz = 0; iz < nz; iz++) {
+			for (int ix = 0; ix < nx; ix++) {
+				int base = volume.indexUnchecked(ix, 0, iz);
+				for (int iy = 0; iy < ny; iy++) {
+					bufArr[base + iy] = MemoryUtil.memGetFloat(op);
+					op += 4L;
+				}
+			}
 		}
 		return true;
 	}
@@ -723,11 +763,16 @@ public final class WebSimdKernels {
 		long shzPtr = perlinShiftPtr + align16((long) perlinShiftCap * 4L);
 		long sxp = shxPtr;
 		long szp = shzPtr;
-		for (int i = 0; i < total; i++) {
-			MemoryUtil.memPutFloat(sxp, sxArr[i]);
-			MemoryUtil.memPutFloat(szp, szArr[i]);
-			sxp += 4L;
-			szp += 4L;
+		for (int iz = 0; iz < nz; iz++) {
+			for (int ix = 0; ix < nx; ix++) {
+				int base = volume.indexUnchecked(ix, 0, iz);
+				for (int iy = 0; iy < ny; iy++) {
+					MemoryUtil.memPutFloat(sxp, sxArr[base + iy]);
+					MemoryUtil.memPutFloat(szp, szArr[base + iy]);
+					sxp += 4L;
+					szp += 4L;
+				}
+			}
 		}
 
 		int minX = volume.minBlockX();
@@ -755,9 +800,14 @@ public final class WebSimdKernels {
 		}
 
 		long op = perlinOutPtr;
-		for (int i = 0; i < total; i++) {
-			sxArr[i] = MemoryUtil.memGetFloat(op);
-			op += 4L;
+		for (int iz = 0; iz < nz; iz++) {
+			for (int ix = 0; ix < nx; ix++) {
+				int base = volume.indexUnchecked(ix, 0, iz);
+				for (int iy = 0; iy < ny; iy++) {
+					sxArr[base + iy] = MemoryUtil.memGetFloat(op);
+					op += 4L;
+				}
+			}
 		}
 		return true;
 	}

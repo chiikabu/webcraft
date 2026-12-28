@@ -1,481 +1,457 @@
 [
   {
-    "start": 1422,
-    "delete": 0,
-    "insert": "import java.util.Map;\n"
+    "start": 1457,
+    "delete": 26,
+    "insert": ""
   },
   {
-    "start": 1799,
+    "start": 1941,
     "delete": 0,
-    "insert": "   private static final int WEB263_TEX_PAIR_MASK = 63;\n   private static final @Nullable GpuTextureView[] WEB263_PAIR_VIEWS = new GpuTextureView[64];\n   private static final @Nullable GpuSampler[] WEB263_PAIR_SAMPLERS = new GpuSampler[64];\n   private static final @Nullable TextureViewAndSampler[] WEB263_PAIRS = new TextureViewAndSampler[64];\n   private static int web263PairSweepCursor;\n\n"
+    "insert": "   private static final int WEB263_TEX_PAIR_MASK = 63;\n   private static final @Nullable GpuTextureView[] WEB263_PAIR_VIEWS = new GpuTextureView[64];\n   private static final @Nullable GpuSampler[] WEB263_PAIR_SAMPLERS = new GpuSampler[64];\n   private static final @Nullable TextureViewAndSampler[] WEB263_PAIRS = new TextureViewAndSampler[64];\n   private static int web263PairSweepCursor;\n"
   },
   {
-    "start": 1977,
+    "start": 2120,
     "delete": 0,
     "insert": "   private final int minUniformOffsetAlignment;\n"
   },
   {
-    "start": 2443,
-    "delete": 0,
-    "insert": "   private @Nullable IndexType indexType;\n"
+    "start": 2686,
+    "delete": 9,
+    "insert": "private"
   },
   {
-    "start": 2448,
-    "delete": 7,
-    "insert": "ivate"
-  },
-  {
-    "start": 2456,
+    "start": 2696,
     "delete": 5,
-    "insert": "String[]"
+    "insert": "@Nullable"
   },
   {
-    "start": 2462,
-    "delete": 31,
-    "insert": "web263UniformKey"
+    "start": 2702,
+    "delete": 8,
+    "insert": "IndexType indexType;\n   private "
   },
   {
-    "start": 2501,
+    "start": 2716,
+    "delete": 1,
+    "insert": "[]"
+  },
+  {
+    "start": 2718,
+    "delete": 16,
+    "insert": "web263UniformKeys"
+  },
+  {
+    "start": 2741,
     "delete": 11,
     "insert": "String[16];\n   private Object[] web263UniformVals = new Object[16];\n   private int web263UniformCount"
   },
   {
-    "start": 2557,
+    "start": 2797,
     "delete": 0,
     "insert": [
       "\n\n   private static TextureViewAndSampler web263CachedTexturePair(final GpuTextureView view, final",
       {
-        "copy": 5783,
+        "copy": 7997,
         "length": 33
       },
-      "view.isClosed() || sampler.isClosed()) {\n         return new TextureViewAndSampler(view, sampler);\n      }\n      int h = System.identityHashCode(view) * 31 ^ System.identityHashCode(sampler);\n      int slot = (h ^ (h >>> 6) ^ (h >>> 12)) & WEB263_TEX_PAIR_MASK;\n      if (WEB263_PAIR_VIEWS[slot] == view && WEB263_PAIR_SAMPLERS[slot] == sampler",
+      "view.isClosed() || sampler.isClosed()) {\n         return new TextureViewAndSampler(view, sampler);\n      }\n      int h = System.identityHashCode(view) * 31 ^ System.identityHashCode(sampler);\n      int slot = (h ^ (h >>> 6) ^ (h >>> 12)) & WEB263_TEX_PAIR_MASK;\n      if (WEB263_PAIR_VIEWS[slot] == view && WEB263_PAIR_SAMPLERS[slot] == sampler) {\n         TextureViewAndSampler hit = WEB263_PAIRS[slot];\n         if (hit != null) {\n            return hit;\n         }\n      }\n      ",
       {
-        "copy": 5854,
-        "length": 35
+        "copy": 8293,
+        "length": 55
       },
-      "hit = WEB263_PAIRS[slot];\n         if (hit != null) {\n            return hit;\n         }\n      }\n",
-      {
-        "copy": 5861,
-        "length": 61
-      },
-      "view, sampler);\n      WEB263_PAIR_VIEWS[slot] = view;\n      WEB263_PAIR_SAMPLERS[slot] = sampler;\n      WEB263_PAIRS[slot] = pair;\n      return pair;\n   }\n\n   private static void web263SweepClosedPairs() {\n      int c = web263PairSweepCursor;\n      for (int k = 0; k < 4; k++) {\n         int slot = (c + k) & WEB263_TEX_PAIR_MASK;\n         GpuTextureView v = WEB263_PAIR_VIEWS[slot];\n         GpuSampler s = WEB263_PAIR_SAMPLERS[slot];\n         if ((v != null && v.isClosed()) || (s != null && s.isClosed())) {\n            WEB263_PAIR_VIEWS[slot] = null;\n            WEB263_PAIR_SAMPLERS[slot] = null;\n            WEB263_PAIRS[slot] = null;\n         }\n      }\n      web263PairSweepCursor = (c + 4) & WEB263_TEX_PAIR_MASK;\n   }\n\n   private int web263FindUniform(final String name) {\n      String[] keys = this.web263UniformKeys;\n      int n = this.web263UniformCount;\n      for (int i = 0; i < n; i++) {\n         String k = keys[i];\n         if (k == name || k.equals(name)) {\n            return i;\n         }\n      }\n      return -1;\n   }\n\n   private @Nullable Object web263GetUniform(final String name) {\n      int idx = this.web263FindUniform(name);\n      return idx >= 0 ? this.web263UniformVals[idx] : null;\n   }\n\n   private void web263Pu",
-      {
-        "copy": 5696,
-        "length": 34
-      },
-      "Object value) {\n      int idx = this.web263FindUniform(name);\n      if (idx >= 0) {\n         this.web263UniformVals[idx] = value;\n         return;\n      }\n      int n = this.web263UniformCount;\n      if (n == this.web263UniformKeys.length) {\n         int nextCap = n << 1;\n         this.web263UniformKeys = java.util.Arrays.copyOf(this.web263UniformKeys, nextCap);\n         this.web263UniformVals = java.util.Arrays.copyOf(this.web263UniformVals, nextCap);\n      }\n      this.web263UniformKeys[n] = name;\n      this.web263UniformVals[n] = value;\n      this.web263UniformCount = n + 1;\n   }\n\n   private void web263RemoveUniform(final String name) {\n      int idx = this.web263FindUniform(name);\n      if (idx >= 0) {\n         int last = this.web263UniformCount - 1;\n         if (idx != last) {\n            this.web263UniformKeys[idx] = this.web263UniformKeys[last];\n            this.web263UniformVals[idx] = this.web263UniformVals[last];\n         }\n         this.web263UniformKeys[last] = null;\n         this.web263UniformVals[last] = null;\n         this.web263UniformCount = last;\n      }\n   }"
+      "view, sampler);\n      WEB263_PAIR_VIEWS[slot] = view;\n      WEB263_PAIR_SAMPLERS[slot] = sampler;\n      WEB263_PAIRS[slot] = pair;\n      return pair;\n   }\n\n   private static void web263SweepClosedPairs() {\n      int c = web263PairSweepCursor;\n      for (int k = 0; k < 4; k++) {\n         int slot = (c + k) & WEB263_TEX_PAIR_MASK;\n         GpuTextureView v = WEB263_PAIR_VIEWS[slot];\n         GpuSampler s = WEB263_PAIR_SAMPLERS[slot];\n         if ((v != null && v.isClosed()) || (s != null && s.isClosed())) {\n            WEB263_PAIR_VIEWS[slot] = null;\n            WEB263_PAIR_SAMPLERS[slot] = null;\n            WEB263_PAIRS[slot] = null;\n         }\n      }\n      web263PairSweepCursor = (c + 4) & WEB263_TEX_PAIR_MASK;\n   }\n\n   private int web263FindUniform(final String name) {\n      String[] keys = this.web263UniformKeys;\n      int n = this.web263UniformCount;\n      for (int i = 0; i < n; i++) {\n         String k = keys[i];\n         if (k == name || k.equals(name)) {\n            return i;\n         }\n      }\n      return -1;\n   }\n\n   private @Nullable Object web263GetUniform(final String name) {\n      int idx = this.web263FindUniform(name);\n      return idx >= 0 ? this.web263UniformVals[idx] : null;\n   }\n\n   private void web263PutUniform(final String name, final Object value) {\n      int idx = this.web263FindUniform(name);\n      if (idx >= 0) {\n         this.web263UniformVals[idx] = value;\n         return;\n      }\n      int n = this.web263UniformCount;\n      if (n == this.web263UniformKeys.length) {\n         int nextCap = n << 1;\n         this.web263UniformKeys = java.util.Arrays.copyOf(this.web263UniformKeys, nextCap);\n         this.web263UniformVals = java.util.Arrays.copyOf(this.web263UniformVals, nextCap);\n      }\n      this.web263UniformKeys[n] = name;\n      this.web263UniformVals[n] = value;\n      this.web263UniformCount = n + 1;\n   }\n\n   private void web263RemoveUniform(final String name) {\n      int idx = this.web263FindUniform(name);\n      if (idx >= 0) {\n         int last = this.web263UniformCount - 1;\n         if (idx != last) {\n            this.web263UniformKeys[idx] = this.web263UniformKeys[last];\n            this.web263UniformVals[idx] = this.web263UniformVals[last];\n         }\n         this.web263UniformKeys[last] = null;\n         this.web263UniformVals[last] = null;\n         this.web263UniformCount = last;\n      }\n   }"
     ]
   },
   {
-    "start": 3045,
+    "start": 3262,
     "delete": 0,
     "insert": "      this.minUniformOffsetAlignment = this.deviceLimits.minUniformOffsetAlignment();\n"
   },
   {
-    "start": 3213,
+    "start": 4205,
+    "delete": 0,
+    "insert": "int n = this.web263UniformCount;\n         for (int i = 0; i < n; i++) {\n            this.web263UniformKeys[i] = null;\n            this.web263UniformVals[i] = null;\n         }\n         this.web263UniformCount = 0;\n         // A failed draw can leave nested labels open. Always release the shared\n         // encoder so the recovery blit can present the acquired surface.\n         try {\n            web263SweepClosedPairs();\n            "
+  },
+  {
+    "start": 4238,
+    "delete": 13,
+    "insert": "\n               while (this.pushedDebugGroups > 0) {\n                  this.pushedDebugGroups--;\n                  this.backend.popDebugGroup();\n               }\n               "
+  },
+  {
+    "start": 4326,
+    "delete": 0,
+    "insert": "\n            }"
+  },
+  {
+    "start": 4337,
+    "delete": 11,
+    "insert": " finally {\n            "
+  },
+  {
+    "start": 4368,
+    "delete": 0,
+    "insert": "\n         }"
+  },
+  {
+    "start": 4843,
     "delete": 0,
     "insert": "   }\n\n   private static boolean sameUniformValue(final @Nullable Object a, final @Nullable Object b) {\n      if (a == b) {\n         return true;\n      }\n      if (a instanceof GpuBufferSlice sa && b instanceof GpuBufferSlice sb) {\n         return sa.buffer() == sb.buffer() && sa.offset() == sb.offset() && sa.length() == sb.length();\n      }\n      if (a instanceof TextureViewAndSampler ta && b instanceof TextureViewAndSampler tb) {\n         return ta.view() == tb.view() && ta.sampler() == tb.sampler();\n      }\n      return false;\n"
   },
   {
-    "start": 4495,
+    "start": 6023,
     "delete": 0,
-    "insert": "      } else if (this.boundPipeline == frontendPipeline) {\n         return;\n"
+    "insert": "if (this.boundPipeline == frontendPipeline) {\n            return;\n         } else "
   },
   {
-    "start": 5558,
-    "delete": 38,
-    "insert": "int uCount = this.web263UniformCount;\n            if (uCount > 0) {\n               var indices = frontendPipeline.uniformIndices("
+    "start": 7241,
+    "delete": 0,
+    "insert": "int uCount = "
   },
   {
-    "start": 5598,
+    "start": 7246,
+    "delete": 8,
+    "insert": "web263UniformCount;\n            if (uCount > 0) {\n               var indices = frontendPipeline"
+  },
+  {
+    "start": 7255,
+    "delete": 7,
+    "insert": "uniformIndices"
+  },
+  {
+    "start": 7263,
+    "delete": 16,
+    "insert": ""
+  },
+  {
+    "start": 7281,
     "delete": 0,
     "insert": [
       "\n               String[] keys = this.web263UniformKeys;\n               Object[] vals = this.web263UniformVals;",
       {
-        "copy": 22060,
+        "copy": 23056,
         "length": 36
       },
-      "uCount; i++) {\n                  int uniformIndex = indices.getOrDefault(keys[i], -1);\n         ",
+      "uCount; i++) {\n                  int uniformIndex = indices.getOrDefault(keys[i], -1);\n                  if (uniformIndex != -1) {\n                     this.backend.setUniform(uniformIndex, vals[i]",
       {
-        "copy": 7088,
-        "length": 47
-      },
-      "         ",
-      {
-        "copy": 7135,
-        "length": 38
-      },
-      "vals[i]",
-      {
-        "copy": 22508,
+        "copy": 30353,
         "length": 53
       }
     ]
   },
   {
-    "start": 5858,
+    "start": 8283,
     "delete": 0,
-    "insert": [
-      "         int idx = this.web263FindUniform(name);\n         Object prev = idx >= 0 ? this.web263UniformVals[idx] : null;\n         if (prev",
-      {
-        "copy": 26257,
-        "length": 34
-      },
-      "existing\n            && existing.view() == textureView\n            && existing.sampler() == sampler) {\n            return;\n         }\n"
-    ]
+    "insert": "         int idx = this.web263FindUniform(name);\n         Object prev = idx >= 0 ? this.web263UniformVals[idx] : null;\n         if (prev instanceof TextureViewAndSampler existing\n            && existing.view() == textureView\n            && existing.sampler() == sampler) {\n            return;\n         }"
   },
   {
-    "start": 5896,
-    "delete": 24,
-    "insert": "web263CachedTexturePai"
+    "start": 8322,
+    "delete": 25,
+    "insert": "web263CachedTexturePair"
   },
   {
-    "start": 5954,
+    "start": 8380,
     "delete": 0,
     "insert": "if (idx >= 0) {\n            "
   },
   {
-    "start": 5959,
-    "delete": 2,
+    "start": 8385,
+    "delete": 10,
     "insert": [
-      "web263UniformVals[idx] = pair",
+      "web263UniformVals[idx] = pair;",
       {
-        "copy": 4800,
-        "length": 32
+        "copy": 7079,
+        "length": 36
       },
-      "this.web263Pu"
+      "web263PutUniform"
     ]
   },
   {
-    "start": 5982,
+    "start": 8408,
     "delete": 0,
     "insert": [
       "\n         }\n         ",
       {
-        "copy": 6966,
+        "copy": 9392,
         "length": 33
       },
       "\n            ",
       {
-        "copy": 7009,
+        "copy": 9435,
         "length": 78
       },
-      "\n   ",
+      "\n            if (uniformIndex != -1) {\n               ",
       {
-        "copy": 7088,
-        "length": 47
-      },
-      "   ",
-      {
-        "copy": 7135,
+        "copy": 9561,
         "length": 38
       },
       "pair);\n            }\n         }"
     ]
   },
   {
-    "start": 6200,
+    "start": 8626,
     "delete": 0,
     "insert": "(Object)"
   },
   {
-    "start": 6469,
+    "start": 8895,
     "delete": 32,
     "insert": ""
   },
   {
-    "start": 6526,
+    "start": 8952,
     "delete": 2,
     "insert": ""
   },
   {
-    "start": 6831,
+    "start": 9263,
     "delete": 0,
-    "insert": "      int idx = this.web263FindUniform(name);\n      Object prev = idx >= 0 ? this.web263UniformVals[idx] : null;\n      if (sameUniformValue(prev, value)) {\n         return;\n      }\n"
+    "insert": "int idx = this.web263FindUniform(name);\n      Object prev = idx >= 0 ? this.web263UniformVals[idx] : null;\n      if (sameUniformValue(prev, value)) {\n         return;\n      }\n      "
   },
   {
-    "start": 6867,
+    "start": 9293,
     "delete": 0,
     "insert": "if (idx >= 0) {\n            "
   },
   {
-    "start": 6872,
+    "start": 9298,
     "delete": 15,
     "insert": "web263RemoveUniform"
   },
   {
-    "start": 6893,
+    "start": 9319,
     "delete": 0,
     "insert": ";\n         }\n      } else if (idx >= 0) {\n         this.web263UniformVals[idx] = value"
   },
   {
-    "start": 6924,
+    "start": 9350,
     "delete": 12,
     "insert": "web263PutUniform"
   },
   {
-    "start": 9200,
+    "start": 12447,
     "delete": 0,
     "insert": "         GpuBufferSlice prev = this.vertexBuffers[slot];\n         if (prev == vertexBuffer\n            || (prev != null\n               && vertexBuffer != null\n               && prev.buffer() == vertexBuffer.buffer()\n               && prev.offset() == vertexBuffer.offset()\n               && prev.length() == vertexBuffer.length())) {\n            return;\n         }\n"
   },
   {
-    "start": 9430,
+    "start": 12677,
     "delete": 0,
     "insert": "if (this.indexBuffer == indexBuffer && this.indexType == indexType) {\n         return;\n      }\n      "
   },
   {
-    "start": 9461,
+    "start": 12708,
     "delete": 0,
     "insert": "\n      this.indexType = indexType;"
   },
   {
-    "start": 20785,
-    "delete": 0,
-    "insert": "int n = this.web263UniformCount;\n         for (int i = 0; i < n; i++) {\n            this.web263UniformKeys[i] = null;\n            this.web263UniformVals[i] = null;\n         }\n         this.web263UniformCount = 0;\n         // A failed draw can leave nested labels open. Always release the shared\n         // encoder so the recovery blit can present the acquired surface.\n         try {\n            web263SweepClosedPairs();\n            "
-  },
-  {
-    "start": 20831,
-    "delete": 0,
-    "insert": [
-      "   while",
-      {
-        "copy": 20787,
-        "length": 44
-      },
-      {
-        "copy": 3811,
-        "length": 41
-      },
-      {
-        "copy": 3843,
-        "length": 45
-      },
-      "         }\n               "
-    ]
-  },
-  {
-    "start": 20906,
-    "delete": 0,
-    "insert": "\n            }"
-  },
-  {
-    "start": 20917,
-    "delete": 2,
-    "insert": " finally {\n   "
-  },
-  {
-    "start": 20948,
-    "delete": 0,
-    "insert": "\n         }"
-  },
-  {
-    "start": 22677,
+    "start": 23720,
     "delete": 12,
     "insert": "web263GetUniform"
   },
   {
-    "start": 23869,
+    "start": 24912,
     "delete": 0,
     "insert": "(!"
   },
   {
-    "start": 23902,
+    "start": 24945,
     "delete": 5,
     "insert": "texelSlice)"
   },
   {
-    "start": 23938,
+    "start": 24981,
     "delete": 203,
     "insert": ""
   },
   {
-    "start": 24151,
+    "start": 25194,
     "delete": 1487,
     "insert": "IllegalArgumentException"
   },
   {
-    "start": 25640,
+    "start": 26683,
     "delete": 7,
     "insert": "UTB"
   },
   {
-    "start": 25648,
+    "start": 26691,
     "delete": 314,
     "insert": "value"
   },
   {
-    "start": 25971,
+    "start": 27014,
     "delete": 13,
     "insert": "GpuBufferSlice"
   },
   {
-    "start": 25987,
+    "start": 27030,
     "delete": 61,
     "insert": ""
   },
   {
-    "start": 26100,
+    "start": 27143,
     "delete": 0,
     "insert": [
       "GpuBuffer texelBuffer = texelSlice.buffer",
       {
-        "copy": 23326,
+        "copy": 24369,
         "length": 32
       },
       "texelSlice.offset() != 0L || texelSlice.length() != texelBuffer.size()) {\n                           "
     ]
   },
   {
-    "start": 26110,
+    "start": 27153,
     "delete": 24,
     "insert": "IllegalStateException"
   },
   {
-    "start": 26136,
+    "start": 27179,
     "delete": 3,
     "insert": "Uniform"
   },
   {
-    "start": 26140,
+    "start": 27183,
     "delete": 5,
     "insert": [
       {
-        "copy": 25913,
+        "copy": 26956,
         "length": 49
       }
     ]
   },
   {
-    "start": 26154,
+    "start": 27197,
     "delete": 14,
     "insert": "entire buffer"
   },
   {
-    "start": 26170,
+    "start": 27213,
     "delete": 0,
     "insert": [
       {
-        "copy": 23509,
+        "copy": 24552,
         "length": 58
       },
       "texelBuffer.usage() & 256) == 0) {\n                           ",
       {
-        "copy": 25248,
+        "copy": 26291,
         "length": 32
       },
       "\n                              ",
       {
-        "copy": 25323,
+        "copy": 26366,
         "length": 92
       },
       "\n                           );\n                        }\n\n                        ",
       {
-        "copy": 25533,
+        "copy": 26576,
         "length": 34
       },
       "\n                           ",
       {
-        "copy": 25607,
+        "copy": 26650,
         "length": 114
       },
-      "\n                        }\n                        break"
+      {
+        "copy": 28925,
+        "length": 56
+      }
     ]
   },
   {
-    "start": 26291,
+    "start": 27334,
     "delete": 4,
     "insert": "pair"
   },
   {
-    "start": 26461,
+    "start": 27504,
     "delete": 21,
     "insert": "GpuTextureView"
   },
   {
-    "start": 26483,
+    "start": 27526,
     "delete": 8,
     "insert": "view"
   },
   {
-    "start": 26494,
+    "start": 27537,
     "delete": 80,
     "insert": "pair"
   },
   {
-    "start": 26607,
+    "start": 27650,
     "delete": 1,
     "insert": "GpuSampler"
   },
   {
-    "start": 26609,
+    "start": 27652,
     "delete": 5,
     "insert": [
       "sampler = pair",
       {
-        "copy": 26910,
+        "copy": 27953,
         "length": 36
       },
       "if"
     ]
   },
   {
-    "start": 26616,
+    "start": 27659,
     "delete": 15,
     "insert": "view.isClosed()"
   },
   {
-    "start": 26672,
+    "start": 27715,
     "delete": 14,
     "insert": "IllegalStateException"
   },
   {
-    "start": 26687,
+    "start": 27730,
     "delete": 5,
     "insert": "\"Texture view \" + uniform"
   },
   {
-    "start": 26693,
+    "start": 27736,
     "delete": 8,
     "insert": "name"
   },
   {
-    "start": 26703,
+    "start": 27746,
     "delete": 1,
     "insert": ""
   },
   {
-    "start": 26705,
+    "start": 27748,
     "delete": 5,
     "insert": [
       "+ \" (\" + view",
       {
-        "copy": 27285,
+        "copy": 28328,
         "length": 44
       }
     ]
   },
   {
-    "start": 26764,
+    "start": 27807,
     "delete": 619,
     "insert": ""
   },
   {
-    "start": 27388,
+    "start": 28431,
     "delete": 6,
     "insert": "view"
   },
   {
-    "start": 27558,
+    "start": 28601,
     "delete": 6,
     "insert": "view"
   },
   {
-    "start": 27710,
+    "start": 28753,
     "delete": 5,
     "insert": "sampler"
   },
   {
-    "start": 27830,
+    "start": 28873,
     "delete": 6,
     "insert": "view"
   }

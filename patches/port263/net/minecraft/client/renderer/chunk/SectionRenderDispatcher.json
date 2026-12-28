@@ -1,666 +1,671 @@
 [
   {
-    "start": 776,
+    "start": 751,
     "delete": 0,
     "insert": "import java.util.concurrent.Executor;\n"
   },
   {
-    "start": 1025,
+    "start": 950,
     "delete": 38,
     "insert": ""
   },
   {
-    "start": 1332,
+    "start": 1312,
     "delete": 0,
     "insert": [
       {
-        "copy": 1154,
+        "copy": 1079,
         "length": 37
       },
       "Web263RenderFlags;\n"
     ]
   },
   {
-    "start": 2194,
+    "start": 2174,
     "delete": 15,
     "insert": "Executor"
   },
   {
-    "start": 2660,
+    "start": 2640,
     "delete": 0,
     "insert": "   /**\n    * Tune switch \"terrainAbsTranslucent\": translucent index buffers go up as 32-bit indices with the section's\n    * base vertex already added, so their draws need no base vertex (WebGL has none: GlApi emulates it by\n    * re-pointing every vertex attribute per draw) and runs of them can be multi-drawn in sorted order. The\n    * base vertex is known only once the section's vertex data has been uploaded, so these index buffers wait\n    * here and are converted between the translucent vertex and index uploads. GlApi.init turns it on (WebGL only:\n    * WebGPU has a native base vertex): costs up to twice the translucent index memory (about 1 MB at render distance\n    * 8), saves about 8% of frame CPU with terrainMultiDraw.\n    */\n   public static volatile boolean web263AbsoluteTranslucent;\n   public static boolean web263CoalescePump;\n   private boolean web263PumpQueued;\n   private final Runnable web263RunTask = this::runTask;\n   private final java.util.IdentityHashMap<CompiledSectionMesh, SectionRenderDispatcher.Web263PendingIndices> web263PendingIndices = new java.util.IdentityHashMap<>();\n   private @Nullable ByteBuffer web263AbsIndexScratch;\n   private final int[] web263LayerVertexSizes = new int[CompiledSectionMesh.WEB263_LAYER_COUNT];\n   private final int web263HeapTier;\n   private boolean web263HasStagedUploads;\n   private static volatile int web263ResetSeq;\n\n   public int web263MeshStateSeq() {\n      return CompiledSectionMesh.web263GlobalMeshSeq();\n   }\n\n   public static int web263ResetSeq() {\n      return web263ResetSeq;\n   }\n\n   private static boolean web263IsConstrainedMemory() {\n      return Web263RenderFlags.VERTEX_HEAP_SIZE <= 16 * 1024 * 1024 || Boolean.getBoolean(\"web263.constrainedMemory\");\n   }\n\n   private static int web263ReadRenderDistance() {\n      Minecraft mc = Minecraft.getInstance();\n      return mc != null && mc.options != null ? mc.options.getEffectiveRenderDistance() : 8;\n   }\n\n   private static boolean web263ReadCutoutLeaves() {\n      Minecraft mc = Minecraft.getInstance();\n      return mc != null && mc.options != null && Boolean.TRUE.equals(mc.options.cutoutLeaves().get());\n   }\n\n   private static net.minecraft.client.@Nullable GraphicsPreset web263ReadGraphicsPreset() {\n      Minecraft mc = Minecraft.getInstance();\n      return mc != null && mc.options != null ? mc.options.graphicsPreset().get() : null;\n   }\n\n   private static int web263ComputeHeapTier(\n      final boolean constrainedMemory,\n      final int renderDistance,\n      final boolean cutoutLeaves,\n      final net.minecraft.client.@Nullable GraphicsPreset graphicsPreset\n   ) {\n      if (constrainedMemory) {\n         return 0;\n      }\n      boolean fancy = cutoutLeaves\n         || graphicsPreset == net.minecraft.client.GraphicsPreset.FANCY\n         || graphicsPreset == net.minecraft.client.GraphicsPreset.FABULOUS;\n      if (renderDistance >= 12 || (fancy && renderDistance >= 10)) {\n         return cutoutLeaves ? 5 : 4;\n      }\n      if (renderDistance >= 9 || fancy) {\n         return cutoutLeaves ? 3 : 2;\n      }\n      return 1;\n   }\n\n   public boolean web263NeedsHeapResize(\n      final int renderDistance, final boolean cutoutLeaves, final net.minecraft.client.@Nullable GraphicsPreset graphicsPreset\n   ) {\n      return web263ComputeHeapTier(web263IsConstrainedMemory(), renderDistance, cutoutLeaves, graphicsPreset) != this.web263HeapTier;\n   }\n"
   },
   {
-    "start": 2708,
+    "start": 2688,
     "delete": 0,
     "insert": "net.minecraft."
   },
   {
-    "start": 2900,
+    "start": 2880,
     "delete": 0,
     "insert": [
       "   ) {\n      this((Executor)executor, renderBuffers, sectionCompiler, onSectionMeshUpdate);\n   }",
       {
-        "copy": 2659,
+        "copy": 2639,
         "length": 49
       },
       "Executor",
       {
-        "copy": 2723,
+        "copy": 2703,
         "length": 194
       },
       "(\n         executor,\n         renderBuffers,\n         sectionCompiler,\n         onSectionMeshUpdate,\n         web263ReadRenderDistance(),\n         web263ReadCutoutLeaves(),\n         web263ReadGraphicsPreset()\n      ",
       {
-        "copy": 5331,
+        "copy": 6148,
         "length": 42
       },
-      "(\n      final Executor executor,\n      final RenderBuffers renderBuffers,\n      final SectionCompiler sectionCompiler,\n      final Consumer<",
+      "(\n      final Executor executor,\n      final RenderBuffers renderBuffers,\n      final SectionCompiler sectionCompiler,\n      final Consumer",
       {
-        "copy": 7121,
-        "length": 37
+        "copy": 9093,
+        "length": 38
       },
       "> onSectionMeshUpdate,\n      final int renderDistance,\n      final boolean cutoutLeaves,\n      final net.minecraft.client.@Nullable GraphicsPreset graphicsPreset\n"
     ]
   },
   {
-    "start": 3190,
-    "delete": 9,
+    "start": 3147,
+    "delete": 29,
+    "insert": "vertexBufferHeapSize"
+  },
+  {
+    "start": 3179,
+    "delete": 8,
     "insert": "Web263RenderFlags.VERTEX_HEAP_SIZE"
   },
   {
-    "start": 3233,
+    "start": 3221,
     "delete": 8,
     "insert": "Web263RenderFlags.INDEX_HEAP_SIZE"
   },
   {
-    "start": 3273,
-    "delete": 9,
-    "insert": "Web263RenderFlags.STAGING_BUFFER_SIZE;\n      boolean constrainedMemory = web263IsConstrainedMemory();\n      int heapTier = web263ComputeHeapTier(constrainedMemory, renderDistance, cutoutLeaves, graphicsPreset);\n      this.web263HeapTier = heapTier"
-  },
-  {
-    "start": 3336,
-    "delete": 0,
-    "insert": ";\n      long deviceMaxAlloc = gpuDevice.getDeviceInfo().limits().maxMemoryAllocationSize();\n      int maxAllowedVertexHeap = constrainedMemory\n         ? vertexBufferHeapSize\n         : (int)Math.min(\n            Math.max((long)vertexBufferHeapSize, 64L * 1024 * 1024),\n            deviceMaxAlloc > 0L ? Math.max(16L * 1024 * 1024, deviceMaxAlloc / 2L) : 64L * 1024 * 1024\n         );\n      int maxAllowedIndexHeap = constrainedMemory\n         ? indexBufferHeapSize\n         : (int)Math.min(\n            Math.max((long)indexBufferHeapSize, 16L * 1024 * 1024),\n            deviceMaxAlloc > 0L ? Math.max(4L * 1024 * 1024, deviceMaxAlloc / 4L) : 16L * 1024 * 1024\n         );\n      int indexCap = switch (heapTier) {\n         case 0 -> 1 * 1024 * 1024;\n         case 1 -> 2 * 1024 * 1024;\n         case 2, 3 -> 4 * 1024 * 1024;\n         default -> 8 * 1024 * 1024;\n      }"
-  },
-  {
-    "start": 3406,
-    "delete": 9,
+    "start": 3241,
+    "delete": 26,
     "insert": "stagingBufferSize"
   },
   {
-    "start": 3596,
-    "delete": 0,
-    "insert": "int vertexSize = vertexFormat.getVertexSize();\n         this.web263LayerVertexSizes[layer.ordinal()] = vertexSize;\n         int vertexAlign = Web263RenderFlags.SODIUM_CHUNKS ? vertexSize * 4 : vertexSize;\n         int layerVertexCap = switch (layer) {\n            case SOLID -> switch (heapTier) {\n               case 0 -> 8 * 1024 * 1024;\n               case 1 -> 16 * 1024 * 1024;\n               case 2, 3 -> 32 * 1024 * 1024;\n               default -> 48 * 1024 * 1024;\n            };\n            case CUTOUT -> switch (heapTier) {\n               case 0 -> 4 * 1024 * 1024;\n               case 1 -> 8 * 1024 * 1024;\n               case 2 -> 16 * 1024 * 1024;\n               case 3, 4 -> 32 * 1024 * 1024;\n               default -> 48 * 1024 * 1024;\n            };\n            case TRANSLUCENT -> switch (heapTier) {\n               case 0 -> 2 * 1024 * 1024;\n               case 1 -> 4 * 1024 * 1024;\n               case 2, 3 -> 8 * 1024 * 1024;\n               default -> 16 * 1024 * 1024;\n            };\n         };\n         int vertexHeap = Math.min(maxAllowedVertexHeap, layerVertexCap);\n         int indexHeap = Math.min(maxAllowedIndexHeap, indexCap);\n         "
-  },
-  {
-    "start": 3681,
-    "delete": 9,
-    "insert": "vertexHeap"
-  },
-  {
-    "start": 3692,
-    "delete": 28,
-    "insert": "vertexAlign"
-  },
-  {
-    "start": 3836,
+    "start": 3270,
     "delete": 8,
-    "insert": "indexHeap"
+    "insert": "Web263RenderFlags.STAGING_BUFFER_SIZE;\n      boolean constrainedMemory = web263IsConstrainedMemory();\n      int heapTier = web263ComputeHeapTier(constrainedMemory, renderDistance, cutoutLeaves, graphicsPreset);\n      this.web263HeapTier = heapTier"
   },
   {
-    "start": 4105,
+    "start": 3735,
+    "delete": 0,
+    "insert": "long deviceMaxAlloc = deviceLimits.maxMemoryAllocationSize();\n      "
+  },
+  {
+    "start": 3739,
+    "delete": 17,
+    "insert": "maxAllowedVertexHeap"
+  },
+  {
+    "start": 3768,
+    "delete": 0,
+    "insert": "\n         "
+  },
+  {
+    "start": 3794,
+    "delete": 0,
+    "insert": "\n         constrainedMemory\n            ?"
+  },
+  {
+    "start": 3795,
+    "delete": 8,
+    "insert": "vertexBufferHeapSize\n            : (int)Math.min(\n               Math.max((long)vertexBufferHeapSize, 64L * 1024 * 1024),\n               deviceMaxAlloc > 0L ? Math.max(16L * 1024 * 1024, deviceMaxAlloc / 2L) : 64L * 1024 * 1024\n            )\n      "
+  },
+  {
+    "start": 3816,
+    "delete": 20,
+    "insert": "maxAllowedIndexHeap"
+  },
+  {
+    "start": 3839,
+    "delete": 0,
+    "insert": "constrainedMemory\n         ? indexBufferHeapSize\n         : (int)"
+  },
+  {
+    "start": 3848,
+    "delete": 25,
+    "insert": "\n            Math.max((long)indexBufferHeapSize"
+  },
+  {
+    "start": 3875,
+    "delete": 8,
+    "insert": "16L * 1024 * 1024"
+  },
+  {
+    "start": 3884,
+    "delete": 0,
+    "insert": ",\n            deviceMaxAlloc > 0L ? Math.max(4L * 1024 * 1024, deviceMaxAlloc / 4L) : 16L * 1024 * 1024\n         );\n      int indexCap = switch (heapTier) {\n         case 0 -> 1 * 1024 * 1024;\n         case 1 -> 2 * 1024 * 1024;\n         case 2, 3 -> 4 * 1024 * 1024;\n         default -> 8 * 1024 * 1024;\n      }"
+  },
+  {
+    "start": 3954,
     "delete": 0,
     "insert": [
-      "   private void web263EnqueuePump() {\n      if (!this.closed && (!web263CoalescePump || !this.web263PumpQueued)) {\n         if (web263CoalescePump) {\n            this.web263PumpQueued = true;\n         }",
       {
-        "copy": 7235,
+        "copy": 3759,
         "length": 36
-      },
-      ".web263RunTask);\n      }\n   }\n\n   private void web263Rearm() {\n      if (!",
-      {
-        "copy": 4918,
-        "length": 5
-      },
-      "closed && !this",
-      {
-        "copy": 4931,
-        "length": 1
-      },
-      "isQueueEmpty",
-      {
-        "copy": 4939,
-        "length": 1
-      },
-      ")) {\n         ",
-      {
-        "copy": 4940,
-        "length": 4
-      },
-      ".web263EnqueuePump(",
-      {
-        "copy": 4953,
-        "length": 2
-      },
-      "\n      }\n   }\n\n"
-    ]
-  },
-  {
-    "start": 4133,
-    "delete": 0,
-    "insert": "      this.web263PumpQueued = false;\n"
-  },
-  {
-    "start": 4159,
-    "delete": 0,
-    "insert": "         if (Web263MeshOffload.saturated()) {\n            Web263MeshOffload.park(this::web263Rearm);\n            return;\n         }\n\n"
-  },
-  {
-    "start": 4218,
-    "delete": 0,
-    "insert": "task;\n         while (("
-  },
-  {
-    "start": 4267,
-    "delete": 1,
-    "insert": ") != null\n            && (task.isCompleted.get() || task.isCancelled.get())) {\n         }"
-  },
-  {
-    "start": 4294,
-    "delete": 54,
-    "insert": ""
-  },
-  {
-    "start": 4903,
-    "delete": 53,
-    "insert": ""
-  },
-  {
-    "start": 5186,
-    "delete": 0,
-    "insert": "            }\n            if (!this.closed && !this.isQueueEmpty()) {\n               this.web263EnqueuePump();\n"
-  },
-  {
-    "start": 6590,
-    "delete": 0,
-    "insert": "      boolean anyMutated = this.web263HasStagedUploads;\n      this.web263HasStagedUploads = false;\n"
-  },
-  {
-    "start": 6925,
-    "delete": 0,
-    "insert": "if (!this.web263PendingIndices.isEmpty() && buffers == this.chunkUberBuffers.get(ChunkSectionLayer.TRANSLUCENT)) {\n               this.web263StagePendingIndices(buffers);\n               if (this.web263HasStagedUploads) {\n                  anyMutated = true;\n                  this.web263HasStagedUploads = false;\n               }\n            }\n\n            boolean performedIndexResize = "
-  },
-  {
-    "start": 7025,
-    "delete": 0,
-    "insert": " || performedIndexResize"
-  },
-  {
-    "start": 7044,
-    "delete": 21,
-    "insert": [
-      "anyMutated = true;\n            }",
-      {
-        "copy": 6987,
-        "length": 1
       }
     ]
   },
   {
-    "start": 7076,
+    "start": 3971,
+    "delete": 0,
+    "insert": ")"
+  },
+  {
+    "start": 4530,
+    "delete": 0,
+    "insert": "\n         this.web263LayerVertexSizes[layer.ordinal()]"
+  },
+  {
+    "start": 4531,
+    "delete": 4,
+    "insert": "= texelFormatSize;\n         int layerVertexCap = switch (layer)"
+  },
+  {
+    "start": 4550,
+    "delete": 0,
+    "insert": "case SOLID -> switch (heapTier) {\n               case 0 -> 8 * 1024 * 1024;\n               case 1 -> 16 * 1024 * 1024;\n               case 2, 3 -> 32 * 1024 * 1024;\n               default -> 48 * 1024 * 1024;\n            };\n            case CUTOUT -> switch (heapTier) {\n               case 0 -> 4 * 1024 * 1024;\n               case 1 -> 8 * 1024 * 1024;\n               case 2 -> 16 * 1024 * 1024;\n               case 3, 4 -> 32 * 1024 * 1024;\n               default -> 48 * 1024 * 1024;\n            };\n            case TRANSLUCENT -> switch (heapTier) {\n               case 0 -> 2 * 1024 * 1024;\n               case 1 -> 4 * 1024 * 1024;\n               case 2, 3 -> 8 * 1024 * 1024;\n               default -> 16 * 1024 * 1024;\n            };\n         };\n         int vertexHeap = Math.min(maxAllowedVertexHeap, layerVertexCap);\n         int indexHeap = Math.min(maxAllowedIndexHeap, indexCap);\n         "
+  },
+  {
+    "start": 4636,
+    "delete": 20,
+    "insert": "vertexHeap"
+  },
+  {
+    "start": 4695,
+    "delete": 13,
+    "insert": "\n         "
+  },
+  {
+    "start": 4792,
+    "delete": 8,
+    "insert": "indexHeap"
+  },
+  {
+    "start": 4825,
+    "delete": 13,
+    "insert": "\n         "
+  },
+  {
+    "start": 4927,
+    "delete": 11,
+    "insert": ""
+  },
+  {
+    "start": 5091,
+    "delete": 7,
+    "insert": "web263EnqueuePump"
+  },
+  {
+    "start": 5125,
+    "delete": 0,
+    "insert": " && (!web263CoalescePump || !this.web263PumpQueued)"
+  },
+  {
+    "start": 5138,
     "delete": 0,
     "insert": [
-      "      }\n\n      if (anyMutated) {\n         CompiledSectionMesh.web263BumpGlobalMeshSeq();\n      }\n   }\n\n   private void web263DeferIndices(\n      final CompiledSectionMesh key,\n      final com.mojang.renderpearl.api.pipeline.IndexType indexType,\n      final ByteBuffer indexBuffer,\n      final",
+      "if (web263CoalescePump) {\n            this.web263PumpQueued = true;\n         }\n         this.executor.execute(this.web263RunTask);\n      }\n   }\n\n   private void web263Rearm() {\n      if (!this.closed && !this.isQueueEmpty()) {\n         this.web263EnqueuePump();\n      }",
       {
-        "copy": 15654,
-        "length": 45
+        "copy": 5068,
+        "length": 41
       },
-      "\n   ) {\n      ByteBuffer copy = org.lwjgl.system.MemoryUtil.memAlloc(indexBuffer.remaining()).order(java.nio.ByteOrder.LITTLE_ENDIAN);\n      org.lwjgl.system.MemoryUtil.memCopy(indexBuffer, copy);\n      SectionRenderDispatcher.Web263PendingIndices old = this.web263PendingIndices.put(key, new SectionRenderDispatcher.Web263PendingIndices(copy, indexType, callback));\n      if (old != null) {\n         org.lwjgl.system.MemoryUtil.memFree(old.relative());\n      }\n   }\n\n   private void web263DropPendingIndices(final CompiledSectionMesh key",
+      "this.web263PumpQueued = false;",
       {
-        "copy": 5491,
+        "copy": 7995,
+        "length": 36
+      },
+      "if (Web263MeshOffload.saturated()) {\n            Web263MeshOffload.park(this::web263Rearm);\n            return;\n         }\n\n         "
+    ]
+  },
+  {
+    "start": 5188,
+    "delete": 0,
+    "insert": "task;\n         while (("
+  },
+  {
+    "start": 5237,
+    "delete": 1,
+    "insert": ") != null\n            && (task.isCompleted || task.isCancelled)) {\n         }"
+  },
+  {
+    "start": 5264,
+    "delete": 42,
+    "insert": ""
+  },
+  {
+    "start": 5720,
+    "delete": 53,
+    "insert": ""
+  },
+  {
+    "start": 6003,
+    "delete": 0,
+    "insert": "            }\n            if (!this.closed && !this.isQueueEmpty()) {\n               this.web263EnqueuePump();\n"
+  },
+  {
+    "start": 7407,
+    "delete": 0,
+    "insert": "      boolean anyMutated = this.web263HasStagedUploads;\n      this.web263HasStagedUploads = false;\n"
+  },
+  {
+    "start": 7742,
+    "delete": 0,
+    "insert": "if (!this.web263PendingIndices.isEmpty() && buffers == this.chunkUberBuffers.get(ChunkSectionLayer.TRANSLUCENT)) {\n               this.web263StagePendingIndices(buffers);\n               if (this.web263HasStagedUploads) {\n                  anyMutated = true;\n                  this.web263HasStagedUploads = false;\n               }\n            }\n\n            boolean performedIndexResize = "
+  },
+  {
+    "start": 7842,
+    "delete": 0,
+    "insert": " || performedIndexResize"
+  },
+  {
+    "start": 7861,
+    "delete": 5,
+    "insert": "anyMutated = true"
+  },
+  {
+    "start": 7893,
+    "delete": 0,
+    "insert": [
+      "      }\n\n      if (anyMutated) {\n         CompiledSectionMesh.web263BumpGlobalMeshSeq();\n      }\n   }\n\n   private void web263DeferIndices(\n      final CompiledSectionMesh key,\n      final com.mojang.renderpearl.api.pipeline.IndexType indexType,\n      final ByteBuffer indexBuffer,\n      final UploadCallback<CompiledSectionMesh> callback\n   ) {\n      ByteBuffer copy = org.lwjgl.system.MemoryUtil.memAlloc(indexBuffer.remaining()).order(java.nio.ByteOrder.LITTLE_ENDIAN);\n      org.lwjgl.system.MemoryUtil.memCopy(indexBuffer, copy);\n      SectionRenderDispatcher.Web263PendingIndices old = this.web263PendingIndices.put(key, new SectionRenderDispatcher.Web263PendingIndices(copy, indexType, callback));\n      if (old != null) {\n         org.lwjgl.system.MemoryUtil.memFree(old.relative());\n      }\n   }\n\n   private void web263DropPendingIndices(final CompiledSectionMesh key) {\n      SectionRenderDispatcher.Web263PendingIndices old = this.web263PendingIndices.remove(key);\n      if (old != null) {\n         org.lwjgl.system.MemoryUtil.memFree(old.relative());\n      }\n   }\n\n   private void web263RefreshLayerCache(final CompiledSectionMesh mesh",
+      {
+        "copy": 6277,
         "length": 34
       },
-      "Web263PendingIndices old = this.web263PendingIndices.remove(key);\n      if (old != null) {\n         org.lwjgl.system.MemoryUtil.memFree(old.relative());\n      }\n   }\n\n   private void web263RefreshLayerCache(final CompiledSectionMesh mesh",
+      "\n      int li = layer.ordinal();\n      SectionDraw draw = mesh.getSectionDraw(layer);\n      if (draw == null) {\n         mesh.web263ClearLayer(li);\n         return;\n      }",
       {
-        "copy": 5460,
-        "length": 34
-      },
-      "\n      int li = layer.ordinal();\n      SectionDraw draw = m",
-      {
-        "copy": 13992,
-        "length": 33
-      },
-      "if (draw == null) {\n         mesh.web263ClearLayer(li);\n         return;\n      }",
-      {
-        "copy": 5494,
+        "copy": 6311,
         "length": 168
       },
       "mesh",
       {
-        "copy": 5673,
+        "copy": 6490,
         "length": 45
       },
-      "mesh.web263ClearLayer(li);\n         return;\n      }\n      GpuBuffer vertexBuffer = ",
+      "mesh.web263ClearLayer(li);\n         return;\n      }\n      GpuBuffer vertexBuffer = uberBuffers.vertexBuffer.getGpuBuffer(vertexSlice);\n      ",
       {
-        "copy": 6245,
-        "length": 50
-      },
-      ";\n      ",
-      {
-        "copy": 5755,
+        "copy": 6572,
         "length": 58
       },
-      "\n",
+      "\n      GpuBuffer indexBuffer = null;\n      com.mojang.renderpearl.api.pipeline.IndexType indexType = null;\n      int firstIndex = 0;\n      boolean absoluteIndices = false;\n      if (draw.hasCustomIndexBuffer()) {",
       {
-        "copy": 5940,
-        "length": 42
-      },
-      "com.mojang.renderpearl.api.pipeline.IndexType indexType = null;\n      int firstIndex = 0;\n      boolean absoluteIndices = false;\n      if (draw.hasCustomIndexBuffer()) {",
-      {
-        "copy": 5813,
+        "copy": 6630,
         "length": 72
       },
       "mesh);\n         if (indexSlice == null) {\n            mesh.web263ClearLayer(li);\n            return;\n         }\n         ",
       {
-        "copy": 6087,
+        "copy": 6904,
         "length": 73
       },
-      "absoluteIndices = layer == ChunkSectionLayer.TRANSLUCENT && mesh.web263AbsoluteIndices;\n         indexType = absoluteIndices ? com.mojang.renderpearl.api.pipeline.IndexType.INT : draw.indexType();\n         firstIndex = (int)(indexSlice.getOffsetFromHeap() / indexType.bytes);\n      }\n      int vertexSize = this.web263LayerVertexSizes[li];\n      int baseVertex = absoluteIndices ? 0 : (int)(vertexBufferOffset / vertexSize);\n      if (Web263RenderFlags.SODIUM_CHUNKS && indexBuffer == null && Web263RenderFlags.canRebaseQuads(baseVertex)) {\n         firstIndex = Web263RenderFlags.quadFirstIndex(baseVertex);\n         baseVertex = 0;\n      }\n      int combinedHash = 173;\n      combinedHash = 31 * combinedHash + li;\n      combinedHash = 31 * combinedHash + vertexBuffer.hashCode();\n",
-      {
-        "copy": 15884,
-        "length": 42
-      },
-      "combinedHash = 31 * combinedHash + indexBuffer.hashCode();\n         combinedHash = 31 * combinedHash + indexType.hashCode();\n      }\n      mesh.web263SetLayerCache(li, vertexBuffer, baseVertex, indexBuffer, firstIndex, indexType, draw.indexCount(), combinedHash);\n   }\n\n   /** Converts the waiting translucent index buffers whose vertex data is uploaded, and stages them. */\n   private void web263StagePendingIndices(final",
-      {
-        "copy": 5500,
-        "length": 44
-      },
-      "buffers) {\n      int vertexSize = this.web263LayerVertexSizes[ChunkSectionLayer.TRANSLUCENT.ordinal()];\n      java.util.Iterator<Entry<CompiledSectionMesh, SectionRenderDispatcher.Web263PendingIndices>> iterator = this.web263PendingIndices.entrySet().iterator();\n\n      while (iterator.hasNext()) {\n         Entry<CompiledSectionMesh, SectionRenderDispatcher.Web263PendingIndices> entry = iterator.next();\n         Allocation vertexSlice = b",
-      {
-        "copy": 5628,
-        "length": 34
-      },
-      "entry.getKey());\n   ",
-      {
-        "copy": 5676,
-        "length": 42
-      },
-      "   continue;\n         }\n",
-      {
-        "copy": 4158,
-        "length": 34
-      },
-      "Web263PendingIndices pending = entry.getValue();\n         int base = (int)(vertexSlice.getOffsetFromHeap() / vertexSize);\n         ByteBuffer relative = pending.relative();\n         int count = relative.remaining() / pending.indexType().bytes;\n         int neededBytes = count * 4;\n         ByteBuffer absolute = this.web263AbsIndexScratch;\n         if (absolute == null || absolute.capacity() < neededBytes) {\n            if (absolute != null) {\n               org.lwjgl.system.MemoryUtil.memFree(absolute);\n            }\n            int cap = Math.max(16384, Integer.highestOneBit(Math.max(1, neededBytes - 1)) << 1);\n            absolute = org.lwjgl.system.MemoryUtil.memAlloc(cap).order(java.nio.ByteOrder.LITTLE_ENDIAN);\n            this.web263AbsIndexScratch = absolute;\n         }\n         absolute.clear().limit(neededBytes);\n         if (pending.indexType() == com.mojang.renderpearl.api.pipeline.IndexType.SHORT) {\n            for (int i = 0; i < count; i++) {\n               absolute.putInt(i * 4, (relative.getShort(i * 2) & 0xFFFF) + base);\n            }\n         } else {\n            for (int i = 0; i < count; i++) {\n               absolute.putInt(i * 4, relative.getInt(i * 4) + base",
-      {
-        "copy": 14221,
-        "length": 38
-      },
-      {
-        "copy": 15655,
-        "length": 47
-      },
-      "pending.callback();\n         boolean staged = b",
-      {
-        "copy": 16159,
-        "length": 33
-      },
-      "entry.getKey(), mesh -> {\n            mesh.web263AbsoluteIndices = true;\n            callback.bufferHasBeenUploaded(mesh);\n         }, absolute);\n         if (!staged) {\n            break;\n         }\n\n         this.web263HasStagedUploads = true;\n         org.lwjgl.system.MemoryUtil.memFree(relative);\n         iterator.remove();\n"
+      "absoluteIndices = layer == ChunkSectionLayer.TRANSLUCENT && mesh.web263AbsoluteIndices;\n         indexType = absoluteIndices ? com.mojang.renderpearl.api.pipeline.IndexType.INT : draw.indexType();\n         firstIndex = (int)(indexSlice.getOffsetFromHeap() / indexType.bytes);\n      }\n      int texelFormatSize = this.web263LayerVertexSizes[li];\n      int vertexStartIndex = (int)Long.divideUnsigned(vertexBufferOffset, texelFormatSize);\n      int combinedHash = 173;\n      combinedHash = 31 * combinedHash + li;\n      combinedHash = 31 * combinedHash + vertexBuffer.hashCode();\n      if (indexBuffer != null) {\n         combinedHash = 31 * combinedHash + indexBuffer.hashCode();\n         combinedHash = 31 * combinedHash + indexType.hashCode();\n      }\n      mesh.web263SetLayerCache(li, vertexBuffer, vertexStartIndex, indexBuffer, firstIndex, indexType, draw.indexCount(), combinedHash);\n   }\n\n   /** Converts the waiting translucent index buffers whose vertex data is uploaded, and stages them. */\n   private void web263StagePendingIndices(final SectionRenderDispatcher.SectionUberBuffers buffers) {\n      int vertexSize = this.web263LayerVertexSizes[ChunkSectionLayer.TRANSLUCENT.ordinal()];\n      java.util.Iterator<Entry<CompiledSectionMesh, SectionRenderDispatcher.Web263PendingIndices>> iterator = this.web263PendingIndices.entrySet().iterator();\n\n      while (iterator.hasNext()) {\n         Entry<CompiledSectionMesh, SectionRenderDispatcher.Web263PendingIndices> entry = iterator.next();\n         Allocation vertexSlice = buffers.vertexBuffer.getAllocation(entry.getKey());\n         if (vertexSlice == null) {\n            continue;\n         }\n\n         SectionRenderDispatcher.Web263PendingIndices pending = entry.getValue();\n         int base = (int)(vertexSlice.getOffsetFromHeap() / vertexSize);\n         ByteBuffer relative = pending.relative();\n         int count = relative.remaining() / pending.indexType().bytes;\n         int neededBytes = count * 4;\n         ByteBuffer absolute = this.web263AbsIndexScratch;\n         if (absolute == null || absolute.capacity() < neededBytes) {\n            if (absolute != null) {\n               org.lwjgl.system.MemoryUtil.memFree(absolute);\n            }\n            int cap = Math.max(16384, Integer.highestOneBit(Math.max(1, neededBytes - 1)) << 1);\n            absolute = org.lwjgl.system.MemoryUtil.memAlloc(cap).order(java.nio.ByteOrder.LITTLE_ENDIAN);\n            this.web263AbsIndexScratch = absolute;\n         }\n         absolute.clear().limit(neededBytes);\n         if (pending.indexType() == com.mojang.renderpearl.api.pipeline.IndexType.SHORT) {\n            for (int i = 0; i < count; i++) {\n               absolute.putInt(i * 4, (relative.getShort(i * 2) & 0xFFFF) + base);\n            }\n         } else {\n            for (int i = 0; i < count; i++) {\n               absolute.putInt(i * 4, relative.getInt(i * 4) + base);\n            }\n         }\n\n         UploadCallback<CompiledSectionMesh> callback = pending.callback();\n         boolean staged = buffers.indexBuffer.addAllocation(entry.getKey(), mesh -> {\n            mesh.web263AbsoluteIndices = true;\n            callback.bufferHasBeenUploaded(mesh);\n         }, absolute);\n         if (!staged) {\n            break;\n         }\n\n         this.web263HasStagedUploads = true;\n         org.lwjgl.system.MemoryUtil.memFree(relative);\n         iterator.remove();\n"
     ]
   },
   {
-    "start": 7250,
+    "start": 8067,
     "delete": 16,
     "insert": "web263EnqueuePump"
   },
   {
-    "start": 7267,
+    "start": 8084,
     "delete": 13,
     "insert": ""
   },
   {
-    "start": 7497,
+    "start": 8314,
     "delete": 0,
     "insert": "      this.web263PumpQueued = false;\n"
   },
   {
-    "start": 7775,
+    "start": 8592,
     "delete": 0,
     "insert": "for (SectionRenderDispatcher.Web263PendingIndices pending : this.web263PendingIndices.values()) {\n            org.lwjgl.system.MemoryUtil.memFree(pending.relative());\n         }\n\n         this.web263PendingIndices.clear();\n         this.web263HasStagedUploads = false;\n         if (this.web263AbsIndexScratch != null) {\n            org.lwjgl.system.MemoryUtil.memFree(this.web263AbsIndexScratch);\n            this.web263AbsIndexScratch = null;\n         }\n         "
   },
   {
-    "start": 7802,
+    "start": 8619,
     "delete": 0,
-    "insert": "\n         CompiledSectionMesh.web263BumpGlobalMeshSeq();"
+    "insert": "\n         CompiledSectionMesh.web263BumpGlobalMeshSeq();\n         Web263MeshOffload.onDispose();"
   },
   {
-    "start": 7803,
-    "delete": 0,
-    "insert": "         Web263MeshOffload.onDispose();\n"
-  },
-  {
-    "start": 8326,
+    "start": 8967,
     "delete": 0,
     "insert": "      public int visibleStamp;\n      public boolean web263HasBlockEntities;\n"
   },
   {
-    "start": 10135,
+    "start": 10943,
     "delete": 0,
     "insert": "this.web263HasBlockEntities = false;\n         "
   },
   {
-    "start": 10213,
+    "start": 11021,
     "delete": 0,
     "insert": "\n         this.uploadedTime = 0L;"
   },
   {
-    "start": 10328,
+    "start": 11136,
     "delete": 0,
-    "insert": [
-      "            CompiledSectionMesh.web263BumpGlobalMeshSeq();\n            if (mesh instanceof C",
-      {
-        "copy": 14311,
-        "length": 34
-      },
-      "   web263ResetSeq++;\n            }\n"
-    ]
+    "insert": "            CompiledSectionMesh.web263BumpGlobalMeshSeq();\n            if (mesh instanceof CompiledSectionMesh) {\n               web263ResetSeq++;\n            }\n"
   },
   {
-    "start": 10420,
+    "start": 11228,
     "delete": 34,
     "insert": ""
   },
   {
-    "start": 12720,
+    "start": 13784,
     "delete": 0,
     "insert": [
       "this.web263HasBlockEntities = sectionMesh",
       {
-        "copy": 10863,
+        "copy": 11671,
         "length": 32
       },
       "compiled && compiled.web263HasBlockEntities;\n         "
     ]
   },
   {
-    "start": 12782,
+    "start": 13846,
     "delete": 0,
     "insert": "\n         CompiledSectionMesh.web263BumpGlobalMeshSeq();"
   },
   {
-    "start": 13052,
+    "start": 14116,
     "delete": 0,
     "insert": "            CompiledSectionMesh.web263BumpGlobalMeshSeq();\n"
   },
   {
-    "start": 13421,
+    "start": 14485,
     "delete": 0,
     "insert": [
       "\n         if (oldMesh",
       {
-        "copy": 10863,
+        "copy": 11671,
         "length": 32
       },
       "compiled && !SectionRenderDispatcher.this.web263PendingIndices.isEmpty()) {\n            SectionRenderDispatcher.this.web263DropPendingIndices(compiled);\n         }\n         CompiledSectionMesh.web263BumpGlobalMeshSeq();\n"
     ]
   },
   {
-    "start": 13547,
+    "start": 14611,
     "delete": 13,
     "insert": "net"
   },
   {
-    "start": 13561,
+    "start": 14625,
     "delete": 10,
     "insert": "minecraft.client.renderer.Web263Culling.createDistanceSorting"
   },
   {
-    "start": 14646,
+    "start": 15710,
     "delete": 0,
     "insert": "         SectionRenderDispatcher.this.web263RefreshLayerCache(sectionMesh, layer);\n"
   },
   {
-    "start": 14902,
+    "start": 15966,
     "delete": 0,
     "insert": "         SectionRenderDispatcher.this.web263RefreshLayerCache(sectionMesh, layer);\n"
   },
   {
-    "start": 15774,
+    "start": 16838,
     "delete": 7,
     "insert": "boolean"
   },
   {
-    "start": 15782,
+    "start": 16846,
     "delete": 1,
     "insert": "stagedVertex "
   },
   {
-    "start": 15856,
+    "start": 16920,
     "delete": 0,
     "insert": "\n                  if (stagedVertex) {\n                     SectionRenderDispatcher.this.web263HasStagedUploads = true;\n                  }\n                  success &= stagedVertex;"
   },
   {
-    "start": 16140,
+    "start": 17204,
     "delete": 0,
     "insert": [
-      "if (layer == ChunkSectionLayer.TRANSLUCENT && SectionRenderDispatcher.web263AbsoluteTranslucent) {\n                     SectionRenderDispatcher.this.web263DeferIndices(key, draw.indexType(), indexBuffer, callback);\n                  } else {\n                     if (layer == ChunkSectionLayer.TRANSLUCENT && !SectionRenderDispatcher.this.web263PendingIndices.isEmpty()) {\n                        SectionRenderDispatcher.this.web263DropPendingIndices(key);\n                     }\n\n                     if (layer == ChunkSectionLayer.TRANSLUCENT && key.web263AbsoluteIndices) {\n                        boolean stagedIndex ",
+      "if (layer == ChunkSectionLayer.TRANSLUCENT && !SectionRenderDispatcher.this.web263PendingIndices.isEmpty()) {\n                     SectionRenderDispatcher.this.web263DropPendingIndices(key);\n                  }\n\n                  if (layer == ChunkSectionLayer.TRANSLUCENT && key.web263AbsoluteIndices) {\n                     boolean stagedIndex ",
       {
-        "copy": 16149,
+        "copy": 17213,
         "length": 48
       },
-      "mesh -> {\n                           mesh.web263AbsoluteIndices = false;\n                           callback.bufferHasBeenUploaded(mesh);\n                        }, indexBuffer);\n                        if (stagedIndex) {\n                           SectionRenderDispatcher.this.web263HasStagedUploads = true;\n                        }\n                        "
+      "mesh -> {\n                        mesh.web263AbsoluteIndices = false;\n                        callback.bufferHasBeenUploaded(mesh);\n                     }, indexBuffer);\n                     if (stagedIndex)",
+      {
+        "copy": 19920,
+        "length": 56
+      },
+      "web263HasStagedUploads = true;\n                     }\n                     "
     ]
   },
   {
-    "start": 16149,
+    "start": 17213,
     "delete": 0,
     "insert": [
       "= stagedIndex",
       {
-        "copy": 22640,
-        "length": 64
+        "copy": 20125,
+        "length": 50
       },
-      "stagedIndex "
+      "boolean stagedIndex "
     ]
   },
   {
-    "start": 16220,
+    "start": 17284,
     "delete": 0,
     "insert": [
-      "\n                        if (stagedIndex) {\n                           SectionRenderDispatcher.this.web263HasStagedUploads = true;\n                        }\n                        success &= stagedIndex",
+      "\n                     if (stagedIndex)",
       {
-        "copy": 23696,
-        "length": 44
-      }
+        "copy": 19920,
+        "length": 56
+      },
+      "web263HasStagedUploads = true;\n                     }\n                     success &= stagedIndex;\n                  }"
     ]
   },
   {
-    "start": 16697,
+    "start": 17761,
     "delete": 0,
     "insert": "implements Web263MeshOffload.Job "
   },
   {
-    "start": 17687,
+    "start": 18739,
     "delete": 0,
     "insert": [
       "                  if (buffers != SectionRenderDispatcher.this.fixedBuffers\n                     && Web263MeshOffload.trySubmit(this, sectionPos, this.region, SectionRenderDispatcher.this.sectionCompiler",
       {
-        "copy": 22211,
+        "copy": 23273,
         "length": 101
       },
       "SUCCESSFUL;\n                  }\n\n"
     ]
   },
   {
-    "start": 18151,
+    "start": 19203,
     "delete": 0,
     "insert": [
-      "return this.web263Publish(results, cameraPos, sectionNode);\n               }\n            }\n         }\n\n         @Override\n         public boolean web263Cancelled() {\n            return this.isCancelled.get() || SectionRenderDispatcher.this.closed;\n         }\n\n         @Override\n         public void web263Complete(final long resultAddress) {\n            if (this.web263Cancelled()) {\n               return;\n            }\n\n            ",
+      "return this.web263Publish(results, cameraPos, sectionNode",
       {
-        "copy": 4385,
-        "length": 34
+        "copy": 17359,
+        "length": 33
       },
-      "SectionRenderDispatcher.this.bufferPool.acquire();\n            boolean pooled = buffer != null;\n            if (!pooled) {\n               buffer = SectionRenderDispatcher.this.fixedBuffers;\n            }\n\n            long sectionNode = RenderSection.this.sectionNode;\n            SectionPos sectionPos = SectionPos.of(sectionNode);\n            Vec3 cameraPos = SectionRenderDispatcher.this.cameraPosition.get();\n            VertexSorting sorting = RenderSection.this.createVertexSorting(sectionPos, cameraPos);\n            ",
+      "\n         }\n\n         @Override\n         public boolean web263Cancelled() {\n            return this.isCancelled || SectionRenderDispatcher.this.closed",
       {
-        "copy": 4485,
-        "length": 74
+        "copy": 18115,
+        "length": 49
       },
-      ";\n\n            try {\n               SectionCompiler.Results results = resultAddress != 0L\n                  ? Web263MeshOffload.buildResults(resultAddress, buffer, sorting)\n                  : SectionRenderDispatcher.this.sectionCompiler.compile(sectionPos, this.region, sorting, buffer);\n               result = this.web263Publish(results, cameraPos, sectionNode);\n            } catch (RuntimeException e) {\n               buffer.discardAll();\n               if (pooled) {\n                  SectionRenderDispatcher.this.bufferPool.release(buffer);\n               }\n\n               throw e;\n            }\n\n            ",
+      "void web263Complete(final long resultAddress) {\n            if (this.web263Cancelled()) {\n               return;\n            }\n\n            SectionBufferBuilderPack buffer = SectionRenderDispatcher.this.bufferPool.acquire();\n            boolean pooled = buffer != null;\n            if (!pooled) {\n               buffer = SectionRenderDispatcher.this.fixedBuffers;\n            }\n\n            ",
       {
-        "copy": 4641,
-        "length": 95
+        "copy": 18454,
+        "length": 50
       },
-      "\n               buffer.clearAll();\n            } else {\n               buffer.discardAll();\n            }\n\n            if (pooled) {\n               SectionRenderDispatcher.",
+      "\n            ",
       {
-        "copy": 4870,
-        "length": 32
+        "copy": 18520,
+        "length": 51
       },
+      "\n            ",
       {
-        "copy": 14223,
+        "copy": 18757,
+        "length": 67
+      },
+      "\n            VertexSorting sorting =",
+      {
+        "copy": 19090,
+        "length": 62
+      },
+      ";\n            SectionRenderDispatcher.RenderSection.SectionTask.SectionTaskResult result;\n\n            try {\n               SectionCompiler.Results results = resultAddress != 0L\n                  ? Web263MeshOffload.buildResults(resultAddress, buffer, sorting)\n                  : SectionRenderDispatcher.this.sectionCompiler.compile(sectionPos, this.region, sorting, buffer);\n               result = this.web263Publish(results, cameraPos, sectionNode);\n            } catch (RuntimeException e) {\n               buffer.discardAll();\n               if (pooled) {\n                  SectionRenderDispatcher.this.bufferPool.release(buffer);\n               }\n\n               throw e;\n            }\n\n            if (result ==",
+      {
+        "copy": 20046,
+        "length": 79
+      },
+      ") {\n               buffer.clearAll();\n            } else {\n               buffer.discardAll();\n            }\n\n            if (pooled) {\n               SectionRenderDispatcher.this.bufferPool.release(buffer);",
+      {
+        "copy": 21651,
         "length": 36
       },
       "private",
       {
-        "copy": 17099,
+        "copy": 22271,
         "length": 69
       },
       "web263Publish(\n            final SectionCompiler.Results results, final Vec3 cameraPos, final long sectionNode\n         ) {\n            "
     ]
   },
   {
-    "start": 18252,
+    "start": 19304,
     "delete": 19,
     "insert": "\n            "
   },
   {
-    "start": 18389,
+    "start": 19441,
     "delete": 19,
     "insert": "\n            "
   },
   {
-    "start": 18447,
+    "start": 19499,
     "delete": 22,
     "insert": "\n               "
   },
   {
-    "start": 18525,
+    "start": 19577,
     "delete": 25,
     "insert": "\n                  "
   },
   {
-    "start": 18646,
+    "start": 19698,
     "delete": 22,
     "insert": "\n               "
   },
   {
-    "start": 18670,
+    "start": 19722,
     "delete": 22,
     "insert": "\n               "
   },
   {
-    "start": 18737,
+    "start": 19789,
     "delete": 23,
     "insert": "\n\n               "
   },
   {
-    "start": 18765,
+    "start": 19817,
     "delete": 25,
     "insert": "\n                  "
   },
   {
-    "start": 18837,
+    "start": 19889,
     "delete": 22,
     "insert": "\n               "
   },
   {
-    "start": 18870,
+    "start": 19922,
     "delete": 25,
     "insert": "\n                  "
   },
   {
-    "start": 18942,
+    "start": 19994,
     "delete": 0,
     "insert": [
       {
-        "copy": 4836,
+        "copy": 5653,
         "length": 34
       },
       {
-        "copy": 18988,
+        "copy": 20040,
         "length": 86
       },
       "\n            } else {\n               ",
       {
-        "copy": 19123,
+        "copy": 20175,
         "length": 84
       },
       "\n                  ",
       {
-        "copy": 19232,
+        "copy": 20284,
         "length": 37
       },
-      "\n                  boolean success = false;\n\n                  while (!success) {\n                     if (this.isCancelled.get()) {\n                        results.release();\n                        ",
+      "\n                  boolean success = false;\n\n                  while (!success) {\n                     if (this.isCancelled) {\n                        results.release();\n                        ",
       {
-        "copy": 19499,
+        "copy": 20545,
         "length": 45
       },
       "\n\n                        try {\n                           ",
       {
-        "copy": 19615,
+        "copy": 20661,
         "length": 59
       },
       "\n                        } finally {\n                           ",
       {
-        "copy": 19750,
+        "copy": 20796,
         "length": 47
       },
       "\n                        }\n\n                        ",
       {
-        "copy": 19861,
+        "copy": 20907,
         "length": 85
       }
     ]
   },
   {
-    "start": 18988,
-    "delete": 1016,
+    "start": 20040,
+    "delete": 1010,
     "insert": ""
   },
   {
-    "start": 20063,
+    "start": 21109,
     "delete": 31,
     "insert": "\n                        "
   },
   {
-    "start": 20178,
+    "start": 21224,
     "delete": 28,
     "insert": "\n                     "
   },
   {
-    "start": 20208,
+    "start": 21254,
     "delete": 158,
     "insert": "\n                  "
   },
   {
-    "start": 20367,
+    "start": 21413,
     "delete": 52,
     "insert": "\n\n                  "
   },
   {
-    "start": 20436,
+    "start": 21482,
     "delete": 22,
     "insert": "\n               "
   },
   {
-    "start": 20459,
+    "start": 21505,
     "delete": 23,
     "insert": "\n\n               "
   },
   {
-    "start": 20568,
+    "start": 21614,
     "delete": 37,
     "insert": ""
   },
   {
-    "start": 22371,
+    "start": 23433,
     "delete": 0,
     "insert": [
       {
@@ -669,52 +674,52 @@
       },
       " targetBuffer = ",
       {
-        "copy": 22421,
+        "copy": 23483,
         "length": 45
       },
       ";\n                     "
     ]
   },
   {
-    "start": 22378,
+    "start": 23440,
     "delete": 0,
     "insert": [
       "indexBuffer = net.minecraft.client.renderer.Web263Culling.buildSortedIndexBuffer(state, targetBuffer",
       {
-        "copy": 22466,
+        "copy": 23528,
         "length": 90
       }
     ]
   },
   {
-    "start": 22421,
+    "start": 23483,
     "delete": 45,
     "insert": "targetBuffer"
   },
   {
-    "start": 22483,
+    "start": 23545,
     "delete": 0,
     "insert": "\n                     }"
   },
   {
-    "start": 23254,
+    "start": 24310,
     "delete": 159,
     "insert": ""
   },
   {
-    "start": 25300,
+    "start": 26799,
     "delete": 0,
     "insert": [
       "\n   private record Web263PendingIndices(\n      ByteBuffer relative, com.mojang.renderpearl.api.pipeline.IndexType indexType, ",
       {
-        "copy": 15655,
+        "copy": 16719,
         "length": 44
       },
       "\n   ) {\n   "
     ]
   },
   {
-    "start": 25302,
+    "start": 26801,
     "delete": 0,
     "insert": "}\n"
   }

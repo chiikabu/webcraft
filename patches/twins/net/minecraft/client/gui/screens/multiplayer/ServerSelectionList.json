@@ -1,150 +1,131 @@
 [
   {
-    "start": 1366,
+    "start": 1357,
     "delete": 0,
     "insert": [
       {
-        "copy": 1320,
+        "copy": 1311,
         "length": 35
       },
       "LanServerDetection;\n"
     ]
   },
   {
-    "start": 4414,
+    "start": 4405,
     "delete": 0,
     "insert": [
       "   private static final Component LAN_UNAVAILABLE_LABEL = CommonComponents.EMPTY",
       {
-        "copy": 4315,
+        "copy": 4306,
         "length": 36
       },
       "LAN_UNAVAILABLE_HINT = CommonComponents.EMPTY;\n"
     ]
   },
   {
-    "start": 5303,
+    "start": 5291,
     "delete": 5,
     "insert": "LANHeader"
   },
   {
-    "start": 5718,
+    "start": 5703,
     "delete": 0,
     "insert": "   }\n\n   public void setLanHeaderText(final Component label, final Component hint) {\n      this.lanHeader.label = label;\n      this.lanHeader.hint = hint;\n   }\n\n   public void setLanDetecting(final boolean detecting) {\n      this.lanHeader.setDetecting(detecting);\n"
   },
   {
-    "start": 6532,
-    "delete": 0,
-    "insert": [
-      "      for (",
-      {
-        "copy": 27228,
-        "length": 38
-      },
-      "entry : this.onlineServers) {\n         entry.close();\n      }\n"
-    ]
-  },
-  {
-    "start": 7837,
-    "delete": 0,
-    "insert": [
-      "      for (",
-      {
-        "copy": 27228,
-        "length": 38
-      },
-      "entry : this.onlineServers) {\n         entry.close();\n      }",
-      {
-        "copy": 6531,
-        "length": 34
-      },
-      "\n"
-    ]
-  },
-  {
-    "start": 8419,
+    "start": 8992,
     "delete": 0,
     "insert": "      private boolean detecting = true;\n      private Component label = ServerSelectionList.LAN_UNAVAILABLE_LABEL;\n      private Component hint = ServerSelectionList.LAN_UNAVAILABLE_HINT;\n\n      void setDetecting(final boolean detecting) {\n         this.detecting = detecting;\n      }\n"
   },
   {
-    "start": 8582,
+    "start": 9104,
     "delete": 0,
     "insert": "         if (!this.detecting) {\n            graphics.centeredText(this.minecraft.font, this.label, this.getContentXMiddle(), this.getContentY(), -6250336);\n            graphics.centeredText(this.minecraft.font, this.hint, this.getContentXMiddle(), this.getContentY() + 12, -9408400);\n            return;\n         }\n\n"
   },
   {
-    "start": 8902,
+    "start": 9405,
     "delete": 0,
     "insert": " this.detecting ?"
   },
   {
-    "start": 8937,
+    "start": 9440,
     "delete": 0,
     "insert": " : this.label"
   },
   {
-    "start": 9506,
+    "start": 10009,
     "delete": 0,
     "insert": "      private static final Component LAN_JOIN_HINT = Component.literal(\"Select to join\");\n"
   },
   {
-    "start": 10303,
+    "start": 10755,
     "delete": 0,
     "insert": [
       "if (LanServerDetection.webDiscovery != null",
       {
-        "copy": 10347,
+        "copy": 10799,
         "length": 51
       },
       "LAN_JOIN_HINT",
       {
-        "copy": 10417,
+        "copy": 10869,
         "length": 88
       }
     ]
   },
   {
-    "start": 12678,
+    "start": 13193,
     "delete": 59,
     "insert": ""
   },
   {
-    "start": 13233,
+    "start": 13651,
     "delete": 0,
     "insert": "            long generation = this.screen.generation();\n"
   },
   {
-    "start": 13749,
+    "start": 14167,
     "delete": 0,
     "insert": "() -> "
   },
   {
-    "start": 13753,
+    "start": 14171,
     "delete": 2,
     "insert": "."
   },
   {
-    "start": 13771,
+    "start": 14196,
     "delete": 0,
     "insert": "(generation)"
   },
   {
-    "start": 21702,
+    "start": 22033,
     "delete": 0,
     "insert": "this.updateServerList("
   },
   {
-    "start": 21716,
-    "delete": 8,
-    "insert": "neration"
+    "start": 22045,
+    "delete": 10,
+    "insert": "generation"
   },
   {
-    "start": 21726,
+    "start": 22057,
     "delete": 6,
     "insert": ""
   },
   {
-    "start": 21734,
+    "start": 22081,
     "delete": 0,
-    "insert": "\n      }\n\n      private void updateServerList(final long generation) {\n         if (this.screen.canSaveIcon(generation)) {\n            ServerList.saveSingleServer(this.serverData);\n         }"
+    "insert": "private void updateServerList(final long generation) {\n         if (this.screen.canSaveIcon(generation)) {\n            ServerList.saveSingleServer(this.serverData);\n         }\n      }\n\n      "
+  },
+  {
+    "start": 22118,
+    "delete": 0,
+    "insert": "final long generation"
+  },
+  {
+    "start": 22153,
+    "delete": 0,
+    "insert": "generation"
   }
 ]

@@ -13,6 +13,7 @@ import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
@@ -32,7 +33,6 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.web.mods.ModrinthClient;
 import net.minecraft.client.web.mods.ModrinthProjectScreen;
@@ -179,15 +179,16 @@ public class ShaderPackScreen extends Screen {
 		this.mrDoneButton = null;
 
 		int installedCount = ShaderPacks.list().size();
-		this.installedTabDef = new StubTab(Component.literal("Shader Packs (" + installedCount + ")"));
-		this.modrinthTabDef = new StubTab(Component.literal("Browse Modrinth"));
+		this.installedTabDef = new StubTab();
+		this.modrinthTabDef = new StubTab();
 		TabManager tabManager = new TabManager(
 			w -> {},
 			w -> {},
 			tab -> this.onTabSelected(tab),
 			tab -> {});
 		this.tabNavigationBar = MenuTabBar.builder(tabManager, this.width)
-			.addTabs(this.installedTabDef, this.modrinthTabDef)
+			.addTab(Component.literal("Shader Packs (" + installedCount + ")"), this.installedTabDef)
+			.addTab(Component.literal("Browse Modrinth"), this.modrinthTabDef)
 			.build();
 		this.addRenderableWidget(this.tabNavigationBar);
 
@@ -516,13 +517,13 @@ public class ShaderPackScreen extends Screen {
 	@Override
 	protected void extractMenuBackground(final GuiGraphicsExtractor graphics) {
 		int tabBottom = this.tabNavigationBar != null ? this.tabNavigationBar.getRectangle().bottom() : 24;
-		graphics.blit(RenderPipelines.GUI_TEXTURED, CreateWorldScreen.TAB_HEADER_BACKGROUND, 0, 0, 0.0F, 0.0F, this.width, tabBottom, 16, 16);
+		graphics.blit(GuiPipeline.TEXTURED, CreateWorldScreen.TAB_HEADER_BACKGROUND, 0, 0, 0.0F, 0.0F, this.width, tabBottom, 16, 16);
 		this.extractMenuBackground(graphics, 0, tabBottom, this.width, this.height);
 	}
 
 	@Override
-	public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-		super.extractRenderState(graphics, mouseX, mouseY, a);
+	public void extractRenderState(final GuiGraphicsExtractor graphics) {
+		super.extractRenderState(graphics);
 
 		int maxStatusW = Math.max(80, Math.min(this.width - 20, 420));
 		if (this.activeTab == TAB_INSTALLED) {
@@ -561,7 +562,7 @@ public class ShaderPackScreen extends Screen {
 
 	private void playClickSound() {
 		if (this.minecraft != null) {
-			this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+			this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK));
 		}
 	}
 
@@ -1054,17 +1055,7 @@ public class ShaderPackScreen extends Screen {
 	private static native boolean hasWebGpuJs();
 
 	private static final class StubTab implements Tab {
-		private final Component title;
 		private final FrameLayout emptyLayout = new FrameLayout();
-
-		StubTab(final Component title) {
-			this.title = title;
-		}
-
-		@Override
-		public Component getTabTitle() {
-			return this.title;
-		}
 
 		@Override
 		public Component getTabExtraNarration() {
@@ -1167,7 +1158,9 @@ public class ShaderPackScreen extends Screen {
 			}
 
 			@Override
-			public void extractContent(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final boolean hovered, final float a) {
+			public void extractContent(final GuiGraphicsExtractor graphics, final boolean hovered) {
+				int mouseX = graphics.mouseX();
+				int mouseY = graphics.mouseY();
 				int x = this.getContentX();
 				int y = this.getContentY();
 				int w = this.getContentWidth();
@@ -1190,7 +1183,7 @@ public class ShaderPackScreen extends Screen {
 					: this.file.equals(ShaderPacks.selected());
 
 				if (active) {
-					graphics.blitSprite(RenderPipelines.GUI_TEXTURED, CHECKMARK_SPRITE, x + 6, cy - 4, 9, 8);
+					graphics.blitSprite(GuiPipeline.TEXTURED, CHECKMARK_SPRITE, x + 6, cy - 4, 9, 8);
 				}
 
 				int textX = x + 22;
@@ -1317,7 +1310,9 @@ public class ShaderPackScreen extends Screen {
 			}
 
 			@Override
-			public void extractContent(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final boolean hovered, final float a) {
+			public void extractContent(final GuiGraphicsExtractor graphics, final boolean hovered) {
+				int mouseX = graphics.mouseX();
+				int mouseY = graphics.mouseY();
 				int x = this.getContentX();
 				int y = this.getContentY();
 				int w = this.getContentWidth();
@@ -1345,7 +1340,7 @@ public class ShaderPackScreen extends Screen {
 				Identifier tex = ModrinthClient.getOrRequestThumbnail(this.hit.iconUrl, null);
 				if (tex != null) {
 					graphics.blit(
-						RenderPipelines.GUI_TEXTURED, tex,
+						GuiPipeline.TEXTURED, tex,
 						thumbX, thumbY,
 						0.0F, 0.0F,
 						32, 32,

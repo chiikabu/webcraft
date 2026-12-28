@@ -133,6 +133,58 @@ def split_sampler_uses(source, bindings):
             1,
         )
 
+    if "TerrainVertexBuffer" in source:
+        tvb_binding = bindings.setdefault("TerrainVertexBuffer", next_binding(bindings))
+        source = re.sub(
+            r"^\s*uniform\s+usamplerBuffer\s+TerrainVertexBuffer\s*;\s*$",
+            f"layout(std430, set=0, binding={tvb_binding}) readonly buffer "
+            "TerrainVertexBufferBlock { uvec4 TerrainVertexBuffer[]; };",
+            source,
+            flags=re.M,
+        )
+        # Drop `usamplerBuffer <param>,` from helper declarations and call sites (e.g. decodeVertex)
+        param_names = set()
+        def _drop_tvb_param(m):
+            param_names.add(m.group(1))
+            return "("
+        source = re.sub(r"\(\s*usamplerBuffer\s+(\w+)\s*,\s*", _drop_tvb_param, source)
+        source = re.sub(r"\(\s*TerrainVertexBuffer\s*,\s*", "(", source)
+        source = source.replace("decodeVertex(BufferStartOffsets, gl_VertexIndex)", "decodeVertex(BufferStartOffsets, int(gl_VertexIndex))")
+        for pname in list(param_names) + ["TerrainVertexBuffer"]:
+            def _tvb_fetch(call, _p=pname):
+                inner = call[len("texelFetch("):-1]
+                head, sep, idx = inner.partition(",")
+                if sep and head.strip() == _p:
+                    return f"TerrainVertexBuffer[{idx.strip()}]"
+                return call
+            source = rewrite_calls(source, "texelFetch", _tvb_fetch)
+
+    subpass_vars = {}
+    def global_subpass(match):
+        prefix, name = match.group(1), match.group(2)
+        base = bindings.setdefault(name, next_binding(bindings))
+        sampler_type = prefix + "sampler2D"
+        texture_type = prefix + "texture2D"
+        subpass_vars[name] = sampler_type
+        return (
+            f"layout(set=0, binding={base}) uniform {texture_type} {name}_texture;\n"
+            f"layout(set=0, binding={base + 1}) uniform sampler {name}_sampler;"
+        )
+
+    source = re.sub(
+        r"^\s*layout\s*\(\s*input_attachment_index\s*=\s*\d+\s*\)\s*uniform\s+([iu]?)subpassInput\s+(\w+)\s*;\s*$",
+        global_subpass,
+        source,
+        flags=re.M,
+    )
+    if subpass_vars:
+        for name, sampler_type in subpass_vars.items():
+            source = re.sub(
+                rf"\bsubpassLoad\s*\(\s*{re.escape(name)}\s*\)",
+                f"texelFetch({sampler_type}({name}_texture, {name}_sampler), ivec2(gl_FragCoord.xy), 0)",
+                source,
+            )
+
     def global_sampler(match):
         sampler_type, name = match.group(1), match.group(2)
         texture_type = SAMPLER_TO_TEXTURE.get(sampler_type)

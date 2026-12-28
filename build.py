@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 # minecraft-web by chiikabu (https://github.com/chiikabu)
-"""Build the browser client from your own Minecraft 26.3 installation.
+"""Build the browser client from your own Minecraft installation.
 
+    python build.py preflight [--minecraft-dir DIR]
     python build.py all --jdk17 PATH --jdk25 PATH [--minecraft-dir DIR]
 
 Steps (run one by name, or `all`):
 
     sources    decompile the classes this port changes and apply patches/ to them
-    jar        compile the patched classes into build/client-26.3-patched.jar
+    preflight  validate port metadata and the launcher JAR/library set
+    jar        compile the patched classes into a versioned build directory
     compiler   build the patched TeaVM compiler into build/teavm
     link       link the game to WebAssembly (about 20 minutes, 12 GB of free RAM), then optimize
                it with Binaryen's wasm-opt if that is installed (3 more minutes; --no-wasm-opt
@@ -19,13 +21,14 @@ Steps (run one by name, or `all`):
     package    use existing TeaVM links for a JS-only rebuild, stage and pack both extreme HTMLs
 
 Nothing here downloads Minecraft. The jar, its libraries and its assets are read from the
-launcher's folder, so start 26.3 once in the official launcher first.
+launcher's folder, so start the configured Minecraft version once in the official launcher first.
 """
 import argparse
 import gzip
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -37,6 +40,7 @@ from pathlib import Path
 ROOT = os.path.dirname(os.path.abspath(__file__))
 BUILD = os.path.join(ROOT, "build")
 PATCHES = os.path.join(ROOT, "patches")
+PORT_VERSION = os.path.join(ROOT, "port_version.json")
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 from buildlib import engine_cache, io_utils, sources as source_cache, tools
 from buildlib.tools import default_minecraft_dir
@@ -57,6 +61,50 @@ def write_text(path, text):
 def run(args, **kwargs):
     print("+ " + " ".join(str(a) for a in args[:6]) + (" ..." if len(args) > 6 else ""), flush=True)
     subprocess.run([str(a) for a in args], check=True, **kwargs)
+
+
+class BuildTopology:
+    """Version-derived module and output names, kept separate from patch content."""
+
+    def __init__(self, minecraft_version, override=None):
+        self.minecraft_version = str(minecraft_version)
+        self.minecraft_line, self.suffix = self._line(self.minecraft_version)
+        if override:
+            self.minecraft_line, self.suffix = self._line(str(override))
+        self.set_module_suffix(self.suffix)
+        # Keep the legacy cache location stable for the existing 26.3 build.
+        self.build_root = BUILD if self.suffix == "263" and self.minecraft_line == "26.3" \
+            else os.path.join(BUILD, self.minecraft_version)
+
+    def set_module_suffix(self, module_suffix):
+        self.port_project = "port" + module_suffix
+        self.game_project = "game" + module_suffix
+        self.target_project = "target_teavm_" + module_suffix
+        self.gradle_namespace = "web" + module_suffix
+        self.classes_name = "classes" + module_suffix
+        self.port_java = os.path.join(ROOT, self.port_project, "java")
+        self.target_java = os.path.join(ROOT, self.target_project, "src", "main", "java")
+        self.target_dir = os.path.join(ROOT, self.target_project)
+
+    @staticmethod
+    def _line(value):
+        raw = value.strip()
+        if re.fullmatch(r"\d{3,}", raw):
+            parts = (raw[:2], raw[2:])
+        else:
+            parts = tuple(re.findall(r"\d+", raw))
+            if len(parts) < 2:
+                raise ValueError("topology must contain a Minecraft major and minor version")
+            parts = parts[:2]
+        if not all(parts):
+            raise ValueError("topology must contain numeric Minecraft major and minor parts")
+        return ".".join(parts), "".join(parts)
+
+    def expected_output_roots(self):
+        return {
+            self.port_project + "/java",
+            self.target_project + "/src/main/java",
+        }
 
 def java_tool_options(*required):
     """Keep caller-selected JVM options while adding options required by the build."""
@@ -123,10 +171,10 @@ def _wgsl_translator_stamp(crate_dir, *, wasm_opt=True, wopt_identity=None, carg
                                   "rustc": _rustc_version(crate_dir, cargo)}))
     return h.hexdigest()
 
-def build_wgsl_translator(force=False, wasm_opt=True, optional=False):
+def build_wgsl_translator(force=False, wasm_opt=True, optional=False, build_root=BUILD):
     crate_dir = os.path.join(ROOT, "tools", "wgsl-translator")
     manifest = os.path.join(crate_dir, "Cargo.toml")
-    out_dir = os.path.join(BUILD, "wgsl-translator")
+    out_dir = os.path.join(build_root, "wgsl-translator")
     out_wasm = os.path.join(out_dir, "minecraft_web_wgsl.wasm")
     stamp_path = out_wasm + ".stamp"
     if not os.path.isfile(manifest):
@@ -222,9 +270,10 @@ def build_wgsl_translator(force=False, wasm_opt=True, optional=False):
     return out_wasm
 
 def step_wgsl_translator(inputs):
-    build_wgsl_translator(force=getattr(inputs, "force", False), wasm_opt=getattr(inputs, "wasm_opt", True), optional=False)
+    build_wgsl_translator(force=getattr(inputs, "force", False), wasm_opt=getattr(inputs, "wasm_opt", True),
+                          optional=False, build_root=inputs.build_root)
 
-def _site_baked_sha256(site_dir):
+def _site_baked_sha256(site_dir, asset_name="baked263.bin"):
     meta_path = os.path.join(site_dir, "shard_meta.json")
     if os.path.isfile(meta_path):
         try:
@@ -248,7 +297,7 @@ def _site_baked_sha256(site_dir):
                 else:
                     o0, l0 = cur, int(val)
                     cur += l0
-                if name == "assets/minecraft/shaders/baked263.bin":
+                if name == "assets/minecraft/shaders/" + asset_name:
                     off, length = o0, l0
                     break
             if off is not None and length is not None:
@@ -264,13 +313,42 @@ class Inputs:
     def __init__(self, args):
         with open(os.path.join(PATCHES, "manifest.json"), encoding="utf-8") as f:
             self.manifest = json.load(f)
+        with open(PORT_VERSION, encoding="utf-8") as f:
+            self.port_version = json.load(f)
         mc = self.manifest["minecraft"]
+        try:
+            manifest_topology = BuildTopology(mc["version"])
+            self.topology = BuildTopology(mc["version"], args.topology)
+        except (KeyError, ValueError) as error:
+            fail("invalid Minecraft topology: %s" % error)
+        if self.topology.suffix != manifest_topology.suffix:
+            fail("--topology %s does not match the manifest target %s" %
+                 (args.topology, manifest_topology.minecraft_line))
         self.minecraft_dir = os.path.abspath(args.minecraft_dir or default_minecraft_dir())
         self.jar = os.path.abspath(args.jar or os.path.join(
             self.minecraft_dir, "versions", mc["version"], mc["version"] + ".jar"))
         self.jdk17, self.jdk25 = args.jdk17, args.jdk25
-        self.patched_jar = os.path.join(BUILD, "client-%s-patched.jar" % mc["version"])
-        self.maven = os.path.join(BUILD, "teavm", "maven")
+        self.build_root = self.topology.build_root
+        self.patched_jar = os.path.join(self.build_root, "client-%s-patched.jar" % mc["version"])
+        self.maven = os.path.join(self.build_root, "teavm", "maven")
+        self.site_dir = os.path.join(ROOT, "site") if self.topology.suffix == "263" and self.topology.minecraft_line == "26.3" \
+            else os.path.join(ROOT, "site-" + mc["version"])
+        roots = set()
+        for entry in self.manifest.get("classes", {}).values():
+            for output in entry.get("outputs", ()):
+                path = output.get("path", "").replace("\\", "/")
+                if "/" in path:
+                    roots.add(path.rsplit("/java/", 1)[0] + "/java" if "/java/" in path else path.split("/src/", 1)[0] + "/src/main/java")
+        self.manifest_output_roots = roots
+        # When a checkout keeps the shared port263/game263/target_teavm_263 Gradle
+        # modules for a newer Minecraft line, bind module paths to them while keeping
+        # build_root and site_dir isolated per Minecraft version.
+        if (self.topology.suffix != "263"
+                and not os.path.isdir(os.path.join(ROOT, "port" + self.topology.suffix))
+                and os.path.isdir(os.path.join(ROOT, "port263"))
+                and self.manifest_output_roots
+                and self.manifest_output_roots <= {"port263/java", "target_teavm_263/src/main/java"}):
+            self.topology.set_module_suffix("263")
 
     def check_jar(self):
         mc = self.manifest["minecraft"]
@@ -288,6 +366,21 @@ class Inputs:
             fail("%d game libraries are missing under %s (first: %s). Start %s once in the launcher."
                  % (len(missing), base, missing[0], self.manifest["minecraft"]["version"]))
         return paths
+
+    def topology_mismatch(self):
+        expected = self.topology.expected_output_roots()
+        return sorted(self.manifest_output_roots - expected)
+
+    def require_topology(self, step):
+        mismatch = self.topology_mismatch()
+        if mismatch:
+            fail("%s is blocked: patches/manifest.json outputs still target %s; update the manifest paths before generating 26.4 sources" %
+                 (step, ", ".join(mismatch)))
+        missing = [path for path in (self.topology.port_java, self.topology.target_java)
+                   if not os.path.isdir(path)]
+        if missing:
+            fail("%s topology %s is not materialized (missing %s); preflight does not claim a full port" %
+                 (step, self.topology.minecraft_line, ", ".join(os.path.relpath(path, ROOT) for path in missing)))
 
     def need(self, name):
         home = getattr(self, name)
@@ -307,31 +400,37 @@ def download(spec, folder):
     return path
 
 def decompile(inputs, out):
-    vineflower = download(inputs.manifest["decompiler"], os.path.join(BUILD, "tools"))
+    vineflower = download(inputs.manifest["decompiler"], os.path.join(inputs.build_root, "tools"))
     return source_cache.reconstruct_raw(
         inputs.manifest, inputs.jar, inputs.libraries(), java(inputs.need("jdk25")),
         vineflower, out, run, workers=getattr(inputs, "source_workers", 2),
         force=getattr(inputs, "force", False))
 
 def step_sources(inputs):
+    inputs.require_topology("sources")
     inputs.check_jar()
     try:
-        raw = decompile(inputs, os.path.join(BUILD, "raw"))
-        source_cache.apply_patches(inputs.manifest, raw, ROOT, PATCHES, os.path.join(BUILD, "sources.json"),
-                                   force=getattr(inputs, "force", False))
+        raw = decompile(inputs, os.path.join(inputs.build_root, "raw"))
+        source_cache.apply_patches(
+            inputs.manifest, raw, ROOT, PATCHES,
+            os.path.join(inputs.build_root, "sources.json"),
+            force=getattr(inputs, "force", False),
+            managed_roots=inputs.topology.expected_output_roots())
     except ValueError as error:
         fail(str(error))
 
 def step_jar(inputs):
+    inputs.require_topology("jar")
     inputs.check_jar()
-    sources_root = os.path.join(ROOT, "port263", "java")
+    sources_root = inputs.topology.port_java
     sources = []
     for folder, _, names in os.walk(sources_root):
         sources += [os.path.join(folder, name) for name in names if name.endswith(".java")]
     sources.sort()
     expected = inputs.manifest["jar_sources"]
     if len(sources) != expected:
-        fail("port263/java has %d sources, expected %d: run the sources step first" % (len(sources), expected))
+        fail("%s has %d sources, expected %d: run the sources step first" %
+             (os.path.relpath(sources_root, ROOT), len(sources), expected))
     javac = java(inputs.need("jdk25"), "javac")
     libraries = inputs.libraries()
     options = ["-g", "-nowarn", "-proc:none", "-encoding", "UTF-8"]
@@ -355,10 +454,10 @@ def step_jar(inputs):
             and sha(inputs.patched_jar) == previous.get("sha256")):
         print("patched jar up to date (%s)" % os.path.relpath(inputs.patched_jar, ROOT))
         return
-    os.makedirs(BUILD, exist_ok=True)
-    extra = [download(spec, os.path.join(BUILD, "tools")) for spec in inputs.manifest.get("compile_only", [])]
+    os.makedirs(inputs.build_root, exist_ok=True)
+    extra = [download(spec, os.path.join(inputs.build_root, "tools")) for spec in inputs.manifest.get("compile_only", [])]
     classpath = os.pathsep.join([inputs.jar] + libraries + extra)
-    with tempfile.TemporaryDirectory(prefix="patched-classes-", dir=BUILD) as work:
+    with tempfile.TemporaryDirectory(prefix="patched-classes-", dir=inputs.build_root) as work:
         classes = os.path.join(work, "classes")
         os.makedirs(classes)
         argfile = os.path.join(work, "javac.args")
@@ -389,9 +488,10 @@ def step_jar(inputs):
 
 def step_compiler(inputs):
     recipe = inputs.manifest["compiler"]
+    build_root = getattr(inputs, "build_root", BUILD)
     version_jar = os.path.join(inputs.maven, "org", "teavm", "teavm-core", recipe["version"],
                                "teavm-core-%s.jar" % recipe["version"])
-    stamp = os.path.join(BUILD, "teavm", "built.txt")
+    stamp = os.path.join(build_root, "teavm", "built.txt")
     patch = os.path.join(PATCHES, "compiler.patch")
     if sha(patch) != recipe["patch_sha256"]:
         fail("patches/compiler.patch was altered (check out the repository without line-ending conversion)")
@@ -411,8 +511,8 @@ def step_compiler(inputs):
     env = dict(os.environ, JAVA_HOME=inputs.need("jdk17"))
     # Keep the local Maven repository across compiler rebuilds. It contains
     # downloaded Gradle dependencies and can be several hundred megabytes.
-    # Only the checked-out source and the generated stamp need to be replaced.
-    teavm_root = os.path.join(BUILD, "teavm")
+    # Keep the pinned TeaVM checkout too, resetting it before each patch.
+    teavm_root = os.path.join(build_root, "teavm")
     source = os.path.join(teavm_root, "source")
     git = ["git", "-C", source, "-c", "core.autocrlf=false", "-c", "core.longpaths=true"]
     # Keep the shallow checkout between compiler rebuilds. A patch change still
@@ -452,6 +552,7 @@ def step_compiler(inputs):
     io_utils.write_stamp(stamp, expected_stamp)
 
 def step_link(inputs):
+    inputs.require_topology("link")
     if not os.path.isfile(inputs.patched_jar):
         fail("run the jar step first")
     env = dict(os.environ, JAVA_HOME=inputs.need("jdk17"), JAVA_TOOL_OPTIONS=java_tool_options("-Xss32m"))
@@ -460,19 +561,19 @@ def step_link(inputs):
         wrapper, "--daemon" if getattr(inputs, "daemon", False) else "--no-daemon", "--console=plain",
         "-Dmaven.repo.local=" + inputs.maven,
         "-Porg.gradle.java.installations.paths=%s,%s" % (inputs.jdk17, inputs.need("jdk25")),
-        "-Pgame263.reconstructedJar=" + inputs.patched_jar,
-        "-Pweb263.linkMemoryMb=%d" % inputs.link_memory_mb,
+        "-P%s.reconstructedJar=%s" % (inputs.topology.game_project, inputs.patched_jar),
+        "-P%s.linkMemoryMb=%d" % (inputs.topology.gradle_namespace, inputs.link_memory_mb),
     ]
     if getattr(inputs, "wasm_full", False):
-        gradle_cmd.append("-Pweb263.wasmFull=true")
+        gradle_cmd.append("-P%s.wasmFull=true" % inputs.topology.gradle_namespace)
     if not getattr(inputs, "minimal_metadata", True):
-        gradle_cmd.append("-Pweb263.minimalMetadata=false")
-    gradle_cmd.append(":target_teavm_263:buildWasmGC")
+        gradle_cmd.append("-P%s.minimalMetadata=false" % inputs.topology.gradle_namespace)
+    gradle_cmd.append(":%s:buildWasmGC" % inputs.topology.target_project)
     run(gradle_cmd, env=env, cwd=ROOT)
-    linked = os.path.join(ROOT, "target_teavm_263", "javascript-wasm-gc", "wasm-gc")
-    engine = os.path.join(BUILD, "engine")
+    linked = os.path.join(inputs.topology.target_dir, "javascript-wasm-gc", "wasm-gc")
+    engine = os.path.join(inputs.build_root, "engine")
     size = bool(getattr(inputs, "size", False) or getattr(inputs, "experiments", ()))
-    engine_cache.process_engine(ROOT, BUILD, linked, run, wasm_opt=inputs.wasm_opt,
+    engine_cache.process_engine(ROOT, inputs.build_root, linked, run, wasm_opt=inputs.wasm_opt,
                                 size=size, force=getattr(inputs, "force", False))
     print("engine in " + os.path.relpath(engine, ROOT))
 
@@ -501,6 +602,7 @@ def _publish_site(staged, out):
 
 
 def step_site(inputs):
+    inputs.require_topology("site")
     inputs.check_jar()
     offline_only = getattr(inputs, "offline_only", False)
     mod_engine = getattr(inputs, "mod_engine", None)
@@ -513,10 +615,11 @@ def step_site(inputs):
         force=getattr(inputs, "force", False),
         wasm_opt=getattr(inputs, "wasm_opt", True),
         optional=True,
+        build_root=inputs.build_root,
     )
     cmd = [sys.executable, os.path.join(ROOT, "scripts", "stage_site.py"), "--jar", inputs.jar,
            "--assets", os.path.join(inputs.minecraft_dir, "assets"),
-           "--engine", os.path.join(BUILD, "engine"),
+            "--engine", os.path.join(inputs.build_root, "engine"),
            "--java", java(inputs.need("jdk25")), "--brotli-quality", str(inputs.brotli_quality)]
     naga = getattr(inputs, "naga", None) or find_naga()
     if naga:
@@ -535,12 +638,13 @@ def step_site(inputs):
         cmd += ["--no-relays"]
     for exp_tag in getattr(inputs, "experiments", ()) or ():
         cmd += ["--experiment", exp_tag]
-    out = Path(ROOT) / "site"
+    out = Path(inputs.site_dir)
     with tempfile.TemporaryDirectory(prefix=".site-", dir=ROOT, ignore_cleanup_errors=True) as tmp:
         staged = Path(tmp)
         run([*cmd, "--out", tmp])
         for name in ("index.html", "shard_meta.json", "assets.bin.gz", "assets_index.json.gz",
-                     "objects.bin.gz", "wasm-gc/classes263.wasm", "wasm-gc/classes263.wasm-runtime.js"):
+                     "objects.bin.gz", "wasm-gc/%s.wasm" % inputs.topology.classes_name,
+                     "wasm-gc/%s.wasm-runtime.js" % inputs.topology.classes_name):
             if not (staged / name).is_file() or not (staged / name).stat().st_size:
                 fail("incomplete staged site: missing or empty " + name)
         json.loads(read_text(staged / "shard_meta.json"))
@@ -550,18 +654,19 @@ def step_site(inputs):
 
         warm = out / "shader-warm.json"
         if warm.is_file():
-            old_baked_sha = _site_baked_sha256(out)
-            if old_baked_sha and _site_baked_sha256(staged) == old_baked_sha:
+            old_baked_sha = _site_baked_sha256(out, "baked%s.bin" % inputs.topology.suffix)
+            if old_baked_sha and _site_baked_sha256(staged, "baked%s.bin" % inputs.topology.suffix) == old_baked_sha:
                 shutil.copyfile(warm, staged / warm.name)
                 if not offline_only:
                     from serve_minecraft_web import precompress
                     precompress(staged, inputs.brotli_quality, only=[warm.name],
-                                cache_dir=None if inputs.force else os.path.join(BUILD, "stage-cache"))
+                                cache_dir=None if inputs.force else os.path.join(inputs.build_root, "stage-cache"))
                 print("preserved site/shader-warm.json (baked shaders unchanged)")
         _publish_site(staged, out)
     print("done: python scripts/serve_minecraft_web.py --web site")
 
 def step_package(inputs):
+    inputs.require_topology("package")
     """Reuse explicit link inputs. Never assume Gradle's Java inputs are unchanged for a link."""
     from serve_minecraft_web import compression_plan
     from stage_site import find_zig
@@ -572,16 +677,16 @@ def step_package(inputs):
         fail("release feed, newest entry and Minecraft target must agree before staging")
     if compression_plan(".br", 11)[0] is None:
         fail("package requires Python Brotli to produce the quality 11 site files")
-    linked = os.path.join(ROOT, "target_teavm_263", "javascript-wasm-gc", "wasm-gc")
+    linked = os.path.join(inputs.topology.target_dir, "javascript-wasm-gc", "wasm-gc")
     try:
         if inputs.mod_engine:
             from mod_engine.prepare import check_prepared_module
             check_prepared_module(inputs.mod_engine)
-        engine_cache.process_engine(ROOT, BUILD, linked, run, require_speed=True, force=inputs.force)
+        engine_cache.process_engine(ROOT, inputs.build_root, linked, run, require_speed=True, force=inputs.force)
     except (ValueError, OSError) as error:
         fail(str(error))
     step_site(inputs)
-    site = os.path.join(ROOT, "site")
+    site = inputs.site_dir
     if json.loads(read_text(os.path.join(site, "webcraft-version.json"))) != feed:
         fail("release metadata changed during staging")
     cmd = [sys.executable, os.path.join(ROOT, "scripts", "make_offline.py"),
@@ -596,7 +701,46 @@ def step_package(inputs):
     run(cmd)
 
 
+def step_preflight(inputs):
+    """Validate metadata and launcher dependencies without generating sources."""
+    manifest = inputs.manifest
+    mc = manifest.get("minecraft", {})
+    configured = inputs.port_version.get("version")
+    if configured != mc.get("version"):
+        fail("port_version.json (%s) and patches/manifest.json (%s) disagree" %
+             (configured, mc.get("version")))
+    required = ("sha1", "size")
+    missing = [name for name in required if name not in mc]
+    if missing:
+        fail("patches/manifest.json minecraft metadata is missing " + ", ".join(missing))
+    libraries = manifest.get("libraries")
+    if not isinstance(libraries, list) or not libraries:
+        fail("patches/manifest.json must contain a non-empty libraries list")
+    if len(set(libraries)) != len(libraries):
+        fail("patches/manifest.json contains duplicate game libraries")
+    topology = inputs.topology
+    mismatch = inputs.topology_mismatch()
+    if mismatch:
+        print("warning: manifest outputs still reference %s" % ", ".join(mismatch), file=sys.stderr)
+        print("warning: source/jar/link/site steps remain blocked until 26.4 output paths are composed",
+              file=sys.stderr)
+    if getattr(inputs, "metadata_only", False):
+        found = None
+        print("metadata preflight OK: Minecraft %s, topology %s (%s)" %
+              (mc["version"], topology.minecraft_line,
+               os.path.relpath(topology.build_root, ROOT)))
+    else:
+        inputs.check_jar()
+        found = inputs.libraries()
+        print("preflight OK: Minecraft %s, %d libraries, topology %s (%s)" %
+              (mc["version"], len(found), topology.minecraft_line,
+               os.path.relpath(topology.build_root, ROOT)))
+    if mismatch:
+        print("metadata is ready; this branch does not claim a full 26.4 source port")
+
+
 STEPS = {
+    "preflight": step_preflight,
     "sources": step_sources,
     "jar": step_jar,
     "compiler": step_compiler,
@@ -605,13 +749,17 @@ STEPS = {
     "site": step_site,
     "package": step_package,
 }
-ALL_STEPS = ("sources", "jar", "compiler", "link", "site")
+ALL_STEPS = ("preflight", "sources", "jar", "compiler", "link", "site")
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("step", choices=[*STEPS, "all"])
+    parser.add_argument("--topology", metavar="VERSION",
+                        help="module topology to use, such as 26.4 or 264 (default: derive from manifest)")
     parser.add_argument("--jar", help="the official client jar (default: taken from --minecraft-dir)")
     parser.add_argument("--minecraft-dir", help="the launcher's game folder (default: the standard location)")
+    parser.add_argument("--metadata-only", action="store_true",
+                        help="preflight: validate JSON metadata without requiring the launcher JAR or libraries")
     parser.add_argument("--jdk17", default=os.environ.get("JDK17_HOME"), help="a JDK 17 home (or JDK17_HOME)")
     parser.add_argument("--jdk25", default=os.environ.get("JDK25_HOME"), help="a JDK 25 home (or JDK25_HOME)")
     parser.add_argument("--naga", default=None,
@@ -687,6 +835,7 @@ def main():
     inputs.ota_key = os.path.abspath(args.ota_key) if args.ota_key else None
     inputs.mod_engine = os.path.abspath(args.mod_engine) if args.mod_engine else None
     inputs.experiments = experiments
+    inputs.metadata_only = args.metadata_only
     for name in (ALL_STEPS if args.step == "all" else [args.step]):
         print("== " + name, flush=True)
         STEPS[name](inputs)

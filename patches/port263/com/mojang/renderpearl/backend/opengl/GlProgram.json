@@ -1,1 +1,300 @@
-[{"start":595,"delete":25,"insert":""},{"start":724,"delete":31,"insert":""},{"start":1096,"delete":0,"insert":"   private int refCount = 1;\n   private @Nullable Runnable onRelease;\n"},{"start":1375,"delete":0,"insert":["      int programId = startLink(compiledShaders);\n      return finishLink(programId, compiledShaders, debugLabel);\n   }\n\n   public static int startLink",{"copy":2560,"length":45},"throws ShaderCompileException {\n"]},{"start":1584,"delete":17,"insert":"\n      "},{"start":1654,"delete":13,"insert":"\n         "},{"start":1736,"delete":10,"insert":"\n      "},{"start":1747,"delete":11,"insert":"\n      "},{"start":1798,"delete":10,"insert":["\n      return programId",{"copy":1234,"length":35},"finishLink(final int programId, ",{"copy":1274,"length":107}]},{"start":1872,"delete":0,"insert":["\n      if (linkStatus != 0) {\n         ",{"copy":2245,"length":44},"\n      } else {"]},{"start":1966,"delete":35,"insert":"GlStateManager"},{"start":2002,"delete":263,"insert":"glDeleteProgram"},{"start":2275,"delete":12,"insert":""},{"start":2299,"delete":21,"insert":""},{"start":2353,"delete":16,"insert":"\n            "},{"start":2484,"delete":13,"insert":"\n         "},{"start":2499,"delete":11,"insert":""},{"start":2824,"delete":0,"insert":["      this.setupBindGroupLayouts(uniforms, true, -1L",{"copy":2735,"length":85},", final boolean checkPushConstants, final long activeUniformMask) {\n"]},{"start":2892,"delete":44,"insert":"boolean programBound = false"},{"start":2944,"delete":0,"insert":"if (checkPushConstants) {\n         "},{"start":2968,"delete":5,"insert":"GlApi"},{"start":3032,"delete":7,"insert":"\n         "},{"start":3069,"delete":10,"insert":"\n            "},{"start":3113,"delete":15,"insert":"\n            GlApi"},{"start":3198,"delete":10,"insert":"\n            "},{"start":3248,"delete":0,"insert":"\n         }"},{"start":3317,"delete":0,"insert":"if (i < 64 && (activeUniformMask & (1L << i)) == 0L) {\n            this.uniforms.add(null);\n            continue;\n         }\n         "},{"start":3404,"delete":26,"insert":"i < 10 ?"},{"start":3432,"delete":18,"insert":"_uniform_00_0"},{"start":3451,"delete":1,"insert":""},{"start":3453,"delete":2,"insert":"+"},{"start":3457,"delete":1,"insert":" : \"_uniform_00_\" + i"},{"start":3599,"delete":5,"insert":"GlApi"},{"start":3817,"delete":5,"insert":"GlApi"},{"start":4198,"delete":0,"insert":["if (!programBound) {\n                     ",{"copy":2892,"length":45},"\n                     programBound = true;\n                  }\n                  "]},{"start":4255,"delete":5,"insert":"GlApi"},{"start":4683,"delete":0,"insert":["if (!programBound) {\n                     ",{"copy":2892,"length":45},"\n                     programBound = true;\n                  }\n                  "]},{"start":4740,"delete":5,"insert":"GlApi"},{"start":4930,"delete":0,"insert":"if (programBound) {\n         "},{"start":4962,"delete":0,"insert":"\n      }\n   }\n\n   public void retain() {\n      this.refCount++;\n   }\n\n   public boolean isAlive() {\n      return this.refCount > 0;\n   }\n\n   public void setOnRelease(final @Nullable Runnable onRelease) {\n      this.onRelease = onRelease;"},{"start":5007,"delete":0,"insert":"      if (this.refCount <= 0) {\n         return;\n      }\n      if (--this.refCount > 0) {\n         return;\n      }\n      if (this.onRelease != null) {\n         this.onRelease.run();\n         this.onRelease = null;\n      }\n"}]
+[
+  {
+    "start": 697,
+    "delete": 25,
+    "insert": ""
+  },
+  {
+    "start": 826,
+    "delete": 31,
+    "insert": ""
+  },
+  {
+    "start": 1305,
+    "delete": 0,
+    "insert": "   private int refCount = 1;\n   private @Nullable Runnable onRelease;\n"
+  },
+  {
+    "start": 1606,
+    "delete": 5,
+    "insert": [
+      "startLink(compiledShaders);\n      return finishLink(programId, compiledShaders, debugLabel);\n   }\n\n   public static int startLink",
+      {
+        "copy": 1482,
+        "length": 43
+      },
+      {
+        "copy": 1550,
+        "length": 56
+      },
+      "GlApi"
+    ]
+  },
+  {
+    "start": 1784,
+    "delete": 17,
+    "insert": "\n      "
+  },
+  {
+    "start": 1854,
+    "delete": 18,
+    "insert": "\n         GlApi"
+  },
+  {
+    "start": 1927,
+    "delete": 10,
+    "insert": "\n      "
+  },
+  {
+    "start": 1938,
+    "delete": 16,
+    "insert": "\n      GlApi"
+  },
+  {
+    "start": 1980,
+    "delete": 10,
+    "insert": [
+      "\n      return programId",
+      {
+        "copy": 1443,
+        "length": 35
+      },
+      "finishLink(final int programId, ",
+      {
+        "copy": 1483,
+        "length": 107
+      }
+    ]
+  },
+  {
+    "start": 2007,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 2045,
+    "delete": 85,
+    "insert": "\n      "
+  },
+  {
+    "start": 2149,
+    "delete": 54,
+    "insert": ""
+  },
+  {
+    "start": 2206,
+    "delete": 203,
+    "insert": "\n         "
+  },
+  {
+    "start": 2453,
+    "delete": 10,
+    "insert": "\n      "
+  },
+  {
+    "start": 2471,
+    "delete": 13,
+    "insert": [
+      "\n         String linkMessage = GlApi",
+      {
+        "copy": 2081,
+        "length": 49
+      },
+      "GlApi.glDeleteProgram(programId);\n         "
+    ]
+  },
+  {
+    "start": 2517,
+    "delete": 16,
+    "insert": "\n            "
+  },
+  {
+    "start": 2648,
+    "delete": 13,
+    "insert": "\n         "
+  },
+  {
+    "start": 2663,
+    "delete": 11,
+    "insert": ""
+  },
+  {
+    "start": 3093,
+    "delete": 0,
+    "insert": [
+      "      this.setupBindGroupLayouts(stateManager, uniforms, true, -1L",
+      {
+        "copy": 2899,
+        "length": 87
+      },
+      "\n      ",
+      {
+        "copy": 2987,
+        "length": 98
+      },
+      ",\n      final boolean checkPushConstants,\n      final long activeUniformMask\n   ) {\n"
+    ]
+  },
+  {
+    "start": 3161,
+    "delete": 34,
+    "insert": "boolean programBound = false"
+  },
+  {
+    "start": 3203,
+    "delete": 0,
+    "insert": "if (checkPushConstants) {\n         "
+  },
+  {
+    "start": 3227,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 3291,
+    "delete": 7,
+    "insert": "\n         "
+  },
+  {
+    "start": 3328,
+    "delete": 10,
+    "insert": "\n            "
+  },
+  {
+    "start": 3372,
+    "delete": 15,
+    "insert": "\n            GlApi"
+  },
+  {
+    "start": 3457,
+    "delete": 10,
+    "insert": "\n            "
+  },
+  {
+    "start": 3507,
+    "delete": 0,
+    "insert": "\n         }"
+  },
+  {
+    "start": 3517,
+    "delete": 0,
+    "insert": "      int maxBinding = 0;\n"
+  },
+  {
+    "start": 3701,
+    "delete": 0,
+    "insert": [
+      "int binding = uniformDescription.binding();",
+      {
+        "copy": 5579,
+        "length": 44
+      },
+      "binding);\n         if (binding >= 0 && binding < 64 && (activeUniformMask & (1L << binding)) == 0L) {\n            this.uniforms.put(binding, null);\n            continue;\n         }\n         "
+    ]
+  },
+  {
+    "start": 3722,
+    "delete": 26,
+    "insert": "binding < 10 ?"
+  },
+  {
+    "start": 3750,
+    "delete": 18,
+    "insert": "_uniform_00_0"
+  },
+  {
+    "start": 3769,
+    "delete": 1,
+    "insert": ""
+  },
+  {
+    "start": 3771,
+    "delete": 2,
+    "insert": "+"
+  },
+  {
+    "start": 3774,
+    "delete": 19,
+    "insert": ""
+  },
+  {
+    "start": 3800,
+    "delete": 3,
+    "insert": " : \"_uniform_00_\" + binding"
+  },
+  {
+    "start": 3944,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 4162,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 4367,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 4533,
+    "delete": 0,
+    "insert": "if (!programBound) {\n                     GlApi.glUseProgram(this.programId);\n                     programBound = true;\n                  }\n                  "
+  },
+  {
+    "start": 4590,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 4874,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 5040,
+    "delete": 0,
+    "insert": "if (!programBound) {\n                     GlApi.glUseProgram(this.programId);\n                     programBound = true;\n                  }\n                  "
+  },
+  {
+    "start": 5097,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 5364,
+    "delete": 19,
+    "insert": ""
+  },
+  {
+    "start": 5390,
+    "delete": 2,
+    "insert": ""
+  },
+  {
+    "start": 5419,
+    "delete": 5,
+    "insert": "if (programBound) {\n         GlApi"
+  },
+  {
+    "start": 5441,
+    "delete": 201,
+    "insert": ""
+  },
+  {
+    "start": 5701,
+    "delete": 0,
+    "insert": "   public void retain() {\n      this.refCount++;\n   }\n\n   public boolean isAlive() {\n      return this.refCount > 0;\n   }\n\n   public void setOnRelease(final @Nullable Runnable onRelease) {\n      this.onRelease = onRelease;\n   }\n\n"
+  },
+  {
+    "start": 5745,
+    "delete": 0,
+    "insert": "if (this.refCount <= 0) {\n         return;\n      }\n      if (--this.refCount > 0) {\n         return;\n      }\n      if (this.onRelease != null) {\n         this.onRelease.run();\n         this.onRelease = null;\n      }\n      "
+  },
+  {
+    "start": 5818,
+    "delete": 5,
+    "insert": "GlApi"
+  }
+]

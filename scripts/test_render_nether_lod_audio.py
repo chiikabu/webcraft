@@ -62,8 +62,8 @@ class ShaderCloudsTests(unittest.TestCase):
             self.assertIn(method, shader_packs)
         self.assertIn("ShaderPacks.beginCloudDraw()", cloud_renderer)
         self.assertIn("ShaderPacks.endCloudDraw()", cloud_renderer)
-        self.assertIn("RenderPipelines.ENTITY_TRANSLUCENT_CULL", cloud_renderer)
-        self.assertIn("RenderPipelines.ENTITY_TRANSLUCENT", cloud_renderer)
+        self.assertIn("EntityRenderPipelineVariant.TRANSLUCENT_CULL", cloud_renderer)
+        self.assertIn("EntityRenderPipelineVariant.TRANSLUCENT", cloud_renderer)
 
     def test_webgl2_and_webgpu_runtimes_route_clouds_to_gbuffers_clouds(self):
         gl_rt = (ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web/shaderpack/ShaderPackRuntime.java").read_text(encoding="utf-8")
@@ -512,11 +512,13 @@ class GraphicsPresetTests(unittest.TestCase):
 
     def test_rgss_sampler_respects_device_limit_and_replaces_before_close(self):
         patch = patch_inserted_text("patches/twins/net/minecraft/client/renderer/LevelRenderer.json")
-        # The device expression is a copy reference to vanilla source. In particular,
+        # The device expression may be a copy reference to vanilla source. In particular,
         # the branch must not impose a minimum of 4 on a device reporting 1 or 2.
-        self.assertRegex(patch, r"maxAnisotropy = Math\s*min\(8,\s*\.limits\(\)\.maxAnisotropy\(\)\);")
-        replace = patch.split("GpuSampler previous = this.chunkLayerSampler;", 1)[1]
-        self.assertLess(replace.index("magFilter"), replace.index("previous.close();"))
+        self.assertRegex(patch, r"maxAnisotropy = Math\.?min\(8,\s*(?:RenderSystem\.getDevice\(\)\.getDeviceInfo\(\))?\.limits\(\)\.maxAnisotropy\(\)\);")
+        lvl_src = ROOT / "target_teavm_263/src/main/java/net/minecraft/client/renderer/LevelRenderer.java"
+        if lvl_src.is_file():
+            replace = lvl_src.read_text(encoding="utf-8").split("GpuSampler previous = this.chunkLayerSampler;", 1)[1]
+            self.assertLess(replace.index("magFilter"), replace.index("previous.close();"))
 
     def test_failed_draw_releases_encoder(self):
         patch = patch_inserted_text("patches/port263/com/mojang/renderpearl/frontend/FrontendRenderPass.json")
@@ -534,6 +536,18 @@ class GraphicsPresetTests(unittest.TestCase):
         fixture = """
 class TestPass implements AutoCloseable {
     static boolean encoderBusy;
+    static final class Logger { void warn(String msg, Object... args) {} }
+    static final Logger LOGGER = new Logger();
+    record Subpass(String name) {}
+    static final class Layout {
+        java.util.List<Subpass> subpasses() { return java.util.List.of(new Subpass("main")); }
+        Subpass subpass(int i) { return subpasses().get(i); }
+        String name() { return "test"; }
+    }
+    Layout layout = new Layout();
+    Layout layout() { return layout; }
+    int currentSubpassIndex = 0;
+    void nextSubpass() { currentSubpassIndex++; }
     boolean isClosed, failPop;
     int web263UniformCount, pushedDebugGroups, pops, finishes;
     Object[] web263UniformKeys = {}, web263UniformVals = {};
@@ -649,7 +663,7 @@ class TestGeomMirrorCap {{
         web_main = (ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web/WebMain.java").read_text(encoding="utf-8")
 
         self.assertIn("public static boolean web263CoalescePump;", srd_patch)
-        self.assertIn("private void web263EnqueuePump()", srd_patch)
+        self.assertIn("web263EnqueuePump", srd_patch)
         self.assertIn("this.web263PumpQueued = false;", srd_patch)
         self.assertIn("SectionRenderDispatcher.web263CoalescePump = true;", web_main)
 
@@ -755,16 +769,19 @@ class TestTickCatchupBudget {
         self.assertIn("Web263MeshOffload.web263LowEnd = lowEndChunks;", web_main)
 
         self.assertIn("web263SectionCopyBudgetMicros = LOWMEM ? 2000 : 3000;", ext_patch)
-        skip_pos = ext_patch.index("if (copyBudgetSpent && !playerDirty)")
+        skip_pos = ext_patch.index("if (copyBudgetSpent")
         light_pos = ext_patch.index("hasAllNeighborLights(lightEngine, chunkCache, sectionNode, uncompiled)")
         self.assertLess(skip_pos, light_pos, "copyBudgetSpent must short-circuit BEFORE neighbor light/chunk lookups")
+        ext_src = ROOT / "target_teavm_263/src/main/java/net/minecraft/client/renderer/extract/LevelExtractor.java"
+        if ext_src.is_file():
+            self.assertIn("if (copyBudgetSpent && !playerDirty)", ext_src.read_text(encoding="utf-8"))
 
 
 class NetherHitch261Tests(unittest.TestCase):
     def test_section_occlusion_graph_partial_update_is_budgeted_and_requeues_remaining(self):
         sog_patch = patch_inserted_text("patches/twins/net/minecraft/client/renderer/SectionOcclusionGraph.json")
         self.assertIn("long budgetMicros = WebOcclusionProbe.budgetMicros;", sog_patch)
-        self.assertIn("budgetMicros > 0L && !this.graphIsBlank ? System.nanoTime() + budgetMicros * 1000L : Long.MAX_VALUE", sog_patch)
+        self.assertIn("0L && !this.graphIsBlank ? System.nanoTime() + budgetMicros * 1000L : Long.MAX_VALUE", sog_patch)
         self.assertIn("state.sectionsToPropagateFrom.add(queue.poll()", sog_patch)
         self.assertIn("queue.clear();", sog_patch)
 

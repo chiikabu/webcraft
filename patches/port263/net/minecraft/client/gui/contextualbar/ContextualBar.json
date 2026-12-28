@@ -1,1 +1,34 @@
-[{"start":1220,"delete":9,"insert":"ContextualBar"},{"start":1230,"delete":12,"insert":"ExperienceLevelCache.get"},{"start":1243,"delete":24,"insert":""},{"start":1693,"delete":0,"insert":["\n   final class ExperienceLevelCache {\n      private static int lastLevel = Integer.MIN_VALUE;\n      private static Component lastComponent;\n\n      private static Component get(final int level) {\n         if (level != lastLevel) {\n            lastLevel = level;\n            lastComponent",{"copy":1217,"length":50},"level);\n         }\n\n         return lastComponent;\n      }\n   "]},{"start":1695,"delete":0,"insert":"}\n"}]
+[
+  {
+    "start": 1060,
+    "delete": 9,
+    "insert": "ContextualBar"
+  },
+  {
+    "start": 1070,
+    "delete": 12,
+    "insert": "ExperienceLevelCache.get"
+  },
+  {
+    "start": 1083,
+    "delete": 24,
+    "insert": ""
+  },
+  {
+    "start": 1533,
+    "delete": 0,
+    "insert": [
+      "\n   final class ExperienceLevelCache {\n      private static int lastLevel = Integer.MIN_VALUE;\n      private static Component lastComponent;\n\n      private static Component get(final int level) {\n         if (level != lastLevel) {\n            lastLevel = level;\n            lastComponent",
+      {
+        "copy": 1057,
+        "length": 50
+      },
+      "level);\n         }\n\n         return lastComponent;\n      }\n   "
+    ]
+  },
+  {
+    "start": 1535,
+    "delete": 0,
+    "insert": "}\n"
+  }
+]

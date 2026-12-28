@@ -1,1 +1,12 @@
-[{"start":903,"delete":0,"insert":"   @Nullable\n   public static SaveHandler saveHandler;\n\n   @FunctionalInterface\n   public interface SaveHandler {\n      void save(String fileName, NativeImage image, Consumer<Component> callback);\n   }\n"},{"start":2049,"delete":0,"insert":"            }\n\n            Screenshot.SaveHandler handler = saveHandler;\n            if (handler != null) {\n               handler.save(file.getName(), image, callback);\n               return;\n"}]
+[
+  {
+    "start": 903,
+    "delete": 0,
+    "insert": "   @Nullable\n   public static SaveHandler saveHandler;\n\n   @FunctionalInterface\n   public interface SaveHandler {\n      void save(String fileName, NativeImage image, Consumer<Component> callback);\n   }\n"
+  },
+  {
+    "start": 2049,
+    "delete": 0,
+    "insert": "            }\n\n            Screenshot.SaveHandler handler = saveHandler;\n            if (handler != null) {\n               handler.save(file.getName(), image, callback);\n               return;\n"
+  }
+]

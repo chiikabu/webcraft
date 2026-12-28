@@ -1,146 +1,146 @@
 [
   {
-    "start": 934,
+    "start": 919,
     "delete": 6,
     "insert": "long key = pos.pack();\n      List<ServerPlayer> players ="
   },
   {
-    "start": 963,
+    "start": 948,
     "delete": 15,
     "insert": "get"
   },
   {
-    "start": 979,
+    "start": 964,
     "delete": 8,
     "insert": "key);\n      if "
   },
   {
-    "start": 988,
+    "start": 973,
     "delete": 0,
     "insert": "players == null"
   },
   {
-    "start": 989,
+    "start": 974,
     "delete": 1,
     "insert": ""
   },
   {
-    "start": 991,
+    "start": 976,
     "delete": 3,
     "insert": "{\n         players"
   },
   {
-    "start": 995,
+    "start": 980,
     "delete": 2,
     "insert": "="
   },
   {
-    "start": 1043,
+    "start": 1028,
     "delete": 0,
     "insert": ";\n         this.playersNearChunk.put(key, players"
   },
   {
-    "start": 1045,
+    "start": 1030,
     "delete": 0,
     "insert": "\n      }\n      return players;"
   },
   {
-    "start": 1194,
+    "start": 1179,
     "delete": 0,
     "insert": [
       {
-        "copy": 1470,
+        "copy": 1455,
         "length": 44
       }
     ]
   },
   {
-    "start": 1215,
+    "start": 1200,
     "delete": 15,
     "insert": "get"
   },
   {
-    "start": 1237,
+    "start": 1222,
     "delete": 1,
     "insert": ");\n         if"
   },
   {
-    "start": 1239,
+    "start": 1224,
     "delete": 3,
     "insert": "(mobCounts"
   },
   {
-    "start": 1243,
+    "start": 1228,
     "delete": 2,
     "insert": "== null) {\n            mobCounts ="
   },
   {
-    "start": 1283,
+    "start": 1268,
     "delete": 0,
     "insert": ";\n            this.playerMobCounts.put(player, mobCounts"
   },
   {
-    "start": 1284,
+    "start": 1269,
     "delete": 0,
     "insert": ";\n         }\n         mobCounts"
   },
   {
-    "start": 1736,
+    "start": 1721,
     "delete": 0,
     "insert": "private static final int CATEGORY_COUNT = MobCategory.values().length;\n      "
   },
   {
-    "start": 1750,
+    "start": 1735,
     "delete": 26,
     "insert": "int[]"
   },
   {
-    "start": 1790,
+    "start": 1775,
     "delete": 52,
     "insert": "int[CATEGORY_COUNT]"
   },
   {
-    "start": 1917,
+    "start": 1902,
     "delete": 0,
     "insert": "[category"
   },
   {
-    "start": 1918,
+    "start": 1903,
     "delete": 10,
     "insert": "ordinal"
   },
   {
-    "start": 1929,
+    "start": 1914,
     "delete": 19,
     "insert": ""
   },
   {
-    "start": 1949,
+    "start": 1934,
     "delete": 30,
     "insert": "]"
   },
   {
-    "start": 1980,
+    "start": 1965,
     "delete": 3,
     "insert": "+"
   },
   {
-    "start": 2081,
+    "start": 2066,
     "delete": 0,
     "insert": "[category"
   },
   {
-    "start": 2082,
+    "start": 2067,
     "delete": 12,
     "insert": "ordinal"
   },
   {
-    "start": 2095,
+    "start": 2080,
     "delete": 11,
     "insert": ""
   },
   {
-    "start": 2107,
+    "start": 2092,
     "delete": 0,
     "insert": "]"
   }

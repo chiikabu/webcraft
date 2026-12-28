@@ -154,13 +154,13 @@ public class LanJoinScreen extends Screen {
 				this.answerCopiedAt = System.currentTimeMillis();
 			}
 		}).bounds(left, replyY, boxW, 20).build());
-		this.copyAnswerButton.visible = !this.p2pAnswer.isEmpty();
+		this.copyAnswerButton.setVisible(!this.p2pAnswer.isEmpty());
 
 		this.p2pAnswerBox = new EditBox(this.font, left, replyY + 24, boxW, 20, Component.literal("Reply Code"));
 		this.p2pAnswerBox.setMaxLength(16384);
 		this.p2pAnswerBox.setEditable(false);
 		this.p2pAnswerBox.setValue(this.p2pAnswer);
-		this.p2pAnswerBox.visible = !this.p2pAnswer.isEmpty();
+		this.p2pAnswerBox.setVisible(!this.p2pAnswer.isEmpty());
 		this.addRenderableWidget(this.p2pAnswerBox);
 
 		int btnY = this.height / 2 + 34;
@@ -174,13 +174,13 @@ public class LanJoinScreen extends Screen {
 	private void syncWidgetVisibility() {
 		boolean showReply = !this.p2pAnswer.isEmpty();
 		if (this.copyAnswerButton != null) {
-			this.copyAnswerButton.visible = showReply;
+			this.copyAnswerButton.setVisible(showReply);
 		}
 		if (this.p2pAnswerBox != null) {
-			this.p2pAnswerBox.visible = showReply;
+			this.p2pAnswerBox.setVisible(showReply);
 		}
 		if (this.passwordEdit != null && this.byCode()) {
-			this.passwordEdit.visible = !showReply;
+			this.passwordEdit.setVisible(!showReply);
 		}
 		if (this.joinButton != null) {
 			this.joinButton.active = !this.p2pWaiting;
@@ -355,7 +355,7 @@ public class LanJoinScreen extends Screen {
 	}
 
 	@Override
-	public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
+	public void extractRenderState(final GuiGraphicsExtractor graphics) {
 		if (this.p2pWaiting && !this.p2pConnectedLaunched) {
 			String st = p2pGuestStateJs();
 			if ("open".equals(st)) {
@@ -374,12 +374,12 @@ public class LanJoinScreen extends Screen {
 				this.syncWidgetVisibility();
 			}
 		}
-		if (this.copyAnswerButton != null && this.copyAnswerButton.visible) {
+		if (this.copyAnswerButton != null && this.copyAnswerButton.isVisible()) {
 			this.copyAnswerButton.setMessage(Component.literal(
 				System.currentTimeMillis() - this.answerCopiedAt < 1500 ? "Copied!" : "Copy Again"));
 		}
 
-		super.extractRenderState(graphics, mouseX, mouseY, a);
+		super.extractRenderState(graphics);
 		graphics.centeredText(this.font, this.title, this.width / 2, this.height / 2 - 78, -1);
 		if (this.byCode() && this.p2pAnswer.isEmpty()) {
 			graphics.centeredText(this.font, Component.literal("Paste any join code or direct invite"),
@@ -653,8 +653,8 @@ public class LanJoinScreen extends Screen {
 		}
 
 		@Override
-		public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-			super.extractRenderState(graphics, mouseX, mouseY, a);
+		public void extractRenderState(final GuiGraphicsExtractor graphics) {
+			super.extractRenderState(graphics);
 			graphics.centeredText(this.font, Component.literal("Checking LAN world mods..."),
 				this.width / 2, this.height / 2 - 12, -1);
 			if (!this.worldName.isEmpty()) {

@@ -7,10 +7,34 @@
 	"use strict";
 
 	var G = typeof globalThis !== "undefined" ? globalThis : self;
-	var USER_AGENT = "chiikabu/minecraft-web/26.3 (modrinth-relay-client)";
+	var TARGET_VERSION_CONFIG = (function () {
+		var configured = null;
+		try {
+			configured = G && (G.__minecraftWebTargetVersion || G.__webcraftTargetMinecraftVersion);
+		} catch (eTarget) {}
+		if (configured && typeof configured === "object") { configured = configured.version; }
+		var value = String(configured || "26.3").trim();
+		if (!/^\d{2,}\.\d+(?:\.\d+)?(?:-(?:rc|pre|snapshot)[-.]?\d+)?$/i.test(value)) { value = "26.3"; }
+		var parts = value.split(".");
+		var family = parts[0] + "." + parts[1];
+		var versions = [value, family];
+		if (family === "26.3") {
+			versions = ["26.3", "26.3.0", "26.3.1", "26.3.2", "26.3-rc-1", "26.3-rc-2", "26.3-rc-3"];
+		} else {
+			versions.push(family + ".0");
+		}
+		var unique = [];
+		for (var i = 0; i < versions.length; i++) {
+			if (unique.indexOf(versions[i]) < 0) { unique.push(versions[i]); }
+		}
+		return { version: value, family: family, versions: unique };
+	})();
+	var TARGET_MINECRAFT_VERSION = TARGET_VERSION_CONFIG.version;
+	var TARGET_MINECRAFT_FAMILY = TARGET_VERSION_CONFIG.family;
+	var FAST_TARGET_GAME_VERSIONS = TARGET_VERSION_CONFIG.versions;
+	var USER_AGENT = "chiikabu/minecraft-web/" + TARGET_MINECRAFT_FAMILY + " (modrinth-relay-client)";
 	var MAX_API_BYTES = 12 * 1024 * 1024;
 	var MAX_VERSIONS_API_BYTES = 64 * 1024 * 1024;
-	var FAST_263_GAME_VERSIONS = ["26.3", "26.3.0", "26.3.1", "26.3.2", "26.3-rc-1", "26.3-rc-2", "26.3-rc-3"];
 	var MAX_THUMB_BYTES = 4 * 1024 * 1024;
 	var MAX_DOWNLOAD_BYTES = 512 * 1024 * 1024;
 	var MAX_MRPACK_DOWNLOAD_BYTES = 512 * 1024 * 1024;
@@ -3296,12 +3320,13 @@
 	}
 
 	function isExact263Version(v) {
-		return String(v || "") === "26.3";
+		var s = String(v || "");
+		return s === TARGET_MINECRAFT_VERSION || s === TARGET_MINECRAFT_FAMILY;
 	}
 
 	function is263FamilyVersion(v) {
 		var s = String(v || "");
-		return s === "26.3" || s.indexOf("26.3.") === 0 || s.indexOf("26.3-") === 0;
+		return s === TARGET_MINECRAFT_FAMILY || s.indexOf(TARGET_MINECRAFT_FAMILY + ".") === 0 || s.indexOf(TARGET_MINECRAFT_FAMILY + "-") === 0;
 	}
 
 	function is26xVersion(v) {
@@ -3464,10 +3489,12 @@
 			facets.push(["categories:" + normCat]);
 		}
 		if (mcVersion && mcVersion !== "any") {
-			if (mcVersion === "26.3") {
-				facets.push(["versions:26.3", "versions:26.3.0", "versions:26.3.1", "versions:26.3.2", "versions:26.3-rc-1", "versions:26.3-rc-2", "versions:26.3-rc-3"]);
+			if (mcVersion === TARGET_MINECRAFT_VERSION || mcVersion === TARGET_MINECRAFT_FAMILY) {
+				var targetFacets = [];
+				for (var ti = 0; ti < FAST_TARGET_GAME_VERSIONS.length; ti++) { targetFacets.push("versions:" + FAST_TARGET_GAME_VERSIONS[ti]); }
+				facets.push(targetFacets);
 			} else if (mcVersion === "26.x") {
-				facets.push(["versions:26.3", "versions:26.3.0", "versions:26.3.1", "versions:26.3.2", "versions:26.2", "versions:26.1.2", "versions:26.1.1", "versions:26.1"]);
+				facets.push(["versions:" + TARGET_MINECRAFT_FAMILY, "versions:" + TARGET_MINECRAFT_VERSION, "versions:26.3", "versions:26.3.0", "versions:26.3.1", "versions:26.3.2", "versions:26.2", "versions:26.1.2", "versions:26.1.1", "versions:26.1"]);
 			} else if (mcVersion === "1.21.x" || mcVersion === "1.21") {
 				facets.push(["versions:1.21.11", "versions:1.21.10", "versions:1.21.8", "versions:1.21.7", "versions:1.21.6", "versions:1.21.5", "versions:1.21.4", "versions:1.21.3", "versions:1.21.1", "versions:1.21"]);
 			} else if (mcVersion === "1.20.x" || mcVersion === "1.20") {
@@ -4208,7 +4235,7 @@
 		}
 		// Fast path: query 26.3 builds first so mega-history modpacks like OneClient (3,300+ versions,
 		// >46 MB uncompressed) return in <0.5 MB; fall back to unfiltered (64 MB cap) if none exist.
-		return fetchList(FAST_263_GAME_VERSIONS).then(function (list) {
+		return fetchList(FAST_TARGET_GAME_VERSIONS).then(function (list) {
 			if (list && list.length > 0) { return list; }
 			return fetchList(null);
 		});
@@ -6326,7 +6353,9 @@
 		var preferredLoader = String((opts && opts.loader) || "fabric");
 		var defaultMcVersions = (opts && Array.isArray(opts.mcVersions) && opts.mcVersions.length)
 			? opts.mcVersions
-			: ["26.3", "26.3.2", "26.3.1", "26.3.0", "26.2", "26.1.2", "26.1.1", "26.1", "1.21.11", "1.21.10", "1.21.8", "1.21.7", "1.21.6", "1.21.5", "1.21.4", "1.21.3", "1.21.1", "1.21", "1.20.6", "1.20.4", "1.20.2", "1.20.1", "1.20"];
+			: (TARGET_MINECRAFT_FAMILY === "26.3"
+				? ["26.3", "26.3.2", "26.3.1", "26.3.0", "26.2", "26.1.2", "26.1.1", "26.1", "1.21.11", "1.21.10", "1.21.8", "1.21.7", "1.21.6", "1.21.5", "1.21.4", "1.21.3", "1.21.1", "1.21", "1.20.6", "1.20.4", "1.20.2", "1.20.1", "1.20"]
+				: FAST_TARGET_GAME_VERSIONS.concat(["26.3", "26.3.2", "26.3.1", "26.3.0", "26.2", "26.1.2", "26.1.1", "26.1", "1.21.11", "1.21.10", "1.21.8", "1.21.7", "1.21.6", "1.21.5", "1.21.4", "1.21.3", "1.21.1", "1.21", "1.20.6", "1.20.4", "1.20.2", "1.20.1", "1.20"]));
 		var maxDepth = Math.max(1, Math.min(16, (opts && (opts.maxDepth | 0)) || 8));
 		var maxDeps = Math.max(1, Math.min(64, (opts && (opts.maxDeps | 0)) || 32));
 		var inspectJars = (opts && opts.inspectJars !== undefined) ? !!opts.inspectJars : true;
@@ -6954,7 +6983,7 @@
 								{ resourcePack: meta.projectType === "resourcepack", strictMc: meta.projectType === "mod", force263: isPinnedCoreApi, fabricOnly: isFabricApiDep, range: apiRange });
 							if (!picked) {
 								pushUniqStr(missingUnresolved, meta.title || pid);
-								pushUniqStr(warnings, "No compatible " + (depLoader || "file") + " version for Minecraft 26.3 found for dependency " + (meta.title || pid));
+								pushUniqStr(warnings, "No compatible " + (depLoader || "file") + " version for Minecraft " + TARGET_MINECRAFT_FAMILY + " found for dependency " + (meta.title || pid));
 								return null;
 							}
 							if (isInstalledCheck(meta.id, meta.slug, picked.filename, "", meta.projectType)) {
@@ -7127,7 +7156,7 @@
 				}
 				pushUniqStr(missingUnresolved, depModId);
 				if (rejected.length) {
-					pushUniqStr(warnings, "Missing dependency '" + depModId + "' (required by " + parentNode.title + "): no Modrinth project for Minecraft 26.3 provides it (checked " + rejected.join(", ") + ")");
+					pushUniqStr(warnings, "Missing dependency '" + depModId + "' (required by " + parentNode.title + "): no Modrinth project for Minecraft " + TARGET_MINECRAFT_FAMILY + " provides it (checked " + rejected.join(", ") + ")");
 				} else {
 					pushUniqStr(warnings, "Missing dependency '" + depModId + "' (required by " + parentNode.title + ") not found on Modrinth");
 				}
@@ -7498,7 +7527,7 @@
 			var vMcOk = isRootFabricApi ? vGvs.some(is263FamilyVersion) : vGvs.some(isCompatMcVersion);
 			if (vGvs.length && !vMcOk) {
 				var latestVerMc = pickLatestMcVersion(vGvs);
-				throw new Error(rootTitle + (ver.versionNumber ? " (" + ver.versionNumber + ")" : "") + " is built for Minecraft " + (latestVerMc || vGvs[0]) + (isRootFabricApi ? " (Fabric API requires 26.3)" : " (Webcraft runs 26.3 with 1.21.x/1.20.x compat)"));
+				throw new Error(rootTitle + (ver.versionNumber ? " (" + ver.versionNumber + ")" : "") + " is built for Minecraft " + (latestVerMc || vGvs[0]) + (isRootFabricApi ? " (Fabric API requires " + TARGET_MINECRAFT_FAMILY + ")" : " (Webcraft runs " + TARGET_MINECRAFT_FAMILY + " with 1.21.x/1.20.x compat)"));
 			}
 			return ver;
 		}
@@ -7550,7 +7579,7 @@
 						}
 						var latestMc = pickLatestMcVersion(allGvs);
 						if (latestMc) {
-							throw new Error(rootTitle + " only has compatible builds up to Minecraft " + latestMc + " (Webcraft runs 26.3 with 1.21.x/1.20.x compat)");
+							throw new Error(rootTitle + " only has compatible builds up to Minecraft " + latestMc + " (Webcraft runs " + TARGET_MINECRAFT_FAMILY + " with 1.21.x/1.20.x compat)");
 						}
 						throw new Error("No compatible " + preferredLoader + " version found for " + rootTitle);
 					}
@@ -7590,7 +7619,7 @@
 						}
 						var latestMc2 = pickLatestMcVersion(allGvs2);
 						if (latestMc2) {
-							throw new Error(rootTitle + " only has Fabric/Quilt builds up to Minecraft " + latestMc2 + " (Webcraft runs 26.3 with 1.21.x/1.20.x compat)");
+							throw new Error(rootTitle + " only has Fabric/Quilt builds up to Minecraft " + latestMc2 + " (Webcraft runs " + TARGET_MINECRAFT_FAMILY + " with 1.21.x/1.20.x compat)");
 						}
 					}
 					throw new Error("No compatible " + (preferredLoader || "downloadable") + " version found for " + rootTitle);
@@ -8913,6 +8942,8 @@
 	}
 
 	var api = {
+		getTargetMinecraftVersion: function () { return TARGET_MINECRAFT_VERSION; },
+		getTargetMinecraftFamily: function () { return TARGET_MINECRAFT_FAMILY; },
 		hasConfiguredRelay: hasConfiguredRelay,
 		relayFetchOtaBytes: relayFetchOtaBytes,
 		getRelayStatus: getRelayStatus,

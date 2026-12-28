@@ -1,10 +1,10 @@
 {
   "name": "Fabric API",
-  "version": "0.169.0+26.3",
+  "version": "0.170.1+26.4.1",
   "license": "Apache-2.0",
-  "file": "fabric-api-0.169.0+26.3.jar",
-  "url": "https://cdn.modrinth.com/data/P7dR8mSH/versions/nhe4QKNC/fabric-api-0.169.0%2B26.3.jar",
-  "size": 1830910,
-  "sha1": "c44058a55280aea963774abe2861bdb21a22620f",
-  "sha512": "de3cf06d71059aeaf57f8e24ef32ca32316ef0d97b499998797807c30d87509868dad221d752658d50f0a4940342cd4dbe11ded3aa7a04b8c9c3c2c2c86b6772"
+  "file": "fabric-api-0.170.1+26.4.1.jar",
+  "url": "https://cdn.modrinth.com/data/P7dR8mSH/versions/PBs6hru1/fabric-api-0.170.1%2B26.4.1.jar",
+  "size": 1846734,
+  "sha1": "d78a69488620b6a8b3cd890c750adc2ebd03b312",
+  "sha512": "376b56e67cd1fba6d07580b5fe905e7a8ae9b624aa19ea5014cee05e077c72153f50a03b6c23dc8f3f28069c86418260149201a787eb21a7aed4c07852d0f5f4"
 }
