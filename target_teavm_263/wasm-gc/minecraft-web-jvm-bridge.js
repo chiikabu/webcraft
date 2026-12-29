@@ -35404,7 +35404,7 @@ if(pl&&typeof pl.getUUID==="function"&&javaToString(rt,pl.getUUID())===target){r
 return null;},
 getGameRules(){return ctx._gameRulesObj||(ctx._gameRulesObj=_O(_ML+"gamerules/GameRules",{}));},
 getDifficulty(){var d=_ND[_MW+"Difficulty"];return(d&&d.statics&&d.statics.NORMAL)||null;},
-getLevelData(){return ctx._worldDataObj||(ctx._worldDataObj=_O(_ML+"storage/WorldData",{}));},
+getLevelData(){if(ctx._levelDataObj){return ctx._levelDataObj;}var ld;if(ctx._envSide==="SERVER"){ld=ctx._worldDataObj||(ctx._worldDataObj=_O(_ML+"storage/WorldData",{}));}else{ld=_O(_MCM+"ClientLevel$ClientLevelData",{});}ctx._levelDataObj=ld;return ld;},
 registryAccess(){return ctx._regAccessObj||(ctx._regAccessObj=_O(_MO+"RegistryAccess$Frozen",{}));},
 fuelValues(){return ctx._fuelValuesObj||(ctx._fuelValuesObj=_O(_MB+"entity/FuelValues",{}));},
 getRandom(){return this._random||(this._random=_O(_M+"util/RandomSource",{}));},
@@ -49768,37 +49768,75 @@ interfaces:["org/ladysnake/cca/api/v3/component/ComponentProvider"],
 methods:{
 asComponentProvider(){return this;},
 getComponentContainer(){return ctx._getOrMakeCcaContainer?ctx._getOrMakeCcaContainer(this):null;}}});
+function levelDataMeta(ctx){return typeof ctx._getWorldMetaLive==="function"?ctx._getWorldMetaLive():null;}
+function levelDataDifficulty(ctx,ord){
+var d=_ND[_MW+"Difficulty"];
+var s=d&&d.statics;
+if(!s){return null;}
+var names=["PEACEFUL","EASY","NORMAL","HARD"];
+return s[names[(ord|0)&3]]||s.NORMAL||null;}
+_R(_ML+"storage/LevelData",{
+isInterface:true,
+methods:{
+getRespawnData(){return this._respawnData||(this._respawnData=_O(_ML+"storage/LevelData$RespawnData",{_pos:makeSpawnPosObj()}));},
+getGameTime(){var w=ctx.getGameState(false).world;return makeLong(ctx,(w&&w.gameTime!=null)?w.gameTime:(ctx._worldGameTime||0));},
+isHardcore:_B(function(){var m=levelDataMeta(ctx);return!!(m&&m.hardcore);}),
+getDifficulty(){var m=levelDataMeta(ctx);return this._diff||levelDataDifficulty(ctx,m?m.difficultyOrd:2);},
+isDifficultyLocked:_B(function(){if(this._diffLocked!==undefined){return!!this._diffLocked;}var m=typeof ctx._getWorldMetaLive==="function"?ctx._getWorldMetaLive():null;return!!(m&&m.difficultyLocked);}),
+fillCrashReportCategory:NOOP_FN}});
+_R(_ML+"storage/WritableLevelData",{
+isInterface:true,
+interfaces:[_ML+"storage/LevelData"],
+methods:{setSpawn(rd){this._respawnData=rd||null;}}});
+_R(_MCM+"ClientLevel$ClientLevelData",{
+interfaces:[_ML+"storage/WritableLevelData"],
+methods:{
+"<init>"(difficulty,hardcore,isFlat){this._diff=difficulty||null;this._hardcore=toBool(hardcore);this._isFlat=!!isFlat;},
+getRespawnData(){return this._respawnData||(this._respawnData=_O(_ML+"storage/LevelData$RespawnData",{_pos:makeSpawnPosObj()}));},
+setSpawn(rd){this._respawnData=rd||null;},
+getGameTime(){var w=ctx.getGameState(false).world;return makeLong(ctx,(w&&w.gameTime!=null)?w.gameTime:(ctx._worldGameTime||0));},
+setGameTime(t){this._gameTime=t;},
+isHardcore:_B(function(){var m=levelDataMeta(ctx);return!!(m&&m.hardcore);}),
+getDifficulty(){var m=levelDataMeta(ctx);return this._diff||levelDataDifficulty(ctx,m?m.difficultyOrd:2);},
+setDifficulty(d){this._diff=d||null;},
+isDifficultyLocked:_B(function(){if(this._diffLocked!==undefined){return!!this._diffLocked;}var m=typeof ctx._getWorldMetaLive==="function"?ctx._getWorldMetaLive():null;return!!(m&&m.difficultyLocked);}),
+setDifficultyLocked(b){this._diffLocked=toBool(b);},
+fillCrashReportCategory:NOOP_FN,
+getHorizonHeight(){var m=levelDataMeta(ctx);return(m&&typeof m.seaLevel==="number")?(m.seaLevel+1.0):63.0;},
+voidDarknessOnsetRange(){return 32.0;}}});
 _R(_ML+"storage/ServerLevelData",{
 isInterface:true,
 interfaces:[_ML+"storage/WritableLevelData"],
 methods:{
+getRespawnData(){return this._respawnData||(this._respawnData=_O(_ML+"storage/LevelData$RespawnData",{_pos:makeSpawnPosObj()}));},
 getLevelName(){var m=typeof ctx._getWorldMetaLive==="function"?ctx._getWorldMetaLive():null;return(m&&m.levelName)?String(m.levelName):"world";},
 isInitialized:RET_TRUE,
 setInitialized:NOOP_FN,
 getGameType(){return gameTypeStatics.SURVIVAL;},
 getGameTime(){var w=ctx.getGameState(false).world;return makeLong(ctx,(w&&w.gameTime!=null)?w.gameTime:(ctx._worldGameTime||0));},
-getDifficulty(){return this._diff||_ND[_MW+"Difficulty"].statics.NORMAL;},
+getDifficulty(){var m=levelDataMeta(ctx);return this._diff||levelDataDifficulty(ctx,m?m.difficultyOrd:2);},
 setDifficulty(d){this._diff=d||null;},
-isDifficultyLocked:_B(function(){return!!this._diffLocked;}),
+isDifficultyLocked:_B(function(){if(this._diffLocked!==undefined){return!!this._diffLocked;}var m=typeof ctx._getWorldMetaLive==="function"?ctx._getWorldMetaLive():null;return!!(m&&m.difficultyLocked);}),
 setDifficultyLocked(b){this._diffLocked=toBool(b);},
-isHardcore:RET_FALSE}});
+isHardcore:_B(function(){var m=levelDataMeta(ctx);return!!(m&&m.hardcore)||!!(ctx._serverMeta&&ctx._serverMeta.hardcore);})}});
 _R(_ML+"storage/WorldData",{
 isInterface:true,
 interfaces:["org/ladysnake/cca/api/v3/component/ComponentProvider",_ML+"storage/ServerLevelData"],
 methods:{
 asComponentProvider(){return this;},
 getComponentContainer(){return ctx._getOrMakeCcaContainer?ctx._getOrMakeCcaContainer(this):null;},
+getRespawnData(){return this._respawnData||(this._respawnData=_O(_ML+"storage/LevelData$RespawnData",{_pos:makeSpawnPosObj()}));},
 getLevelName(){
 var m=typeof ctx._getWorldMetaLive==="function"?ctx._getWorldMetaLive():null;
 return(m&&m.levelName)?String(m.levelName):"world";},
 overworldData(){return this._overworldData||(this._overworldData=_O(_ML+"storage/ServerLevelData",{}));},
 getGameType(){return gameTypeStatics.SURVIVAL;},
 getGameTime(){var w=ctx.getGameState(false).world;return makeLong(ctx,(w&&w.gameTime!=null)?w.gameTime:(ctx._worldGameTime||0));},
-getDifficulty(){return this._diff||_ND[_MW+"Difficulty"].statics.NORMAL;},
+getDifficulty(){var m=levelDataMeta(ctx);return this._diff||levelDataDifficulty(ctx,m?m.difficultyOrd:2);},
 setDifficulty(d){this._diff=d||null;if(this._overworldData){this._overworldData._diff=this._diff;}},
-isDifficultyLocked:_B(function(){return!!this._diffLocked;}),
+isDifficultyLocked:_B(function(){if(this._diffLocked!==undefined){return!!this._diffLocked;}var m=typeof ctx._getWorldMetaLive==="function"?ctx._getWorldMetaLive():null;return!!(m&&m.difficultyLocked);}),
 setDifficultyLocked(b){this._diffLocked=toBool(b);if(this._overworldData){this._overworldData._diffLocked=this._diffLocked;}},
-isHardcore:RET_FALSE,
+isHardcore:_B(function(){var m=levelDataMeta(ctx);return!!(m&&m.hardcore)||!!(ctx._serverMeta&&ctx._serverMeta.hardcore);}),
 getGameRules(){return ctx._gameRulesObj||(ctx._gameRulesObj=_O(_ML+"gamerules/GameRules",{}));},
 worldGenOptions(){return _O(_ML+"levelgen/WorldOptions",{});},
 getDataConfiguration(){
@@ -58938,7 +58976,10 @@ ambientLight:(raw&&typeof raw.ambientLight==="number")?raw.ambientLight:0.0,
 skyDarken:(raw&&typeof raw.skyDarken==="number")?(raw.skyDarken|0):0,
 dayTime:(raw&&typeof raw.dayTime==="number")?raw.dayTime:((st&&st.world&&st.world.dayTime)||6000),
 gameTime:(raw&&typeof raw.gameTime==="number")?raw.gameTime:((st&&st.world&&st.world.gameTime)||0),
-isFlat:!!(raw&&raw.isFlat)};
+isFlat:!!(raw&&raw.isFlat),
+hardcore:!!(raw&&raw.hardcore),
+difficultyOrd:(raw&&typeof raw.difficultyOrd==="number")?(raw.difficultyOrd|0):2,
+difficultyLocked:!!(raw&&raw.difficultyLocked)};
 worldCache.meta=m;
 worldCache.metaCheckedTick=curTick;
 worldCache.metaStateObj=ctx.cachedState||st;
@@ -68201,6 +68242,14 @@ Bridge._modHudSuppressCrosshair=false;
 Bridge._modHudHasCustomOverlay=false;
 if(typeof ctx0._drainClientStarted==="function"){ctx0._drainClientStarted();}
 var st=ctx0.refreshStateCache(null,-1);
+if(!st||!st.inWorld||!st.player){
+ctx0._nativeHudActive=false;
+clearHudOverlayForCtx(ctx0);
+Bridge._modScreenCmdNum=ctx0._nscrNum;
+Bridge._modScreenCmdStr=ctx0._nscrStr;
+Bridge._modScreenCmdStrPacked=null;
+Bridge._modScreenHasCustomOverlay=false;
+return 0;}
 if(ctx0.hideGuiLocal||(ctx0.optionsSingleton&&ctx0.optionsSingleton.hideGui)){
 Bridge._modScreenCmdNum=ctx0._nscrNum;
 Bridge._modScreenCmdStr=ctx0._nscrStr;
@@ -68497,6 +68546,7 @@ try{
 var frameSeq=(renderCtx&&renderCtx.frameInfo&&typeof renderCtx.frameInfo.frame==="number")
 ?renderCtx.frameInfo.frame:-1;
 var st=ctx.refreshStateCache(renderCtx&&renderCtx.state,frameSeq);
+var hasHudPlayer=!!(st&&st.inWorld&&st.player);
 if(ctx.hideGuiLocal||(ctx.optionsSingleton&&ctx.optionsSingleton.hideGui)){
 clearHudOverlayForCtx(ctx);
 return;}
@@ -68526,11 +68576,11 @@ c2dImm.save();
 c2dImm.scale(ovImm.canvas.width/Math.max(1,m.guiWidth),ovImm.canvas.height/Math.max(1,m.guiHeight));
 c2dImm.imageSmoothingEnabled=false;
 try{
-if(hasHookHud){
+if(hasHookHud&&hasHudPlayer){
 var evImm=ctx._hudEv;
 evImm.guiGraphics=gg;evImm.deltaTracker=dt;evImm.tickDelta=tickDelta;
 evImm.guiWidth=m.guiWidth;evImm.guiHeight=m.guiHeight;evImm.guiScale=m.guiScale;evImm.state=st;
-fireHooks(ctx,"hudRender",evImm);}else if(hasFabricHud){
+fireHooks(ctx,"hudRender",evImm);}else if(hasFabricHud&&hasHudPlayer){
 var hRt=ctx.rt,hPrevMid=hRt?hRt.currentModId:null;
 try{
 for(var ii=0,inLen=hudFns.length;ii<inLen;ii++){
@@ -68564,7 +68614,7 @@ if(p2._stack){p2._stack.length=0;}}
 gg._recording=true;
 gg._ctx2d=null;
 try{
-if(hasHookHud){
+if(hasHookHud&&hasHudPlayer){
 var ev=ctx._hudEv;
 ev.guiGraphics=gg;ev.deltaTracker=dt;ev.tickDelta=tickDelta;
 ev.guiWidth=m.guiWidth;ev.guiHeight=m.guiHeight;ev.guiScale=m.guiScale;ev.state=st;
@@ -68583,7 +68633,7 @@ fireHooks(ctx,"hudCrosshairMove",ev);}
 if(hasRegisteredHooks(ctx,"hudHotbarBlit")){
 ev.id=ctx._hotbarSelIdObj||(ctx._hotbarSelIdObj=ctx.makeObj(_MRES+"Identifier",{_ns:"minecraft",_path:"hud/hotbar_selection"}));
 ev.value=23;
-fireHooks(ctx,"hudHotbarBlit",ev);}}else if(hasFabricHud){
+fireHooks(ctx,"hudHotbarBlit",ev);}}else if(hasFabricHud&&hasHudPlayer){
 var hRt2=ctx.rt,hPrevMid2=hRt2?hRt2.currentModId:null;
 try{
 for(var hi=0,hn=hudFns.length;hi<hn;hi++){

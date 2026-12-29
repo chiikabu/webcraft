@@ -500,6 +500,8 @@ public class WebMain {
 	private static boolean pageHiddenCached;
 	private static boolean frameCallbackScheduled;
 	private static boolean frameLoopSuspended;
+	private static boolean windowFocusedCached;
+	private static long focusLostAtMs;
 
 	private static void suspendFrameLoop() {
 		frameLoopSuspended = true;
@@ -507,12 +509,41 @@ public class WebMain {
 		WebWorkerLifecycle.setTabHidden(true);
 	}
 
+	private static void markFocusLost() {
+		windowFocusedCached = false;
+		if (focusLostAtMs == 0L) {
+			focusLostAtMs = System.currentTimeMillis();
+		}
+	}
+
+	private static void applyLostFocusPause() {
+		if (focusLostAtMs == 0L || pageHidden()) {
+			return;
+		}
+		long elapsed = System.currentTimeMillis() - focusLostAtMs;
+		if (elapsed < 500L) {
+			if (windowFocusedCached) {
+				focusLostAtMs = 0L;
+			}
+			return;
+		}
+		focusLostAtMs = 0L;
+		if (minecraft != null && minecraft.isRunning() && minecraft.level != null
+				&& minecraft.options.pauseOnLostFocus && !WebMods.isReloading()) {
+			minecraft.pauseGame(false);
+		}
+	}
+
+	@JSBody(script = "return typeof document.hasFocus === 'function' ? document.hasFocus() : true;")
+	private static native boolean queryWindowFocusRaw();
+
 	private static void onFrameCallback() {
 		frameCallbackScheduled = false;
 		if (pageHidden()) {
 			suspendFrameLoop();
 			return;
 		}
+		applyLostFocusPause();
 		pumpFrame();
 	}
 
@@ -522,6 +553,7 @@ public class WebMain {
 		}
 		visibilitySyncInstalled = true;
 		pageHiddenCached = queryPageHiddenRaw();
+		windowFocusedCached = queryWindowFocusRaw();
 		if (pageHiddenCached) {
 			suspendFrameLoop();
 		}
@@ -529,9 +561,11 @@ public class WebMain {
 			boolean hidden = queryPageHiddenRaw();
 			pageHiddenCached = hidden;
 			if (hidden) {
+				markFocusLost();
 				suspendFrameLoop();
 				return;
 			}
+			windowFocusedCached = queryWindowFocusRaw();
 			if (!frameLoopSuspended) {
 				return;
 			}
@@ -544,6 +578,8 @@ public class WebMain {
 				scheduleFrame();
 			}
 		});
+		Window.current().addEventListener("blur", event -> markFocusLost());
+		Window.current().addEventListener("focus", event -> windowFocusedCached = queryWindowFocusRaw());
 	}
 
 	private static int trackedFramerateLimit() {

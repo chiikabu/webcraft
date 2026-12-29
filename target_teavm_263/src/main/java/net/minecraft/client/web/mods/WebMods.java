@@ -1549,7 +1549,7 @@ public final class WebMods {
 			return;
 		}
 		Minecraft mc = Minecraft.getInstance();
-		if (mc == null || mc.level == null || mc.font == null) {
+		if (mc == null || mc.level == null || mc.player == null || mc.font == null) {
 			net.minecraft.client.gui.Hud.web263SuppressVanillaCrosshair = false;
 			return;
 		}

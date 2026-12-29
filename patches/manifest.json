@@ -977,7 +977,7 @@
         {
           "path": "port263/java/net/minecraft/client/gui/screens/options/VideoSettingsScreen.java",
           "edits": "port263/net/minecraft/client/gui/screens/options/VideoSettingsScreen.json",
-          "sha256": "9f45518ef807bfe1e40598e4b88b6c502ff9ee865ae44bf91099f5e541235a41"
+          "sha256": "3b66d77025b04f1cd16d5192991bb60ff1e66e099d9300c0b079013844e9d70d"
         }
       ]
     },

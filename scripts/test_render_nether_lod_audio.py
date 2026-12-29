@@ -689,7 +689,7 @@ class ChunkLoadPacingTests(unittest.TestCase):
         self.assertIn("WebWorkerNet.inboundSize()", web_main)
         self.assertIn("WebWorkerNet.drainMessages(netBudgetNanos);", web_main)
         self.assertIn("private static void suspendFrameLoop() {\n\t\tframeLoopSuspended = true;\n\t\tWebWorkerNet.setFramePacedDrain(false);\n\t\tWebWorkerLifecycle.setTabHidden(true);\n\t}", web_main)
-        self.assertIn("if (hidden) {\n\t\t\t\tsuspendFrameLoop();\n\t\t\t\treturn;", web_main)
+        self.assertIn("if (hidden) {\n\t\t\t\tmarkFocusLost();\n\t\t\t\tsuspendFrameLoop();\n\t\t\t\treturn;", web_main)
         self.assertIn("WebWorkerNet.setFramePacedDrain(false);\n\t\t\tSystem.out.println(\"[26.3-web] client stopped", web_main)
 
     def test_client_light_updates_and_light_engine_are_budgeted_without_breaking_server_lighting(self):
@@ -766,13 +766,25 @@ class TabVisibilityPauseTests(unittest.TestCase):
         web_main = (ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web/WebMain.java").read_text(encoding="utf-8")
 
         self.assertIn("private static final FrameCallback PUMP = WebMain::onFrameCallback;", web_main)
-        self.assertIn("private static void onFrameCallback() {\n\t\tframeCallbackScheduled = false;\n\t\tif (pageHidden()) {\n\t\t\tsuspendFrameLoop();\n\t\t\treturn;\n\t\t}\n\t\tpumpFrame();\n\t}", web_main)
+        self.assertIn("private static void onFrameCallback() {\n\t\tframeCallbackScheduled = false;\n\t\tif (pageHidden()) {\n\t\t\tsuspendFrameLoop();\n\t\t\treturn;\n\t\t}\n\t\tapplyLostFocusPause();\n\t\tpumpFrame();\n\t}", web_main)
         self.assertIn("if (!frameLoopSuspended) {\n\t\t\t\treturn;\n\t\t\t}\n\t\t\tframeLoopSuspended = false;\n\t\t\tWebWorkerLifecycle.setTabHidden(false);", web_main)
         self.assertIn("if (minecraft != null && minecraft.isRunning() && !frameCallbackScheduled) {\n\t\t\t\tscheduleFrame();", web_main)
         self.assertIn("private static void scheduleFrame() {\n\t\tif (pageHidden()) {\n\t\t\tsuspendFrameLoop();\n\t\t\treturn;\n\t\t}\n\t\tif (frameCallbackScheduled) {\n\t\t\treturn;\n\t\t}\n\t\tframeCallbackScheduled = true;", web_main)
         self.assertIn("private static void scheduleReadyFrame() {\n\t\tif (pageHidden()) {\n\t\t\tframeCallbackScheduled = false;\n\t\t\tsuspendFrameLoop();\n\t\t\treturn;\n\t\t}", web_main)
         self.assertIn("frameCallbackScheduled = true;\n\t\t\tsetTimeoutRaw(guardedPump(), 50);", web_main)
         self.assertIn("return !glContextLost && !WebMods.isReloading() && !pageHidden() && minecraft != null && minecraft.level == null", web_main)
+
+    def test_pause_on_lost_focus_option_and_focus_hook(self):
+        video_patch = patch_inserted_text("patches/port263/net/minecraft/client/gui/screens/options/VideoSettingsScreen.json")
+        web_main = (ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web/WebMain.java").read_text(encoding="utf-8")
+
+        self.assertIn("OptionInstance<Boolean> pauseOnLostFocusOption = OptionInstance.createBoolean(\"Pause on Lost Focus\", options.pauseOnLostFocus, value -> options.pauseOnLostFocus = value);", video_patch)
+        self.assertIn("out[base.length] = pauseOnLostFocusOption;", video_patch)
+        self.assertIn("out[base.length + 1] = pauseOnLostFocusOption;", video_patch)
+        self.assertIn('Window.current().addEventListener("blur", event -> markFocusLost());', web_main)
+        self.assertIn('Window.current().addEventListener("focus", event -> windowFocusedCached = queryWindowFocusRaw());', web_main)
+        self.assertIn("private static void markFocusLost() {\n\t\twindowFocusedCached = false;\n\t\tif (focusLostAtMs == 0L) {\n\t\t\tfocusLostAtMs = System.currentTimeMillis();\n\t\t}\n\t}", web_main)
+        self.assertIn("private static void applyLostFocusPause() {\n\t\tif (focusLostAtMs == 0L || pageHidden()) {\n\t\t\treturn;\n\t\t}\n\t\tlong elapsed = System.currentTimeMillis() - focusLostAtMs;\n\t\tif (elapsed < 500L) {\n\t\t\tif (windowFocusedCached) {\n\t\t\t\tfocusLostAtMs = 0L;\n\t\t\t}\n\t\t\treturn;\n\t\t}\n\t\tfocusLostAtMs = 0L;\n\t\tif (minecraft != null && minecraft.isRunning() && minecraft.level != null\n\t\t\t\t&& minecraft.options.pauseOnLostFocus && !WebMods.isReloading()) {\n\t\t\tminecraft.pauseGame(false);\n\t\t}\n\t}", web_main)
 
     def test_tab_and_manual_pause_share_one_state_machine_java(self):
         lifecycle = (ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web/WebWorkerLifecycle.java").read_text(encoding="utf-8")

@@ -44,6 +44,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.Container;
+import net.minecraft.world.Difficulty;
 import net.minecraft.world.Nameable;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
@@ -1575,7 +1576,7 @@ final class WebModsWorldBridge {
 				-64, 384, 319, 63,
 				0, 64, 0,
 				-4, 24,
-				true, false, 1.0, 0.0F, 0, 0.0, 0.0, false);
+				true, false, 1.0, 0.0F, 0, 0.0, 0.0, false, false, 2, false);
 		}
 		boolean isSingleplayer = mc.isLocalServer() || mc.hasSingleplayerServer() || WebWorkerLifecycle.active();
 		ServerData sd = mc.getCurrentServer();
@@ -1623,13 +1624,24 @@ final class WebModsWorldBridge {
 		int spawnX = 0;
 		int spawnY = seaLevel;
 		int spawnZ = 0;
+		boolean hardcore = false;
+		int difficultyOrd = 2;
+		boolean difficultyLocked = false;
 		try {
 			LevelData data = level.getLevelData();
-			if (data != null && data.getRespawnData() != null && data.getRespawnData().pos() != null) {
-				BlockPos sp = data.getRespawnData().pos();
-				spawnX = sp.getX();
-				spawnY = sp.getY();
-				spawnZ = sp.getZ();
+			if (data != null) {
+				hardcore = data.isHardcore();
+				Difficulty difficulty = data.getDifficulty();
+				if (difficulty != null) {
+					difficultyOrd = difficulty.getId();
+				}
+				difficultyLocked = data.isDifficultyLocked();
+				if (data.getRespawnData() != null && data.getRespawnData().pos() != null) {
+					BlockPos sp = data.getRespawnData().pos();
+					spawnX = sp.getX();
+					spawnY = sp.getY();
+					spawnZ = sp.getZ();
+				}
 			}
 		} catch (Throwable ignored) {
 		}
@@ -1647,7 +1659,8 @@ final class WebModsWorldBridge {
 			minY, height, maxY, seaLevel,
 			spawnX, spawnY, spawnZ,
 			minSectionY, sectionsCount,
-			hasSkyLight, hasCeiling, coordinateScale, ambientLight, skyDarken, dayTime, gameTime, isFlat);
+			hasSkyLight, hasCeiling, coordinateScale, ambientLight, skyDarken, dayTime, gameTime, isFlat,
+			hardcore, difficultyOrd, difficultyLocked);
 	}
 
 	private static JSObject getHitResult() {
@@ -2548,7 +2561,7 @@ final class WebModsWorldBridge {
 			"spawnX", "spawnY", "spawnZ",
 			"minSectionY", "sectionsCount",
 			"hasSkyLight", "hasCeiling", "coordinateScale", "ambientLight", "skyDarken",
-			"dayTime", "gameTime", "isFlat"},
+			"dayTime", "gameTime", "isFlat", "hardcore", "difficultyOrd", "difficultyLocked"},
 		script = ""
 		+ "return {"
 		+ "  inWorld: !!inWorld, isSingleplayer: !!isSingleplayer,"
@@ -2558,7 +2571,8 @@ final class WebModsWorldBridge {
 		+ "  minSectionY: minSectionY | 0, sectionsCount: sectionsCount | 0,"
 		+ "  hasSkyLight: !!hasSkyLight, hasCeiling: !!hasCeiling,"
 		+ "  coordinateScale: coordinateScale, ambientLight: ambientLight, skyDarken: skyDarken | 0,"
-		+ "  dayTime: dayTime, gameTime: gameTime, isFlat: !!isFlat"
+		+ "  dayTime: dayTime, gameTime: gameTime, isFlat: !!isFlat,"
+		+ "  hardcore: !!hardcore, difficultyOrd: difficultyOrd | 0, difficultyLocked: !!difficultyLocked"
 		+ "};")
 	private static native JSObject jsMakeWorldMeta(
 			boolean inWorld, boolean isSingleplayer, String levelName, String serverIp, String serverName, String dimension,
@@ -2566,7 +2580,8 @@ final class WebModsWorldBridge {
 			int spawnX, int spawnY, int spawnZ,
 			int minSectionY, int sectionsCount,
 			boolean hasSkyLight, boolean hasCeiling, double coordinateScale, float ambientLight, int skyDarken,
-			double dayTime, double gameTime, boolean isFlat);
+			double dayTime, double gameTime, boolean isFlat,
+			boolean hardcore, int difficultyOrd, boolean difficultyLocked);
 
 	@JSBody(params = {
 			"type", "x", "y", "z", "blockX", "blockY", "blockZ", "face", "inside",
