@@ -2482,7 +2482,7 @@ final class WebLodMesher {
 				float z0 = (float) (gz * cellSize);
 				float z1 = (float) ((gz + h) * cellSize);
 				float y = (float) (sy + 1) - (sink ? BORDER_SINK_Y : 0.0F);
-				int abgr = rgbToAbgrShaded(key & 0xFFFFFF, 255, SHADE_TOP);
+				int abgr = rgbToAbgrShaded(WebLodMaterials.grainSolidTintFor(key & 0xFFFFFF), 255, SHADE_TOP);
 				int light = packVertexLight(key & 0xFF000000);
 				emitTopQuadOpaque(x0, x1, y, z0, z1,
 					x0 * GRAIN_UV_SCALE, z0 * GRAIN_UV_SCALE, x1 * GRAIN_UV_SCALE, z1 * GRAIN_UV_SCALE,
@@ -2556,7 +2556,7 @@ final class WebLodMesher {
 				float y0 = (float) bottom - (sink ? BORDER_SINK_Y : 0.0F);
 				emitNorthQuadOpaque(x0, x1, y0, y1, z,
 					x0 * GRAIN_UV_SCALE, y1 * GRAIN_UV_SCALE, x1 * GRAIN_UV_SCALE, y0 * GRAIN_UV_SCALE,
-					rgbToAbgrShaded(rgb, 255, SHADE_NS), packVertexLight(lightBits));
+					rgbToAbgrShaded(WebLodMaterials.grainSolidTintFor(rgb), 255, SHADE_NS), packVertexLight(lightBits));
 				gx += w;
 			}
 
@@ -2600,7 +2600,7 @@ final class WebLodMesher {
 				float y0 = (float) bottom - (sink ? BORDER_SINK_Y : 0.0F);
 				emitSouthQuadOpaque(x0, x1, y0, y1, z,
 					x0 * GRAIN_UV_SCALE, y1 * GRAIN_UV_SCALE, x1 * GRAIN_UV_SCALE, y0 * GRAIN_UV_SCALE,
-					rgbToAbgrShaded(rgb, 255, SHADE_NS), packVertexLight(lightBits));
+					rgbToAbgrShaded(WebLodMaterials.grainSolidTintFor(rgb), 255, SHADE_NS), packVertexLight(lightBits));
 				gx += w;
 			}
 		}
@@ -2652,7 +2652,7 @@ final class WebLodMesher {
 				float y0 = (float) bottom - (sink ? BORDER_SINK_Y : 0.0F);
 				emitWestQuadOpaque(x, y0, y1, z0, z1,
 					z0 * GRAIN_UV_SCALE, y1 * GRAIN_UV_SCALE, z1 * GRAIN_UV_SCALE, y0 * GRAIN_UV_SCALE,
-					rgbToAbgrShaded(rgb, 255, SHADE_EW), packVertexLight(lightBits));
+					rgbToAbgrShaded(WebLodMaterials.grainSolidTintFor(rgb), 255, SHADE_EW), packVertexLight(lightBits));
 				gz += h;
 			}
 
@@ -2698,7 +2698,7 @@ final class WebLodMesher {
 				float y0 = (float) bottom - (sink ? BORDER_SINK_Y : 0.0F);
 				emitEastQuadOpaque(x, y0, y1, z0, z1,
 					z0 * GRAIN_UV_SCALE, y1 * GRAIN_UV_SCALE, z1 * GRAIN_UV_SCALE, y0 * GRAIN_UV_SCALE,
-					rgbToAbgrShaded(rgb, 255, SHADE_EW), packVertexLight(lightBits));
+					rgbToAbgrShaded(WebLodMaterials.grainSolidTintFor(rgb), 255, SHADE_EW), packVertexLight(lightBits));
 				gz += h;
 			}
 		}
@@ -2831,7 +2831,7 @@ final class WebLodMesher {
 						emitTopQuadOpaqueBits(bx0, bx1, byTop, bz0, bz1,
 							topU0Bits[sm], topV0Bits[sm], topU1Bits[sm], topV1Bits[sm], topAbgr, eLight);
 					} else {
-						final int topAbgr = rgbToAbgrShaded(eRgb, 255, SHADE_TOP);
+						final int topAbgr = rgbToAbgrShaded(WebLodMaterials.grainSolidTintFor(eRgb), 255, SHADE_TOP);
 						emitTopQuadOpaqueBits(bx0, bx1, byTop, bz0, bz1,
 							Float.floatToRawIntBits(fx0 * GRAIN_UV_SCALE), Float.floatToRawIntBits(fz0 * GRAIN_UV_SCALE),
 							Float.floatToRawIntBits(fx1 * GRAIN_UV_SCALE), Float.floatToRawIntBits(fz1 * GRAIN_UV_SCALE),
@@ -2892,7 +2892,7 @@ final class WebLodMesher {
 				underAbgr, underLight);
 		} else {
 			final int underRgb = cliffColor(rawRgb, 4, spanBot);
-			final int underAbgr = rgbToAbgrShaded(underRgb, 255, SHADE_BOTTOM);
+			final int underAbgr = rgbToAbgrShaded(WebLodMaterials.grainSolidTintFor(underRgb), 255, SHADE_BOTTOM);
 			emitBottomQuadOpaqueBits(bx0, bx1, byUnder, bz0, bz1,
 				Float.floatToRawIntBits(fx0 * GRAIN_UV_SCALE), Float.floatToRawIntBits(fz0 * GRAIN_UV_SCALE),
 				Float.floatToRawIntBits(fx1 * GRAIN_UV_SCALE), Float.floatToRawIntBits(fz1 * GRAIN_UV_SCALE),
@@ -3090,7 +3090,7 @@ final class WebLodMesher {
 		}
 		final int shade = (dir < 2) ? SHADE_NS : SHADE_EW;
 		final int rgb = cliffColor(rawRgb, spanTopSurf - subBot, spanTopSurf);
-		final int abgr = rgbToAbgrShaded(rgb, 255, shade);
+		final int abgr = rgbToAbgrShaded(WebLodMaterials.grainSolidTintFor(rgb), 255, shade);
 		final float fy0 = (float) subBot - sinkOff;
 		final float fy1 = (float) subTop - sinkOff;
 		if (dir == 0) {

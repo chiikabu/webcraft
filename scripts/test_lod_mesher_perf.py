@@ -30,7 +30,8 @@ class LodTops {
     final byte[] waterAlpha = new byte[MAX_CELLS];
     static class WebLodMaterials {
         static final int GRAIN_WATER_UNSCALE_256 = 288;
-""" + methods(materials, "grainWaterTintFor", "scaleRgbClamp256") + "\n}\n" + fields + methods(
+        static final int GRAIN_SOLID_UNSCALE_256 = 288;
+""" + methods(materials, "grainWaterTintFor", "grainSolidTintFor", "scaleRgbClamp256") + "\n}\n" + fields + methods(
         source, "emitGreedySolidTops", "emitGreedyWaterTops", "emitTopQuadOpaque", "emitTopQuadOpaqueBits",
         "emitTopQuadWater", "emitTopQuadWaterBits", "rgbToAbgrShaded", "packVertexLight",
         "ensureOpaqueCap", "ensureWaterCap") + r"""
@@ -72,7 +73,7 @@ class LodTops {
                     rgbToAbgrShaded(WebLodMaterials.grainWaterTintFor(rgb),mask,SHADE_TOP),light);
             } else {
                 emitTopQuadOpaque(x0,x1,height+1-mask*BORDER_SINK_Y,z0,z1,x0/4,z0/4,x1/4,z1/4,
-                    rgbToAbgrShaded(rgb,255,SHADE_TOP),light);
+                    rgbToAbgrShaded(WebLodMaterials.grainSolidTintFor(rgb),255,SHADE_TOP),light);
             }
         }
         int[] expected = water ? Arrays.copyOf(waterInts,waterIntCount) : Arrays.copyOf(opaqueInts,opaqueIntCount);

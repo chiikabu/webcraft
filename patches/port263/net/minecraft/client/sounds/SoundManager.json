@@ -1,187 +1,493 @@
 [
-  {
-    "start": 142,
-    "delete": 0,
-    "insert": "import com.google.gson.internal.GsonTypes;\n"
-  },
-  {
-    "start": 476,
-    "delete": 0,
-    "insert": "import java.util.function.Predicate;\n"
-  },
-  {
-    "start": 972,
-    "delete": 0,
-    "insert": [
-      {
-        "copy": 972,
-        "length": 35
-      },
-      "SoundBufferLibrary.DebugOutput;\n"
-    ]
-  },
-  {
-    "start": 1433,
-    "delete": 0,
-    "insert": [
-      {
-        "copy": 1180,
-        "length": 44
-      },
-      "PreparableReloadListener.SharedState;\n"
-    ]
-  },
-  {
-    "start": 1552,
-    "delete": 0,
-    "insert": [
-      "import net.minecraft.util.Util",
-      {
-        "copy": 1550,
-        "length": 38
-      },
-      "InactiveProfiler;\n"
-    ]
-  },
-  {
-    "start": 1923,
-    "delete": 0,
-    "insert": "   public static @Nullable Predicate<SoundInstance> webSoundPlayHook;\n   public static @Nullable Runnable web263BeforePrepareHook;\n"
-  },
-  {
-    "start": 2921,
-    "delete": 0,
-    "insert": "@SuppressWarnings(\"unchecked\")\n   "
-  },
-  {
-    "start": 3020,
-    "delete": 5,
-    "insert": "\n      ("
-  },
-  {
-    "start": 3071,
-    "delete": 0,
-    "insert": ")TypeToken.get"
-  },
-  {
-    "start": 3072,
-    "delete": 0,
-    "insert": "\n         GsonTypes.newParameterizedTypeWithOwner(null, Map.class, String.class, SoundEventRegistration.class"
-  },
-  {
-    "start": 3073,
-    "delete": 3,
-    "insert": "\n      )"
-  },
-  {
-    "start": 3276,
-    "delete": 0,
-    "insert": "   private volatile boolean web263InitialReloadDone;\n   private volatile @Nullable ResourceManager web263DeferredManager;\n   private boolean web263BypassSoundCheck;\n"
-  },
-  {
-    "start": 3434,
-    "delete": 0,
-    "insert": "private static boolean web263LazySoundsEnabled() {\n      return !\"false\".equals(System.getProperty(\"web263.lazySounds\"));\n   }\n\n   @Override\n   public void prepareSharedState(final SharedState currentReload) {\n      this.web263DeferredManager = null;\n   }\n\n   "
-  },
-  {
-    "start": 3541,
-    "delete": 0,
-    "insert": [
-      "\n      if (!this.web263InitialReloadDone && web263LazySoundsEnabled()) {\n         return new SoundManager.Preparations(true);\n      }\n\n      this.web263DeferredManager = null;\n      return this.prepareNow(manager, profiler);\n   }\n\n   private SoundManager.Preparations prepareNow",
-      {
-        "copy": 3477,
-        "length": 71
-      },
-      "Runnable beforePrepare = web263BeforePrepareHook;\n      if (beforePrepare != null) {\n         beforePrepare.run();\n      }"
-    ]
-  },
-  {
-    "start": 4843,
-    "delete": 0,
-    "insert": "            LOGGER.warn(\"Failed to read {} for namespace '{}'\", \"sounds.json\", namespace, var21);\n"
-  },
-  {
-    "start": 5030,
-    "delete": 0,
-    "insert": [
-      "      this.web263InitialReloadDone = true;\n      if (preparations.web263Deferred) {\n         this.web263DeferredManager = manager;\n         this.registry.clear();\n         this.soundCache.clear();\n         this.web263BypassSoundCheck = true;\n\n         try {\n            this.soundEngine.reload();\n         } finally {\n            this.web263BypassSoundCheck = false;\n         }\n\n         return;\n      }\n\n      this.web263DeferredManager = null;\n      this.applyLoaded(preparations);",
-      {
-        "copy": 8902,
-        "length": 43
-      },
-      "private void applyLoaded(final SoundManager.Preparations preparations) {\n"
-    ]
-  },
-  {
-    "start": 5835,
-    "delete": 0,
-    "insert": [
-      "   }\n\n   private void ensureSoundsLoaded() {\n      if (this.web263DeferredManager == null) {\n         return;\n      }\n\n      this.loadDeferredSounds();\n   }\n\n   private synchronized void loadDeferredSounds() {\n      ResourceManager manager = this.web263DeferredManager;\n      if (manager == null) {\n         return;\n      }\n\n      this.web263DeferredManager = null;\n      long start = Util.getMillis();",
-      {
-        "copy": 3541,
-        "length": 48
-      },
-      "this.prepareNow(manager, InactiveProfiler.INSTANCE);\n      this.applyLoaded(preparations);"
-    ]
-  },
-  {
-    "start": 5859,
-    "delete": 6,
-    "insert": "web263FlushPreloadQueue"
-  },
-  {
-    "start": 5868,
-    "delete": 0,
-    "insert": "\n      LOGGER.info(\"Deferred sounds.json loaded in {} ms ({} events)\", Util.getMillis() - start, this.registry.size());"
-  },
-  {
-    "start": 6612,
-    "delete": 0,
-    "insert": "      if (this.web263BypassSoundCheck) {\n         return INTENTIONALLY_EMPTY_SOUND_EVENT;\n      }\n\n      this.ensureSoundsLoaded();\n"
-  },
-  {
-    "start": 6716,
-    "delete": 0,
-    "insert": "      this.ensureSoundsLoaded();\n"
-  },
-  {
-    "start": 6832,
-    "delete": 0,
-    "insert": "      this.ensureSoundsLoaded();\n"
-  },
-  {
-    "start": 6948,
-    "delete": 0,
-    "insert": "      this.ensureSoundsLoaded();\n      Predicate<SoundInstance> hook = webSoundPlayHook;\n      if (hook != null && hook.test(instance)) {\n         return PlayResult.NOT_STARTED;\n      }\n"
-  },
-  {
-    "start": 7076,
-    "delete": 0,
-    "insert": "      this.ensureSoundsLoaded();\n"
-  },
-  {
-    "start": 7458,
-    "delete": 0,
-    "insert": "      this.web263DeferredManager = null;\n"
-  },
-  {
-    "start": 7535,
-    "delete": 0,
-    "insert": "      this.web263DeferredManager = null;\n"
-  },
-  {
-    "start": 8774,
-    "delete": 19,
-    "insert": ""
-  },
-  {
-    "start": 8903,
-    "delete": 0,
-    "insert": "      this.ensureSoundsLoaded();\n"
-  },
-  {
-    "start": 9132,
-    "delete": 0,
-    "insert": "      private final boolean web263Deferred;\n\n      protected Preparations() {\n         this(false);\n      }\n\n      private Preparations(final boolean web263Deferred) {\n         this.web263Deferred = web263Deferred;\n      }\n"
-  }
+ {
+  "start": 142,
+  "delete": 0,
+  "insert": "import com.google.gson.internal.GsonTypes;\n"
+ },
+ {
+  "start": 476,
+  "delete": 0,
+  "insert": "import java.util.concurrent.CompletableFuture;\nimport java.util.function.Function;\nimport java.util.function.Predicate;\n"
+ },
+ {
+  "start": 972,
+  "delete": 0,
+  "insert": [
+   {
+    "copy": 972,
+    "length": 35
+   },
+   "SoundBufferLibrary.DebugOutput;\n"
+  ]
+ },
+ {
+  "start": 1401,
+  "delete": 6,
+  "insert": ""
+ },
+ {
+  "start": 1433,
+  "delete": 0,
+  "insert": [
+   {
+    "copy": 1180,
+    "length": 44
+   },
+   "PreparableReloadListener.SharedState;\n"
+  ]
+ },
+ {
+  "start": 1552,
+  "delete": 0,
+  "insert": [
+   "import net.minecraft.util.Util",
+   {
+    "copy": 1550,
+    "length": 38
+   },
+   "InactiveProfiler",
+   {
+    "copy": 1550,
+    "length": 38
+   },
+   "Profiler;\n"
+  ]
+ },
+ {
+  "start": 1855,
+  "delete": 6,
+  "insert": "implement"
+ },
+ {
+  "start": 1863,
+  "delete": 57,
+  "insert": "PreparableReloadListener"
+ },
+ {
+  "start": 1923,
+  "delete": 0,
+  "insert": "   public static @Nullable Predicate<SoundInstance> webSoundPlayHook;\n   public static @Nullable Runnable web263BeforePrepareHook;\n   public static java.util.function.@Nullable Function<String, String> web263ParseSoundsJsonHook;\n   public static java.util.function.@Nullable Function<Runnable, Integer> web263SetTimeoutHook;\n   private static final int WEB263_BUILD_SLICE_MS = 4;\n"
+ },
+ {
+  "start": 2921,
+  "delete": 0,
+  "insert": "@SuppressWarnings(\"unchecked\")\n   "
+ },
+ {
+  "start": 3020,
+  "delete": 5,
+  "insert": "\n      ("
+ },
+ {
+  "start": 3071,
+  "delete": 0,
+  "insert": ")TypeToken.get"
+ },
+ {
+  "start": 3072,
+  "delete": 0,
+  "insert": "\n         GsonTypes.newParameterizedTypeWithOwner(null, Map.class, String.class, SoundEventRegistration.class"
+ },
+ {
+  "start": 3073,
+  "delete": 3,
+  "insert": "\n      )"
+ },
+ {
+  "start": 3276,
+  "delete": 0,
+  "insert": "   private volatile boolean web263InitialReloadDone;\n   private volatile @Nullable ResourceManager web263DeferredManager;\n   private boolean web263BypassSoundCheck;\n   private @Nullable CompletableFuture<Void> web263SoundBuildGate;\n   private @Nullable SoundBuildState web263SoundBuild;\n"
+ },
+ {
+  "start": 3434,
+  "delete": 0,
+  "insert": "private static boolean web263LazySoundsEnabled() {\n      return \"true\".equals(System.getProperty(\"web263.lazySounds\"));\n   }\n\n   @Override\n   public void prepareSharedState(final SharedState currentReload) {\n      this.web263DeferredManager = null;\n   }\n\n   @Override\n   public CompletableFuture<Void> reload(\n      final SharedState currentReload, final java.util.concurrent.Executor taskExecutor, final PreparationBarrier preparationBarrier, final java.util.concurrent.Executor reloadExecutor\n   ) {\n      ResourceManager manager = currentReload.resourceManager();\n      return CompletableFuture.<SoundManager.Preparations>supplyAsync(() -> this.prepare(manager, Profiler.get()), taskExecutor)\n         .thenCompose(preparationBarrier::wait)\n         .thenAcceptAsync(preparations -> this.apply((SoundManager.Preparations)preparations, manager, Profiler.get()), reloadExecutor)\n         .thenCompose(ignored -> this.waitForSoundBuild());\n   }\n\n   private CompletableFuture<Void> waitForSoundBuild() {\n      CompletableFuture<Void> gate = this.web263SoundBuildGate;\n      return gate != null ? gate : CompletableFuture.completedFuture(null);\n   }\n\n   "
+ },
+ {
+  "start": 3541,
+  "delete": 0,
+  "insert": [
+   "\n      if (!this.web263InitialReloadDone && web263LazySoundsEnabled()) {\n         return new SoundManager.Preparations(true);\n      }\n\n      this.web263DeferredManager = null;\n      return this.prepareNow(manager, profiler);\n   }\n\n   private",
+   {
+    "copy": 3443,
+    "length": 34
+   },
+   "Now",
+   {
+    "copy": 3477,
+    "length": 65
+   },
+   "      long w263T0 = System.nanoTime();\n",
+   {
+    "copy": 3542,
+    "length": 6
+   },
+   "Runnable beforePrepare = web263BeforePrepareHook;\n      if (beforePrepare != null) {\n         beforePrepare.run();\n      }"
+  ]
+ },
+ {
+  "start": 3542,
+  "delete": 0,
+  "insert": "      long w263T1 = System.nanoTime();\n"
+ },
+ {
+  "start": 3728,
+  "delete": 0,
+  "insert": "      long w263T2 = System.nanoTime();\n"
+ },
+ {
+  "start": 4038,
+  "delete": 0,
+  "insert": [
+   "try {\n                  String w263Text = resource.readAllAsString();\n                  java.util.function.Function<String, String> w263Hook = web263ParseSoundsJsonHook;\n                  String w263Encoded = w263Hook != null ? w263Hook.apply(w263Text) : null;\n                  if (w263Encoded",
+   {
+    "copy": 12335,
+    "length": 33
+   },
+   "if (!this.web263InitialReloadDone && web263SetTimeoutHook",
+   {
+    "copy": 12335,
+    "length": 36
+   },
+   "preparations.web263EncodedNamespaces.add(namespace);\n   ",
+   {
+    "copy": 4390,
+    "length": 34
+   },
+   "web263EncodedPacks.add(resource.sourcePackId());\n   ",
+   {
+    "copy": 4390,
+    "length": 34
+   },
+   "web263EncodedData.add(w263Encoded);\n",
+   {
+    "copy": 11287,
+    "length": 54
+   },
+   {
+    "copy": 4104,
+    "length": 23
+   },
+   "\n                        parseSoundsFast(preparations, namespace, w263Encoded);\n                        ",
+   {
+    "copy": 4561,
+    "length": 15
+   },
+   "\n                     }",
+   {
+    "copy": 4576,
+    "length": 16
+   },
+   {
+    "copy": 11305,
+    "length": 33
+   }
+  ]
+ },
+ {
+  "start": 4059,
+  "delete": 8,
+  "insert": "new java"
+ },
+ {
+  "start": 4068,
+  "delete": 6,
+  "insert": "io.String"
+ },
+ {
+  "start": 4081,
+  "delete": 0,
+  "insert": "w263Text"
+ },
+ {
+  "start": 4104,
+  "delete": 0,
+  "insert": "      "
+ },
+ {
+  "start": 4146,
+  "delete": 0,
+  "insert": "      "
+ },
+ {
+  "start": 4272,
+  "delete": 0,
+  "insert": "      "
+ },
+ {
+  "start": 4321,
+  "delete": 0,
+  "insert": "      "
+ },
+ {
+  "start": 4411,
+  "delete": 0,
+  "insert": "      "
+ },
+ {
+  "start": 4540,
+  "delete": 0,
+  "insert": "      "
+ },
+ {
+  "start": 4561,
+  "delete": 0,
+  "insert": "      "
+ },
+ {
+  "start": 4576,
+  "delete": 0,
+  "insert": [
+   {
+    "copy": 12445,
+    "length": 43
+   }
+  ]
+ },
+ {
+  "start": 4601,
+  "delete": 0,
+  "insert": "IOException | "
+ },
+ {
+  "start": 4804,
+  "delete": 39,
+  "insert": ""
+ },
+ {
+  "start": 4863,
+  "delete": 0,
+  "insert": "      long w263T3 = System.nanoTime();\n      if (net.minecraft.client.ClientPhaseProbe.enabled && !preparations.web263Deferred) {\n         long w263Total = (w263T3 - w263T0) / 1000000L;\n         if (w263Total >= 20L) {\n            System.out.println(\"[26.3-web] soundPrepare \" + w263Total + \"ms index=\" + (w263T1 - w263T0) / 1000000L\n               + \" list=\" + (w263T2 - w263T1) / 1000000L + \" parse=\" + (w263T3 - w263T2) / 1000000L\n               + \" events=\" + preparations.registry.size());\n         }\n      }\n"
+ },
+ {
+  "start": 4890,
+  "delete": 0,
+  "insert": [
+   "   }\n\n   private static void parseSoundsFast",
+   {
+    "copy": 4919,
+    "length": 53
+   },
+   "String namespace, final String encoded) {\n      int sep = encoded.indexOf('\\u0002');\n      if (sep < 0) {\n         throw new IllegalArgumentException(\"Malformed sound data\");\n      }\n      SoundBuildState state = new SoundBuildState(preparations);\n      state.namespace = namespace;\n      state.pack = \"\";\n      state.eventsPart = encoded.substring(0, sep);\n      state.soundsPart = encoded.substring(sep + 1);\n      state.sourceIndex = preparations.web263EncodedData.size();\n      while (!stepSoundBuild(state)) {\n      }",
+   {
+    "copy": 6097,
+    "length": 33
+   },
+   "stepSoundBuild(final SoundBuildState state) {\n      if (state.done)",
+   {
+    "copy": 6491,
+    "length": 36
+   },
+   "   for (;;) {\n         if (state.eventsPart == null) {\n            if (state.sourceIndex >= state.preparations.web263EncodedData.size()) {\n               state.done = true;\n               return true;\n            }\n            int idx = state.sourceIndex++;\n            state.namespace = state.preparations.web263EncodedNamespaces.get(idx);\n            state.pack = state.preparations.web263EncodedPacks.get(idx);\n            String encoded = state.preparations.web263EncodedData.get(idx);\n            int sep = encoded.indexOf('\\u0002');\n            if (sep < 0) {\n               ",
+   {
+    "copy": 4645,
+    "length": 63
+   },
+   "state.pack, new IllegalArgumentException(\"Malformed sound data\"));\n",
+   {
+    "copy": 10393,
+    "length": 37
+   },
+   "}\n            state.eventsPart = encoded.substring(0, sep);\n            state.soundsPart = encoded.substring(sep + 1);\n            state.eventPos = 0;\n            state.soundPos = 0;\n            if (state.eventsPart.isEmpty()) {\n               state.eventsPart = null;\n",
+   {
+    "copy": 10393,
+    "length": 37
+   },
+   "}\n         }\n         try {\n            parseNextSoundEvent(state);\n",
+   {
+    "copy": 4583,
+    "length": 35
+   },
+   "ex) {\n",
+   {
+    "copy": 4633,
+    "length": 75
+   },
+   "state.pack, ex);\n            state.eventsPart = null;\n            continue;\n         }\n         if (state.eventPos >= state.eventsPart.length()) {\n            state.eventsPart = null;\n         }\n         return false;\n      }\n   }\n\n   private static void parseNextSoundEvent(final SoundBuildState state) {\n      String eventsPart = state.eventsPart;\n      int lineStart = state.eventPos;\n      int lineEnd = eventsPart.indexOf('\\n', lineStart);\n      if (lineEnd < 0) {\n         lineEnd = eventsPart.length();\n         state.eventPos = lineEnd;\n      } else {\n         state.eventPos = lineEnd + 1;\n      }\n      if (lineEnd == lineStart) {\n         return;\n      }\n      int t1 = eventsPart.indexOf('\\t', lineStart);\n      int t2 = t1 < 0 ? -1 : eventsPart.indexOf('\\t', t1 + 1);\n      int t3 = t2 < 0 ? -1 : eventsPart.indexOf('\\t', t2 + 1);\n      int t4 = t3 < 0 ? -1 : eventsPart.indexOf('\\t', t3 + 1);\n      if (t1 < 0 || t2 < 0 || t3 < 0 || t4 < 0 || t4 >= lineEnd) {\n         throw new IllegalArgumentException(\"Malformed sound event\");\n      }\n      String key = eventsPart.substring(lineStart, t1);\n      boolean replace = eventsPart.charAt(t1 + 1) == '1';\n      String subtitle = t3 == t2 + 2 && eventsPart.charAt(t2 + 1) == '\\u0003' ? null : eventsPart.substring(t2 + 1, t3);\n      int count = readIntRange(eventsPart, t4 + 1, lineEnd);\n      List<Sound> sounds = new java.util.ArrayList<>(count);\n      String soundsPart = state.soundsPart;\n      int soundPos = state.soundPos;\n      for (int k = 0; k < count; k++) {\n         int sEnd = soundsPart.indexOf('\\n', soundPos);\n         if (sEnd < 0) {\n            sEnd = soundsPart.length();\n         }\n         int[] tabs = new int[7];\n         int from = soundPos;\n         for (int t = 0; t < 7; t++) {\n            int tab = soundsPart.indexOf('\\t', from);\n            if (tab < 0 || tab >= sEnd) {\n",
+   {
+    "copy": 12542,
+    "length": 32
+   },
+   "ArgumentException(\"Malformed sound entry\");\n            }\n            tabs[t] = tab;\n            from = tab + 1;\n         }\n         String name = soundsPart.substring(soundPos, tabs[0]);\n         float volume = readFloatRange(soundsPart, tabs[0] + 1, tabs[1]);\n         float pitch = readFloatRange(soundsPart, tabs[1] + 1, tabs[2]);\n         int weight = readIntRange(soundsPart, tabs[2] + 1, tabs[3]);\n         boolean stream = soundsPart.charAt(tabs[3] + 1) == '1';\n         boolean preload = soundsPart.charAt(tabs[4] + 1) == '1';\n         int attenuation = readIntRange(soundsPart, tabs[5] + 1, tabs[6]);\n         String typeName = soundsPart.substring(tabs[6] + 1, sEnd);\n         if (!(volume > 0.0F)) {\n            ",
+   {
+    "copy": 12557,
+    "length": 17
+   },
+   "ArgumentException(\"Invalid volume\");\n         }\n         if (!(pitch > 0.0F)) {\n            ",
+   {
+    "copy": 12557,
+    "length": 17
+   },
+   "ArgumentException(\"Invalid pitch\");\n         }\n         if (weight <= 0) {\n            ",
+   {
+    "copy": 12557,
+    "length": 17
+   },
+   "ArgumentException(\"Invalid weight\");\n         }\n         Type type = Type.getByName(typeName);\n         if (type == null) {\n            throw new NullPointerException(\"Invalid type\");\n         }\n         sounds.add(\n            new Sound(Identifier.parse(name), ConstantFloat.of(volume), ConstantFloat.of(pitch), weight, type, stream, preload, attenuation)\n         );\n         soundPos = sEnd < soundsPart.length() ? sEnd + 1 : sEnd;\n      }\n      state.soundPos = soundPos;\n      state.",
+   {
+    "copy": 4411,
+    "length": 32
+   },
+   "\n         ",
+   {
+    "copy": 3905,
+    "length": 32
+   },
+   "state.",
+   {
+    "copy": 3937,
+    "length": 11
+   },
+   "key), new SoundEventRegistration(sounds, replace, subtitle)\n      );\n      state.totalEvents++;\n      state.totalSounds += count;\n   }\n\n   private static int readIntRange(final String s, final int start, final int end) {\n      int i = start;\n      boolean negative = false;\n      if (i < end && s.charAt(i) == '-') {\n         negative = true;\n         i++;\n      }\n      if (i >= end) {\n         throw new NumberFormatException(\"Empty integer\");\n      }\n      int value = 0;\n      for (; i < end; i++) {\n         char c = s.charAt(i);\n         if (c < '0' || c > '9') {\n            throw new NumberFormatException(\"Invalid integer\");\n         }\n         value = value * 10 + (c - '0');\n      }\n      return negative ? -value : value;\n   }\n\n   private static float readFloatRange(final String s, final int start, final int end) {\n      int i = start;\n      boolean negative = false;\n      if (i < end && s.charAt(i) == '-') {\n         negative = true;\n         i++;\n      }\n      double value = 0.0;\n      int digits = 0;\n      while (i < end) {\n         char c = s.charAt(i);\n         if (c < '0' || c > '9') {\n            break;\n         }\n         value = value * 10.0 + (c - '0');\n         i++;\n         digits++;\n      }\n      if (i < end && s.charAt(i) == '.') {\n         i++;\n         double frac = 0.1;\n         while (i < end) {\n            char c = s.charAt(i);\n            if (c < '0' || c > '9') {\n",
+   {
+    "copy": 10478,
+    "length": 34
+   },
+   "}\n            value += (c - '0') * frac;\n            frac *= 0.1;\n            i++;\n            digits++;\n         }\n      }\n      if (i < end && (s.charAt(i) == 'e' || s.charAt(i) == 'E')) {\n         i++;\n         boolean expNegative = false;\n         if (i < end && (s.charAt(i) == '-' || s.charAt(i) == '+')) {\n            expNegative = s.charAt(i) == '-';\n            i++;\n         }\n         int exp = 0;\n         int expDigits = 0;\n         while (i < end) {\n            char c = s.charAt(i);\n            if (c < '0' || c > '9') {\n",
+   {
+    "copy": 10478,
+    "length": 34
+   },
+   "}\n            exp = exp * 10 + (c - '0');\n            i++;\n            expDigits++;\n         }\n         if (expDigits == 0) {\n            throw new NumberFormatException(\"Invalid exponent\");\n         }\n         value *= Math.pow(10.0, expNegative ? -exp : exp);\n      }\n      if (digits == 0 || i != end) {\n         throw new NumberFormatException(\"Invalid float\");\n      }\n      return (float)(negative ? -value : value);\n   }\n\n   private static final class SoundBuildState {\n      ",
+   {
+    "copy": 4920,
+    "length": 44
+   },
+   ";\n      int sourceIndex;\n      String namespace = \"\";\n      String pack = \"\";\n      String eventsPart;\n      String soundsPart = \"\";\n      int eventPos;\n      int soundPos;\n      boolean done;\n      int totalEvents;\n      int totalSounds;\n      final long startNanos = System.nanoTime();\n\n      SoundBuildState",
+   {
+    "copy": 4919,
+    "length": 45
+   },
+   ") {\n         this.preparations = preparations;\n      }\n"
+  ]
+ },
+ {
+  "start": 5030,
+  "delete": 0,
+  "insert": [
+   "      this.web263InitialReloadDone = true;\n      if (preparations.web263Deferred) {\n         this.web263DeferredManager = manager;\n         this.registry.clear();\n         this.soundCache.clear();\n         this.web263BypassSoundCheck = true;\n\n         try {\n      ",
+   {
+    "copy": 8903,
+    "length": 36
+   },
+   "      } finally {\n            this.web263BypassSoundCheck = false;\n         }\n\n         return;\n      }\n\n      if (!preparations.web263EncodedData.isEmpty()) {\n         Function<Runnable, Integer> scheduler = web263SetTimeoutHook;\n         if (scheduler != null) {\n            this.web263DeferredManager = null;\n            this.registry.clear();\n            this.soundCache.clear();\n            this.web263BypassSoundCheck = true;\n            CompletableFuture<Void> gate = new CompletableFuture<>();\n            this.web263SoundBuildGate = gate;\n            this.web263SoundBuild = new SoundBuildState(preparations);\n            try {\n         ",
+   {
+    "copy": 8903,
+    "length": 36
+   },
+   "         } finally {\n               this.web263BypassSoundCheck = false;\n            }\n            this.scheduleSoundBuild();\n            return;\n         }\n         for (int w263I = 0; w263I < preparations.web263EncodedData.size(); w263I++) {\n            parseSoundsFast(preparations, preparations.web263EncodedNamespaces.get(w263I), preparations.web263EncodedData.get(w263I));",
+   {
+    "copy": 5815,
+    "length": 32
+   },
+   "web263DeferredManager = null;\n      this.applyLoaded(preparations);",
+   {
+    "copy": 8902,
+    "length": 34
+   },
+   "   }\n\n   private void scheduleSoundBuild() {\n      Function<Runnable, Integer> scheduler = web263SetTimeoutHook;\n      if (this.web263SoundBuild != null && scheduler != null) {\n         scheduler.apply(() -> this.runSoundBuildStep());\n      }\n   }\n\n   private void runSoundBuildStep() {\n      SoundBuildState state = this.web263SoundBuild;\n      if (state == null) {\n         return;\n      }\n      long deadline = System.nanoTime() + WEB263_BUILD_SLICE_MS * 1_000_000L;\n      boolean done;\n      do {\n         done = stepSoundBuild(state);\n      } while (!done && System.nanoTime() < deadline);\n      if (done) {\n         this.finishSoundBuild(state);\n      } else {\n         this.scheduleSoundBuild();\n      }\n   }\n\n   private void finishSoundBuild(final SoundBuildState state) {\n      this.web263SoundBuild = null;\n      long w263T0 = System.nanoTime();\n      this.applyLoaded(state.preparations);\n      long w263T1 = System.nanoTime();\n      this.soundEngine.web263FlushPreloadQueue();\n      long w263T2 = System.nanoTime();\n      if (net.minecraft.client.ClientPhaseProbe.enabled) {\n         System.out.println(\"[26.3-web] soundBuild \" + (w263T2 - state.startNanos) / 1000000L + \"ms events=\" + state.totalEvents\n            + \" apply=\" + (w263T2 - w263T1) / 1000000L);\n      }\n      CompletableFuture<Void> gate = this.web263SoundBuildGate;\n      this.web263SoundBuildGate = null;\n      if (gate != null) {\n         gate.complete(null);\n      }\n",
+   {
+    "copy": 8936,
+    "length": 9
+   },
+   "private void applyLoaded",
+   {
+    "copy": 4919,
+    "length": 45
+   },
+   ") {\n"
+  ]
+ },
+ {
+  "start": 5835,
+  "delete": 0,
+  "insert": [
+   "   }\n\n   private void ensureSoundsLoaded() {\n      if (this.web263DeferredManager == null) {\n         return;\n      }\n\n      this.loadDeferredSounds();\n   }\n\n   private synchronized void loadDeferredSounds() {\n      ResourceManager manager = this.web263DeferredManager;\n      if (manager == null) {\n         return;\n      }\n\n      this.web263DeferredManager = null;\n      long start = Util.getMillis();",
+   {
+    "copy": 3541,
+    "length": 7
+   },
+   "long w263T0 = System.nanoTime();\n      ",
+   {
+    "copy": 3548,
+    "length": 41
+   },
+   "this.prepareNow(manager, InactiveProfiler.INSTANCE);\n      long w263T1 = System.nanoTime();\n      this.applyLoaded(preparations);\n      long w263T2 = System.nanoTime();"
+  ]
+ },
+ {
+  "start": 5859,
+  "delete": 6,
+  "insert": "web263FlushPreloadQueue"
+ },
+ {
+  "start": 5868,
+  "delete": 0,
+  "insert": "\n      long w263T3 = System.nanoTime();\n      if (net.minecraft.client.ClientPhaseProbe.enabled) {\n         System.out.println(\"[26.3-web] soundApply prepare=\" + (w263T1 - w263T0) / 1000000L\n            + \" apply=\" + (w263T2 - w263T1) / 1000000L + \" flush=\" + (w263T3 - w263T2) / 1000000L);\n      }\n      LOGGER.info(\"Deferred sounds.json loaded in {} ms ({} events)\", Util.getMillis() - start, this.registry.size());"
+ },
+ {
+  "start": 6612,
+  "delete": 0,
+  "insert": "      if (this.web263BypassSoundCheck) {\n         return INTENTIONALLY_EMPTY_SOUND_EVENT;\n      }\n\n      this.ensureSoundsLoaded();\n"
+ },
+ {
+  "start": 6716,
+  "delete": 0,
+  "insert": "      this.ensureSoundsLoaded();\n"
+ },
+ {
+  "start": 6832,
+  "delete": 0,
+  "insert": "      this.ensureSoundsLoaded();\n"
+ },
+ {
+  "start": 6948,
+  "delete": 0,
+  "insert": "      this.ensureSoundsLoaded();\n      Predicate<SoundInstance> hook = webSoundPlayHook;\n      if (hook != null && hook.test(instance)) {\n         return PlayResult.NOT_STARTED;\n      }\n"
+ },
+ {
+  "start": 7076,
+  "delete": 0,
+  "insert": "      this.ensureSoundsLoaded();\n"
+ },
+ {
+  "start": 7458,
+  "delete": 0,
+  "insert": "      this.web263DeferredManager = null;\n"
+ },
+ {
+  "start": 7535,
+  "delete": 0,
+  "insert": "      this.web263DeferredManager = null;\n"
+ },
+ {
+  "start": 8774,
+  "delete": 19,
+  "insert": ""
+ },
+ {
+  "start": 8903,
+  "delete": 0,
+  "insert": "      this.ensureSoundsLoaded();\n"
+ },
+ {
+  "start": 9132,
+  "delete": 0,
+  "insert": "      private final boolean web263Deferred;\n      private final List<String> web263EncodedNamespaces = new java.util.ArrayList<>();\n      private final List<String> web263EncodedPacks = new java.util.ArrayList<>();\n      private final List<String> web263EncodedData = new java.util.ArrayList<>();\n      private @Nullable ResourceProvider web263Provider;\n\n      protected Preparations() {\n         this(false);\n      }\n\n      private Preparations(final boolean web263Deferred) {\n         this.web263Deferred = web263Deferred;\n      }\n"
+ },
+ {
+  "start": 9293,
+  "delete": 0,
+  "insert": "         this.web263Provider = null;\n"
+ },
+ {
+  "start": 9986,
+  "delete": 0,
+  "insert": "cachedProvider = this.web263Provider;\n         if (cachedProvider == null) {\n            "
+ },
+ {
+  "start": 10045,
+  "delete": 0,
+  "insert": "\n            this.web263Provider = cachedProvider;\n         }"
+ }
 ]

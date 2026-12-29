@@ -214,6 +214,8 @@ public class WebMain {
 		net.minecraft.server.MinecraftServer.worldScreenshotsSupported = false;
 		net.minecraft.server.packs.resources.ReloadableResourceManager.forceProfiledReload = true;
 		net.minecraft.client.sounds.SoundManager.web263BeforePrepareHook = WebPackResources::ensureAudioIndexed;
+		net.minecraft.client.sounds.SoundManager.web263ParseSoundsJsonHook = WebAudio::parseSoundsJsonFast;
+		net.minecraft.client.sounds.SoundManager.web263SetTimeoutHook = r -> org.teavm.jso.browser.Window.setTimeout(() -> r.run(), 4);
 
 		WebPackResources.preload();
 
