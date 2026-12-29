@@ -225,6 +225,8 @@ public class WebMain {
 	private static final String FAST_DEFAULTS_VERSION = "3";
 	private static final String KEY_LOWEND_CLOUDS = "minecraft_web:lowend_clouds";
 	private static final String LOWEND_CLOUDS_VERSION = "1";
+	private static final String KEY_PAUSE_FOCUS_DEFAULT = "minecraft_web:pause_focus_default";
+	private static final String PAUSE_FOCUS_DEFAULT_VERSION = "1";
 
 	private static void applyFastDefaults(final net.minecraft.client.Options options) {
 		options.renderDistance().set(4);
@@ -270,6 +272,18 @@ public class WebMain {
 		lsSet(KEY_LOWEND_CLOUDS, LOWEND_CLOUDS_VERSION);
 	}
 
+	private static void applyPauseFocusDefault(final net.minecraft.client.Options options) {
+		if (PAUSE_FOCUS_DEFAULT_VERSION.equals(lsGet(KEY_PAUSE_FOCUS_DEFAULT))) {
+			return;
+		}
+		if (options.pauseOnLostFocus) {
+			options.pauseOnLostFocus = false;
+			options.save();
+			System.out.println("[26.3-web] pause on lost focus: on -> off");
+		}
+		lsSet(KEY_PAUSE_FOCUS_DEFAULT, PAUSE_FOCUS_DEFAULT_VERSION);
+	}
+
 	static net.minecraft.client.CloudStatus lowEndCloudStatus(final boolean lowEnd, final String appliedVersion,
 			final net.minecraft.client.CloudStatus current) {
 		if (!lowEnd || LOWEND_CLOUDS_VERSION.equals(appliedVersion)) {
@@ -305,7 +319,8 @@ public class WebMain {
 			+ "menuBackgroundBlurriness:0\n"
 			+ "vignette:false\n"
 			+ "mipmapLevels:1\n"
-			+ "weatherRadius:5\n";
+			+ "weatherRadius:5\n"
+			+ "pauseOnLostFocus:false\n";
 	}
 
 	private static void boot(HTMLCanvasElement canvas) {
@@ -337,6 +352,7 @@ public class WebMain {
 				lsSet(KEY_DEFAULTS, FAST_DEFAULTS_VERSION);
 			}
 			applyLowEndCloudDefaults(minecraft.options);
+			applyPauseFocusDefault(minecraft.options);
 			if (!com.mojang.blaze3d.webgpu.WebGpuBackend.live()) {
 				minecraft.options.cloudStatus().set(net.minecraft.client.CloudStatus.OFF);
 			}

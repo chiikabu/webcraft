@@ -495,6 +495,7 @@ class GraphicsPresetTests(unittest.TestCase):
         self.assertEqual(values["graphicsPreset"], "custom")
         self.assertEqual(values["textureFiltering"], 0)
         self.assertEqual((values["maxAnisotropyBit"], values["cloudRange"]), (1, 64))
+        self.assertIs(values["pauseOnLostFocus"], False)
         boot = web.split("private static void boot(", 1)[1]
         self.assertLess(boot.index("write(optionsFile, seedFastOptions())"), boot.index("new Minecraft("))
         # A returning player may have explicitly selected RGSS or anisotropic filtering.
@@ -832,6 +833,26 @@ class TabVisibilityPauseTests(unittest.TestCase):
             "\t\t\tscheduleTurn(LOOP, BACKGROUND_IDLE_POLL_MS);\n"
             "\t\t\treturn;\n"
             "\t\t}", server_main)
+
+    def test_pause_on_lost_focus_is_turned_off_automatically_once(self):
+        web = (ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web/WebMain.java").read_text(encoding="utf-8")
+        boot = web.split("private static void boot(", 1)[1]
+        self.assertIn('private static final String KEY_PAUSE_FOCUS_DEFAULT = "minecraft_web:pause_focus_default";', web)
+        self.assertIn('private static final String PAUSE_FOCUS_DEFAULT_VERSION = "1";', web)
+        self.assertIn("private static void applyPauseFocusDefault(final net.minecraft.client.Options options) {\n"
+            "\t\tif (PAUSE_FOCUS_DEFAULT_VERSION.equals(lsGet(KEY_PAUSE_FOCUS_DEFAULT))) {\n"
+            "\t\t\treturn;\n"
+            "\t\t}\n"
+            "\t\tif (options.pauseOnLostFocus) {\n"
+            "\t\t\toptions.pauseOnLostFocus = false;\n"
+            "\t\t\toptions.save();\n"
+            "\t\t\tSystem.out.println(\"[26.3-web] pause on lost focus: on -> off\");\n"
+            "\t\t}\n"
+            "\t\tlsSet(KEY_PAUSE_FOCUS_DEFAULT, PAUSE_FOCUS_DEFAULT_VERSION);\n"
+            "\t}", web)
+        self.assertEqual(web.count("applyPauseFocusDefault(minecraft.options)"), 1)
+        self.assertLess(boot.index("applyLowEndCloudDefaults(minecraft.options);"), boot.index("applyPauseFocusDefault(minecraft.options);"))
+        self.assertLess(boot.index("applyPauseFocusDefault(minecraft.options);"), boot.index("WebPacks.install();"))
 
     def test_pause_on_lost_focus_option_and_focus_hook(self):
         video_patch = patch_inserted_text("patches/port263/net/minecraft/client/gui/screens/options/VideoSettingsScreen.json")
