@@ -25,6 +25,7 @@ import net.minecraft.client.telemetry.TelemetryProperty;
 import net.minecraft.client.telemetry.events.GameLoadTimesEvent;
 import net.minecraft.core.MappedRegistry;
 import net.minecraft.server.Bootstrap;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.level.chunk.ChunkGeneratorStructureState;
 import org.teavm.classlib.PlatformDetector;
 import org.teavm.classlib.impl.Trampoline;
@@ -503,7 +504,23 @@ public class WebMain {
 	private static boolean windowFocusedCached;
 	private static long focusLostAtMs;
 
+	private static void pauseForBackgroundTab() {
+		focusLostAtMs = 0L;
+		if (minecraft != null && minecraft.isRunning()) {
+			if (minecraft.level != null && minecraft.options.pauseOnLostFocus && !WebMods.isReloading()) {
+				minecraft.pauseGame(false);
+				WebWorkerLifecycle.setPaused(true);
+			}
+			minecraft.getSoundManager().pauseAllExcept();
+		}
+		WebSimdKernels.releaseTransientArenas();
+		com.mojang.blaze3d.webgpu.WebGpuBackend.trimForBackground();
+	}
+
 	private static void suspendFrameLoop() {
+		if (!frameLoopSuspended) {
+			pauseForBackgroundTab();
+		}
 		frameLoopSuspended = true;
 		WebWorkerNet.setFramePacedDrain(false);
 		WebWorkerLifecycle.setTabHidden(true);
@@ -571,6 +588,12 @@ public class WebMain {
 			}
 			frameLoopSuspended = false;
 			WebWorkerLifecycle.setTabHidden(false);
+			if (minecraft != null && minecraft.isRunning()) {
+				minecraft.getSoundManager().resume();
+				if (minecraft.gui.isPausing()) {
+					minecraft.getSoundManager().pauseAllExcept(SoundSource.MUSIC, SoundSource.UI);
+				}
+			}
 			if (!WebMods.isReloading() && com.mojang.blaze3d.webgpu.WebGpuBackend.live()) {
 				com.mojang.blaze3d.webgpu.WebGpuNatives.reconfigureSwapchain();
 			}

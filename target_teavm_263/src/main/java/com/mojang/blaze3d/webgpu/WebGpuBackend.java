@@ -31,6 +31,11 @@ public class WebGpuBackend implements GpuBackend {
 		return live;
 	}
 
+	/** Frees idle CPU-side WebGPU staging memory while the page is hidden. */
+	public static void trimForBackground() {
+		WebGpuBuffer.releaseMapScratch();
+	}
+
 	public static String reason() {
 		return reason;
 	}

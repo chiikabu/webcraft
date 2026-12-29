@@ -58,6 +58,10 @@ public final class WebWorkerServer extends MinecraftServer {
 
 	private static WebWorkerServer current;
 	private static boolean pauseBeforeOpen;
+	private static boolean backgroundSuspended;
+	private static boolean clientTitleKnown;
+	private static boolean fallbackPrewarmWanted;
+	private static boolean resumePrewarmOnVisible;
 
 	private final SampleLogger sampleLogger = new net.minecraft.util.debugchart.RemoteSampleLogger(
 		4, this.debugSubscribers(), net.minecraft.util.debugchart.RemoteDebugSampleType.TICK_TIME);
@@ -496,6 +500,7 @@ public final class WebWorkerServer extends MinecraftServer {
 					prepared.spec.viewDistance, prepared.spec.simulationDistance);
 				listener.bind(server);
 				server.pauseRequested = pauseBeforeOpen;
+				resumePrewarmOnVisible = false;
 				current = server;
 				return server;
 			});
@@ -1146,6 +1151,7 @@ public final class WebWorkerServer extends MinecraftServer {
 					if (current != null) {
 						current.pauseRequested = pauseBeforeOpen;
 					}
+					setBackgroundSuspended(pauseBeforeOpen);
 				}
 				break;
 			}
@@ -1471,12 +1477,62 @@ public final class WebWorkerServer extends MinecraftServer {
 		if (WebWorkerTransport.queryInt("prewarm", 1) == 0) {
 			return;
 		}
+		fallbackPrewarmWanted = true;
+		if (backgroundSuspended) {
+			resumePrewarmOnVisible = true;
+			return;
+		}
 		setFallbackPrewarmTimer(FALLBACK_PREWARM, delayMs);
 	}
 
 	static void onClientTitle() {
+		clientTitleKnown = true;
+		fallbackPrewarmWanted = false;
 		clearFallbackPrewarmTimer();
+		if (backgroundSuspended) {
+			resumePrewarmOnVisible = true;
+			return;
+		}
 		startPrewarm();
+		WebServerMain.wake();
+	}
+
+	static boolean backgroundInactive() {
+		if (!backgroundSuspended) {
+			return false;
+		}
+		WebWorkerServer srv = current;
+		return srv == null || srv.isPaused();
+	}
+
+	private static void setBackgroundSuspended(final boolean suspended) {
+		if (backgroundSuspended == suspended) {
+			return;
+		}
+		if (suspended) {
+			boolean hadPrewarm = prewarm != null || prewarmAwaitingStructures || fallbackPrewarmWanted || clientTitleKnown;
+			backgroundSuspended = true;
+			clearFallbackPrewarmTimer();
+			discardPrewarm();
+			if (hadPrewarm) {
+				resumePrewarmOnVisible = true;
+			}
+			if (current == null) {
+				WebSimdKernels.releaseTransientArenas();
+			}
+		} else {
+			backgroundSuspended = false;
+			if (current == null && pendingOpen == null && awaitingOpenStructures == null && resumePrewarmOnVisible) {
+				resumePrewarmOnVisible = false;
+				if (clientTitleKnown) {
+					startPrewarm();
+				} else if (fallbackPrewarmWanted) {
+					scheduleFallbackPrewarm(4000);
+				} else {
+					startPrewarm();
+				}
+			}
+		}
 		WebServerMain.wake();
 	}
 
@@ -1484,9 +1540,14 @@ public final class WebWorkerServer extends MinecraftServer {
 		if (current != null || pendingOpen != null || awaitingOpenStructures != null || prewarm != null) {
 			return;
 		}
+		if (backgroundSuspended) {
+			resumePrewarmOnVisible = true;
+			return;
+		}
 		if (WebWorkerTransport.queryInt("prewarm", 1) == 0) {
 			return;
 		}
+		fallbackPrewarmWanted = false;
 		// The trusted vanilla repository cannot resolve tags or registry entries
 		// supplied by the running mods. Their built-in packs are added by the
 		// world repository, whose selection also fails isVanillaDefault below.

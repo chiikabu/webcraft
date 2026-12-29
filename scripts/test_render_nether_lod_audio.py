@@ -688,7 +688,7 @@ class ChunkLoadPacingTests(unittest.TestCase):
         self.assertIn("WebWorkerNet.setFramePacedDrain(framePaced);", web_main)
         self.assertIn("WebWorkerNet.inboundSize()", web_main)
         self.assertIn("WebWorkerNet.drainMessages(netBudgetNanos);", web_main)
-        self.assertIn("private static void suspendFrameLoop() {\n\t\tframeLoopSuspended = true;\n\t\tWebWorkerNet.setFramePacedDrain(false);\n\t\tWebWorkerLifecycle.setTabHidden(true);\n\t}", web_main)
+        self.assertIn("private static void suspendFrameLoop() {\n\t\tif (!frameLoopSuspended) {\n\t\t\tpauseForBackgroundTab();\n\t\t}\n\t\tframeLoopSuspended = true;\n\t\tWebWorkerNet.setFramePacedDrain(false);\n\t\tWebWorkerLifecycle.setTabHidden(true);\n\t}", web_main)
         self.assertIn("if (hidden) {\n\t\t\t\tmarkFocusLost();\n\t\t\t\tsuspendFrameLoop();\n\t\t\t\treturn;", web_main)
         self.assertIn("WebWorkerNet.setFramePacedDrain(false);\n\t\t\tSystem.out.println(\"[26.3-web] client stopped", web_main)
 
@@ -773,6 +773,65 @@ class TabVisibilityPauseTests(unittest.TestCase):
         self.assertIn("private static void scheduleReadyFrame() {\n\t\tif (pageHidden()) {\n\t\t\tframeCallbackScheduled = false;\n\t\t\tsuspendFrameLoop();\n\t\t\treturn;\n\t\t}", web_main)
         self.assertIn("frameCallbackScheduled = true;\n\t\t\tsetTimeoutRaw(guardedPump(), 50);", web_main)
         self.assertIn("return !glContextLost && !WebMods.isReloading() && !pageHidden() && minecraft != null && minecraft.level == null", web_main)
+
+    def test_hidden_tab_pauses_game_immediately_and_trims_memory(self):
+        web_main = (ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web/WebMain.java").read_text(encoding="utf-8")
+        backend = (ROOT / "target_teavm_263/src/main/java/com/mojang/blaze3d/webgpu/WebGpuBackend.java").read_text(encoding="utf-8")
+
+        self.assertIn("private static void pauseForBackgroundTab() {\n"
+            "\t\tfocusLostAtMs = 0L;\n"
+            "\t\tif (minecraft != null && minecraft.isRunning()) {\n"
+            "\t\t\tif (minecraft.level != null && minecraft.options.pauseOnLostFocus && !WebMods.isReloading()) {\n"
+            "\t\t\t\tminecraft.pauseGame(false);\n"
+            "\t\t\t\tWebWorkerLifecycle.setPaused(true);\n"
+            "\t\t\t}\n"
+            "\t\t\tminecraft.getSoundManager().pauseAllExcept();\n"
+            "\t\t}\n"
+            "\t\tWebSimdKernels.releaseTransientArenas();\n"
+            "\t\tcom.mojang.blaze3d.webgpu.WebGpuBackend.trimForBackground();\n"
+            "\t}", web_main)
+        self.assertIn("frameLoopSuspended = false;\n"
+            "\t\t\tWebWorkerLifecycle.setTabHidden(false);\n"
+            "\t\t\tif (minecraft != null && minecraft.isRunning()) {\n"
+            "\t\t\t\tminecraft.getSoundManager().resume();\n"
+            "\t\t\t\tif (minecraft.gui.isPausing()) {\n"
+            "\t\t\t\t\tminecraft.getSoundManager().pauseAllExcept(SoundSource.MUSIC, SoundSource.UI);\n"
+            "\t\t\t\t}\n"
+            "\t\t\t}", web_main)
+        self.assertIn("public static void trimForBackground() {\n\t\tWebGpuBuffer.releaseMapScratch();\n\t}", backend)
+
+    def test_background_hidden_tab_suspends_worker_and_prewarm(self):
+        server = (ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web/WebWorkerServer.java").read_text(encoding="utf-8")
+        server_main = (ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web/WebServerMain.java").read_text(encoding="utf-8")
+
+        self.assertIn("setBackgroundSuspended(pauseBeforeOpen);", server)
+        self.assertIn("static boolean backgroundInactive() {\n"
+            "\t\tif (!backgroundSuspended) {\n"
+            "\t\t\treturn false;\n"
+            "\t\t}\n"
+            "\t\tWebWorkerServer srv = current;\n"
+            "\t\treturn srv == null || srv.isPaused();\n"
+            "\t}", server)
+        self.assertIn("private static void setBackgroundSuspended(final boolean suspended) {\n"
+            "\t\tif (backgroundSuspended == suspended) {\n"
+            "\t\t\treturn;\n"
+            "\t\t}\n"
+            "\t\tif (suspended) {\n"
+            "\t\t\tboolean hadPrewarm = prewarm != null || prewarmAwaitingStructures || fallbackPrewarmWanted || clientTitleKnown;\n"
+            "\t\t\tbackgroundSuspended = true;\n"
+            "\t\t\tclearFallbackPrewarmTimer();\n"
+            "\t\t\tdiscardPrewarm();", server)
+        self.assertIn("if (backgroundSuspended) {\n"
+            "\t\t\tresumePrewarmOnVisible = true;\n"
+            "\t\t\treturn;\n"
+            "\t\t}\n"
+            "\t\tif (WebWorkerTransport.queryInt(\"prewarm\", 1) == 0) {", server)
+        self.assertIn("private static final int BACKGROUND_IDLE_POLL_MS = 1000;", server_main)
+        self.assertIn("backgroundIdle = WebWorkerServer.backgroundInactive();", server_main)
+        self.assertIn("if (WebWorkerServer.backgroundInactive()) {\n"
+            "\t\t\tscheduleTurn(LOOP, BACKGROUND_IDLE_POLL_MS);\n"
+            "\t\t\treturn;\n"
+            "\t\t}", server_main)
 
     def test_pause_on_lost_focus_option_and_focus_hook(self):
         video_patch = patch_inserted_text("patches/port263/net/minecraft/client/gui/screens/options/VideoSettingsScreen.json")
