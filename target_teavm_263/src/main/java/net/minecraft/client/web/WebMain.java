@@ -222,6 +222,8 @@ public class WebMain {
 
 	private static final String KEY_DEFAULTS = "minecraft_web:defaults";
 	private static final String FAST_DEFAULTS_VERSION = "3";
+	private static final String KEY_LOWEND_CLOUDS = "minecraft_web:lowend_clouds";
+	private static final String LOWEND_CLOUDS_VERSION = "1";
 
 	private static void applyFastDefaults(final net.minecraft.client.Options options) {
 		options.renderDistance().set(4);
@@ -243,6 +245,36 @@ public class WebMain {
 		}
 		System.out.println("[26.3-web] fast defaults: view 4, simulation 5, fast leaves, no shadows,"
 			+ " minimal particles, no biome blend, flat lighting, no menu blur, no vignette, mipmap 1, weather radius 5");
+	}
+
+	// Low-end devices that keep clouds on (4 cores, ChromeOS) still pay for fancy
+	// extruded clouds. Switch them to flat clouds once: one face per cloud cell
+	// instead of up to six. A separate marker keeps this from touching other saved
+	// options and from undoing a later cloud choice.
+	private static void applyLowEndCloudDefaults(final net.minecraft.client.Options options) {
+		if (!cachedLowEnd) {
+			return;
+		}
+		String applied = lsGet(KEY_LOWEND_CLOUDS);
+		if (LOWEND_CLOUDS_VERSION.equals(applied)) {
+			return;
+		}
+		net.minecraft.client.CloudStatus current = options.cloudStatus().get();
+		net.minecraft.client.CloudStatus next = lowEndCloudStatus(true, applied, current);
+		if (next != current) {
+			options.cloudStatus().set(next);
+			options.save();
+			System.out.println("[26.3-web] low-end clouds: FANCY -> FAST (flat clouds)");
+		}
+		lsSet(KEY_LOWEND_CLOUDS, LOWEND_CLOUDS_VERSION);
+	}
+
+	static net.minecraft.client.CloudStatus lowEndCloudStatus(final boolean lowEnd, final String appliedVersion,
+			final net.minecraft.client.CloudStatus current) {
+		if (!lowEnd || LOWEND_CLOUDS_VERSION.equals(appliedVersion)) {
+			return current;
+		}
+		return current == net.minecraft.client.CloudStatus.FANCY ? net.minecraft.client.CloudStatus.FAST : current;
 	}
 
 	@JSBody(params = { "k" }, script = "try { return window.localStorage.getItem(k) || ''; } catch (e) { return ''; }")
@@ -303,6 +335,7 @@ public class WebMain {
 				}
 				lsSet(KEY_DEFAULTS, FAST_DEFAULTS_VERSION);
 			}
+			applyLowEndCloudDefaults(minecraft.options);
 			if (!com.mojang.blaze3d.webgpu.WebGpuBackend.live()) {
 				minecraft.options.cloudStatus().set(net.minecraft.client.CloudStatus.OFF);
 			}
@@ -1133,7 +1166,7 @@ public class WebMain {
 	private static boolean workPumpArmed;
 
 	private static boolean backgroundWorkWanted() {
-		return !glContextLost && !WebMods.isReloading() && minecraft != null && minecraft.level == null && !deferredIdle && Trampoline.hasDeferred();
+		return !glContextLost && !WebMods.isReloading() && !pageHidden() && minecraft != null && minecraft.level == null && !deferredIdle && Trampoline.hasDeferred();
 	}
 
 	private static void armWorkPump() {

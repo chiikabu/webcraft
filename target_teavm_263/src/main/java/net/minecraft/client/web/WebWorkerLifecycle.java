@@ -967,6 +967,7 @@ public final class WebWorkerLifecycle {
 		resetLanUiDefaults();
 		WorldModProfile.clearActiveWorldProfile();
 		pauseSent = -1;
+		clientPaused = false;
 		org.slf4j.LoggerFactory.getLogger("26.3-web").error("worker server failed: " + message);
 		if (net.minecraft.client.web.mods.WebMods.isReloading()) {
 			return;

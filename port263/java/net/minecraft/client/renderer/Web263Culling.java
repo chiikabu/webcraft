@@ -92,7 +92,8 @@ public final class Web263Culling {
 
    public static boolean tickCulled(net.minecraft.world.entity.Entity entity, net.minecraft.world.entity.Entity viewer) {
       if (renderEpoch - entity.web263VisibleEpoch <= 1 || entity.tickCount < 4 || viewer == null) return false;
-      if (!(entity instanceof net.minecraft.world.entity.Mob
+      if (!((entity instanceof net.minecraft.world.entity.LivingEntity
+            && !(entity instanceof net.minecraft.world.entity.player.Player))
          || entity instanceof net.minecraft.world.entity.item.ItemEntity
          || entity instanceof net.minecraft.world.entity.ExperienceOrb)) return false;
       if (entity.isVehicle() || entity.isCurrentlyGlowing()) return false;

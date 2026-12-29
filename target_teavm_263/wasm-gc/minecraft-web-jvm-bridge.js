@@ -870,6 +870,13 @@ if(typeof n.longValue==="function"){var lv0=n.longValue();return typeof lv0==="b
 if(typeof n==="string"){var ts=n.trim();if(/^[+-]?\d+$/.test(ts)){return BigInt.asIntN(64,BigInt(ts));}}
 return BigInt.asIntN(64,BigInt(Math.trunc(Number(n)||0)));}}
 return typeof n==="bigint"?Number(n):Math.trunc(Number(n)||0);}
+var _memCapCached=null;
+function memCapBytes(){
+if(_memCapCached!==null){return _memCapCached;}
+var nav=(root&&root.navigator)||(typeof navigator!=="undefined"?navigator:null);
+var dm=(nav&&typeof nav.deviceMemory==="number"&&nav.deviceMemory===nav.deviceMemory)?nav.deviceMemory:0;
+_memCapCached=dm>=16?2147483648:(dm>=8?1073741824:536870912);
+return _memCapCached;}
 function toLongBig64(v){
 if(typeof v==="bigint"){return BigInt.asIntN(64,v);}
 if(v&&typeof v==="object"){
@@ -11371,7 +11378,7 @@ methods:{
 getInit(){return makeLong(ctx,64*1024*1024);},
 getUsed(){return makeLong(ctx,128*1024*1024);},
 getCommitted(){return makeLong(ctx,256*1024*1024);},
-getMax(){return makeLong(ctx,1024*1024*1024);}}});
+getMax(){return makeLong(ctx,memCapBytes());}}});
 var memUsageObj=_O(_JL+"management/MemoryUsage",{});
 _R(_JL+"management/RuntimeMXBean",{
 isInterface:true,
@@ -11394,16 +11401,16 @@ methods:{
 getName(){return "Browser";},
 getArch(){return "wasm";},
 getVersion(){return "1.0";},
-getAvailableProcessors(){return 4;},
+getAvailableProcessors(){var nav=(root&&root.navigator)||(typeof navigator!=="undefined"?navigator:null);return(nav&&nav.hardwareConcurrency>0)?(nav.hardwareConcurrency|0):4;},
 getSystemLoadAverage(){return 0.0;},
 getSystemCpuLoad(){return 0.0;},
 getCpuLoad(){return 0.0;},
 getProcessCpuLoad(){return 0.0;},
 getProcessCpuTime(){return makeLong(ctx,0);},
-getTotalMemorySize(){return makeLong(ctx,1073741824);},
-getTotalPhysicalMemorySize(){return makeLong(ctx,1073741824);},
-getFreeMemorySize(){return makeLong(ctx,536870912);},
-getFreePhysicalMemorySize(){return makeLong(ctx,536870912);},
+getTotalMemorySize(){return makeLong(ctx,memCapBytes());},
+getTotalPhysicalMemorySize(){return makeLong(ctx,memCapBytes());},
+getFreeMemorySize(){return makeLong(ctx,memCapBytes()/2);},
+getFreePhysicalMemorySize(){return makeLong(ctx,memCapBytes()/2);},
 getTotalSwapSpaceSize(){return makeLong(ctx,0);},
 getFreeSwapSpaceSize(){return makeLong(ctx,0);},
 getCommittedVirtualMemorySize(){return makeLong(ctx,268435456);}}});
