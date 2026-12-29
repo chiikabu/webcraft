@@ -27,7 +27,7 @@ public final class WebLoginHooks {
 		if (WebRelayAuth.state() != WebRelayAuth.LINKED) {
 			onFail.accept(Component.translatable(
 				"disconnect.loginFailedInfo",
-				Component.literal("Link a Microsoft account to join this server")
+				Component.literal("Link a Microsoft account in Profile > Microsoft to join this server")
 			));
 			return true;
 		}
