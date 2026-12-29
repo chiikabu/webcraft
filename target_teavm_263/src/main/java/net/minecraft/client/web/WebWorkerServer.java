@@ -57,6 +57,7 @@ import net.minecraft.resources.Identifier;
 public final class WebWorkerServer extends MinecraftServer {
 
 	private static WebWorkerServer current;
+	private static boolean pauseBeforeOpen;
 
 	private final SampleLogger sampleLogger = new net.minecraft.util.debugchart.RemoteSampleLogger(
 		4, this.debugSubscribers(), net.minecraft.util.debugchart.RemoteDebugSampleType.TICK_TIME);
@@ -494,6 +495,7 @@ public final class WebWorkerServer extends MinecraftServer {
 				WebWorkerServer server = new WebWorkerServer(thread, prepared.access, prepared.packRepository, prepared.stem, offlineServices(), listener, host,
 					prepared.spec.viewDistance, prepared.spec.simulationDistance);
 				listener.bind(server);
+				server.pauseRequested = pauseBeforeOpen;
 				current = server;
 				return server;
 			});
@@ -1139,8 +1141,11 @@ public final class WebWorkerServer extends MinecraftServer {
 			}
 			case WebLifecycleMsg.PAUSE: {
 				Boolean requested = WebLifecycleMsg.decodePause(message);
-				if (requested != null && current != null) {
-					current.pauseRequested = requested.booleanValue();
+				if (requested != null) {
+					pauseBeforeOpen = requested.booleanValue();
+					if (current != null) {
+						current.pauseRequested = pauseBeforeOpen;
+					}
 				}
 				break;
 			}

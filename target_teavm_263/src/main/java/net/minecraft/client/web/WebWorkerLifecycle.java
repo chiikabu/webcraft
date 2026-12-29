@@ -38,6 +38,8 @@ public final class WebWorkerLifecycle {
 	private static LevelLoadTracker loadTracker;
 
 	private static boolean open;
+	private static boolean tabHidden;
+	private static boolean clientPaused;
 
 	private static WebLifecycleMsg.HostState lanState = new WebLifecycleMsg.HostState();
 
@@ -49,6 +51,9 @@ public final class WebWorkerLifecycle {
 	public static void attach(final WebLifecycleMsg.Pipe out) {
 		pipe = out;
 		workerModsRuntimeSent = false;
+		if (tabHidden) {
+			sendPause(true);
+		}
 	}
 
 	private static void post(final byte[] message) {
@@ -516,9 +521,22 @@ public final class WebWorkerLifecycle {
 		return chunkDebug;
 	}
 
+	public static void setTabHidden(final boolean hidden) {
+		tabHidden = hidden;
+		sendPause(tabHidden || clientPaused);
+	}
+
 	public static void setPaused(final boolean paused) {
+		clientPaused = paused;
 		if (!open || stopping) {
 			pauseSent = -1;
+			return;
+		}
+		sendPause(tabHidden || clientPaused);
+	}
+
+	private static void sendPause(final boolean paused) {
+		if (pipe == null || stopping) {
 			return;
 		}
 		int next = paused ? 1 : 0;
@@ -892,6 +910,9 @@ public final class WebWorkerLifecycle {
 		System.out.println("[26.3-web] ?worker: worker reports ready; connecting");
 		SocketAddress address = new LocalAddress("worker:server");
 		minecraft.connectToWorkerServer(address, spec.create);
+		if (tabHidden || clientPaused) {
+			sendPause(tabHidden || clientPaused);
+		}
 	}
 
 	private static Screen afterStop;
@@ -911,6 +932,8 @@ public final class WebWorkerLifecycle {
 		resetLanUiDefaults();
 		WorldModProfile.clearActiveWorldProfile();
 		pauseSent = -1;
+		clientPaused = false;
+		sendPause(tabHidden);
 		System.out.println("[26.3-web] worker stopped; world kept " + (ramOnly ? "in memory" : "in browser storage"));
 		Screen destination = afterStop;
 		afterStop = null;

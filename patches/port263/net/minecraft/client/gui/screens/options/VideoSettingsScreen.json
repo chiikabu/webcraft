@@ -12,6 +12,6 @@
   {
     "start": 4082,
     "delete": 0,
-    "insert": "      OptionInstance<Boolean> pauseOnLostFocusOption = OptionInstance.createBoolean(\"Pause on Lost Focus\", options.pauseOnLostFocus, value -> options.pauseOnLostFocus = value);\n      if (!Options.web263LodRenderDistanceEnabled) {\n         OptionInstance<?>[] out = new OptionInstance<?>[base.length + 1];\n         System.arraycopy(base, 0, out, 0, base.length);\n         out[base.length] = pauseOnLostFocusOption;\n         return out;\n      }\n      OptionInstance<?>[] out = new OptionInstance<?>[base.length + 2];\n      out[0] = base[0];\n      out[1] = base[1];\n      out[2] = options.lodDistantApprox();\n      System.arraycopy(base, 2, out, 3, base.length - 2);\n      out[base.length + 1] = pauseOnLostFocusOption;\n      return out;\n"
+    "insert": "      if (!Options.web263LodRenderDistanceEnabled) {\n         return base;\n      }\n      OptionInstance<?>[] out = new OptionInstance<?>[base.length + 1];\n      out[0] = base[0];\n      out[1] = base[1];\n      out[2] = options.lodDistantApprox();\n      System.arraycopy(base, 2, out, 3, base.length - 2);\n      return out;\n"
   }
 ]

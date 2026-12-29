@@ -454,7 +454,7 @@ public class WebMain {
 	@JSBody(script = "var s = window.__minecraftWebServer; return typeof s === 'string' ? s : null;")
 	private static native String quickPlayServer();
 
-	private static final FrameCallback PUMP = WebMain::pumpFrame;
+	private static final FrameCallback PUMP = WebMain::onFrameCallback;
 	private static final FrameCallback SCHEDULE = WebMain::scheduleReadyFrame;
 	private static JSObject guardedPump;
 
@@ -465,6 +465,23 @@ public class WebMain {
 
 	private static boolean visibilitySyncInstalled;
 	private static boolean pageHiddenCached;
+	private static boolean frameCallbackScheduled;
+	private static boolean frameLoopSuspended;
+
+	private static void suspendFrameLoop() {
+		frameLoopSuspended = true;
+		WebWorkerNet.setFramePacedDrain(false);
+		WebWorkerLifecycle.setTabHidden(true);
+	}
+
+	private static void onFrameCallback() {
+		frameCallbackScheduled = false;
+		if (pageHidden()) {
+			suspendFrameLoop();
+			return;
+		}
+		pumpFrame();
+	}
 
 	private static void installVisibilitySync() {
 		if (visibilitySyncInstalled) {
@@ -472,14 +489,26 @@ public class WebMain {
 		}
 		visibilitySyncInstalled = true;
 		pageHiddenCached = queryPageHiddenRaw();
+		if (pageHiddenCached) {
+			suspendFrameLoop();
+		}
 		Window.current().getDocument().addEventListener("visibilitychange", event -> {
 			boolean hidden = queryPageHiddenRaw();
 			pageHiddenCached = hidden;
 			if (hidden) {
-				WebWorkerNet.setFramePacedDrain(false);
+				suspendFrameLoop();
+				return;
 			}
-			if (!hidden && !WebMods.isReloading() && com.mojang.blaze3d.webgpu.WebGpuBackend.live()) {
+			if (!frameLoopSuspended) {
+				return;
+			}
+			frameLoopSuspended = false;
+			WebWorkerLifecycle.setTabHidden(false);
+			if (!WebMods.isReloading() && com.mojang.blaze3d.webgpu.WebGpuBackend.live()) {
 				com.mojang.blaze3d.webgpu.WebGpuNatives.reconfigureSwapchain();
+			}
+			if (minecraft != null && minecraft.isRunning() && !frameCallbackScheduled) {
+				scheduleFrame();
 			}
 		});
 	}
@@ -506,6 +535,14 @@ public class WebMain {
 	}
 
 	private static void scheduleFrame() {
+		if (pageHidden()) {
+			suspendFrameLoop();
+			return;
+		}
+		if (frameCallbackScheduled) {
+			return;
+		}
+		frameCallbackScheduled = true;
 		if (com.mojang.blaze3d.webgpu.WebGpuBackend.live()) {
 			paceGpuFrame(SCHEDULE);
 		} else if (glPacer != null && minecraft != null
@@ -517,6 +554,11 @@ public class WebMain {
 	}
 
 	private static void scheduleReadyFrame() {
+		if (pageHidden()) {
+			frameCallbackScheduled = false;
+			suspendFrameLoop();
+			return;
+		}
 		final long delay = minecraft == null ? -1L
 			: FRAME_PACER.nextDelayMs(minecraft.options.enableVsync().get(),
 				trackedFramerateLimit(), frameStartMs, System.nanoTime() / 1_000_000L);
@@ -745,6 +787,7 @@ public class WebMain {
 		if (glContextLost) {
 			WebWorkerNet.setFramePacedDrain(false);
 			WebWorkerNet.drainMessages();
+			frameCallbackScheduled = true;
 			setTimeoutRaw(guardedPump(), 50);
 			return;
 		}
