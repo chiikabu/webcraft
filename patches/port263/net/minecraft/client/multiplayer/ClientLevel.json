@@ -103,9 +103,88 @@
     ]
   },
   {
+    "start": 14933,
+    "delete": 0,
+    "insert": "      long w263Mark = net.minecraft.client.ClientPhaseProbe.enabled ? System.nanoTime() : 0L;\n"
+  },
+  {
+    "start": 16040,
+    "delete": 0,
+    "insert": "      w263Mark = net.minecraft.client.Minecraft.web263TickPart(13, w263Mark);\n"
+  },
+  {
+    "start": 16156,
+    "delete": 0,
+    "insert": "      w263Mark = net.minecraft.client.Minecraft.web263TickPart(14, w263Mark);\n"
+  },
+  {
+    "start": 16281,
+    "delete": 0,
+    "insert": "      w263Mark = net.minecraft.client.Minecraft.web263TickPart(15, w263Mark);\n"
+  },
+  {
+    "start": 21418,
+    "delete": 0,
+    "insert": "private static final long[] w263EntityProbeNanos = new long[6];\n   private static final String[] w263EntityProbeNames = new String[6];\n\n   private static void w263EntityProbe(final long startNanos, final String name) {\n      long dt = System.nanoTime() - startNanos;\n      int slot = 0;\n      for (int i = 1; i < w263EntityProbeNanos.length; i++) {\n         if (w263EntityProbeNanos[i] < w263EntityProbeNanos[slot]) {\n            slot = i;\n         }\n      }\n      if (dt > w263EntityProbeNanos[slot]) {\n         w263EntityProbeNanos[slot] = dt;\n         w263EntityProbeNames[slot] = name;\n      }\n   }\n\n   "
+  },
+  {
+    "start": 21446,
+    "delete": 0,
+    "insert": "\n      final boolean w263Probe = net.minecraft.client.ClientPhaseProbe.enabled;\n      final long w263Start = w263Probe ? System.nanoTime() : 0L;\n      final int[] w263Counts = w263Probe ? new int[2] : null;\n      if (w263Probe) {\n         java.util.Arrays.fill(w263EntityProbeNanos, 0L);\n         java.util.Arrays.fill(w263EntityProbeNames, null);\n      }"
+  },
+  {
     "start": 21603,
     "delete": 0,
-    "insert": "            if (net.minecraft.client.renderer.Web263RenderFlags.TICK_CULLING\n               && net.minecraft.client.renderer.Web263Culling.tickCulled(entity, this.minecraft.player)) {\n               net.minecraft.client.renderer.Web263Culling.culledEntityTicks++;\n               entity.commonTick();\n               return;\n            }\n\n            net.minecraft.client.renderer.Web263Culling.fullEntityTicks++;\n"
+    "insert": [
+      "            if (net.minecraft.client.renderer.Web263RenderFlags.TICK_CULLING\n               && net.minecraft.client.renderer.Web263Culling.tickCulled(entity, this.minecraft.player)) {\n               net.minecraft.client.renderer.Web263Culling.culledEntityTicks++;\n               if (w263Probe) {\n                  w263Counts[1]++;\n                  long w263E0 = System.nanoTime();\n         ",
+      {
+        "copy": 22592,
+        "length": 39
+      },
+      "         w263EntityProbe(w263E0, \"culled:\" + entity.typeHolder().getRegisteredName());\n   ",
+      {
+        "copy": 19437,
+        "length": 36
+      },
+      {
+        "copy": 22598,
+        "length": 33
+      },
+      "      }\n               return;\n            }\n\n            net.minecraft.client.renderer.Web263Culling.fullEntityTicks++;\n"
+    ]
+  },
+  {
+    "start": 21615,
+    "delete": 0,
+    "insert": "if (w263Probe) {\n               w263Counts[0]++;\n               long w263E0 = System.nanoTime();\n               try {\n                  "
+  },
+  {
+    "start": 21668,
+    "delete": 0,
+    "insert": [
+      "\n               } finally {\n                  w263EntityProbe(w263E0, \"full:\" + entity.typeHolder().getRegisteredName());\n               }",
+      {
+        "copy": 19436,
+        "length": 37
+      },
+      {
+        "copy": 21615,
+        "length": 53
+      },
+      "\n            }"
+    ]
+  },
+  {
+    "start": 21690,
+    "delete": 0,
+    "insert": [
+      "      if (w263Probe) {\n         long w263Total = System.nanoTime() - w263Start;\n         if (w263Total >= 6_000_000L) {\n            StringBuilder sb = new StringBuilder(\"[26.3-web] entityTick \").append(w263Total / 1_000_000L)\n               .append(\"ms full=\").append(w263Counts[0]).append(\" culled=\").append(w263Counts[1]).append(\" top=\");\n            for (int i = 0; i < w263EntityProbeNanos.length; i++) {\n               if (w263EntityProbeNanos[i] >= 500_000L) {\n                  sb.append(w263EntityProbeNames[i]).append(':').append(w263EntityProbeNanos[i] / 1_000_000L).append(\"ms,\"",
+      {
+        "copy": 29062,
+        "length": 33
+      },
+      "\n            System.out.println(sb);\n         }\n      }\n"
+    ]
   },
   {
     "start": 22866,

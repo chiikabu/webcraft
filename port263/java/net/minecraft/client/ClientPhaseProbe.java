@@ -14,6 +14,10 @@ public final class ClientPhaseProbe {
    public static final String[] NAMES = {"clientTick", "update", "extract", "render", "present", "limiter"};
 
    public static boolean enabled;
+   public static long netMsgStartNanos;
+   public static boolean chunkProbeActive;
+   public static long chunkStatesNanos;
+   public static long chunkBiomesNanos;
 
    private static final int[] frameMicros = new int[PHASES];
    private static long openNanos;

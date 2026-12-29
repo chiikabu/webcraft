@@ -711,8 +711,11 @@ class ChunkLoadPacingTests(unittest.TestCase):
         web_main = (ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web/WebMain.java").read_text(encoding="utf-8")
 
         self.assertIn("public static long web263TickBudgetNanos;", mc_patch)
-        self.assertIn("if (i > 0 && tickBudget > 0L && System.nanoTime() - tickStart >= tickBudget)", mc_patch)
-        self.assertIn("Minecraft.web263TickBudgetNanos =", web_main)
+        self.assertIn("long tickDeadline = tickStart != 0L ? tickStart + tickBudget : 0L;", mc_patch)
+        self.assertIn("if (i > 0 && tickDeadline != 0L && System.nanoTime() >= tickDeadline)", mc_patch)
+        self.assertIn("tickBudgetAuto = queryInt(\"maxticks\", -1) < 0;", web_main)
+        self.assertIn("long tickAllowance = frameDeadline - System.nanoTime() - lastRenderAndSaveNanos;", web_main)
+        self.assertIn("Minecraft.web263TickBudgetNanos = Math.max(1L, tickAllowance);", web_main)
 
         java = find_java()
         if not java:
@@ -721,22 +724,33 @@ class ChunkLoadPacingTests(unittest.TestCase):
 class TestTickCatchupBudget {
     static int runLoop(int maxTicks, int ticksToDo, long tickBudget, long perTickCostNanos) {
         int tickCount = Math.min(maxTicks, ticksToDo);
+        long tickStart = tickBudget > 0L && tickCount > 1 ? System.nanoTime() : 0L;
+        long tickDeadline = tickStart != 0L ? tickStart + tickBudget : 0L;
         long elapsed = 0L;
         int ran = 0;
         for (int i = 0; i < tickCount; i++) {
-            if (i > 0 && tickBudget > 0L && elapsed >= tickBudget) {
+            boolean pastDeadline = tickDeadline != 0L && System.nanoTime() >= tickDeadline;
+            if (i > 0 && pastDeadline) {
                 break;
             }
             ran++;
             elapsed += perTickCostNanos;
+            if (perTickCostNanos > 0L) {
+                try {
+                    Thread.sleep(perTickCostNanos / 1_000_000L);
+                } catch (InterruptedException e) {
+                    throw new AssertionError(e);
+                }
+            }
         }
         return ran;
     }
     public static void main(String[] args) {
         assert runLoop(4, 0, 12_000_000L, 25_000_000L) == 0 : "zero ticks due";
         assert runLoop(4, 4, 12_000_000L, 25_000_000L) == 1 : "slow tick must run once and break catchup spiral";
-        assert runLoop(4, 4, 12_000_000L, 5_000_000L) == 3 : "fast ticks catch up within budget";
-        assert runLoop(4, 4, 0L, 25_000_000L) == 4 : "zero budget disables cap";
+        assert runLoop(4, 4, 200_000_000L, 5_000_000L) == 4 : "fast ticks catch up within budget";
+        assert runLoop(4, 4, 1L, 5_000_000L) == 1 : "frame-aware near-zero budget allows one tick only";
+        assert runLoop(4, 4, 0L, 5_000_000L) == 4 : "zero budget disables cap";
     }
 }
 """
@@ -744,6 +758,57 @@ class TestTickCatchupBudget {
             p = Path(tmp) / "TestTickCatchupBudget.java"
             p.write_text(fixture, encoding="utf-8")
             subprocess.run([java, "-ea", str(p)], check=True)
+
+    def test_network_drain_yields_after_one_chunk_packet(self):
+        net = (ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web/WebWorkerNet.java").read_text(encoding="utf-8")
+        web_main = (ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web/WebMain.java").read_text(encoding="utf-8")
+        inbox = (ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web/WebWorkerInbox.java").read_text(encoding="utf-8")
+        cl_patch = patch_inserted_text("patches/port263/net/minecraft/client/multiplayer/ClientPacketListener.json")
+
+        self.assertIn("public static boolean web263ChunkPacketApplied;", cl_patch)
+        self.assertIn("web263ChunkPacketApplied = true;", cl_patch)
+        self.assertIn("public static void setChunkPacketYield(final boolean enabled)", net)
+        self.assertIn("YIELD_AFTER_CHUNK_PACKET", net)
+        self.assertIn("WebWorkerNet.setChunkPacketYield(framePaced);", web_main)
+        self.assertIn("if (yieldCheck != null && yieldCheck.shouldYield()) {\n\t\t\t\tbreak;\n\t\t\t}", inbox)
+
+        java = find_java()
+        if not java:
+            self.skipTest("JDK required")
+        with tempfile.TemporaryDirectory() as tmp:
+            pkg = Path(tmp) / "net/minecraft/client/web"
+            pkg.mkdir(parents=True)
+            (pkg / "WebWorkerInbox.java").write_text(inbox, encoding="utf-8")
+            test = pkg / "TestChunkPacketYield.java"
+            test.write_text("""
+package net.minecraft.client.web;
+
+public class TestChunkPacketYield {
+    public static void main(String[] args) {
+        WebWorkerInbox inbox = new WebWorkerInbox();
+        inbox.offer("NET", new byte[] {1});
+        inbox.offer("NET", new byte[] {2});
+        inbox.offer("NET", new byte[] {3});
+        boolean[] yieldFlag = new boolean[1];
+        int[] seen = new int[1];
+        int drained = inbox.drainSlices((ch, data, off, len) -> {
+            seen[0]++;
+            if (data[off] == 1) {
+                yieldFlag[0] = true;
+            }
+        }, 0L, () -> {
+            boolean y = yieldFlag[0];
+            yieldFlag[0] = false;
+            return y;
+        });
+        assert drained == 1 : "drain must stop after the yielding message, got " + drained;
+        assert inbox.size() == 2 : "remaining messages must stay queued, got " + inbox.size();
+        int rest = inbox.drainSlices((ch, data, off, len) -> seen[0]++, 0L, () -> false);
+        assert rest == 2 && seen[0] == 3 : "remaining messages must drain later";
+    }
+}
+""", encoding="utf-8")
+            subprocess.run([java, "-ea", str(test), str(pkg / "WebWorkerInbox.java")], check=True)
 
     def test_mesh_publish_pacing_and_level_extractor_early_budget_skip(self):
         offload = (ROOT / "port263/java/net/minecraft/client/renderer/chunk/Web263MeshOffload.java").read_text(encoding="utf-8")

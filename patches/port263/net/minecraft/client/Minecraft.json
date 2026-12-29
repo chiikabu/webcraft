@@ -51,7 +51,7 @@
  {
   "start": 14855,
   "delete": 0,
-  "insert": "   public static int web263MaxTicksPerFrame = 10;\n   public static long web263TickBudgetNanos;\n   public static boolean web263FrameDriven;\n   public static boolean web263SkipRun;\n   public static boolean allowOfflineProfileKeys;\n   public static @Nullable Consumer<@Nullable ClientLevel> web263OnLevelChange;\n   public static @Nullable Runnable web263OnWorldLoadStart;\n   public static @Nullable Runnable web263OnBeforeResourceReload;\n   public static @Nullable Runnable webClientTickHook;\n   public static @Nullable Runnable web263ShaderToggleHook;\n   public static @Nullable Runnable web263ShaderReloadHook;\n"
+  "insert": "   public static int web263MaxTicksPerFrame = 10;\n   public static long web263TickBudgetNanos;\n   public static final long[] web263TickParts = new long[16];\n   public static long web263TickPart(final int part, final long mark) {\n      if (!ClientPhaseProbe.enabled) {\n         return 0L;\n      }\n      long now = System.nanoTime();\n      web263TickParts[part] += now - mark;\n      return now;\n   }\n   public static boolean web263FrameDriven;\n   public static boolean web263SkipRun;\n   public static boolean allowOfflineProfileKeys;\n   public static @Nullable Consumer<@Nullable ClientLevel> web263OnLevelChange;\n   public static @Nullable Runnable web263OnWorldLoadStart;\n   public static @Nullable Runnable web263OnBeforeResourceReload;\n   public static @Nullable Runnable webClientTickHook;\n   public static @Nullable Runnable web263ShaderToggleHook;\n   public static @Nullable Runnable web263ShaderReloadHook;\n"
  },
  {
   "start": 16541,
@@ -538,7 +538,7 @@
  {
   "start": 58889,
   "delete": 0,
-  "insert": "int tickCount = Math.min(web263MaxTicksPerFrame, ticksToDo);\n         long tickBudget = web263TickBudgetNanos;\n         long tickStart = tickBudget > 0L && tickCount > 1 ? System.nanoTime() : 0L;\n         "
+  "insert": "int tickCount = Math.min(web263MaxTicksPerFrame, ticksToDo);\n         long tickBudget = web263TickBudgetNanos;\n         long tickStart = tickBudget > 0L && tickCount > 1 ? System.nanoTime() : 0L;\n         long tickDeadline = tickStart != 0L ? tickStart + tickBudget : 0L;\n         if (ClientPhaseProbe.enabled) {\n            java.util.Arrays.fill(web263TickParts, 0L);\n         }\n         int ticksRun = 0;\n         "
  },
  {
   "start": 58909,
@@ -549,7 +549,7 @@
   "start": 58940,
   "delete": 0,
   "insert": [
-   "\n            if (i > 0 && tickBudget > 0L && System.nanoTime() - tickStart >= tickBudget) {",
+   "\n            if (i > 0 && tickDeadline != 0L && System.nanoTime() >= tickDeadline) {",
    {
     "copy": 104667,
     "length": 35
@@ -558,10 +558,15 @@
   ]
  },
  {
+  "start": 59115,
+  "delete": 0,
+  "insert": "            ticksRun++;\n"
+ },
+ {
   "start": 59342,
   "delete": 0,
   "insert": [
-   "         long w263TicksDone = System.nanoTime();\n         if (ClientPhaseProbe.enabled) {\n            long w263TickTotal = (w263TicksDone - w263TickT0) / 1000000L;\n            if (w263TickTotal >= 30L) {\n               System.out.println(\"[26.3-web] tickAdvance \" + w263TickTotal + \"ms tasks=\" + (w263TasksDone - w263TickT0) / 1000000L\n                  + \" packets=\" + (w263PacketsDone - w263TickT0) / 1000000L\n                  + \" exec=\" + (w263TasksDone - w263PacketsDone) / 1000000L\n                  + \" ticks=\" + (w263TicksDone - w263TasksDone) / 1000000L + \" n=\" + tickCount + \"/\" + ticksToDo",
+   "         long w263TicksDone = System.nanoTime();\n         if (ClientPhaseProbe.enabled) {\n            long w263TickTotal = (w263TicksDone - w263TickT0) / 1000000L;\n            if (w263TickTotal >= 30L) {\n               System.out.println(\"[26.3-web] tickAdvance \" + w263TickTotal + \"ms tasks=\" + (w263TasksDone - w263TickT0) / 1000000L\n                  + \" packets=\" + (w263PacketsDone - w263TickT0) / 1000000L\n                  + \" exec=\" + (w263TasksDone - w263PacketsDone) / 1000000L\n                  + \" ticks=\" + (w263TicksDone - w263TasksDone) / 1000000L + \" n=\" + ticksRun + \"/\" + ticksToDo\n                  + \" parts[hook,gui,keys,renderer,entities,blockEnt,sync,sound,tut,level,anim,part,keys2,lvPre,chunkSrc,lvPost]=\" + java.util.Arrays.toString(web263TickParts)",
    {
     "copy": 27743,
     "length": 34
@@ -694,14 +699,44 @@
   "insert": "canPauseGame"
  },
  {
+  "start": 82257,
+  "delete": 0,
+  "insert": "      long w263Mark = ClientPhaseProbe.enabled ? System.nanoTime() : 0L;\n"
+ },
+ {
   "start": 82287,
   "delete": 0,
   "insert": "      if (webClientTickHook != null) {\n         webClientTickHook.run();\n      }\n"
  },
  {
+  "start": 82469,
+  "delete": 0,
+  "insert": "      w263Mark = web263TickPart(0, w263Mark);\n"
+ },
+ {
+  "start": 82740,
+  "delete": 0,
+  "insert": "      w263Mark = web263TickPart(1, w263Mark);\n"
+ },
+ {
   "start": 83097,
   "delete": 0,
-  "insert": "      boolean playerTicked = false;\n"
+  "insert": "      w263Mark = web263TickPart(2, w263Mark);\n      boolean playerTicked = false;\n"
+ },
+ {
+  "start": 83241,
+  "delete": 0,
+  "insert": "            w263Mark = web263TickPart(3, w263Mark);\n"
+ },
+ {
+  "start": 83322,
+  "delete": 0,
+  "insert": "            w263Mark = web263TickPart(4, w263Mark);\n"
+ },
+ {
+  "start": 83413,
+  "delete": 0,
+  "insert": "            w263Mark = web263TickPart(5, w263Mark);\n"
  },
  {
   "start": 83542,
@@ -726,6 +761,31 @@
   "insert": "\n               }"
  },
  {
+  "start": 83583,
+  "delete": 0,
+  "insert": "            w263Mark = web263TickPart(6, w263Mark);\n"
+ },
+ {
+  "start": 83812,
+  "delete": 0,
+  "insert": "      w263Mark = web263TickPart(7, w263Mark);\n"
+ },
+ {
+  "start": 84185,
+  "delete": 0,
+  "insert": "            w263Mark = web263TickPart(8, w263Mark);\n"
+ },
+ {
+  "start": 84751,
+  "delete": 0,
+  "insert": "            w263Mark = web263TickPart(9, w263Mark);\n"
+ },
+ {
+  "start": 84988,
+  "delete": 0,
+  "insert": "         w263Mark = web263TickPart(10, w263Mark);\n"
+ },
+ {
   "start": 85216,
   "delete": 0,
   "insert": "// Close the player tick even if the pause state changed after playerSync.\n         "
@@ -734,6 +794,16 @@
   "start": 85242,
   "delete": 11,
   "insert": "playerTicked"
+ },
+ {
+  "start": 85338,
+  "delete": 0,
+  "insert": "         w263Mark = web263TickPart(11, w263Mark);\n"
+ },
+ {
+  "start": 85579,
+  "delete": 0,
+  "insert": "      w263Mark = web263TickPart(12, w263Mark);\n"
  },
  {
   "start": 86485,

@@ -335,7 +335,8 @@ public class WebMain {
 			}
 			Minecraft.allowOfflineProfileKeys = true;
 			Minecraft.web263MaxTicksPerFrame = Math.max(1, Math.min(10, queryInt("maxticks", 4)));
-			Minecraft.web263TickBudgetNanos = queryInt("maxticks", -1) >= 0 ? 0L : (cachedLowEnd ? 12_000_000L : 18_000_000L);
+			tickBudgetAuto = queryInt("maxticks", -1) < 0;
+			Minecraft.web263TickBudgetNanos = tickBudgetAuto ? 18_000_000L : 0L;
 			net.minecraft.client.FramerateLimiter.externallyPaced = true;
 			minecraft = new Minecraft(gameConfig(canvas));
 			MappedRegistry.webCompleteBuiltInRegistries();
@@ -889,6 +890,7 @@ public class WebMain {
 	private static final long[] frameMarks = new long[6];
 	private static final int[] innerPhaseMicros = new int[net.minecraft.client.ClientPhaseProbe.PHASES];
 	private static boolean cachedLowEnd;
+	private static boolean tickBudgetAuto = true;
 
 	private static void pumpFrame() {
 		if (WebMods.isReloading()) {
@@ -910,6 +912,7 @@ public class WebMain {
 			boolean throughput = meshThroughputMode();
 			boolean framePaced = !throughput && minecraft != null && minecraft.level != null && !pageHidden();
 			WebWorkerNet.setFramePacedDrain(framePaced);
+			WebWorkerNet.setChunkPacketYield(framePaced);
 			long netBudgetNanos;
 			if (throughput) {
 				netBudgetNanos = 16_000_000L;
@@ -925,7 +928,9 @@ public class WebMain {
 					netBudgetNanos = cachedLowEnd ? 2_500_000L : 4_000_000L;
 				}
 			}
+			long w263Def0 = System.nanoTime();
 			WebWorkerNet.drainMessages(netBudgetNanos);
+			long w263DefNet = System.nanoTime();
 			if (WebMods.isReloading()) {
 				return;
 			}
@@ -936,14 +941,25 @@ public class WebMain {
 			long frameDeadline = mark[0] + 920_000_000L / chunkRate;
 			long meshDeadline = Math.min(frameDeadline - lastRenderAndSaveNanos,
 				mark[0] + WebChunkBuildQueue.frameBudgetNanos(chunkRate, 0L));
+			long w263DefPre = System.nanoTime();
 			drainDeferredWork(throughput ? Long.MAX_VALUE : meshDeadline - System.nanoTime());
-			mark[1] = System.nanoTime();
+			long w263DefTramp = System.nanoTime();
+			mark[1] = w263DefTramp;
+			if (net.minecraft.client.ClientPhaseProbe.enabled && w263DefTramp - w263Def0 >= 12_000_000L) {
+				System.out.println("[26.3-web] deferredSpike " + (w263DefTramp - w263Def0) / 1_000_000L + "ms net=" + (w263DefNet - w263Def0) / 1_000_000L
+					+ " msgs=" + WebWorkerNet.probeDrainCount + " bytes=" + WebWorkerNet.probeDrainBytes + " pre=" + (w263DefPre - w263DefNet) / 1_000_000L
+					+ " tramp=" + (w263DefTramp - w263DefPre) / 1_000_000L + " queued=" + WebWorkerNet.inboundSize());
+			}
 			if (throughput) {
 				meshDeadline = mark[1] + (long)(WebChunkBuildQueue.LOADING_BUDGET_MS * 1_000_000.0);
 			}
 			WebMeshWorker.publishUntil(throughput ? 0L : meshDeadline);
 			long floor = throughput ? 4_000_000L : MIN_CHUNK_PROGRESS_NANOS;
 			WebChunkBuildQueue.drainForFrame(Math.max(floor, meshDeadline - System.nanoTime()), throughput);
+			if (tickBudgetAuto) {
+				long tickAllowance = frameDeadline - System.nanoTime() - lastRenderAndSaveNanos;
+				Minecraft.web263TickBudgetNanos = Math.max(1L, tickAllowance);
+			}
 			mark[2] = System.nanoTime();
 			minecraft.runFrame();
 			if (WebMods.isReloading()) {
