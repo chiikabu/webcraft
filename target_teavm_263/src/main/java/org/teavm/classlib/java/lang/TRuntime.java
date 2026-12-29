@@ -32,6 +32,7 @@ import org.teavm.runtime.GC;
 public class TRuntime {
     private static final long DEFAULT_MAX_MEMORY = 512L * 1024L * 1024L;
     private static final long DESKTOP_MAX_MEMORY = 1024L * 1024L * 1024L;
+    private static final long HIGH_MEMORY_MAX_MEMORY = 2048L * 1024L * 1024L;
     private static final TRuntime instance = new TRuntime();
     private final java.util.IdentityHashMap<Thread, Boolean> shutdownHooks = new java.util.IdentityHashMap<>();
     private boolean shuttingDown;
@@ -155,9 +156,8 @@ public class TRuntime {
     }
 
     /**
-     * 1024 MiB on desktop hosts reporting {@code navigator.deviceMemory >= 8},
-     * else 512 MiB on {@code <= 4 GB} devices or contexts where device memory is
-     * unavailable (such as Firefox/Safari or workers without the attribute).
+     * 2048 MiB on hosts reporting {@code navigator.deviceMemory >= 16}, 1024 MiB
+     * on hosts reporting {@code >= 8}, else 512 MiB on lower-memory or unreported devices.
      */
     public long maxMemory() {
         long cached = this.cachedMaxMemory;
@@ -166,7 +166,10 @@ public class TRuntime {
         }
         long max = DEFAULT_MAX_MEMORY;
         if (PlatformDetector.isJavaScript() || PlatformDetector.isWebAssemblyGC()) {
-            if (WebMemoryInfo.deviceMemoryGb() >= 8.0) {
+            double deviceMemory = WebMemoryInfo.deviceMemoryGb();
+            if (deviceMemory >= 16.0) {
+                max = HIGH_MEMORY_MAX_MEMORY;
+            } else if (deviceMemory >= 8.0) {
                 max = DESKTOP_MAX_MEMORY;
             }
         }
