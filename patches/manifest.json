@@ -595,7 +595,7 @@
         {
           "path": "port263/java/net/minecraft/client/Minecraft.java",
           "edits": "port263/net/minecraft/client/Minecraft.json",
-          "sha256": "5e5764b3ec53358e59abd45203f1f617fff766b6072cdd216896c77f6c9f6f20"
+          "sha256": "a193059f55ec3dc566085242183c152a62676ef7b911944e1d2eb60ba01bb53d"
         }
       ]
     },
@@ -1114,7 +1114,7 @@
         {
           "path": "port263/java/net/minecraft/client/multiplayer/ClientLevel.java",
           "edits": "port263/net/minecraft/client/multiplayer/ClientLevel.json",
-          "sha256": "0173d6c61c162b07f2c5e49896ede914539654e4d211e0fd919a17744f31189a"
+          "sha256": "a35de06a4a7eaef43a40c6ce796282733e3452c63c5c3720ba60c0f61bee9e88"
         }
       ]
     },
@@ -1124,7 +1124,7 @@
         {
           "path": "port263/java/net/minecraft/client/multiplayer/ClientPacketListener.java",
           "edits": "port263/net/minecraft/client/multiplayer/ClientPacketListener.json",
-          "sha256": "e4a91fb534a399d46c188a988b9288d5d566d10c5afe9a84bfcd70d561700066"
+          "sha256": "35d178d2ce378f98c273cab28ed678139558683951005f916b012bdb573483ab"
         }
       ]
     },
@@ -2980,7 +2980,7 @@
         {
           "path": "port263/java/net/minecraft/world/level/chunk/LevelChunkSection.java",
           "edits": "port263/net/minecraft/world/level/chunk/LevelChunkSection.json",
-          "sha256": "b72997cb584d147c535f1bf46698e66762529aff48f98bdc5a09101e4cd73d4c"
+          "sha256": "0afbe60a1c901cd252b12d548afabe484cf0b77774e87d70827bcb1968fb2247"
         }
       ]
     },
@@ -3301,7 +3301,7 @@
         {
           "path": "port263/java/net/minecraft/world/level/lighting/ChunkSkyLightSources.java",
           "edits": "port263/net/minecraft/world/level/lighting/ChunkSkyLightSources.json",
-          "sha256": "c9668d95e087e9c73476ca2358adefbc58f1431c606269a150a95ec53070b7ea"
+          "sha256": "9ed67942285f5cb8f9ef01418a1d390cd3ae989cd5dc28129760aebd33b123d9"
         }
       ]
     },
@@ -3322,7 +3322,7 @@
         {
           "path": "port263/java/net/minecraft/world/level/lighting/LayerLightSectionStorage.java",
           "edits": "port263/net/minecraft/world/level/lighting/LayerLightSectionStorage.json",
-          "sha256": "763d645e096b9c066aae125b4380e5277d329aaae884d05706138ca01c853fcd"
+          "sha256": "4402e2d97d6b06e38f571c735508781e11eac370eb447eccd8b1d4ceba6e44dd"
         }
       ]
     },
@@ -3332,7 +3332,7 @@
         {
           "path": "port263/java/net/minecraft/world/level/lighting/LightEngine.java",
           "edits": "port263/net/minecraft/world/level/lighting/LightEngine.json",
-          "sha256": "750639e0e15564f088466bcdd9ec86221483084e1d72e7504bd1d324038ce110"
+          "sha256": "230b28a0cb74d1a12377e71c063fce02496ae8c22a9f1265a0fbcf95ce94651a"
         }
       ]
     },

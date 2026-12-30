@@ -10,6 +10,11 @@
     "insert": "   private static final ThreadLocal<int[]> WEB263_IDX_BUF = ThreadLocal.withInitial(() -> new int[4096]);\n   private static final ThreadLocal<Object[]> WEB263_PALETTE_BUF = ThreadLocal.withInitial(() -> new Object[256]);\n"
   },
   {
+    "start": 1391,
+    "delete": 0,
+    "insert": "      long w263T0 = net.minecraft.client.ClientPhaseProbe.chunkProbeActive ? System.nanoTime() : 0L;\n      try {\n"
+  },
+  {
     "start": 1547,
     "delete": 0,
     "insert": [
@@ -72,6 +77,11 @@
     "start": 1781,
     "delete": 14,
     "insert": ""
+  },
+  {
+    "start": 1796,
+    "delete": 0,
+    "insert": "         }\n      }\n      } finally {\n         if (w263T0 != 0L) {\n            net.minecraft.client.ClientPhaseProbe.chunkSkyNanos += System.nanoTime() - w263T0;\n"
   },
   {
     "start": 5621,
