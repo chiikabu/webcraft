@@ -292,7 +292,7 @@
 	var splashTimer = 0;
 	T.engineStarting = function () {
 		T.mark("main");
-		T.bootStage("Starting", 100);
+		T.bootStage("Starting", 96);
 		window.fetch = nativeFetch;
 		splashTimer = setTimeout(hideSplash, 20000);
 	};
@@ -303,6 +303,10 @@
 		window.removeEventListener("resize", layoutBoot);
 		var bootEl = document.getElementById("boot");
 		if (!bootEl || bootEl.classList.contains("gone")) { return; }
+		shownPct = 100;
+		var doneFill = document.getElementById("fill");
+		if (doneFill) { doneFill.style.width = "100%"; }
+		bootEl.setAttribute("aria-valuenow", "100");
 		bootEl.classList.add("gone");
 		setTimeout(function () { bootEl.style.display = "none"; }, 400);
 		T.emit("ready");
@@ -435,7 +439,7 @@
 		clearTimeout(splashTimer);
 		booting = true;
 		window.addEventListener("resize", layoutBoot);
-		if (shownPct >= 100) {
+		if (shownPct > 5) {
 			shownPct = 5;
 			var fillEl = document.getElementById("fill");
 			if (fillEl) { fillEl.style.width = "5%"; }

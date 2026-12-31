@@ -639,7 +639,7 @@ CRITICAL_BOOT_CSS = (
     "transform:translate(-50%,-50%);mix-blend-mode:plus-lighter}"
     "#bar{position:absolute;left:50%;top:calc(83.25% - var(--gu)*5);transform:translateX(-50%);"
     "box-sizing:border-box;width:calc(var(--lh)*4);height:calc(var(--gu)*10);border:var(--gu) solid #fff;padding:var(--gu)}"
-    "#fill{height:100%;width:0;background:#fff}"
+    "#fill{height:100%;width:0;background:#fff;transition:width .35s ease-out}"
     "#stage,#joining{position:absolute;left:0;right:0;text-align:center;font-size:13px;color:rgba(255,255,255,.78)}"
     "#stage{top:calc(83.25% + var(--gu)*5 + 12px)}"
 )
@@ -4275,7 +4275,10 @@ window.__minecraftBootMain = async function (__ctx) {
 					}
 				}
 				try {
-					engineMods = await window.EaglerJvmTranslator.engineBegin({ parts: parts, raw: rawEngine, off: engineOff });
+					engineMods = await window.EaglerJvmTranslator.engineBegin({
+						parts: parts, raw: rawEngine, off: engineOff,
+						onStage: function (msg, pct) { if (!engineOff && msg) { stage(msg, pct == null ? null : pct); } }
+					});
 				} catch (enginePrepErr) {
 					console.error("[26.3-offline] mods failed to prepare; continuing without broken mods", enginePrepErr);
 					var prepRec = null;
@@ -4532,7 +4535,7 @@ window.__minecraftBootMain = async function (__ctx) {
 				if (simdMem) { simd.bind(simdMem); }
 			}
 			glProbeReady = true;
-			stage("Starting", 100);
+			stage("Starting", 96);
 			fitCanvas();
 			shell.engineStarting();
 			startingMods = !!engineMods;
