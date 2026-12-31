@@ -156,6 +156,50 @@ class EnginePayload(unittest.TestCase):
                         self.assertEqual(meta_out["wasmPackedSize"],
                                          len(bundle._decode_payload_text(wasm_payload, wasm_enc)))
 
+    def test_precomputed_mixin_cache_seed_embedding(self):
+        import make_offline as bundle
+        self.write_page(json.dumps(self.parts))
+        engine = offline.collect(self.site)
+        seed = gzip.compress(b"{\"key\":\"v16:client:test\",\"entry\":{}}", mtime=0)
+        page = {"css": "", "logo": "", "icon": "", "scripts": [], "mod_engine": engine, "mixin_cache": seed}
+        raw = self.files["wasm"][1]
+        archive = {"version": "fixture", "meta": {"wasmSha256": hashlib.sha256(raw).hexdigest()},
+                   "loader": base64.b64encode(raw).decode("ascii"), "wasm_packed": raw, "rest_packed": b"test"}
+        compact_encs = ("uutf4", "xutf3", "win1252")
+        with patch.object(bundle, "_minify_inline_js", lambda s: s), \
+                patch.object(bundle, "_pack_p_boot", lambda slots: "AA=="):
+            for has_loader in (True, False):
+                for fmt, encoding in (("html", "uutf4"), ("xhtml", "xutf3"), ("html", "win1252"), ("html", "b64")):
+                    doc = bundle.render(fmt, page, dict(archive, loader=archive["loader"] if has_loader else ""),
+                                        "test", html_encoding=encoding, xml_encoding=encoding, zig=None)
+                    if isinstance(doc, bytes):
+                        doc = bundle.win1252_bytes_to_str(doc)
+                    payload, enc = bundle._extract_script_payload_with_enc(doc, "p-mxcache")
+                    compact = has_loader and encoding in compact_encs
+                    self.assertEqual(enc, encoding if compact else "b64")
+                    self.assertEqual(bundle._decode_payload_text(payload, enc), seed)
+        self.assertIn("seedPrecomputedMixinCache(getLoaderModPromise)", bundle.BOOT_MAIN)
+        self.assertIn('el.getAttribute("data-enc")', bundle.BOOT_MAIN)
+
+    def test_mixin_cache_seed_validation(self):
+        import make_offline as bundle
+        doc = {"key": "v16:client:fixture", "entry": {
+            "v": 5, "side": "client",
+            "runtimeStamp": "embedded:minecraft-web-jvm-translator.js|embedded:minecraft-web-jvm-bridge.js|",
+            "byKey": [["k", [], 1, "sig", None]],
+        }}
+        path = self.site / "seed.json.gz"
+        path.write_bytes(gzip.compress(json.dumps(doc).encode("utf-8"), mtime=0))
+        raw, key, rows = bundle._load_mixin_cache_seed(str(path))
+        self.assertEqual((raw, key, rows), (path.read_bytes(), "v16:client:fixture", 1))
+        for bad in ({"key": "v15:fixture", "entry": doc["entry"]},
+                    {"key": doc["key"], "entry": dict(doc["entry"], side="server")},
+                    {"key": doc["key"], "entry": dict(doc["entry"], runtimeStamp="staged:minecraft-web-jvm-translator.js|")},
+                    {"key": doc["key"], "entry": dict(doc["entry"], byKey=[])}):
+            path.write_bytes(gzip.compress(json.dumps(bad).encode("utf-8"), mtime=0))
+            with self.assertRaises(ValueError):
+                bundle._load_mixin_cache_seed(str(path))
+
     def test_stale_or_external_parts(self):
         for key in self.files:
             self.write_page(json.dumps({**self.parts, key: self.parts[key] + "0"}))

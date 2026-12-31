@@ -2783,6 +2783,58 @@ window.__minecraftBootMain = async function (__ctx) {
 		return b && b.length >= 8 && b[0] === 0 && b[1] === 97 && b[2] === 115 && b[3] === 109;
 	}
 
+	async function seedPrecomputedMixinCache(loaderProvider) {
+		var otaMx = window.__webcraftOtaActive;
+		var raw = otaMx && otaMx.chunks && otaMx.chunks["p-mxcache"] ? await readOtaPayload("p-mxcache") : null;
+		var el = document.getElementById("p-mxcache");
+		if (!raw && el) {
+			var mxEnc = (el.getAttribute("data-enc") || "b64").toLowerCase();
+			if (mxEnc === "b64" || mxEnc === "base64") { raw = b64(payload("p-mxcache")); }
+			else {
+				var loaderSrc = loaderProvider ? loaderProvider() : null;
+				raw = await window.__minecraftPayloadDecodeAsync(el, mxEnc, loaderSrc);
+				removeEl(el);
+			}
+		}
+		else if (el) { removeEl(el); }
+		if (!raw || !raw.length || typeof DecompressionStream !== "function") { return false; }
+		var ds = new DecompressionStream("gzip"), w = ds.writable.getWriter();
+		w.write(raw).catch(function () {});
+		w.close().catch(function () {});
+		var obj = JSON.parse(new TextDecoder().decode(await new Response(ds.readable).arrayBuffer()));
+		if (!obj || typeof obj.key !== "string" || obj.key.indexOf("v16:client:") !== 0 || !obj.entry) { return false; }
+		function unpackMx(v) {
+			if (v && typeof v === "object" && typeof v.__u8 === "string") { return b64(v.__u8); }
+			if (Array.isArray(v)) { var a = new Array(v.length); for (var i = 0; i < v.length; i++) { a[i] = unpackMx(v[i]); } return a; }
+			if (v && typeof v === "object") { var o = {}; for (var k in v) { if (Object.prototype.hasOwnProperty.call(v, k)) { o[k] = unpackMx(v[k]); } } return o; }
+			return v;
+		}
+		var entry = unpackMx(obj.entry);
+		var db = await new Promise(function (ok) {
+			if (!window.indexedDB) { ok(null); return; }
+			var rq;
+			try { rq = indexedDB.open("minecraft_web263_mxcache", 1); } catch (e) { ok(null); return; }
+			rq.onupgradeneeded = function () { try { if (!rq.result.objectStoreNames.contains("entries")) { rq.result.createObjectStore("entries"); } } catch (e) {} };
+			rq.onerror = function () { ok(null); };
+			rq.onblocked = function () { ok(null); };
+			rq.onsuccess = function () { ok(rq.result); };
+		});
+		if (!db) { return false; }
+		var seeded = await new Promise(function (done) {
+			var finished = false;
+			var finish = function (v) { if (!finished) { finished = true; try { db.close(); } catch (e) {} done(!!v); } };
+			try {
+				var tx = db.transaction("entries", "readwrite"), os = tx.objectStore("entries");
+				var wrote = false, getRq = os.get(obj.key);
+				getRq.onsuccess = function () { try { if (getRq.result == null) { os.put(entry, obj.key); wrote = true; } } catch (e) {} };
+				tx.oncomplete = function () { finish(wrote); };
+				tx.onerror = tx.onabort = function () { finish(false); };
+				setTimeout(function () { finish(wrote); }, 5000);
+			} catch (e) { finish(false); }
+		});
+		return seeded;
+	}
+
 	function bytesToBinaryString(bytes) {
 		var len = bytes.length;
 		if (!len) { return ""; }
@@ -4273,6 +4325,10 @@ window.__minecraftBootMain = async function (__ctx) {
 						}
 						decodedParts = null;
 					}
+				}
+				if (!engineOff) {
+					try { if (await seedPrecomputedMixinCache(getLoaderModPromise)) { console.info("[26.3-offline] embedded Mixin cache ready"); } }
+					catch (eMx) { console.warn("[26.3-offline] embedded Mixin cache skipped", eMx); }
 				}
 				try {
 					engineMods = await window.EaglerJvmTranslator.engineBegin({
@@ -6613,6 +6669,25 @@ def _encode_stream(archive, key, fmt, html_encoding="uutf4", xml_encoding="xutf3
     archive[cache_field] = encoded
     return encoded, enc
 
+def _load_mixin_cache_seed(path):
+    raw = read(path)
+    if not raw or len(raw) > 16 * 1024 * 1024:
+        raise ValueError("Mixin cache seed is empty or larger than 16 MiB")
+    try:
+        doc = json.loads(gzip.decompress(raw).decode("utf-8"))
+    except (OSError, zlib.error, ValueError) as err:
+        raise ValueError("Mixin cache seed is not a gzip JSON file: %s" % err) from err
+    key = doc.get("key") if isinstance(doc, dict) else None
+    entry = doc.get("entry") if isinstance(doc, dict) else None
+    if not isinstance(key, str) or not key.startswith("v16:client:") or len(key) > 256:
+        raise ValueError("Mixin cache seed has no client incremental key")
+    if (not isinstance(entry, dict) or entry.get("v") != 5 or entry.get("side") != "client"
+            or not isinstance(entry.get("runtimeStamp"), str)
+            or not entry["runtimeStamp"].startswith("embedded:minecraft-web-jvm-translator.js|embedded:minecraft-web-jvm-bridge.js|")
+            or not isinstance(entry.get("byKey"), list) or not entry["byKey"] or len(entry["byKey"]) > 1500):
+        raise ValueError("Mixin cache seed entry is not a compatible offline client cache")
+    return raw, key, len(entry["byKey"])
+
 def _app_version_info():
     for root in (SRC, REPO):
         candidate = os.path.join(root, "webcraft-version.json")
@@ -6761,6 +6836,8 @@ def render(fmt, parts, archive, variant, html_encoding="uutf4", xml_encoding="xu
             engine_meta, engine_payloads = parts["mod_engine"]
             chunks["p-engine"] = engine_meta.encode("utf-8")
             chunks.update(("p-engine-" + key, raw) for key, raw in engine_payloads.items())
+        if parts.get("mixin_cache"):
+            chunks["p-mxcache"] = parts["mixin_cache"]
         hashes = {key: sha256(raw) for key, raw in chunks.items()}
         manifest_url = ota_manifest_url or app_ver_info.get("otaManifestUrl") or "https://chiikabu.moe/dl/ota/manifest.json"
         github_url = app_ver_info.get("githubUrl") or "https://github.com/chiikabu/webcraft"
@@ -6821,6 +6898,13 @@ def render(fmt, parts, archive, variant, html_encoding="uutf4", xml_encoding="xu
             else:
                 encoded, enc = base64.b64encode(raw).decode("ascii"), "b64"
             (engine_tail if use_p_boot else body).append(data("p-engine-" + key, encoded, enc))
+    if parts.get("mixin_cache"):
+        if compact_transport:
+            mx_payload, mx_enc = _encode_stream({"mixin_cache_packed": parts["mixin_cache"]}, "mixin_cache", fmt,
+                                                html_encoding, xml_encoding, zig=zig)
+        else:
+            mx_payload, mx_enc = base64.b64encode(parts["mixin_cache"]).decode("ascii"), "b64"
+        (engine_tail if use_p_boot else body).append(data("p-mxcache", mx_payload, mx_enc))
     if use_p_boot:
         wasm_text, wasm_enc = _encode_stream(archive, "wasm", fmt, html_encoding, xml_encoding, zig=zig)
         rest_text, rest_enc = _encode_stream(archive, "rest", fmt, html_encoding, xml_encoding, zig=zig)
@@ -6948,6 +7032,8 @@ def _main():
                              "(default: keep staged site relays or use local relay settings)")
     parser.add_argument("--no-relays", action="store_true",
                         help="exclude all built-in relay entries, including those from the staged site")
+    parser.add_argument("--mixin-cache", metavar="PATH",
+                        help="embed a precomputed offline incremental Mixin cache (gzip JSON) for the stored mods")
     args = parser.parse_args()
     requested_profile = args.profile
     args.profile = args.profile or ("fast" if args.deflate_level is not None else "extreme")
@@ -7011,6 +7097,15 @@ def _main():
     if experiments:
         print("experiments enabled: %s" % ", ".join(experiments), flush=True)
     parts = page_parts(relays_file=args.relays, auto_relays=(not args.no_relays), experiments=experiments)
+    if args.mixin_cache:
+        if not parts.get("mod_engine"):
+            parser.error("--mixin-cache requires a staged site with a mod engine")
+        try:
+            mx_raw, mx_key, mx_rows = _load_mixin_cache_seed(args.mixin_cache)
+        except ValueError as err:
+            parser.error(str(err))
+        parts["mixin_cache"] = mx_raw
+        print("mixin cache seed: %d rows, %.2f MB (%s)" % (mx_rows, len(mx_raw) / 1e6, mx_key[:24]), flush=True)
 
     if args.reuse_archive_from:
         if parts.get("mod_engine"):

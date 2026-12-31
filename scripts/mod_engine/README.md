@@ -99,6 +99,17 @@ python3 scripts/mod_engine/test_offline.py
 
 A site staged without `--mod-engine` keeps its plain module. A mod-enabled offline build also keeps that module for empty lists and safe mode. Use `?nomods=1` to request a start without mods. Build a fresh offline archive after staging. Reusing a different file's archive could pair outdated startup code and classes with the current engine.
 
+To remove the first-launch Mixin apply from the critical path, run an unseeded offline page once in a headless browser, export its incremental Mixin cache and embed the seed into the final page. Pass the stored mod JARs in the order used by the test profile (the bundled Fabric API is added automatically if it is not passed):
+
+```sh
+node scripts/capture_mixin_cache.mjs --url build/webcraft.html --out build/mx-cache.json.gz \
+  --jar /path/to/mod.jar --jar /path/to/another-mod.jar
+python3 scripts/make_offline.py --web site --formats html --variants sound --profile fast \
+  --out build/webcraft-seeded.html --mixin-cache build/mx-cache.json.gz
+```
+
+`--chrome` selects a browser binary when Chrome is not on `PATH`. The seed uses the `v16` incremental key and the embedded engine stamp. It is ignored when the engine bytes or mod set change. `capture_mixin_cache.mjs` uses a throwaway profile, so it does not keep installed mods or saves. Regenerate the seed after each engine rebuild or mod change.
+
 ### Check migration callbacks and stream collectors
 
 ```sh
