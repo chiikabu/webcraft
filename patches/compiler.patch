@@ -17177,3 +17177,20 @@ index 6ecc3b4..8b5e601 100644
 +    isPreserveFileTimestamps = false
 +    isReproducibleFileOrder = true
 +}
+diff --git a/classlib/src/main/java/org/teavm/classlib/java/net/TURI.java b/classlib/src/main/java/org/teavm/classlib/java/net/TURI.java
+index eb05187..b70c450 100644
+--- a/classlib/src/main/java/org/teavm/classlib/java/net/TURI.java
++++ b/classlib/src/main/java/org/teavm/classlib/java/net/TURI.java
+@@ -475,4 +475,12 @@ public final class TURI implements TComparable<TURI>, TSerializable {
+         private boolean isValidDomainName(String host) {
++            // Reject empty labels before indexing either side of a dot.
++            // A single trailing dot denotes the DNS root, not another label.
++            if (host.isEmpty() || host.startsWith(".") || host.contains("..")) {
++                return false;
++            }
++            if (host.endsWith(".")) {
++                host = host.substring(0, host.length() - 1);
++            }
+             try {
+                 TURIEncoderDecoder.validateSimple(host, "-.");
+             } catch (TURISyntaxException e) {

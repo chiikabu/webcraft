@@ -80,7 +80,7 @@
     "repository": "https://github.com/Eaglercraft-TeaVM-Fork/eagler-teavm.git",
     "commit": "c0bac887ae63dba929ca546f07394eca3bd09b80",
     "version": "0.12.1-browserport.1",
-    "patch_sha256": "db1642a0469f29bf29431c0921771f100950a50c0f24a227d5c5a200e2bfa0ce"
+    "patch_sha256": "b5b537886f5cea839be0e011e1bbe84f201995b52c89abad81ad073c73fd46cf"
   },
   "classes": {
     "com/mojang/blaze3d/audio/Channel": {
