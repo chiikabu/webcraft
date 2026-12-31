@@ -26,8 +26,8 @@ import org.teavm.jso.websocket.WebSocket;
  * Direct {@code ws://} / {@code wss://} transport supporting:
  * <ol>
  *   <li><b>EaglercraftX / EaglercraftXServer</b> ({@code Accept: MOTD} server-list ping with 64x64 RGBA icon
- *       and v3 binary login handshake {@code 0x01..0x09} negotiating Minecraft 26.3 protocol).</li>
- *   <li><b>Raw TCP-over-WebSocket</b> Minecraft 26.3 bridges ({@code rawPipe = true}, VarInt length-prefixed stream).</li>
+ *       and v3 binary login handshake {@code 0x01..0x09} negotiating the Minecraft protocol).</li>
+ *   <li><b>Raw TCP-over-WebSocket</b> Minecraft bridges ({@code rawPipe = true}, VarInt length-prefixed stream).</li>
  *   <li><b>{@code socket-v1}</b> single-packet-per-frame WebSocket proxies ({@code Sec-WebSocket-Protocol: socket-v1}).</li>
  * </ol>
  */
@@ -65,11 +65,11 @@ public final class EaglerWsSession implements WebSocketChannel.Transport {
 	private boolean closed;
 	private boolean retriedSubproto;
 	private boolean retriedRawTcp;
-	private boolean retriedOlderProtocol;
+	private boolean retriedProtocol;
 
 	// Buffered initial MC packets (without VarInt length prefix) for auto-detection / raw-TCP fallback
 	private final List<byte[]> initialOutbound = new ArrayList<>(4);
-	private int mcProtocol = 777;
+	private int mcProtocol = net.minecraft.client.web.via.WebVia.clientProtocol();
 	private int intent; // 1 = STATUS, 2 = LOGIN, 3 = TRANSFER
 	private String loginUsername = "Player";
 	private String acceptedUsername = "Player";
@@ -151,7 +151,7 @@ public final class EaglerWsSession implements WebSocketChannel.Transport {
 			if (!this.openedOnce) {
 				this.openedOnce = true;
 				this.channel.onOpen();
-			} else if (this.retriedOlderProtocol && this.state == ST_EAGLER_WAIT_VER) {
+			} else if (this.retriedProtocol && this.state == ST_EAGLER_WAIT_VER) {
 				this.sendEaglerClientVersion();
 			} else if (this.mode == MODE_RAW_TCP) {
 				this.state = ST_PASSTHROUGH;
@@ -246,7 +246,7 @@ public final class EaglerWsSession implements WebSocketChannel.Transport {
 		}
 		if (this.state == ST_WAIT_LOGIN_ACK) {
 			// EaglercraftXServer already injected ServerboundLoginAcknowledged (0x03) for protocol >= 764;
-			// swallow MC 26.3's duplicate LoginAcknowledged and flush buffered Configuration packets.
+			// swallow the client's duplicate LoginAcknowledged and flush buffered Configuration packets.
 			boolean isLoginAck = frame.length == 1 && (frame[0] & 0xFF) == 0x03;
 			this.state = ST_PASSTHROUGH;
 			for (byte[] buffered : this.postFinishBuffer) {
@@ -498,7 +498,7 @@ public final class EaglerWsSession implements WebSocketChannel.Transport {
 		writeU16(out, 1);
 		writeU16(out, this.mcProtocol);
 		writeU8Ascii(out, "minecraft-web");
-		writeU8Ascii(out, "26.3");
+		writeU8Ascii(out, net.minecraft.client.web.via.WebVia.clientVersionName());
 		out.write(0x00); // authSupported = false
 		writeU8Ascii(out, this.loginUsername);
 		this.sendRawBytes(out.toByteArray());
@@ -523,14 +523,14 @@ public final class EaglerWsSession implements WebSocketChannel.Transport {
 		int authMethod = off < b.length ? (b[off] & 0xFF) : 0;
 
 		if (serverMcProto != this.mcProtocol) {
-			if (net.minecraft.client.web.via.WebVia.isSupportedProtocol(serverMcProto)
-				&& net.minecraft.client.web.via.WebVia.attachToEaglerChannel(this.channel, serverMcProto)) {
+			if (net.minecraft.client.web.via.WebVia.attachToEaglerChannel(this.channel, serverMcProto)) {
 				this.mcProtocol = serverMcProto;
 				URI_PROTO_CACHE.put(this.uri, serverMcProto);
 				net.minecraft.client.web.via.WebVia.rememberServerProtocol(this.uri, serverMcProto);
 			} else {
 				this.deliverLoginDisconnect("Server negotiated Minecraft protocol " + serverMcProto
-					+ ", but this client uses Minecraft 26.3 (protocol " + net.minecraft.client.web.via.WebVia.clientProtocol() + ").");
+					+ ", but this client uses Minecraft " + net.minecraft.client.web.via.WebVia.clientVersionName()
+					+ " (protocol " + net.minecraft.client.web.via.WebVia.clientProtocol() + ").");
 				return;
 			}
 		}
@@ -553,7 +553,7 @@ public final class EaglerWsSession implements WebSocketChannel.Transport {
 		this.mode = MODE_EAGLER;
 		URI_MODE_CACHE.put(this.uri, MODE_EAGLER);
 		int[] supportedList = null;
-		StringBuilder msg = new StringBuilder("Server does not support Minecraft 26.3 (protocol " + this.mcProtocol + ")");
+		StringBuilder msg = new StringBuilder("Server does not support Minecraft protocol " + this.mcProtocol);
 		try {
 			int off = 1;
 			if (off + 2 <= b.length) {
@@ -585,10 +585,10 @@ public final class EaglerWsSession implements WebSocketChannel.Transport {
 			}
 		} catch (Throwable ignored) {
 		}
-		if (!this.retriedOlderProtocol && supportedList != null) {
+		if (!this.retriedProtocol && supportedList != null) {
 			int best = net.minecraft.client.web.via.WebVia.pickBestSupportedProtocol(supportedList);
-			if (best > 0 && net.minecraft.client.web.via.WebVia.attachToEaglerChannel(this.channel, best)) {
-				this.retriedOlderProtocol = true;
+			if (best > 0 && best != this.mcProtocol && net.minecraft.client.web.via.WebVia.attachToEaglerChannel(this.channel, best)) {
+				this.retriedProtocol = true;
 				this.mcProtocol = best;
 				URI_PROTO_CACHE.put(this.uri, best);
 				net.minecraft.client.web.via.WebVia.rememberServerProtocol(this.uri, best);
@@ -660,27 +660,12 @@ public final class EaglerWsSession implements WebSocketChannel.Transport {
 	}
 
 	private void deliverLoginFinished() {
-		if (this.mcProtocol < net.minecraft.client.web.via.WebVia.clientProtocol()
-			&& this.channel.pipeline().get(net.minecraft.client.web.via.WebVia.DECODER_NAME) != null) {
-			UUID profileUuid = new UUID(this.acceptedUuidMsb, this.acceptedUuidLsb);
-			this.channel.onPacketFrame(
-				net.minecraft.client.web.via.WebVia.encodeLoginSuccessForServerProtocol(this.mcProtocol, profileUuid, this.acceptedUsername));
-			return;
-		}
-		// MC 26.3 ClientboundLoginFinishedPacket (0x02):
-		// GameProfile(UUID msb+lsb, String name, VarInt(0) properties) + UUID sessionId(msb+lsb)
-		ByteArrayOutputStream out = new ByteArrayOutputStream(64);
-		writeVarInt(out, 0x02);
-		writeLong(out, this.acceptedUuidMsb);
-		writeLong(out, this.acceptedUuidLsb);
-		byte[] nameBytes = this.acceptedUsername.getBytes(StandardCharsets.UTF_8);
-		writeVarInt(out, nameBytes.length);
-		out.write(nameBytes, 0, nameBytes.length);
-		writeVarInt(out, 0);
-		UUID sessionId = UUID.randomUUID();
-		writeLong(out, sessionId.getMostSignificantBits());
-		writeLong(out, sessionId.getLeastSignificantBits());
-		this.channel.onPacketFrame(out.toByteArray());
+		int clientProtocol = net.minecraft.client.web.via.WebVia.clientProtocol();
+		boolean translated = this.mcProtocol < clientProtocol
+			&& this.channel.pipeline().get(net.minecraft.client.web.via.WebVia.DECODER_NAME) != null;
+		UUID profileUuid = new UUID(this.acceptedUuidMsb, this.acceptedUuidLsb);
+		this.channel.onPacketFrame(net.minecraft.client.web.via.WebVia.encodeLoginSuccessForServerProtocol(
+			translated ? this.mcProtocol : clientProtocol, profileUuid, this.acceptedUsername));
 	}
 
 	private void deliverLoginDisconnect(final String rawReason) {
@@ -836,12 +821,6 @@ public final class EaglerWsSession implements WebSocketChannel.Transport {
 			| ((long)(b[off + 5] & 0xFF) << 16)
 			| ((long)(b[off + 6] & 0xFF) << 8)
 			| (b[off + 7] & 0xFF);
-	}
-
-	private static void writeLong(final ByteArrayOutputStream out, final long v) {
-		for (int i = 56; i >= 0; i -= 8) {
-			out.write((int)((v >>> i) & 0xFF));
-		}
 	}
 
 	private static String strOf(final JsonObject obj, final String key) {

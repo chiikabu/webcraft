@@ -148,7 +148,8 @@ public final class WebWorkerServer extends MinecraftServer {
 			services,
 			loadListener,
 			false,
-			new NotificationManager()
+			new NotificationManager(),
+			0L
 		);
 		this.viewDistance = viewDistance;
 		this.simulationDistance = simulationDistance;
@@ -789,8 +790,8 @@ public final class WebWorkerServer extends MinecraftServer {
 			java.util.List<String> gen = new java.util.ArrayList<>();
 			net.minecraft.world.level.levelgen.densityfunction.SamplerContext context =
 				net.minecraft.world.level.levelgen.densityfunction.SamplerContext.builder().enableCaches().build();
-			chunks.getGenerator().addDebugScreenInfo(gen, chunks.randomState(), pos, context);
-			chunks.getGenerator().getBiomeSource().addDebugInfo(gen, pos, chunks.randomState().createClimateSampler(context));
+			chunks.getGenerator().addDebugScreenInfo((k, v) -> gen.add(k + ": " + v), chunks.randomState(), pos, context);
+			chunks.getGenerator().getBiomeSource().addDebugInfo((k, v) -> gen.add(k + ": " + v), pos, chunks.randomState().createClimateSampler(context));
 			if (chunk.isOldNoiseGeneration()) {
 				gen.add("Blending: Old");
 			}
@@ -1756,7 +1757,7 @@ public final class WebWorkerServer extends MinecraftServer {
 			super.tickServer(haveTime);
 			if (serverModsActive) {
 				int tc = this.getTickCount();
-				if (this.getCommands().getDispatcher() != lastBoundDispatcher
+				if (this.getCommands().web263Dispatcher() != lastBoundDispatcher
 						|| (tc % 20 == 0 && getServerCommandCountJs() != lastBoundServerCmdCount)) {
 					bindServerModCommands(this);
 				}
@@ -2038,7 +2039,7 @@ public final class WebWorkerServer extends MinecraftServer {
 		}
 		return new net.minecraft.network.protocol.status.ServerStatus(
 			net.minecraft.network.chat.Component.literal(this.getWorldData().getLevelName()), status.players(), status.version(),
-			this.lanIcon != null ? java.util.Optional.of(this.lanIcon) : status.favicon(), status.enforcesSecureChat());
+			this.lanIcon != null ? java.util.Optional.of(this.lanIcon) : status.favicon(), status.enforcesSecureChat(), status.contact());
 	}
 
 	@Override
@@ -3183,7 +3184,7 @@ public final class WebWorkerServer extends MinecraftServer {
 		}
 
 		@Override
-		public net.minecraft.world.level.biome.BiomeResolver createResolver(
+		public net.minecraft.world.level.biome.NoiseBiomeResolver createResolver(
 				final net.minecraft.world.level.biome.Climate.Sampler sampler) {
 			return (quartX, quartY, quartZ) -> {
 				int blockX = net.minecraft.core.QuartPos.toBlock(quartX);
@@ -3355,7 +3356,7 @@ public final class WebWorkerServer extends MinecraftServer {
 		}
 
 		@Override
-		public net.minecraft.world.level.biome.BiomeResolver createResolver(
+		public net.minecraft.world.level.biome.NoiseBiomeResolver createResolver(
 				final net.minecraft.world.level.biome.Climate.Sampler sampler) {
 			return (quartX, quartY, quartZ) -> {
 				int rIdx = pickRegionIndex(quartX, quartZ);
@@ -3431,7 +3432,6 @@ public final class WebWorkerServer extends MinecraftServer {
 				net.minecraft.world.level.levelgen.material.MaterialRules.sequence(modRules);
 			net.minecraft.world.level.levelgen.NoiseGeneratorSettings next = new net.minecraft.world.level.levelgen.NoiseGeneratorSettings(
 				base.noiseSettings(),
-				base.defaultBlock(),
 				base.defaultFluid(),
 				base.noiseRouter(),
 				net.minecraft.core.Holder.direct(combined),
@@ -3920,7 +3920,7 @@ public final class WebWorkerServer extends MinecraftServer {
 			return;
 		}
 		com.mojang.brigadier.CommandDispatcher<net.minecraft.commands.CommandSourceStack> dispatcher =
-			server.getCommands().getDispatcher();
+			server.getCommands().web263Dispatcher();
 		if (dispatcher != lastBoundDispatcher) {
 			// Fresh dispatcher (initial boot or after /reload): re-bind all mod commands!
 			registeredServerCmds.clear();
@@ -3954,6 +3954,7 @@ public final class WebWorkerServer extends MinecraftServer {
 			WebWorkerServer::invokeRawServerModCommand
 		);
 		if (added > 0) {
+			server.getCommands().web263RebuildBoxes();
 			System.out.println("[26.3-server] bound " + added + " server mod command(s) (total=" + registeredServerCmds.size() + ")");
 			for (net.minecraft.server.level.ServerPlayer p : server.getPlayerList().getPlayers()) {
 				server.getCommands().sendCommands(p);

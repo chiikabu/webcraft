@@ -3,17 +3,18 @@
 package shaderbake263;
 
 import com.google.gson.Gson;
+import com.mojang.blaze3d.pipeline.PipelineCache;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.ShaderSource;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 import com.mojang.renderpearl.api.pipeline.PolygonMode;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import com.mojang.renderpearl.api.pipeline.ShaderSource;
 import com.mojang.renderpearl.api.pipeline.ShaderType;
 import com.mojang.renderpearl.api.pipeline.UniformType;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -27,6 +28,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import net.minecraft.client.renderer.RenderPassLayouts;
 import net.minecraft.client.renderer.ShaderDefines;
 import net.minecraft.resources.Identifier;
 
@@ -80,7 +82,7 @@ final class AdditionalPipelines implements ShaderSource {
 				p.layouts.stream().map(g -> new BindGroupLayout(g.stream().map(Uniform::build).toList())).toList(),
 				p.colors.stream().map(key -> find(colors, key)).toArray(ColorTargetState[]::new),
 				find(depths, p.depth), Objects.requireNonNull(p.mode), p.cull, p.vertexFormats(size),
-				Objects.requireNonNull(p.topology), p.push, 0);
+				Objects.requireNonNull(p.topology), p.push);
 		}
 	}
 
@@ -98,13 +100,14 @@ final class AdditionalPipelines implements ShaderSource {
 		this.base = base;
 	}
 
-	static ShaderSource add(String[] files, ShaderSource source, Map<String,RenderPipeline> pipelines) throws IOException {
+	static ShaderSource add(String[] files, ShaderSource source, Map<String,PipelineCache.Key> pipelines) throws IOException {
 		if (files.length == 0) return source;
 		AdditionalPipelines overlay = new AdditionalPipelines(source);
 		Map<String,ColorTargetState> colors = new HashMap<>();
 		Map<String,DepthStencilState> depths = new HashMap<>();
 		int bindings = 0;
-		for (RenderPipeline p : pipelines.values()) {
+		for (PipelineCache.Key k : pipelines.values()) {
+			RenderPipeline p = k.pipeline();
 			for (ColorTargetState c : p.getColorTargetStates()) if (c != null) colors.put(c.toString(), c);
 			DepthStencilState d = p.getDepthStencilState();
 			if (d != null) depths.put(d.toString(), d);
@@ -127,7 +130,9 @@ final class AdditionalPipelines implements ShaderSource {
 			}
 			for (Pipeline p : capture.pipelines) {
 				String key = "captured:" + p.location;
-				if (pipelines.putIfAbsent(key, new Captured(p, colors, depths, bindings)) != null)
+				RenderPipeline rp = new Captured(p, colors, depths, bindings);
+				PipelineCache.Key pk = new PipelineCache.Key(rp, RenderPassLayouts.COLOR_DEPTH.subpass(0));
+				if (pipelines.putIfAbsent(key, pk) != null)
 					throw new IllegalArgumentException("Duplicate pipeline " + p.location);
 			}
 		}

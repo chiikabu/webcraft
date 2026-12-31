@@ -1,38 +1,38 @@
 [
   {
-    "start": 273,
+    "start": 81,
+    "delete": 0,
+    "insert": "import net.minecraft.core.BlockPos;\n"
+  },
+  {
+    "start": 201,
     "delete": 0,
     "insert": "import org.jspecify.annotations.Nullable;\n"
   },
   {
-    "start": 376,
+    "start": 318,
     "delete": 0,
-    "insert": "public static @Nullable BiomeFiddleBatchHook simdFiddleBatchHook;\n   "
+    "insert": "   public static @Nullable BiomeFiddleBatchHook simdFiddleBatchHook;\n\n   @FunctionalInterface\n   public interface BiomeFiddleBatchHook {\n      boolean fiddleBatch(long seed, int[] coordsXyz, int count, int[] outQuartXyz);\n   }\n\n"
   },
   {
-    "start": 415,
+    "start": 698,
     "delete": 0,
-    "insert": "\n\n   @FunctionalInterface\n   public interface BiomeFiddleBatchHook {\n      boolean fiddleBatch(long seed, int[] coordsXyz, int count, int[] outQuartXyz);\n   }"
+    "insert": "   public BiomeManager withDifferentSource(final NoiseBiomeResolver biomeSource) {\n      return new BiomeManager(biomeSource, this.biomeZoomSeed);\n   }\n\n   private static final int CACHE_BITS = 12;\n   private final ThreadLocal<PositionCache> positionCaches = ThreadLocal.withInitial(PositionCache::new);\n   private volatile Object positionCacheEpoch;\n   private int lastUniformQx;\n   private int lastUniformQy;\n   private int lastUniformQz;\n   private @Nullable Holder<Biome> lastUniformBiome;\n\n   private static final class PositionCache {\n      private final long[] keys = new long[1 << CACHE_BITS];\n      @SuppressWarnings(\"unchecked\")\n      private final Holder<Biome>[] values = (Holder<Biome>[])new Holder<?>[1 << CACHE_BITS];\n      private Object epoch;\n      private int lastUniformQx;\n      private int lastUniformQy;\n      private int lastUniformQz;\n      private @Nullable Holder<Biome> lastUniformBiome;\n   }\n\n   public void enablePositionCache() {\n      this.positionCacheEpoch = new Object();\n      this.lastUniformBiome = null;\n   }\n\n   public void clearPositionCache() {\n      this.lastUniformBiome = null;\n      if (this.positionCacheEpoch != null) {\n         this.positionCacheEpoch = new Object();\n      }\n   }\n\n   public long web263BiomeZoomSeed() {\n      return this.biomeZoomSeed;\n   }\n\n"
   },
   {
-    "start": 1015,
-    "delete": 0,
-    "insert": "   private static final int CACHE_BITS = 12;\n   private final ThreadLocal<PositionCache> positionCaches = ThreadLocal.withInitial(PositionCache::new);\n   private volatile Object positionCacheEpoch;\n   private int lastUniformQx;\n   private int lastUniformQy;\n   private int lastUniformQz;\n   private @Nullable Holder<Biome> lastUniformBiome;\n\n   private static final class PositionCache {\n      private final long[] keys = new long[1 << CACHE_BITS];\n      @SuppressWarnings(\"unchecked\")\n      private final Holder<Biome>[] values = (Holder<Biome>[])new Holder<?>[1 << CACHE_BITS];\n      private Object epoch;\n      private int lastUniformQx;\n      private int lastUniformQy;\n      private int lastUniformQz;\n      private @Nullable Holder<Biome> lastUniformBiome;\n   }\n\n   public void enablePositionCache() {\n      this.positionCacheEpoch = new Object();\n      this.lastUniformBiome = null;\n   }\n\n   public void clearPositionCache() {\n      this.lastUniformBiome = null;\n      if (this.positionCacheEpoch != null) {\n         this.positionCacheEpoch = new Object();\n      }\n   }\n\n   public long web263BiomeZoomSeed() {\n      return this.biomeZoomSeed;\n   }\n\n"
-  },
-  {
-    "start": 1214,
+    "start": 785,
     "delete": 0,
     "insert": [
       "      Object epoch = this.positionCacheEpoch;\n      if (epoch == null) {\n         return this.computeBiome(x, y, z, null);\n      }\n      PositionCache cache = this.positionCaches.get();\n      if (cache.epoch != epoch) {\n         java.util.Arrays.fill(cache.values, null);\n         cache.lastUniformBiome = null;\n         cache.epoch = epoch;\n      }\n      long key = BlockPos.asLong(x, y, z);\n      int slot = (int)((key * 0x9E3779B97F4A7C15L) >>> (64 - CACHE_BITS));\n      Holder<Biome> hit = cache.values[slot];\n      if (hit != null && cache.keys[slot] == key) {\n         return hit;\n      }\n      Holder<Biome> biome = this.computeBiome(x, y, z, cache);\n      cache.keys[slot] = key;\n      cache.values[slot] = biome;\n      return biome;\n   }\n\n   private void storeUniform(final @Nullable PositionCache cache, final int qx, final int qy, final int qz, final Holder<Biome> biome) {\n      if (cache != null) {\n         cache.lastUniformQx = qx;\n         cache.lastUniformQy = qy;\n         cache.lastUniformQz = qz;\n         cache.lastUniformBiome = biome;\n      } else {\n         this.lastUniformQx = qx;\n         this.lastUniformQy = qy;\n         this.lastUniformQz = qz;\n         this.lastUniformBiome = biome;\n      }\n   }\n\n   private Holder<Biome> computeBiome",
       {
-        "copy": 1172,
+        "copy": 743,
         "length": 38
       },
       ", final @Nullable PositionCache cache) {\n"
     ]
   },
   {
-    "start": 1379,
+    "start": 950,
     "delete": 0,
     "insert": [
       "      if (cache != null) {\n         Holder<Biome> memo = cache.lastUniformBiome;\n         if (memo != null && cache.lastUniformQx == parentX && cache.lastUniformQy == parentY && cache.lastUniformQz == parentZ) {\n            return memo;\n         }\n      } else {\n         Holder<Biome> memo = this.lastUniformBiome;\n         if (memo != null && this.lastUniformQx == parentX && this.lastUniformQy == parentY && this.lastUniformQz == parentZ) {\n            return memo;\n         }\n      }\n\n      if (this.noiseBiomeSource instanceof",
@@ -40,83 +40,87 @@
         "copy": 7,
         "length": 32
       },
-      ".BiomeManager.Web263SectionBiomeResolver sbr) {\n         int cx = parentX >> 2;\n         int cz = parentZ >> 2;\n         boolean splitX = (parentX & 3) == 3;\n         boolean splitY = (parentY & 3) == 3;\n         boolean splitZ = (parentZ & 3) == 3;\n         if (!splitX && !splitZ) {\n            Holder<Biome> s0 = sbr.web263SingleSectionBiome(cx, cz, parentY);\n            if (!splitY) {\n               if (s0 != null) {\n                  this.storeUniform(cache, parentX, parentY, parentZ, s0);\n                  return s0;\n               }\n            } else if (s0 != null && s0 == sbr.web263SingleSectionBiome(cx, cz, parentY + 1)) {\n               this.storeUniform(cache, parentX, parentY, parentZ, s0);\n               return s0;\n            }\n         } else {\n            Holder<Biome> s00 = sbr.web263SingleSectionBiome(cx, cz, parentY);\n            if (s00 != null) {\n               boolean allSame = (!splitZ || s00 == sbr.web263SingleSectionBiome(cx, cz + 1, parentY))\n                  && (!splitX || s00 == sbr.web263SingleSectionBiome(cx + 1, cz, parentY))\n                  && (!(splitX && splitZ) || s00 == sbr.web263SingleSectionBiome(cx + 1, cz + 1, parentY));\n               if (allSame && splitY) {\n                  allSame = s00 == sbr.web263SingleSectionBiome(cx, cz, parentY + 1)\n                     && (!splitZ || s00 == sbr.web263SingleSectionBiome(cx, cz + 1, parentY + 1))\n                     && (!splitX || s00 == sbr.web263SingleSectionBiome(cx + 1, cz, parentY + 1))\n                     && (!(splitX && splitZ) || s00 == sbr.web263SingleSectionBiome(cx + 1, cz + 1, parentY + 1));\n               }\n               if (allSame) {\n                  this.storeUniform(cache, parentX, parentY, parentZ, s00);\n                  return s00;\n               }\n            }\n         }\n      }\n\n      Holder<Biome> b0 = null;\n      Holder<Biome> b1 = null;\n      Holder<Biome> b2 = null;\n      Holder<Biome> b3 = null;\n      Holder<Biome> b4 = null;\n      Holder<Biome> b5 = null;\n      Holder<Biome> b6 = null;\n      Holder<Biome> b7 = null;\n      boolean fetched = false;\n\n      if (this.noiseBiomeSource instanceof net.minecraft.world.level.LevelReader reader) {\n         int cx = parentX >> 2;\n         int cz = parentZ >> 2;\n         boolean splitX = (parentX & 3) == 3;\n         boolean splitY = (parentY & 3) == 3;\n         boolean splitZ = (parentZ & 3) == 3;\n         if (!splitX && !splitZ) {\n            net.minecraft.world.level.chunk.ChunkAccess c00 = reader.getChunk(\n               cx, cz, net.minecraft.world.level.chunk.status.ChunkStatus.BIOMES, false\n            );\n            if (c00 != null) {\n               Holder<Biome> s0 = c00.web263SingleSectionBiome(parentY);\n               if (!splitY) {\n                  if (s0 != null) {\n                     this.storeUniform(cache, parentX, parentY, parentZ, s0);\n                     return s0;\n                  }\n                  b0 = c00.getNoiseBiome(parentX, parentY, parentZ);\n                  b1 = c00.getNoiseBiome(parentX, parentY, parentZ + 1);\n                  b2 = c00.getNoiseBiome(parentX, parentY + 1, parentZ);\n                  b3 = c00.getNoiseBiome(parentX, parentY + 1, parentZ + 1);\n                  b4 = c00.getNoiseBiome(parentX + 1, parentY, parentZ);\n                  b5 = c00.getNoiseBiome(parentX + 1, parentY, parentZ + 1);\n                  b6 = c00.getNoiseBiome(parentX + 1, parentY + 1, parentZ);\n                  b7 = c00.getNoiseBiome(parentX + 1, parentY + 1, parentZ + 1);\n               } else {\n                  Holder<Biome> s1 = c00.web263SingleSectionBiome(parentY + 1);\n                  if (s0 != null && s0 == s1) {\n                     this.storeUniform(cache, parentX, parentY, parentZ, s0);\n                     return s0;\n                  }\n                  if (s0 != null) {\n                     b0 = s0;\n                     b1 = s0;\n                     b4 = s0;\n                     b5 = s0;\n                  } else {\n                     b0 = c00.getNoiseBiome(parentX, parentY, parentZ);\n                     b1 = c00.getNoiseBiome(parentX, parentY, parentZ + 1);\n                     b4 = c00.getNoiseBiome(parentX + 1, parentY, parentZ);\n                     b5 = c00.getNoiseBiome(parentX + 1, parentY, parentZ + 1);\n                  }\n                  if (s1 != null) {\n                     b2 = s1;\n                     b3 = s1;\n                     b6 = s1;\n                     b7 = s1;\n                  } else {\n                     b2 = c00.getNoiseBiome(parentX, parentY + 1, parentZ);\n                     b3 = c00.getNoiseBiome(parentX, parentY + 1, parentZ + 1);\n                     b6 = c00.getNoiseBiome(parentX + 1, parentY + 1, parentZ);\n                     b7 = c00.getNoiseBiome(parentX + 1, parentY + 1, parentZ + 1);\n                  }\n               }\n               fetched = true;\n            }\n         } else {\n            net.minecraft.world.level.chunk.ChunkAccess c00 = reader.getChunk(\n               cx, cz, net.minecraft.world.level.chunk.status.ChunkStatus.BIOMES, false\n            );\n            net.minecraft.world.level.chunk.ChunkAccess c01 = splitZ\n               ? reader.getChunk(cx, cz + 1, net.minecraft.world.level.chunk.status.ChunkStatus.BIOMES, false)\n               : c00;\n            net.minecraft.world.level.chunk.ChunkAccess c10 = splitX\n               ? reader.getChunk(cx + 1, cz, net.minecraft.world.level.chunk.status.ChunkStatus.BIOMES, false)\n               : c00;\n            net.minecraft.world.level.chunk.ChunkAccess c11 = splitX && splitZ\n               ? reader.getChunk(cx + 1, cz + 1, net.minecraft.world.level.chunk.status.ChunkStatus.BIOMES, false)\n               : (splitX ? c10 : c01);\n            if (c00 != null && c01 != null && c10 != null && c11 != null) {\n               if (!splitY) {\n                  Holder<Biome> s00 = c00.web263SingleSectionBiome(parentY);\n                  Holder<Biome> s01 = c01 == c00 ? s00 : c01.web263SingleSectionBiome(parentY);\n                  Holder<Biome> s10 = c10 == c00 ? s00 : c10.web263SingleSectionBiome(parentY);\n                  Holder<Biome> s11 = c11 == c10 ? s10 : (c11 == c01 ? s01 : c11.web263SingleSectionBiome(parentY));\n                  if (s00 != null && s00 == s01 && s00 == s10 && s00 == s11) {\n                     this.storeUniform(cache, parentX, parentY, parentZ, s00);\n                     return s00;\n                  }\n                  b0 = s00 != null ? s00 : c00.getNoiseBiome(parentX, parentY, parentZ);\n                  b2 = s00 != null ? s00 : c00.getNoiseBiome(parentX, parentY + 1, parentZ);\n                  b1 = s01 != null ? s01 : c01.getNoiseBiome(parentX, parentY, parentZ + 1);\n                  b3 = s01 != null ? s01 : c01.getNoiseBiome(parentX, parentY + 1, parentZ + 1);\n                  b4 = s10 != null ? s10 : c10.getNoiseBiome(parentX + 1, parentY, parentZ);\n                  b6 = s10 != null ? s10 : c10.getNoiseBiome(parentX + 1, parentY + 1, parentZ);\n                  b5 = s11 != null ? s11 : c11.getNoiseBiome(parentX + 1, parentY, parentZ + 1);\n                  b7 = s11 != null ? s11 : c11.getNoiseBiome(parentX + 1, parentY + 1, parentZ + 1);\n               } else {\n                  Holder<Biome> s00L = c00.web263SingleSectionBiome(parentY);\n                  Holder<Biome> s00H = c00.web263SingleSectionBiome(parentY + 1);\n                  Holder<Biome> s01L = c01 == c00 ? s00L : c01.web263SingleSectionBiome(parentY);\n                  Holder<Biome> s01H = c01 == c00 ? s00H : c01.web263SingleSectionBiome(parentY + 1);\n                  Holder<Biome> s10L = c10 == c00 ? s00L : c10.web263SingleSectionBiome(parentY);\n                  Holder<Biome> s10H = c10 == c00 ? s00H : c10.web263SingleSectionBiome(parentY + 1);\n                  Holder<Biome> s11L = c11 == c10 ? s10L : (c11 == c01 ? s01L : c11.web263SingleSectionBiome(parentY));\n                  Holder<Biome> s11H = c11 == c10 ? s10H : (c11 == c01 ? s01H : c11.web263SingleSectionBiome(parentY + 1));\n                  if (s00L != null && s00L == s00H && s00L == s01L && s00L == s01H\n                     && s00L == s10L && s00L == s10H && s00L == s11L && s00L == s11H) {\n                     this.storeUniform(cache, parentX, parentY, parentZ, s00L);\n                     return s00L;\n                  }\n                  b0 = s00L != null ? s00L : c00.getNoiseBiome(parentX, parentY, parentZ);\n                  b1 = s01L != null ? s01L : c01.getNoiseBiome(parentX, parentY, parentZ + 1);\n                  b2 = s00H != null ? s00H : c00.getNoiseBiome(parentX, parentY + 1, parentZ);\n                  b3 = s01H != null ? s01H : c01.getNoiseBiome(parentX, parentY + 1, parentZ + 1);\n                  b4 = s10L != null ? s10L : c10.getNoiseBiome(parentX + 1, parentY, parentZ);\n                  b5 = s11L != null ? s11L : c11.getNoiseBiome(parentX + 1, parentY, parentZ + 1);\n                  b6 = s10H != null ? s10H : c10.getNoiseBiome(parentX + 1, parentY + 1, parentZ);\n                  b7 = s11H != null ? s11H : c11.getNoiseBiome(parentX + 1, parentY + 1, parentZ + 1);\n               }\n               fetched = true;\n            }\n         }\n      }\n\n      if (fetched && b0 == b1 && b0 == b2 && b0 == b3 && b0 == b4 && b0 == b5 && b0 == b6 && b0 == b7) {\n         this.storeUniform(cache, parentX, parentY, parentZ, b0);\n         return b0;\n      }\n\n"
+      ".BiomeManager.Web263SectionBiomeResolver sbr) {\n         int cx = parentX >> 2;\n         int cz = parentZ >> 2;\n         boolean splitX = (parentX & 3) == 3;\n         boolean splitY = (parentY & 3) == 3;\n         boolean splitZ = (parentZ & 3) == 3;\n         if (!splitX && !splitZ) {\n            Holder<Biome> s0 = sbr.web263SingleSectionBiome(cx, cz, parentY);\n            if (!splitY) {\n               if (s0 != null) {\n                  this.storeUniform(cache, parentX, parentY, parentZ, s0);\n                  return s0;\n               }\n            } else if (s0 != null && s0 == sbr.web263SingleSectionBiome(cx, cz, parentY + 1)) {\n               this.storeUniform(cache, parentX, parentY, parentZ, s0);\n               return s0;\n            }\n         } else {\n            Holder<Biome> s00 = sbr.web263SingleSectionBiome(cx, cz, parentY);\n            if (s00 != null) {\n               boolean allSame = (!splitZ || s00 == sbr.web263SingleSectionBiome(cx, cz + 1, parentY))\n                  && (!splitX || s00 == sbr.web263SingleSectionBiome(cx + 1, cz, parentY))\n                  && (!(splitX && splitZ) || s00 == sbr.web263SingleSectionBiome(cx + 1, cz + 1, parentY));\n               if (allSame && splitY) {\n                  allSame = s00 == sbr.web263SingleSectionBiome(cx, cz, parentY + 1)\n                     && (!splitZ || s00 == sbr.web263SingleSectionBiome(cx, cz + 1, parentY + 1))\n                     && (!splitX || s00 == sbr.web263SingleSectionBiome(cx + 1, cz, parentY + 1))\n                     && (!(splitX && splitZ) || s00 == sbr.web263SingleSectionBiome(cx + 1, cz + 1, parentY + 1));\n               }\n               if (allSame) {\n                  this.storeUniform(cache, parentX, parentY, parentZ, s00);\n                  return s00;\n               }\n            }\n         }\n      }\n\n"
     ]
   },
   {
-    "start": 2318,
-    "delete": 0,
-    "insert": [
-      "      if (!fetched) {\n   ",
-      {
-        "copy": 3319,
-        "length": 49
-      },
-      "\n            (minI & 4) == 0 ? parentX : parentX + 1,\n            (minI & 2) == 0 ? parentY : parentY + 1,\n            (minI & 1) == 0 ? parentZ : parentZ + 1\n         );\n      }\n\n"
-    ]
-  },
-  {
-    "start": 2324,
+    "start": 1895,
     "delete": 3,
     "insert": "return"
   },
   {
-    "start": 2328,
-    "delete": 8,
-    "insert": "switch"
+    "start": 1899,
+    "delete": 9,
+    "insert": [
+      {
+        "copy": 2082,
+        "length": 36
+      },
+      "\n         "
+    ]
   },
   {
-    "start": 2342,
-    "delete": 4,
-    "insert": ""
+    "start": 1947,
+    "delete": 21,
+    "insert": ",\n         "
   },
   {
-    "start": 2348,
-    "delete": 2,
-    "insert": "{\n         case"
+    "start": 2007,
+    "delete": 21,
+    "insert": ",\n         "
   },
   {
-    "start": 2353,
-    "delete": 1,
-    "insert": "->"
-  },
-  {
-    "start": 2355,
-    "delete": 19,
-    "insert": "b0;\n         case"
-  },
-  {
-    "start": 2376,
+    "start": 2067,
     "delete": 0,
-    "insert": " -> b1;\n         case 2 -> b2;\n         case 3 -> b3;\n         case 4 -> b4;\n         case 5 -> b5;\n         case 6 -> b6;\n         default -> b7"
+    "insert": "\n      )"
   },
   {
-    "start": 2384,
-    "delete": 186,
-    "insert": "}"
-  },
-  {
-    "start": 2572,
+    "start": 2068,
     "delete": 0,
-    "insert": "   }\n\n   public interface Web263SectionBiomeResolver extends BiomeResolver {\n      @org.jspecify.annotations.Nullable Holder<Biome> web263SingleSectionBiome(int chunkX, int chunkZ, int quartY);\n"
+    "insert": "\n   }\n\n   public interface Web263SectionBiomeResolver extends NoiseBiomeResolver {"
   },
   {
-    "start": 3399,
+    "start": 2075,
+    "delete": 6,
+    "insert": "@org.jspecify.annotations.Nullable"
+  },
+  {
+    "start": 2082,
+    "delete": 35,
+    "insert": "Holder<Biome> web263SingleSectionBiome"
+  },
+  {
+    "start": 2118,
+    "delete": 6,
+    "insert": "int chunkX"
+  },
+  {
+    "start": 2126,
+    "delete": 6,
+    "insert": "int chunkZ"
+  },
+  {
+    "start": 2134,
+    "delete": 6,
+    "insert": "int quartY"
+  },
+  {
+    "start": 2330,
     "delete": 0,
-    "insert": "   public boolean resolveBiomeQuartsBatch(final int[] coordsXyz, final int count, final int[] outQuartXyz) {\n      BiomeFiddleBatchHook hook = simdFiddleBatchHook;\n      return hook != null && count >= 16 && hook.fiddleBatch(this.biomeZoomSeed, coordsXyz, count, outQuartXyz);\n   }\n\n"
+    "insert": "   }\n\n   public boolean resolveBiomeQuartsBatch(final int[] coordsXyz, final int count, final int[] outQuartXyz) {\n      BiomeFiddleBatchHook hook = simdFiddleBatchHook;\n      return hook != null && count >= 16 && hook.fiddleBatch(this.biomeZoomSeed, coordsXyz, count, outQuartXyz);\n"
   },
   {
-    "start": 4414,
+    "start": 3773,
     "delete": 13,
     "insert": "(double)("
   },
   {
-    "start": 4438,
+    "start": 3797,
     "delete": 1,
     "insert": ")"
   },
   {
-    "start": 4440,
+    "start": 3799,
     "delete": 4,
     "insert": "& 1023L"
   }

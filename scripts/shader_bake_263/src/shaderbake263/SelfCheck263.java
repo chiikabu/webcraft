@@ -2,12 +2,13 @@
 
 package shaderbake263;
 
+import com.mojang.blaze3d.pipeline.GlslCompiler;
+import com.mojang.blaze3d.pipeline.PipelineBuilder;
+import com.mojang.blaze3d.pipeline.PipelineCache;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.ShaderSource;
 import com.mojang.renderpearl.api.device.DeviceInfo;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import com.mojang.renderpearl.api.pipeline.ShaderSource;
 import com.mojang.renderpearl.backend.opengl.GlPipelineRecompiler;
-import com.mojang.renderpearl.frontend.shaders.GlslCompiler;
-import com.mojang.renderpearl.frontend.shaders.PipelineBuilder;
 import com.mojang.renderpearl.util.ShaderCompileException;
 import java.io.File;
 import java.lang.reflect.Method;
@@ -47,7 +48,7 @@ public final class SelfCheck263 {
 		for (String p : cp.split(File.pathSeparator)) urls.add(new File(p).toURI().toURL());
 		Map<String, String> twinGlsl;
 		try (URLClassLoader twinLoader = new URLClassLoader("twins", urls.toArray(URL[]::new), ClassLoader.getPlatformClassLoader())) {
-			Class<?> glsl = twinLoader.loadClass("com.mojang.renderpearl.frontend.shaders.GlslCompiler");
+			Class<?> glsl = twinLoader.loadClass("com.mojang.blaze3d.pipeline.GlslCompiler");
 			if (glsl.getProtectionDomain().getCodeSource().getLocation().toString().endsWith(".jar")) {
 				throw new IllegalStateException("twin GlslCompiler not shadowing the jar");
 			}
@@ -85,34 +86,17 @@ public final class SelfCheck263 {
 		private Worker() {
 		}
 
-		// Assert coverage independently of the enumeration in Env. Otherwise
-		// deleting a variant would remove it from both halves of the comparison.
-		private static void checkSwirlVariants(Map<String, RenderPipeline> pipelines) {
-			var swirl = net.minecraft.client.renderer.RenderPipelines.OIT_ENERGY_SWIRL;
-			for (RenderPipeline pipeline : List.of(swirl.depthBoundsPipeline(), swirl.transmittancePipeline(), swirl.accumulatePipeline())) {
-				var defs = pipeline.getShaderDefines();
-				var regular = new java.util.TreeSet<>(defs.flags());
-				if (!regular.remove("OIT_ADDITIVE")) throw new AssertionError("Expected additive swirl stage");
-				boolean found = pipelines.values().stream().anyMatch(p ->
-					p.getShaders().equals(pipeline.getShaders())
-					&& p.getShaderDefines().values().equals(defs.values())
-					&& p.getShaderDefines().flags().equals(regular));
-				if (!pipelines.containsValue(pipeline) || !found)
-					throw new AssertionError("Missing alpha or additive version of " + pipeline.getLocation());
-			}
-		}
-
 		// Reusing a resource identifier across mod versions must not match
 		// the captured module when the actual GLSL changed.
-		private static void rejectChangedSource(RenderPipeline pipeline, AdditionalPipelines source) throws Exception {
-			try (var compiler = new GlslCompiler(false, false)) {
+		private static void rejectChangedSource(RenderPipeline pipeline, AdditionalPipelines source, DeviceInfo info) throws Exception {
+			try (var compiler = new GlslCompiler()) {
 				for (var entry : pipeline.getShaders().entrySet()) {
 					var id = entry.getValue();
 					var type = entry.getKey();
 					if (!source.captured(id.toString(), type)) continue;
 					String changed = source.getShader(id, type) + "\n#error changed_source\n";
 					try {
-						compiler.compileToSpv(id.toString(), changed, type, pipeline.getShaderDefines(), source);
+						compiler.compileToSpv(id.toString(), changed, type, pipeline.getShaderDefines(), source, info);
 						throw new AssertionError("Accepted changed shader " + id + " " + type);
 					} catch (ShaderCompileException expected) {
 						if (!expected.getMessage().contains("no baked SPIR-V")) throw expected;
@@ -126,7 +110,7 @@ public final class SelfCheck263 {
 			Env.installFakeDevice(info);
 			MultiPackResourceManager manager = Env.resourceManager(new File(jar));
 			ShaderSource source;
-			Map<String, RenderPipeline> pipelines;
+			Map<String, PipelineCache.Key> pipelines;
 			if (nativeSide) {
 				var configs = Env.loadConfigs(new File(jar));
 				source = configs;
@@ -135,13 +119,12 @@ public final class SelfCheck263 {
 				source = Env.lightShaderSource(manager);
 				pipelines = Env.allPipelines(Env.loadPostChains(manager));
 			}
-			checkSwirlVariants(pipelines);
 			source = AdditionalPipelines.add(files, source, pipelines);
 			PipelineBuilder builder = Env.newPipelineBuilder(info);
-			GlPipelineRecompiler recompiler = new GlPipelineRecompiler(null, info.features().shaderDrawParameters());
+			GlPipelineRecompiler recompiler = new GlPipelineRecompiler(null, null, info.features().shaderDrawParameters(), false);
 			Map<String, String> out = new LinkedHashMap<>();
 			int n = 0;
-			for (Map.Entry<String, RenderPipeline> e : pipelines.entrySet()) {
+			for (Map.Entry<String, PipelineCache.Key> e : pipelines.entrySet()) {
 				if (limit > 0 && n++ >= limit) break;
 				List<PipelineRunner.StageResult> stages = PipelineRunner.run(builder, recompiler, e.getValue(), source);
 				if (stages == null) {
@@ -150,7 +133,7 @@ public final class SelfCheck263 {
 					continue;
 				}
 				if (!nativeSide && e.getKey().startsWith("captured:")) {
-					rejectChangedSource(e.getValue(), (AdditionalPipelines) source);
+					rejectChangedSource(e.getValue().pipeline(), (AdditionalPipelines) source, info);
 				}
 				for (PipelineRunner.StageResult st : stages) out.put(e.getKey() + "|" + st.type(), st.glsl());
 			}

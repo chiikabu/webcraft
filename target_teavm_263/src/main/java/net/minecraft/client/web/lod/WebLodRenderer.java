@@ -1,5 +1,6 @@
 package net.minecraft.client.web.lod;
 
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.systems.RenderSystem.AutoStorageIndexBuffer;
@@ -29,9 +30,11 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.DynamicGpuData;
 import net.minecraft.client.renderer.MappableRingBuffer;
 import net.minecraft.client.renderer.ProjectionMatrixBuffer;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.RenderPassLayouts;
 import net.minecraft.client.renderer.fog.FogData;
 import net.minecraft.client.renderer.fog.FogRenderer;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.variant.BlockRenderPipelineVariant;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.web.WebSimdKernels;
 import net.minecraft.client.web.shaderpack.ShaderPacks;
@@ -86,6 +89,25 @@ final class WebLodRenderer implements AutoCloseable {
 	private static final Supplier<String> LABEL_CHUNK_SECTIONS = () -> "WebLOD ChunkSections";
 	private static final Supplier<String> LABEL_INSTANCE_VB = () -> "WebLOD Instances";
 	private static final Supplier<String> LABEL_INDIRECT_CMDS = () -> "WebLOD Indirect Commands";
+
+	private static @Nullable RenderPipeline solidBlockPipeline;
+	private static @Nullable RenderPipeline translucentBlockPipeline;
+
+	private static RenderPipeline getSolidBlockPipeline() {
+		if (solidBlockPipeline == null) {
+			solidBlockPipeline = RenderPipelines.block(
+				new RenderPipelines.BlockParameters(BlockRenderPipelineVariant.SOLID, null));
+		}
+		return solidBlockPipeline;
+	}
+
+	private static RenderPipeline getTranslucentBlockPipeline() {
+		if (translucentBlockPipeline == null) {
+			translucentBlockPipeline = RenderPipelines.block(
+				new RenderPipelines.BlockParameters(BlockRenderPipelineVariant.TRANSLUCENT, null));
+		}
+		return translucentBlockPipeline;
+	}
 
 	private boolean gpuInitialized;
 	private @Nullable GpuTexture grainTexture;
@@ -328,7 +350,7 @@ final class WebLodRenderer implements AutoCloseable {
 		this.gpuInitialized = true;
 
 		int align = Math.max(16, device.getDeviceInfo().limits().minUniformOffsetAlignment());
-		this.sectionStrideBytes = alignUp(DynamicGpuData.CHUNK_SECTION_UBO_SIZE, align);
+		this.sectionStrideBytes = alignUp(DynamicGpuData.TRANSFORM_UBO_SIZE, align);
 
 		// 64x64 mipmapped tileable Minecraft pixel-grain RGBA8 texture for mid/far greedy-merged quads
 		GpuTexture tex = device.createTexture(
@@ -460,7 +482,7 @@ final class WebLodRenderer implements AutoCloseable {
 	private GpuBufferSlice[] buildSectionSlices(final GpuBuffer secBuf, final int capacity) {
 		GpuBufferSlice[] slices = new GpuBufferSlice[capacity];
 		final int stride = this.sectionStrideBytes;
-		final int uboSize = DynamicGpuData.CHUNK_SECTION_UBO_SIZE;
+		final int uboSize = DynamicGpuData.TRANSFORM_UBO_SIZE;
 		for (int s = 0; s < capacity; s++) {
 			slices[s] = secBuf.slice((long) s * stride, uboSize);
 		}
@@ -999,17 +1021,10 @@ final class WebLodRenderer implements AutoCloseable {
 		final boolean shaderActive = ShaderPacks.isActive();
 		DeviceInfo devInfo = device.getDeviceInfo();
 		final int maxIndirectDraws = devInfo != null ? devInfo.limits().maxDrawIndirectDrawCount() : 0;
-		final boolean deviceSupportsIndirect = devInfo != null
-			&& maxIndirectDraws > 0
-			&& devInfo.features().nonZeroFirstInstance()
-			&& !devInfo.hintsAndWorkarounds().multiDrawIndirectHasKnownIssues();
-		final boolean hasMultidrawPipelines = deviceSupportsIndirect
-			&& RenderSystem.getCompiledPipelineNullable(RenderPipelines.SOLID_TERRAIN_MULTIDRAW) != null
-			&& RenderSystem.getCompiledPipelineNullable(RenderPipelines.TRANSLUCENT_TERRAIN_MULTIDRAW) != null;
-		final boolean useInstanced = shaderActive
-			? ShaderPacks.isWebGpuInstancedTerrainActive()
-			: hasMultidrawPipelines;
-		final boolean useIndirect = useInstanced && deviceSupportsIndirect;
+		// MC 26.4.1 core/terrain uses TerrainVertexBuffer texel-buffer vertex pulling; WebLOD emits
+		// DefaultVertexFormat.BLOCK vertex buffers rendered via RenderPipelines.block() + DynamicTransforms.
+		final boolean useInstanced = false;
+		final boolean useIndirect = false;
 		this.preparedShaderActive = shaderActive;
 		this.preparedInstancedTerrain = useInstanced;
 		this.preparedMaxIndirectDraws = maxIndirectDraws > 0 ? maxIndirectDraws : 65536;
@@ -1096,53 +1111,13 @@ final class WebLodRenderer implements AutoCloseable {
 		// Dirty-checked Fog UBO: reuse previous ring slice without rotating when all 10 floats are identical
 		prepareLodFogUbo(cameraState.fogData, cameraState.fogType, lodDistBlocks);
 
-		// Extract viewRot floats once when either TerrainUniform UBO is needed
-		final boolean needGrainTerrain = this.visibleGrainOpaqueCount > 0 || this.visibleGrainWaterCount > 0;
+		// Extract viewRot floats once for DynamicTransforms UBO slots
+		viewRot.get(this.matScratch16);
 		final boolean needAtlasTerrain = (this.visibleAtlasOpaqueCount > 0 || this.visibleAtlasWaterCount > 0)
 			&& atlasCache != null && atlasCache.isReady()
 			&& atlasCache.atlasView != null && !atlasCache.atlasView.isClosed()
 			&& atlasCache.atlasSampler != null && atlasCache.atlasWidth > 0 && atlasCache.atlasHeight > 0;
-		if (needGrainTerrain || needAtlasTerrain) {
-			viewRot.get(this.matScratch16);
-		}
-
-		// Dirty-checked Grain TerrainUniform UBO (zero rotate/map when camera rotation is unchanged)
-		if (needGrainTerrain) {
-			boolean sameMat = matchesAndUpdateFloatBits(this.lastGrainTerrainBits, this.grainTerrainCacheValid, this.matScratch16, 16);
-			if (sameMat && this.cachedLastGrainTerrainSlice != null && !this.terrainUniformRing.currentBuffer().isClosed()) {
-				this.preparedTerrainSlice = this.cachedLastGrainTerrainSlice;
-			} else {
-				this.terrainUniformRing.rotate();
-				GpuBuffer terrainBuf = this.terrainUniformRing.currentBuffer();
-				try (MappedView view = terrainBuf.map(false, true)) {
-					writeTerrainUniform(view.data(), viewRot, GRAIN_TEX_SIZE, GRAIN_TEX_SIZE);
-				}
-				this.cachedLastGrainTerrainSlice = getOrCreateSingleSlice(this.cachedTerrainBufs, this.cachedTerrainSlices,
-					terrainBuf, DynamicGpuData.TERRAIN_TRANSFORM_UBO_SIZE);
-				this.grainTerrainCacheValid = true;
-				this.preparedTerrainSlice = this.cachedLastGrainTerrainSlice;
-			}
-		}
-
-		// Dirty-checked Atlas TerrainUniform UBO (only when visible Atlas regions exist)
 		if (needAtlasTerrain) {
-			boolean sameMat = matchesAndUpdateFloatBits(this.lastAtlasTerrainBits, this.atlasTerrainCacheValid, this.matScratch16, 16);
-			boolean sameSize = sameMat && this.lastAtlasTerrainW == atlasCache.atlasWidth && this.lastAtlasTerrainH == atlasCache.atlasHeight;
-			if (sameSize && this.cachedLastAtlasTerrainSlice != null && !this.atlasTerrainUniformRing.currentBuffer().isClosed()) {
-				this.preparedAtlasTerrainSlice = this.cachedLastAtlasTerrainSlice;
-			} else {
-				this.atlasTerrainUniformRing.rotate();
-				GpuBuffer atlasBuf = this.atlasTerrainUniformRing.currentBuffer();
-				try (MappedView view = atlasBuf.map(false, true)) {
-					writeTerrainUniform(view.data(), viewRot, atlasCache.atlasWidth, atlasCache.atlasHeight);
-				}
-				this.cachedLastAtlasTerrainSlice = getOrCreateSingleSlice(this.cachedAtlasTerrainBufs, this.cachedAtlasTerrainSlices,
-					atlasBuf, DynamicGpuData.TERRAIN_TRANSFORM_UBO_SIZE);
-				this.lastAtlasTerrainW = atlasCache.atlasWidth;
-				this.lastAtlasTerrainH = atlasCache.atlasHeight;
-				this.atlasTerrainCacheValid = true;
-				this.preparedAtlasTerrainSlice = this.cachedLastAtlasTerrainSlice;
-			}
 			this.preparedAtlasView = atlasCache.atlasView;
 			this.preparedAtlasSampler = atlasCache.atlasSampler;
 		}
@@ -1187,11 +1162,11 @@ final class WebLodRenderer implements AutoCloseable {
 
 		for (int i = 0; i < this.visibleAtlasOpaqueCount && slotIdx < maxWritable; i++) {
 			WebLodMesher.LodRegionMesh reg = this.visibleAtlasOpaque[i];
-			float vis = reg.firstBuildMillis == 0L ? 1.0F : Mth.clamp((nowMillis - reg.firstBuildMillis) / FADE_IN_MILLIS, 0.05F, 1.0F);
+			float vis = reg.firstBuildMillis == 0L ? 1.0F : Math.clamp((nowMillis - reg.firstBuildMillis) / FADE_IN_MILLIS, 0.05F, 1.0F);
 			int p = slotIdx << 2;
-			instInts[p] = reg.originX;
-			instInts[p + 1] = 0;
-			instInts[p + 2] = reg.originZ;
+			instInts[p] = Float.floatToRawIntBits((float) (reg.originX - camX));
+			instInts[p + 1] = Float.floatToRawIntBits((float) (-camY));
+			instInts[p + 2] = Float.floatToRawIntBits((float) (reg.originZ - camZ));
 			instInts[p + 3] = Float.floatToRawIntBits(vis);
 			reg.frameUboSlot = slotIdx;
 			this.visibleAtlasOpaqueSlots[i] = slotIdx++;
@@ -1199,11 +1174,11 @@ final class WebLodRenderer implements AutoCloseable {
 		}
 		for (int i = 0; i < this.visibleGrainOpaqueCount && slotIdx < maxWritable; i++) {
 			WebLodMesher.LodRegionMesh reg = this.visibleGrainOpaque[i];
-			float vis = reg.firstBuildMillis == 0L ? 1.0F : Mth.clamp((nowMillis - reg.firstBuildMillis) / FADE_IN_MILLIS, 0.05F, 1.0F);
+			float vis = reg.firstBuildMillis == 0L ? 1.0F : Math.clamp((nowMillis - reg.firstBuildMillis) / FADE_IN_MILLIS, 0.05F, 1.0F);
 			int p = slotIdx << 2;
-			instInts[p] = reg.originX;
-			instInts[p + 1] = 0;
-			instInts[p + 2] = reg.originZ;
+			instInts[p] = Float.floatToRawIntBits((float) (reg.originX - camX));
+			instInts[p + 1] = Float.floatToRawIntBits((float) (-camY));
+			instInts[p + 2] = Float.floatToRawIntBits((float) (reg.originZ - camZ));
 			instInts[p + 3] = Float.floatToRawIntBits(vis);
 			reg.frameUboSlot = slotIdx;
 			this.visibleGrainOpaqueSlots[i] = slotIdx++;
@@ -1220,11 +1195,11 @@ final class WebLodRenderer implements AutoCloseable {
 			if (slotIdx >= maxWritable) {
 				continue;
 			}
-			float vis = reg.firstBuildMillis == 0L ? 1.0F : Mth.clamp((nowMillis - reg.firstBuildMillis) / FADE_IN_MILLIS, 0.05F, 1.0F);
+			float vis = reg.firstBuildMillis == 0L ? 1.0F : Math.clamp((nowMillis - reg.firstBuildMillis) / FADE_IN_MILLIS, 0.05F, 1.0F);
 			int p = slotIdx << 2;
-			instInts[p] = reg.originX;
-			instInts[p + 1] = 0;
-			instInts[p + 2] = reg.originZ;
+			instInts[p] = Float.floatToRawIntBits((float) (reg.originX - camX));
+			instInts[p + 1] = Float.floatToRawIntBits((float) (-camY));
+			instInts[p + 2] = Float.floatToRawIntBits((float) (reg.originZ - camZ));
 			instInts[p + 3] = Float.floatToRawIntBits(vis);
 			reg.frameUboSlot = slotIdx;
 			this.visibleGrainWaterSlots[drawnGrainWater] = slotIdx++;
@@ -1242,11 +1217,11 @@ final class WebLodRenderer implements AutoCloseable {
 			if (slotIdx >= maxWritable) {
 				continue;
 			}
-			float vis = reg.firstBuildMillis == 0L ? 1.0F : Mth.clamp((nowMillis - reg.firstBuildMillis) / FADE_IN_MILLIS, 0.05F, 1.0F);
+			float vis = reg.firstBuildMillis == 0L ? 1.0F : Math.clamp((nowMillis - reg.firstBuildMillis) / FADE_IN_MILLIS, 0.05F, 1.0F);
 			int p = slotIdx << 2;
-			instInts[p] = reg.originX;
-			instInts[p + 1] = 0;
-			instInts[p + 2] = reg.originZ;
+			instInts[p] = Float.floatToRawIntBits((float) (reg.originX - camX));
+			instInts[p + 1] = Float.floatToRawIntBits((float) (-camY));
+			instInts[p + 2] = Float.floatToRawIntBits((float) (reg.originZ - camZ));
 			instInts[p + 3] = Float.floatToRawIntBits(vis);
 			reg.frameUboSlot = slotIdx;
 			this.visibleAtlasWaterSlots[drawnAtlasWater] = slotIdx++;
@@ -1292,6 +1267,8 @@ final class WebLodRenderer implements AutoCloseable {
 			GpuBuffer targetBuf = this.sectionRing.currentBuffer();
 			int stride = this.sectionStrideBytes;
 			int mapBytes = Math.max(1, slotIdx) * stride;
+			final float[] mv = this.matScratch16;
+			final int oneBits = Float.floatToRawIntBits(1.0F);
 			try (MappedView view = targetBuf.map(0L, mapBytes, false, true)) {
 				ByteBuffer bb = view.data();
 				long baseAddr = bb.hasArray() ? -1L : MemoryUtil.memLinearAddress(bb);
@@ -1299,19 +1276,71 @@ final class WebLodRenderer implements AutoCloseable {
 					long p = baseAddr;
 					for (int s = 0; s < slotIdx; s++) {
 						int k = s << 2;
-						MemoryUtil.memPutInt(p, instInts[k]);
-						MemoryUtil.memPutInt(p + 4L, instInts[k + 1]);
-						MemoryUtil.memPutInt(p + 8L, instInts[k + 2]);
-						MemoryUtil.memPutInt(p + 12L, instInts[k + 3]);
+						for (int m = 0; m < 16; m++) {
+							MemoryUtil.memPutFloat(p + ((long) m << 2), mv[m]);
+						}
+						// TextureMat = identity
+						MemoryUtil.memPutInt(p + 64L, oneBits);
+						MemoryUtil.memPutInt(p + 68L, 0);
+						MemoryUtil.memPutInt(p + 72L, 0);
+						MemoryUtil.memPutInt(p + 76L, 0);
+						MemoryUtil.memPutInt(p + 80L, 0);
+						MemoryUtil.memPutInt(p + 84L, oneBits);
+						MemoryUtil.memPutInt(p + 88L, 0);
+						MemoryUtil.memPutInt(p + 92L, 0);
+						MemoryUtil.memPutInt(p + 96L, 0);
+						MemoryUtil.memPutInt(p + 100L, 0);
+						MemoryUtil.memPutInt(p + 104L, oneBits);
+						MemoryUtil.memPutInt(p + 108L, 0);
+						MemoryUtil.memPutInt(p + 112L, 0);
+						MemoryUtil.memPutInt(p + 116L, 0);
+						MemoryUtil.memPutInt(p + 120L, 0);
+						MemoryUtil.memPutInt(p + 124L, oneBits);
+						// ColorModulator = (1, 1, 1, vis)
+						MemoryUtil.memPutInt(p + 128L, oneBits);
+						MemoryUtil.memPutInt(p + 132L, oneBits);
+						MemoryUtil.memPutInt(p + 136L, oneBits);
+						MemoryUtil.memPutInt(p + 140L, instInts[k + 3]);
+						// ModelOffset = (originX - camX, -camY, originZ - camZ)
+						MemoryUtil.memPutInt(p + 144L, instInts[k]);
+						MemoryUtil.memPutInt(p + 148L, instInts[k + 1]);
+						MemoryUtil.memPutInt(p + 152L, instInts[k + 2]);
+						MemoryUtil.memPutInt(p + 156L, 0);
 						p += stride;
 					}
 				} else {
 					for (int s = 0, off = 0; s < slotIdx; s++, off += stride) {
 						int k = s << 2;
-						bb.putInt(off, instInts[k]);
-						bb.putInt(off + 4, instInts[k + 1]);
-						bb.putInt(off + 8, instInts[k + 2]);
-						bb.putInt(off + 12, instInts[k + 3]);
+						for (int m = 0; m < 16; m++) {
+							bb.putFloat(off + (m << 2), mv[m]);
+						}
+						// TextureMat = identity
+						bb.putInt(off + 64, oneBits);
+						bb.putInt(off + 68, 0);
+						bb.putInt(off + 72, 0);
+						bb.putInt(off + 76, 0);
+						bb.putInt(off + 80, 0);
+						bb.putInt(off + 84, oneBits);
+						bb.putInt(off + 88, 0);
+						bb.putInt(off + 92, 0);
+						bb.putInt(off + 96, 0);
+						bb.putInt(off + 100, 0);
+						bb.putInt(off + 104, oneBits);
+						bb.putInt(off + 108, 0);
+						bb.putInt(off + 112, 0);
+						bb.putInt(off + 116, 0);
+						bb.putInt(off + 120, 0);
+						bb.putInt(off + 124, oneBits);
+						// ColorModulator = (1, 1, 1, vis)
+						bb.putInt(off + 128, oneBits);
+						bb.putInt(off + 132, oneBits);
+						bb.putInt(off + 136, oneBits);
+						bb.putInt(off + 140, instInts[k + 3]);
+						// ModelOffset = (originX - camX, -camY, originZ - camZ)
+						bb.putInt(off + 144, instInts[k]);
+						bb.putInt(off + 148, instInts[k + 1]);
+						bb.putInt(off + 152, instInts[k + 2]);
+						bb.putInt(off + 156, 0);
 					}
 				}
 			}
@@ -1654,9 +1683,9 @@ final class WebLodRenderer implements AutoCloseable {
 		}
 
 		CompiledRenderPipeline solidPipeline = RenderSystem.getCompiledPipelineNullable(
-			useInstanced ? RenderPipelines.SOLID_TERRAIN_MULTIDRAW : RenderPipelines.SOLID_TERRAIN);
+			getSolidBlockPipeline(), renderPass.activeSubpass());
 		if (solidPipeline == null) {
-			this.lastDrawError = useInstanced ? "SOLID_TERRAIN_MULTIDRAW pipeline unavailable" : "SOLID_TERRAIN pipeline unavailable";
+			this.lastDrawError = "BLOCK SOLID pipeline unavailable";
 			return;
 		}
 		this.lastDrawError = null;
@@ -1681,8 +1710,7 @@ final class WebLodRenderer implements AutoCloseable {
 		final GpuBufferSlice[] secSlices = this.preparedSectionSlices;
 		final boolean atlasBoundReady = this.preparedAtlasView != null
 			&& !this.preparedAtlasView.isClosed()
-			&& this.preparedAtlasSampler != null
-			&& this.preparedAtlasTerrainSlice != null;
+			&& this.preparedAtlasSampler != null;
 
 		int opaqueQuads = 0;
 		int atlasDrawn = 0;
@@ -1694,7 +1722,6 @@ final class WebLodRenderer implements AutoCloseable {
 			}
 			try {
 				renderPass.setPipeline(solidPipeline);
-				renderPass.setUniform("TerrainUniform", this.preparedAtlasTerrainSlice);
 				renderPass.setUniform("Sampler0", this.preparedAtlasView, this.preparedAtlasSampler);
 				if (useIndirect && this.atlasOpaqueBatchCount > 0) {
 					opaqueQuads += emitSlabIndirectBatches(renderPass, this.atlasOpaqueBatchStart, this.atlasOpaqueBatchCount);
@@ -1714,8 +1741,8 @@ final class WebLodRenderer implements AutoCloseable {
 						} else {
 							GpuBufferSlice secSlice = (secSlices != null && slot < secSlices.length)
 								? secSlices[slot]
-								: this.preparedSectionBuffer.slice((long) slot * this.sectionStrideBytes, DynamicGpuData.CHUNK_SECTION_UBO_SIZE);
-							renderPass.setUniform("ChunkSection", secSlice);
+								: this.preparedSectionBuffer.slice((long) slot * this.sectionStrideBytes, DynamicGpuData.TRANSFORM_UBO_SIZE);
+							renderPass.setUniform("DynamicTransforms", secSlice);
 							renderPass.drawIndexed(reg.opaqueIndexCount, 1, 0, 0, 0);
 						}
 						opaqueQuads += reg.opaqueQuads;
@@ -1730,13 +1757,12 @@ final class WebLodRenderer implements AutoCloseable {
 		}
 
 		// 2. Mid/far greedy-merged regions with tileable 64x64 mipmapped Minecraft pixel-grain
-		if (this.visibleGrainOpaqueCount > 0 && this.preparedTerrainSlice != null) {
+		if (this.visibleGrainOpaqueCount > 0) {
 			if (shaderActive) {
 				ShaderPacks.beginLodDraw(true);
 			}
 			try {
 				renderPass.setPipeline(solidPipeline);
-				renderPass.setUniform("TerrainUniform", this.preparedTerrainSlice);
 				renderPass.setUniform("Sampler0", this.grainTextureView, this.grainSampler);
 				if (useIndirect && this.grainOpaqueBatchCount > 0) {
 					opaqueQuads += emitSlabIndirectBatches(renderPass, this.grainOpaqueBatchStart, this.grainOpaqueBatchCount);
@@ -1755,8 +1781,8 @@ final class WebLodRenderer implements AutoCloseable {
 						} else {
 							GpuBufferSlice secSlice = (secSlices != null && slot < secSlices.length)
 								? secSlices[slot]
-								: this.preparedSectionBuffer.slice((long) slot * this.sectionStrideBytes, DynamicGpuData.CHUNK_SECTION_UBO_SIZE);
-							renderPass.setUniform("ChunkSection", secSlice);
+								: this.preparedSectionBuffer.slice((long) slot * this.sectionStrideBytes, DynamicGpuData.TRANSFORM_UBO_SIZE);
+							renderPass.setUniform("DynamicTransforms", secSlice);
 							renderPass.drawIndexed(reg.opaqueIndexCount, 1, 0, 0, 0);
 						}
 						opaqueQuads += reg.opaqueQuads;
@@ -1810,7 +1836,7 @@ final class WebLodRenderer implements AutoCloseable {
 		}
 
 		CompiledRenderPipeline waterPipeline = RenderSystem.getCompiledPipelineNullable(
-			useInstanced ? RenderPipelines.TRANSLUCENT_TERRAIN_MULTIDRAW : RenderPipelines.TRANSLUCENT_TERRAIN);
+			getTranslucentBlockPipeline(), renderPass.activeSubpass());
 		if (waterPipeline == null) {
 			return;
 		}
@@ -1836,19 +1862,17 @@ final class WebLodRenderer implements AutoCloseable {
 		final GpuBufferSlice[] secSlices = this.preparedSectionSlices;
 		final boolean atlasBoundReady = this.preparedAtlasView != null
 			&& !this.preparedAtlasView.isClosed()
-			&& this.preparedAtlasSampler != null
-			&& this.preparedAtlasTerrainSlice != null;
+			&& this.preparedAtlasSampler != null;
 
 		int waterQuads = 0;
 
 		// 1. Far/mid grain water first (back-to-front translucency order)
-		if (this.visibleGrainWaterCount > 0 && this.preparedTerrainSlice != null) {
+		if (this.visibleGrainWaterCount > 0) {
 			if (shaderActive) {
 				ShaderPacks.beginLodDraw(true);
 			}
 			try {
 				renderPass.setPipeline(waterPipeline);
-				renderPass.setUniform("TerrainUniform", this.preparedTerrainSlice);
 				renderPass.setUniform("Sampler0", this.grainTextureView, this.grainSampler);
 				if (useIndirect && this.grainWaterBatchCount > 0) {
 					waterQuads += emitSlabIndirectBatches(renderPass, this.grainWaterBatchStart, this.grainWaterBatchCount);
@@ -1867,8 +1891,8 @@ final class WebLodRenderer implements AutoCloseable {
 						} else {
 							GpuBufferSlice secSlice = (secSlices != null && slot < secSlices.length)
 								? secSlices[slot]
-								: this.preparedSectionBuffer.slice((long) slot * this.sectionStrideBytes, DynamicGpuData.CHUNK_SECTION_UBO_SIZE);
-							renderPass.setUniform("ChunkSection", secSlice);
+								: this.preparedSectionBuffer.slice((long) slot * this.sectionStrideBytes, DynamicGpuData.TRANSFORM_UBO_SIZE);
+							renderPass.setUniform("DynamicTransforms", secSlice);
 							renderPass.drawIndexed(reg.waterIndexCount, 1, 0, 0, 0);
 						}
 						waterQuads += reg.waterQuads;
@@ -1888,7 +1912,6 @@ final class WebLodRenderer implements AutoCloseable {
 			}
 			try {
 				renderPass.setPipeline(waterPipeline);
-				renderPass.setUniform("TerrainUniform", this.preparedAtlasTerrainSlice);
 				renderPass.setUniform("Sampler0", this.preparedAtlasView, this.preparedAtlasSampler);
 				if (useIndirect && this.atlasWaterBatchCount > 0) {
 					waterQuads += emitSlabIndirectBatches(renderPass, this.atlasWaterBatchStart, this.atlasWaterBatchCount);
@@ -1907,8 +1930,8 @@ final class WebLodRenderer implements AutoCloseable {
 						} else {
 							GpuBufferSlice secSlice = (secSlices != null && slot < secSlices.length)
 								? secSlices[slot]
-								: this.preparedSectionBuffer.slice((long) slot * this.sectionStrideBytes, DynamicGpuData.CHUNK_SECTION_UBO_SIZE);
-							renderPass.setUniform("ChunkSection", secSlice);
+								: this.preparedSectionBuffer.slice((long) slot * this.sectionStrideBytes, DynamicGpuData.TRANSFORM_UBO_SIZE);
+							renderPass.setUniform("DynamicTransforms", secSlice);
 							renderPass.drawIndexed(reg.waterIndexCount, 1, 0, 0, 0);
 						}
 						waterQuads += reg.waterQuads;
@@ -1956,6 +1979,7 @@ final class WebLodRenderer implements AutoCloseable {
 			.createCommandEncoder()
 			.createRenderPass(
 				DEBUG_GROUP_STANDALONE,
+				RenderPassLayouts.COLOR_DEPTH,
 				mainTarget.getColorTextureView(),
 				Optional.empty(),
 				mainTarget.getDepthTextureView(),

@@ -65,498 +65,295 @@
     "insert": "PalettedContainerRO."
   },
   {
-    "start": 6090,
+    "start": 7526,
     "delete": 0,
     "insert": [
       "   public void unpackInto(final T[] out, final int[] scratch",
       {
-        "copy": 5969,
-        "length": 60
-      },
-      "data.storage.unpack(scratch);\n      Palette<T> palette = data.palette;\n      for (int i = 0, n = scratch.length; i < n; i++) {\n         out[i] = palette.valueFor(scratch[i]);\n      }\n   }\n\n   public @Nullable T web263SingleValue(",
-      {
-        "copy": 5969,
-        "length": 80
-      },
-      "getSize() == 1 ? data.palette.valueFor(0) : null;\n   }\n\n   public int web263UnpackPalette(final int[] indexOut, final Object[] paletteOut",
-      {
-        "copy": 4441,
+        "copy": 5283,
         "length": 36
       },
-      "d = this.data;\n      Palette<T> palette = d.palette;\n      int pSize = palette.getSize();\n      if (pSize <= 0 || pSize > paletteOut.length) {\n         return -1;\n      }\n      for (int i = 0; i < pSize; i++) {\n         paletteOut[i] = palette.valueFor(i);\n      }\n      if (pSize > 1) {\n         d.storage.unpack(indexOut);\n      }\n      return pSize;\n   }\n\n   public int web263CopyPalette(final Object[] paletteOut",
+      "data = this.data;\n      data.storage.unpack(scratch);\n      Palette<T> palette = data.palette;\n      for (int i = 0, n = scratch.length; i < n; i++) {\n         out[i] = palette.valueFor(scratch[i]);\n      }\n   }\n\n   public @Nullable T web263SingleValue(",
       {
-        "copy": 5969,
-        "length": 37
+        "copy": 7405,
+        "length": 80
       },
-      " = this.data;\n      Palette<T> palette = d.palette;\n      int pSize = palette.getSize();\n      if (pSize <= 0 || pSize > paletteOut.length) {\n         return -1;\n      }\n      for (int i = 0; i < pSize; i++) {\n         paletteOut[i] = palette.valueFor(i);\n      }\n      return pSize;\n   }\n\n   public long web263UsedMask(final int pSize) {\n      if (pSize <= 1) {\n         return pSize == 1 ? 1L : 0L;\n      }\n      if (pSize > 64) {\n         return -1L;\n      }",
+      "getSize() == 1 ? data.palette.valueFor(0) : null;\n   }\n\n   public int web263UnpackPalette(final int[] indexOut, final Object[] paletteOut) {\n      PalettedContainer.Data<T> d = this.data;\n      Palette<T> palette = d.palette;\n      int pSize = palette.getSize();\n      if (pSize <= 0 || pSize > paletteOut.length) {\n         return -1;\n      }\n      for (int i = 0; i < pSize; i++) {\n         paletteOut[i] = palette.valueFor(i);\n      }\n      if (pSize > 1) {\n         d.storage.unpack(indexOut);\n      }\n      return pSize;\n   }\n\n   public int web263CopyPalette(final Object[] paletteOut) {\n      PalettedContainer.Data<T> d = this.data;\n      Palette<T> palette = d.palette;\n      int pSize = palette.getSize();\n      if (pSize <= 0 || pSize > paletteOut.length) {\n         return -1;\n      }\n      for (int i = 0; i < pSize; i++) {\n         paletteOut[i] = palette.valueFor(i);\n      }\n      return pSize;\n   }\n\n   public long web263UsedMask(final int pSize) {\n      if (pSize <= 1) {\n         return pSize == 1 ? 1L : 0L;\n      }\n      if (pSize > 64) {\n         return -1L;\n      }\n      PalettedContainer.Data<T> d = this.data;\n      if (d.storage instanceof SimpleBitStorage sbs) {\n         long fullMask = pSize == 64 ? -1L : ((1L << pSize) - 1L);\n         return sbs.web263UsedMask(fullMask);\n      }\n      return -1L;\n   }\n\n   public void web263UnpackStorage(final int[] indexOut) {\n      this.data.storage.unpack(indexOut);\n   }\n\n   public void web263UnpackRow(final int startIndex, final int count, final int[] indexOut) {\n      BitStorage st = this.data.storage;\n      if (st instanceof SimpleBitStorage sbs) {\n         sbs.web263UnpackRange(startIndex, count, indexOut",
       {
-        "copy": 5972,
-        "length": 34
+        "copy": 13192,
+        "length": 47
       },
-      " = this.data;\n      if (d.storage instanceof SimpleBitStorage sbs) {\n         long fullMask = pSize == 64 ? -1L : ((1L << pSize) - 1L);\n         return sbs.web263UsedMask(fullMask);\n      }\n      return -1L;\n   }\n\n   public void web263UnpackStorage(final int[] indexOut) {\n      this.data.storage.unpack(indexOut);\n   }\n\n   public void web263UnpackRow(final int startIndex, final int count, final int[] indexOut) {\n      BitStorage st = this.data.storage;\n      if (st instanceof SimpleBitStorage sbs) {\n         sbs.web263UnpackRange(startIndex, count, indexOut);\n      } else {\n         for (int i = 0; i < count; i++) {\n            indexOut[i] = st.get(startIndex + i);\n         }\n      }\n   }\n\n   private static final ThreadLocal<int[]> WEB263_SCAN_INDICES = ThreadLocal.withInitial(() -> new int[4096]);\n   private static final ThreadLocal<int[]> WEB263_SCAN_IDS = ThreadLocal.withInitial(() -> new int[4096]);\n\n   public boolean web263FindBlocks(\n      final int originX,\n      final int originY,\n      final int originZ,\n      final Predicate<T> predicate,\n      final java.util.function.BiConsumer<net.minecraft.core.BlockPos, T> consumer,\n      final net.minecraft.core.BlockPos.MutableBlockPos scratchPos\n   ",
-      {
-        "copy": 5969,
-        "length": 37
-      },
-      " = this.data;\n      Palette<T> palette = d.palette;\n      int pSize = palette.getSize();\n      if (pSize <= 0) {\n         return true;\n      }\n      if (pSize == 1) {\n         T single = palette.valueFor(0);\n         if (predicate.test(single)) {\n            for (int y = 0; y < 16; y++) {\n               for (int z = 0; z < 16; z++) {\n                  for (int x = 0; x < 16; x++) {\n                     scratchPos.set(originX + x, originY + y, originZ + z);\n                     consumer.accept(scratchPos, single);\n                  }\n               }",
-      {
-        "copy": 13519,
-        "length": 32
-      },
-      "   return true;\n      }\n      if (pSize > 64 || !(d.storage instanceof SimpleBitStorage sbs) || d.storage.getSize() != 4096) {\n         return false;\n      }\n      long matchMask = 0L;\n      for (int i = 0; i < pSize; i++) {\n         if (predicate.test(palette.valueFor(i))) {\n            matchMask |= 1L << i;\n         }\n      }\n      if (matchMask == 0L) {\n         return true;\n      }\n      int[] indices = WEB263_SCAN_INDICES.get();\n      int[] ids = WEB263_SCAN_IDS.get();\n      int found = sbs.web263ScanMask(matchMask, indices, ids);\n      for (int i = 0; i < found; i++) {\n         int idx = indices[i];\n         scratchPos.set(originX + (idx & 15), originY + ((idx >> 8) & 15), originZ + ((idx >> 4) & 15));\n         consumer.accept(scratchPos, palette.valueFor(ids[i]));\n      }\n      return true;\n   }\n\n   private static final int[] WEB263_COPY_SCRATCH = new int[4096];\n\n"
+      "count; i++) {\n            indexOut[i] = st.get(startIndex + i);\n         }\n      }\n   }\n\n   private static final ThreadLocal<int[]> WEB263_SCAN_INDICES = ThreadLocal.withInitial(() -> new int[4096]);\n   private static final ThreadLocal<int[]> WEB263_SCAN_IDS = ThreadLocal.withInitial(() -> new int[4096]);\n\n   public boolean web263FindBlocks(\n      final int originX,\n      final int originY,\n      final int originZ,\n      final Predicate<T> predicate,\n      final java.util.function.BiConsumer<net.minecraft.core.BlockPos, T> consumer,\n      final net.minecraft.core.BlockPos.MutableBlockPos scratchPos\n   ) {\n      PalettedContainer.Data<T> d = this.data;\n      Palette<T> palette = d.palette;\n      int pSize = palette.getSize();\n      if (pSize <= 0) {\n         return true;\n      }\n      if (pSize == 1) {\n         T single = palette.valueFor(0);\n         if (predicate.test(single)) {\n            for (int y = 0; y < 16; y++) {\n               for (int z = 0; z < 16; z++) {\n                  for (int x = 0; x < 16; x++) {\n                     scratchPos.set(originX + x, originY + y, originZ + z);\n                     consumer.accept(scratchPos, single);\n                  }\n               }\n            }\n         }\n         return true;\n      }\n      if (pSize > 64 || !(d.storage instanceof SimpleBitStorage sbs) || d.storage.getSize() != 4096) {\n         return false;\n      }\n      long matchMask = 0L;\n      for (int i = 0; i < pSize; i++) {\n         if (predicate.test(palette.valueFor(i))) {\n            matchMask |= 1L << i;\n         }\n      }\n      if (matchMask == 0L) {\n         return true;\n      }\n      int[] indices = WEB263_SCAN_INDICES.get();\n      int[] ids = WEB263_SCAN_IDS.get();\n      int found = sbs.web263ScanMask(matchMask, indices, ids);\n      for (int i = 0; i < found; i++) {\n         int idx = indices[i];\n         scratchPos.set(originX + (idx & 15), originY + ((idx >> 8) & 15), originZ + ((idx >> 4) & 15));\n         consumer.accept(scratchPos, palette.valueFor(ids[i]));\n      }\n      return true;\n   }\n\n   private static final int[] WEB263_COPY_SCRATCH = new int[4096];\n\n"
     ]
   },
   {
-    "start": 6161,
+    "start": 7597,
     "delete": 0,
     "insert": "PalettedContainer.Data<T> d = this.data;\n      "
   },
   {
-    "start": 6182,
+    "start": 7618,
     "delete": 9,
     "insert": "d"
   },
   {
-    "start": 6202,
+    "start": 7638,
     "delete": 0,
     "insert": [
-      "\n      BitStorage storage = d.storage;\n      if (storage instanceof ZeroBitStorage) {\n         if (storage.getSize() > 0) {\n            ",
+      "\n      BitStorage storage = d.storage;\n      if (storage instanceof ZeroBitStorage) {\n         if (storage.getSize() > 0",
       {
-        "copy": 6355,
-        "length": 33
+        "copy": 13271,
+        "length": 32
       },
-      "0));\n         }\n         return;\n      }\n      if (storage instanceof SimpleBitStorage sbs) {\n         int palSize = palette.getSize();\n         if (sbs.getBits() <= 6 && palSize > 0 && palSize <= 64) {\n            long fullMask = palSize == 64 ? -1L : (1L << palSize) - 1L;\n            long used = sbs.web263UsedMask(fullMask);\n            while (used != 0L) {\n               int id = Long.numberOfTrailingZeros(used);\n               used &= used - 1L;\n              ",
-      {
-        "copy": 6354,
-        "length": 34
-      },
-      "id));\n            }\n            return;\n         }\n      }"
+      "palette.valueFor(0));\n         }\n         return;\n      }\n      if (storage instanceof SimpleBitStorage sbs) {\n         int palSize = palette.getSize();\n         if (sbs.getBits() <= 6 && palSize > 0 && palSize <= 64) {\n            long fullMask = palSize == 64 ? -1L : (1L << palSize) - 1L;\n            long used = sbs.web263UsedMask(fullMask);\n            while (used != 0L) {\n               int id = Long.numberOfTrailingZeros(used);\n               used &= used - 1L;\n               consumer.accept(palette.valueFor(id));\n            }\n            return;\n         }\n      }"
     ]
   },
   {
-    "start": 6262,
+    "start": 7698,
     "delete": 10,
     "insert": ""
   },
   {
-    "start": 7003,
+    "start": 8499,
     "delete": 0,
     "insert": [
-      "      ",
+      "private static final ThreadLocal<int[]> WEB263_PACK_SCRATCH = ThreadLocal.withInitial(() -> new int[4096]);\n\n   public record Web263FastPacked<T>(List<T> paletteEntries, long @Nullable [] storage, int bitsPerEntry) {\n   }\n\n   public static <T> @Nullable PalettedContainer<T> web263UnpackDirect(\n      ",
       {
-        "copy": 5599,
-        "length": 62
-      },
-      "static final ThreadLocal<int[]> WEB263_PACK_SCRATCH = ThreadLocal.withInitial(() -> new int[4096]);\n\n   public record Web263FastPacked<T>(List<T> paletteEntries, long @Nullable [] storage, int bitsPerEntry) {\n   }\n\n   public static <T> @Nullable PalettedContainer<T> web263UnpackDirect(\n      ",
-      {
-        "copy": 7143,
+        "copy": 1678,
         "length": 34
       },
       "List<T> paletteEntries, final long @Nullable [] rawData\n   ) {\n      if (paletteEntries.isEmpty()) {\n         return null;\n      }",
       {
-        "copy": 7260,
+        "copy": 8696,
         "length": 219
       },
-      "BitStorage storage;\n",
+      "BitStorage storage;\n      Palette<T> palette;\n      ",
       {
-        "copy": 7747,
-        "length": 32
-      },
-      {
-        "copy": 7782,
+        "copy": 9218,
         "length": 46
       },
       "\n         ",
       {
-        "copy": 7841,
+        "copy": 9277,
         "length": 70
       },
       "\n         ",
       {
-        "copy": 7924,
+        "copy": 9360,
         "length": 41
       },
       "\n      } else {\n         if (rawData == null) {\n            return null;\n         }\n         try {\n            ",
       {
-        "copy": 8269,
+        "copy": 9705,
         "length": 94
       },
       "\n               ",
       {
-        "copy": 8382,
+        "copy": 9818,
         "length": 70
       },
       "\n               ",
       {
-        "copy": 8471,
+        "copy": 9907,
         "length": 79
       },
-      "(long[])rawData.clone());\n",
+      "(long[])rawData.clone());\n            } else {\n               ",
       {
-        "copy": 8560,
-        "length": 36
-      },
-      {
-        "copy": 8599,
+        "copy": 10035,
         "length": 73
       },
       "\n               ",
       {
-        "copy": 8691,
+        "copy": 10127,
         "length": 75
       },
       "rawData);\n               ",
       {
-        "copy": 8791,
+        "copy": 10227,
         "length": 84
       },
       "\n               ",
       {
-        "copy": 8894,
+        "copy": 10330,
         "length": 73
       },
-      "\n",
+      "\n               palette = newPalette;\n               ",
       {
-        "copy": 8971,
-        "length": 52
-      },
-      {
-        "copy": 9026,
+        "copy": 10462,
         "length": 92
       },
       "\n            }\n         ",
       {
-        "copy": 9148,
+        "copy": 10584,
         "length": 33
       },
       "var11) {\n            return null;\n         }\n      }\n\n      return ",
       {
-        "copy": 9356,
+        "copy": 10792,
         "length": 72
       },
+      ";\n   }\n\n   public PalettedContainer.Web263FastPacked<T> web263PackDirect",
       {
-        "copy": 3365,
-        "length": 35
-      },
-      ".Web263FastPacked<T> web263PackDirect",
-      {
-        "copy": 9486,
+        "copy": 10922,
         "length": 60
       },
       {
-        "copy": 9570,
+        "copy": 11006,
         "length": 127
       },
-      "int pSize = currentPalette.getSize(",
+      "int pSize = currentPalette.getSize();\n         int entryCount = strategy.entryCount();\n         if (pSize == 1) {\n            Configuration singleConfiguration = strategy.getConfigurationForPaletteSize(1);\n            if (singleConfiguration.bitsInStorage() == 0) {\n               return new PalettedContainer.Web263FastPacked<>(List.of(currentPalette.valueFor(0)), null, 0);\n            }\n         }\n\n         if (pSize > 0 && pSize <= 256 && !(currentPalette instanceof GlobalPalette) && entryCount == currentStorage.getSize()) {\n            if (pSize <= 64 && currentStorage instanceof SimpleBitStorage sbs) {\n               Configuration curStoredCfg = strategy.getConfigurationForPaletteSize(pSize);\n               int curBitsOnDisc = curStoredCfg.bitsInStorage();\n               if (!curStoredCfg.alwaysRepack() && curBitsOnDisc == sbs.getBits()) {\n                  long fullMask = pSize == 64 ? -1L : (1L << pSize) - 1L;\n                  if (sbs.web263UsedMask(fullMask) == fullMask) {\n                     ArrayList<T> entries = new ArrayList<>(pSize);\n                     for (int i = 0; i < pSize; i++) {\n                        entries.add(currentPalette.valueFor(i));\n                     }\n                     return new PalettedContainer.Web263FastPacked<>(entries, (long[])sbs.getRaw().clone(), curBitsOnDisc);\n                  }\n               }\n            }\n\n            int[] scratch = entryCount <= 4096 ? WEB263_PACK_SCRATCH.get() : new int[entryCount];\n            currentStorage.unpack(scratch);\n            int[] remap = new int[pSize];\n            Arrays.fill(remap, -1);\n            ArrayList<T> newEntries = new ArrayList<>(Math.min(pSize, 16));\n            for (int i = 0; i < entryCount; i++) {\n               int id = scratch[i];\n               int mapped = remap[id];\n               if (mapped < 0) {\n                  mapped = newEntries.size();\n                  remap[id] = mapped;\n                  newEntries.add(currentPalette.valueFor(id));\n               }\n               scratch[i] = mapped;\n            }\n            Configuration storedConfiguration = strategy.getConfigurationForPaletteSize(newEntries.size());\n            int bitsOnDisc = storedConfiguration.bitsInStorage();\n            if (bitsOnDisc == 0) {\n               return new PalettedContainer.Web263FastPacked<>(newEntries, null, 0);\n            }\n            SimpleBitStorage storage = new SimpleBitStorage(bitsOnDisc, entryCount, scratch);\n            return new PalettedContainer.Web263FastPacked<>(newEntries, storage.getRaw(), bitsOnDisc);\n         }\n\n         ",
       {
-        "copy": 9773,
-        "length": 62
-      },
-      "f (pSize == 1) {\n            Configuration single",
-      {
-        "copy": 7333,
-        "length": 56
-      },
-      "1);\n            if (singleConfiguration.bitsInStorage() == 0) {\n      ",
-      {
-        "copy": 4270,
-        "length": 38
-      },
-      "Web263FastPacked<>(List.of(currentPalette.valueFor(0)), null, 0",
-      {
-        "copy": 9292,
-        "length": 38
-      },
-      "if (pSize > 0 && pSize <= 256 && !(currentPalette instanceof GlobalPalette) && entryCount == currentStorage.getSize()) {\n            if (pSize <= 64 && currentStorage instanceof SimpleBitStorage sbs) {\n               Configuration curStoredCfg",
-      {
-        "copy": 7346,
-        "length": 44
-      },
-      "Size);\n               int curBitsOnDisc = curStoredCfg.bitsInStorage();\n               if (!curStoredCfg.alwaysRepack() && curBitsOnDisc == sbs.getBits()) {\n                  long fullMask = pSize == 64 ? -1L : (1L << pSize) - 1L;\n                  if (sbs.web263UsedMask(fullMask) == fullMask) {\n                     ArrayList<T> entries = new ArrayList<>(pSize);\n         ",
-      {
-        "copy": 13151,
-        "length": 32
-      },
-      "pSize; i++) {\n                        entries.add(currentPalette.valueFor(i));\n                     }\n            ",
-      {
-        "copy": 4270,
-        "length": 38
-      },
-      "Web263FastPacked<>(entries, (long[])sbs.getRaw().clone(), curBitsOnDisc);\n                  }\n               }\n            }\n\n            int[] scratch = entryCount <= 4096 ? WEB263_PACK_SCRATCH.get() : new int[entryCount];\n            currentStorage.unpack(scratch);\n            int[] remap = new int[pSize];\n            Arrays.fill(remap, -1);\n            ArrayList<T> newEntries = new ArrayList<>(Math.min(pSize, 16));",
-      {
-        "copy": 13150,
-        "length": 33
-      },
-      "entryCount; i++) {\n               int id = scratch[i];\n               int mapped = remap[id];\n               if (mapped < 0) {\n                  mapped = newEntries.size();\n                  remap[id] = mapped;\n                  newEntries.add(currentPalette.valueFor(id)",
-      {
-        "copy": 9116,
-        "length": 32
-      },
-      "   scratch[i] = mapped;\n            }\n   ",
-      {
-        "copy": 9916,
-        "length": 88
-      },
-      "Entries.size());\n   ",
-      {
-        "copy": 10024,
-        "length": 72
-      },
-      "   if (bitsOnDisc == 0) {\n      ",
-      {
-        "copy": 4270,
-        "length": 38
-      },
-      "Web263FastPacked<>(newEntries, null, 0);\n            }",
-      {
-        "copy": 10156,
-        "length": 85
-      },
-      "scratch);\n   ",
-      {
-        "copy": 4270,
-        "length": 38
-      },
-      "Web263FastPacked<>(newEntries, storage.getRaw(), bitsOnDisc);\n         }\n\n         ",
-      {
-        "copy": 9697,
+        "copy": 11133,
         "length": 76
       },
       {
-        "copy": 9822,
+        "copy": 11258,
         "length": 274
       },
       "long[] raw = bitsOnDisc != 0 ?",
       {
-        "copy": 10195,
+        "copy": 11631,
         "length": 58
       },
-      ".getRaw() : null",
+      ".getRaw() : null;\n         return new PalettedContainer.Web263FastPacked<>(newPalette.getEntries(), raw",
       {
-        "copy": 4268,
-        "length": 40
+        "copy": 11892,
+        "length": 65
       },
-      "Web263FastPacked<>(newPalette.getEntries(), raw, bitsOnDisc);\n"
+      "\n   }\n\n   "
     ]
   },
   {
-    "start": 7177,
+    "start": 8613,
     "delete": 0,
     "insert": "PalettedContainerRO."
   },
   {
-    "start": 9468,
+    "start": 10904,
     "delete": 0,
     "insert": "PalettedContainerRO."
   },
   {
-    "start": 9546,
+    "start": 10982,
     "delete": 0,
     "insert": "PalettedContainerRO."
   },
   {
-    "start": 9556,
+    "start": 10992,
     "delete": 0,
     "insert": "<T>"
   },
   {
-    "start": 9557,
+    "start": 10993,
     "delete": 5,
     "insert": "packed"
   },
   {
-    "start": 9688,
+    "start": 11124,
     "delete": 0,
     "insert": "         if (currentPalette.getSize() == 1) {\n            Configuration singleConfiguration = strategy.getConfigurationForPaletteSize(1);\n            if (singleConfiguration.bitsInStorage() == 0) {\n               return new PalettedContainerRO.PackedData<>(List.of(currentPalette.valueFor(0)), Optional.empty(), 0);\n            }\n         }\n"
   },
   {
-    "start": 10400,
+    "start": 11836,
     "delete": 5,
     "insert": "packed"
   },
   {
-    "start": 10412,
+    "start": 11848,
     "delete": 0,
     "insert": "PalettedContainerRO."
   },
   {
-    "start": 10536,
+    "start": 11972,
     "delete": 5,
     "insert": "packed"
   },
   {
-    "start": 10831,
+    "start": 12267,
     "delete": 0,
     "insert": [
       "      int oldSize = oldPalette.getSize();\n      if (oldSize > 0 && oldSize <= 256) {\n         int[] remap = new int[oldSize];\n         Arrays.fill(remap, -1);\n\n         ",
       {
-        "copy": 10895,
+        "copy": 12331,
         "length": 53
       },
       "\n            int id = buffer[index];\n            int mapped;\n            if (id >= 0 && id < oldSize) {\n               mapped = remap[id];\n               if (mapped < 0) {\n                  mapped",
       {
-        "copy": 11069,
+        "copy": 12505,
         "length": 59
       },
       "\n                  remap[id] = mapped;\n               }\n            } else {\n               mapped = newPalette.idFor(oldPalette.valueFor(id), dummyResizer);\n            }\n\n            buffer[index] = mapped;\n         }\n\n         return buffer;\n      }\n\n"
     ]
   },
   {
-    "start": 12114,
+    "start": 13881,
     "delete": 2,
     "insert": "Palette<T>"
   },
   {
-    "start": 12117,
+    "start": 13884,
     "delete": 1,
     "insert": "palette = "
   },
   {
-    "start": 12135,
+    "start": 13902,
     "delete": 0,
     "insert": ";\n      int paletteSize = palette"
   },
   {
-    "start": 12145,
+    "start": 13912,
     "delete": 0,
     "insert": ";\n      if (paletteSize"
   },
   {
-    "start": 12177,
+    "start": 13944,
     "delete": 10,
     "insert": ""
   },
   {
-    "start": 12237,
+    "start": 14004,
     "delete": 0,
     "insert": [
-      "\n      } else if (paletteSize > 0 && paletteSize <= 1024) {\n         int[] counts = new int[paletteSize];\n         BitStorage s",
+      "\n      } else if (paletteSize > 0 && paletteSize <= 1024) {\n         int[] counts = new int[paletteSize];\n         BitStorage storage = this.data.storage;\n         if (storage instanceof SimpleBitStorage sbs) {\n            sbs.web263CountInto(counts",
       {
-        "copy": 9604,
-        "length": 37
-      },
-      "if (storage instanceof SimpleBitStorage sbs) {\n            sbs.web263CountInto(counts",
-      {
-        "copy": 7963,
+        "copy": 11755,
         "length": 33
       },
-      "int size = storage.getSize();",
-      {
-        "copy": 13150,
-        "length": 33
-      },
-      "size; i++) {\n               counts[storage.get(i)]++",
-      {
-        "copy": 13518,
-        "length": 33
-      },
-      "   for (int i = 0; i < paletteSize; i++) {\n            int c = counts[i];\n            if (c != 0) {\n               output.accept(palette.valueFor(i), c);\n            }\n         }"
+      "int size = storage.getSize();\n            for (int i = 0; i < size; i++) {\n               counts[storage.get(i)]++;\n            }\n         }\n         for (int i = 0; i < paletteSize; i++) {\n            int c = counts[i];\n            if (c != 0) {\n               output.accept(palette.valueFor(i), c);\n            }\n         }"
     ]
   },
   {
-    "start": 12449,
+    "start": 14216,
     "delete": 10,
     "insert": ""
   },
   {
-    "start": 12922,
-    "delete": 1,
-    "insert": "nt"
+    "start": 14688,
+    "delete": 2,
+    "insert": "int"
   },
   {
-    "start": 12924,
+    "start": 14691,
     "delete": 1,
     "insert": "oldSize = "
   },
   {
-    "start": 12945,
+    "start": 14712,
     "delete": 0,
     "insert": ";\n         if (oldSize"
   },
   {
-    "start": 13072,
+    "start": 14839,
     "delete": 0,
-    "insert": [
-      "         } else if (oldSize > 0 && oldSize <= 256) {\n            int[] remap = new int[oldSize];\n            Arrays.fill(remap, -1);\n            int n = oldStorage.getSize();",
-      {
-        "copy": 13150,
-        "length": 13
-      },
-      "if (oldStorage instanceof SimpleBitStorage oldSbs && this.storage instanceof SimpleBitStorage newSbs && n <= WEB263_COPY_SCRATCH.length) {\n               int[] scratch = WEB263_COPY_SCRATCH;\n               oldSbs.unpack(scratch);\n               ",
-      {
-        "copy": 13163,
-        "length": 20
-      },
-      "n",
-      {
-        "copy": 13203,
-        "length": 8
-      },
-      "\n                  ",
-      {
-        "copy": 13227,
-        "length": 12
-      },
-      "scratch[",
-      {
-        "copy": 13254,
-        "length": 1
-      },
-      "]",
-      {
-        "copy": 13256,
-        "length": 1
-      },
-      "\n                  int newId = remap[oldId];\n                  if (newId < 0) {\n                     ",
-      {
-        "copy": 13373,
-        "length": 27
-      },
-      "oldPalette.valueFor(oldId)",
-      {
-        "copy": 13405,
-        "length": 16
-      },
-      "\n                     remap[oldId] = newId;\n                  }\n                  scratch[i] = newId;\n               }\n               newSbs.web263PackFrom(scratch);\n",
-      {
-        "copy": 8560,
-        "length": 36
-      },
-      "for (int i = 0; i < n; i++) {\n   ",
-      {
-        "copy": 13212,
-        "length": 61
-      },
-      "   int newId = remap[oldId];\n                  if (newId < 0) {\n   ",
-      {
-        "copy": 13355,
-        "length": 45
-      },
-      "oldPalette.valueFor(oldId)",
-      {
-        "copy": 13405,
-        "length": 35
-      },
-      "   remap[oldId] = newId;\n                  }\n                  ",
-      {
-        "copy": 13492,
-        "length": 27
-      },
-      "\n               }",
-      {
-        "copy": 13519,
-        "length": 14
-      },
-      "\n"
-    ]
+    "insert": "         } else if (oldSize > 0 && oldSize <= 256) {\n            int[] remap = new int[oldSize];\n            Arrays.fill(remap, -1);\n            int n = oldStorage.getSize();\n            if (oldStorage instanceof SimpleBitStorage oldSbs && this.storage instanceof SimpleBitStorage newSbs && n <= WEB263_COPY_SCRATCH.length) {\n               int[] scratch = WEB263_COPY_SCRATCH;\n               oldSbs.unpack(scratch);\n               for (int i = 0; i < n; i++) {\n                  int oldId = scratch[i];\n                  int newId = remap[oldId];\n                  if (newId < 0) {\n                     newId = this.palette.idFor(oldPalette.valueFor(oldId), dummyResizer);\n                     remap[oldId] = newId;\n                  }\n                  scratch[i] = newId;\n               }\n               newSbs.web263PackFrom(scratch);\n            } else {\n               for (int i = 0; i < n; i++) {\n                  int oldId = oldStorage.get(i);\n                  int newId = remap[oldId];\n                  if (newId < 0) {\n                     newId = this.palette.idFor(oldPalette.valueFor(oldId), dummyResizer);\n                     remap[oldId] = newId;\n                  }\n                  this.storage.set(i, newId);\n               }\n            }\n"
   },
   {
-    "start": 13150,
-    "delete": 0,
-    "insert": "            int n = oldStorage.getSize();\n"
+    "start": 14917,
+    "delete": 13,
+    "insert": "            int n = oldStorage.getSize();\n\n            "
   },
   {
-    "start": 13183,
+    "start": 14950,
     "delete": 20,
     "insert": "n"
   }

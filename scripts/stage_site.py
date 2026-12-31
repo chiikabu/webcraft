@@ -2,7 +2,7 @@
 # minecraft-web by chiikabu (https://github.com/chiikabu)
 """Stage the playable web folder from a vanilla client jar, the launcher's asset store and a linked engine.
 
-    python scripts/stage_site.py --jar <.minecraft>/versions/26.3/26.3.jar \\
+    python scripts/stage_site.py --jar <.minecraft>/versions/26.4.1/26.4.1.jar \\
         --assets <.minecraft>/assets --engine <dir with classes263.wasm> --out <new dir>
 
 Everything in the output comes from those three inputs and this repository:
@@ -27,8 +27,9 @@ Everything in the output comes from those three inputs and this repository:
                                                   reads them from a staged folder
 
 Two build steps run the game's own classes on a desktop JVM, so a JDK of the game's Java version
-(26.3: Java 25) is needed, plus the launcher's version JSON and libraries. Those are looked for
-next to the jar and next to the asset store; --version-json and --libraries name other places.
+(26.4.1: Java 25) is needed, plus the launcher's version JSON and libraries. Look for the JSON
+next to the jar, then in the launcher versions folder alongside the asset store. Use --version-json
+and --libraries for custom locations.
 
   * The shader bake (scripts/bake_shaders_263.py). The engine cannot draw without it.
     --shader-bake reuses the baked263.bin of an earlier run and needs no JVM.
@@ -66,10 +67,10 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
-STAGE_CACHE = REPO / "build" / "stage-cache"
-UGLIFY_BIN = REPO / "build" / "teavm" / "source" / "core" / "node_modules" / "uglify-js" / "bin" / "uglifyjs"
 sys.path.insert(0, str(HERE))
-from buildlib import artifacts, io_utils, tools
+from buildlib import artifacts, io_utils, paths, tools
+STAGE_CACHE = REPO / paths.BUILD / "stage-cache"
+UGLIFY_BIN = REPO / paths.UGLIFY
 from buildlib.io_utils import bytes_sha256
 from class_guard import inject_class_guard
 import asset_pack as ap
@@ -100,6 +101,7 @@ MOD_ENGINE_INTERMEDIARY = "intermediary-121.pack"
 MOD_ENGINE_PIN = REPO / "scripts" / "mod_engine" / "fabric_api.json"
 ENGINE_PARTS_MARK = "/*ENGINE_PARTS*/null/*ENGINE_PARTS_END*/"
 ASSET_URLS_MARK = "/*ASSET_URLS*/null/*ASSET_URLS_END*/"
+TARGET_VERSION_MARK = "/*TARGET_VERSION*/null/*TARGET_VERSION_END*/"
 WGSL_TRANSLATOR_WASM = "minecraft_web_wgsl.wasm"
 
 ENGINE_DEBUG_FILES = ("classes263.wasm-deobfuscator.wasm", "classes263.wasm.teadbg")
@@ -126,7 +128,7 @@ def find_wgsl_translator_wasm(explicit=None, engine_dir=None):
         explicit,
         os.environ.get("WGSL_TRANSLATOR_WASM"),
         (Path(engine_dir) / WGSL_TRANSLATOR_WASM) if engine_dir else None,
-        REPO / "build" / "wgsl-translator" / WGSL_TRANSLATOR_WASM,
+        REPO / paths.BUILD / "wgsl-translator" / WGSL_TRANSLATOR_WASM,
         REPO / "tools" / "wgsl-translator" / "target" / "wasm32-unknown-unknown" / "release" / WGSL_TRANSLATOR_WASM,
     ]
     for cand in candidates:
@@ -401,8 +403,17 @@ def run(command, what, cwd=None):
         raise StageError("%s failed:\n%s" % (what, result.stdout[-4000:]))
     return result.stdout
 
+def launcher_json_path(args):
+    if args.version_json:
+        return args.version_json
+    sibling = args.jar.with_suffix(".json")
+    if sibling.is_file():
+        return sibling
+    return args.assets.parent / "versions" / paths.VERSION / (paths.VERSION + ".json")
+
+
 def launcher_metadata(args):
-    path = args.version_json or args.jar.with_suffix(".json")
+    path = launcher_json_path(args)
     if not path.is_file():
         if args.version_json:
             raise StageError("version JSON not found: %s" % path)
@@ -414,17 +425,15 @@ def launcher_metadata(args):
 
 def find_asset_index(args, meta):
     indexes = args.assets / "indexes"
-    name = args.asset_index or (meta or {}).get("assetIndex", {}).get("id")
-    if name:
-        path = Path(name) if name.endswith(".json") else indexes / (name + ".json")
-        if not path.is_file():
-            raise StageError("asset index not found: %s (start this version once in the launcher)" % path)
-        return path
-    found = sorted(indexes.glob("*.json"))
-    if len(found) != 1:
-        raise StageError("cannot tell which of the %d asset indexes in %s belongs to this jar; "
-                         "pass --asset-index or --version-json" % (len(found), indexes))
-    return found[0]
+    launcher_index = (meta or {}).get("assetIndex", {}).get("id")
+    if not args.asset_index and launcher_index and launcher_index != paths.ASSET_INDEX:
+        raise StageError("Minecraft %s needs asset index %s, not %s" %
+                         (paths.VERSION, paths.ASSET_INDEX, launcher_index))
+    name = args.asset_index or paths.ASSET_INDEX
+    path = Path(name) if name.endswith(".json") else indexes / (name + ".json")
+    if not path.is_file():
+        raise StageError("asset index not found: %s (start this version once in the launcher)" % path)
+    return path
 
 def find_jdk(args, meta, meta_path, needed):
     java = tools.resolve_java_tool(explicit=args.java)
@@ -800,7 +809,7 @@ def stage_class_pack(args, out, work):
     DecompressionStream and a worker's translator inflates it itself."""
     sys.path.insert(0, str(HERE))
     import mc_class_pack
-    meta_path = args.version_json or args.jar.with_suffix(".json")
+    meta_path = launcher_json_path(args)
     lib_jars = mc_class_pack.library_jars(str(meta_path), str(args.libraries)) if meta_path.is_file() else []
     names = mc_class_pack.pack_names(with_libs=bool(lib_jars))
     shadows = mc_class_pack.shadow_names()
@@ -1014,6 +1023,10 @@ def stage_page(args, jar, out, work):
     had_asset_urls_mark = ASSET_URLS_MARK in html
     if had_asset_urls_mark:
         html = html.replace(ASSET_URLS_MARK, compact_json(asset_urls).decode("utf-8") if asset_urls else "null")
+    if html.count(TARGET_VERSION_MARK) != 1:
+        raise StageError("index.html must contain exactly one Minecraft target version marker")
+    target_ver = {"version": paths.VERSION, "assetIndex": paths.ASSET_INDEX}
+    html = html.replace(TARGET_VERSION_MARK, compact_json(target_ver).decode("utf-8"))
     experiments = getattr(args, "experiments", ()) or ()
     exp_content = ",".join(experiments)
     if 'name="webcraft-experiments"' in html:
@@ -1111,8 +1124,7 @@ def _compress_shards(args, out, shards, objects_bin, outputs, cache_root):
 
 
 def build(args, out, work):
-    with open(REPO / "port_version.json", encoding="utf-8") as handle:
-        port_version = json.load(handle)["version"]
+    port_version = paths.VERSION
     notes = []
 
     check_engine(args.engine)
@@ -1480,7 +1492,7 @@ def main():
                              " engine-classes.zip, mixin-classes.zip and, to add it for mods that lack it,"
                              " fabric-api.jar); without it mods run in the older translator")
     parser.add_argument("--out", type=Path, required=True, help="output folder; must not exist yet")
-    parser.add_argument("--version-json", type=Path, help="launcher version JSON (default: next to the jar)")
+    parser.add_argument("--version-json", type=Path, help="launcher version JSON (default: next to the jar, then in the launcher versions folder)")
     parser.add_argument("--libraries", type=Path, help="launcher libraries folder (default: next to the asset store)")
     parser.add_argument("--asset-index", help="asset index id or file (default: the one the version JSON names)")
     parser.add_argument("--java", help="java of a JDK for the game's Java version (default: JAVA_HOME, then PATH)")

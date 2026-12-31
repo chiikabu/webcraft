@@ -127,7 +127,11 @@ class ModInvariants(unittest.TestCase):
             with self.subTest(table=name):
                 self.assertCountEqual(array(self.engine[name]), array(self.bridge[name]))
         self.assertIn("com/mojang/authlib/yggdrasil/", array(self.engine["AUTH_PROTECTED_PREFIXES"]))
-        self.assertIn("net/minecraft/client/web/SessionService", array(self.engine["AUTH_PROTECTED_CLASSES"]))
+        classes = set(array(self.engine["AUTH_PROTECTED_CLASSES"]))
+        self.assertIn("net/minecraft/client/web/SessionService", classes)
+        self.assertIn("net/minecraft/network/protocol/login/ClientboundKeyPacket", classes)
+        for name in ("SessionKeyExchange", "SessionKeys", "SigningCryptoUtils", "StreamCryptoUtils"):
+            self.assertIn("net/minecraft/util/crypto/" + name, classes)
         members = set(array(self.engine["AUTH_SENSITIVE_MEMBERS"]))
         self.assertTrue({"sessionId", "getAccessToken", "field_1983", "method_1674", "joinServer",
                          "hasJoinedServer", "oauthToken", "vaultKey"} <= members)

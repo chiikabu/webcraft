@@ -5,12 +5,12 @@
     "insert": "         if (minecraft.options.web263IsHiddenKeyMapping(key)) {\n            continue;\n         }\n"
   },
   {
-    "start": 7175,
+    "start": 7066,
     "delete": 0,
     "insert": [
       "               if (",
       {
-        "copy": 7124,
+        "copy": 7015,
         "length": 36
       },
       "web263IsHiddenKeyMapping(otherKey)) {\n                  continue;\n               }\n"

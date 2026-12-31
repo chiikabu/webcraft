@@ -15,8 +15,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
 import net.minecraft.client.renderer.texture.SkinTextureDownloader;
+import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.core.ClientAsset;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.PlayerModelType;
@@ -413,11 +414,14 @@ public final class WebRemoteSkins {
 			image = SkinTextureDownloader.processLegacySkin(image, label);
 			Identifier tex = Identifier.fromNamespaceAndPath("minecraft_web",
 				"skins/remote/t" + (nextTexId++) + "-" + Integer.toHexString(textureKey.hashCode()));
-			mc.getTextureManager().register(tex, new DynamicTexture(() -> "minecraft_web remote skin", image));
-			NativeImage registered = image;
+			TextureResources res = TextureResources.from2dImage(() -> "minecraft_web remote skin", image);
+			int appliedW = image.getWidth();
+			int appliedH = image.getHeight();
+			image.close();
 			image = null;
+			mc.getTextureManager().registerProvider(tex, new ExternalTextureProvider(res));
 			putTexture(textureKey, new TextureEntry(tex, detectedModel));
-			System.out.println("[26.3-web] remote skin applied (" + registered.getWidth() + "x" + registered.getHeight() + "): " + label);
+			System.out.println("[26.3-web] remote skin applied (" + appliedW + "x" + appliedH + "): " + label);
 			return true;
 		} catch (Throwable e) {
 			if (image != null) {

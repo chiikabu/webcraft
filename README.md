@@ -2,7 +2,7 @@
 
 <img src="docs/media/banner.webp" alt="webcraft" width="100%" />
 
-**Minecraft: Java Edition 26.3, playable in a browser tab.**
+**Minecraft: Java Edition 26.4.1, playable in a browser tab.**
 
 [![GitHub stars](https://img.shields.io/github/stars/chiikabu/webcraft?style=for-the-badge&color=4c9a6e&labelColor=111827)](https://github.com/chiikabu/webcraft/stargazers)
 [![Last commit](https://img.shields.io/github/last-commit/chiikabu/webcraft?style=for-the-badge&color=7c6ce6&labelColor=111827)](https://github.com/chiikabu/webcraft/commits)
@@ -21,7 +21,7 @@
 
 ---
 
-webcraft compiles Minecraft: Java Edition 26.3 to WebAssembly (`WasmGC` + `SIMD`) with a WebGPU renderer and a WebGL 2 fallback. It runs in Chromium browsers and Safari.
+webcraft compiles Minecraft: Java Edition 26.4.1 to WebAssembly (`WasmGC` + `SIMD`) with a WebGPU renderer and a WebGL 2 fallback. It runs in Chromium browsers and Safari.
 
 ## Shaders
 
@@ -33,7 +33,7 @@ Iris and OptiFine shader packs run on WebGPU and WebGL 2. You can install packs 
 
 ## Mods
 
-Fabric, Quilt, and Mixin `.jar` mods plus `.mrpack` modpacks load and run in the browser through an in-browser JVM translator, with Modrinth search built in. Open **Mods...** from the Title Screen, Pause Menu, or Create New World (or drag and drop `.jar` / `.mrpack` files onto the page) — mods work both offline and when hosted locally with `python scripts/serve_minecraft_web.py --web site` (which includes the built-in `/__mod_proxy` for Modrinth downloads).
+Fabric, Quilt, and Mixin `.jar` mods plus `.mrpack` modpacks load and run in the browser through an in-browser JVM translator, with Modrinth search built in. Open **Mods...** from the Title Screen, Pause Menu, or Create New World (or drag and drop `.jar` / `.mrpack` files onto the page) — mods work both offline and when hosted locally with `python scripts/serve_minecraft_web.py --web site-26.4.1` (which includes the built-in `/__mod_proxy` for Modrinth downloads).
 
 <p align="center">
   <img src="docs/media/mods.webp" alt="Built-in Modrinth mod browser" width="640" />
@@ -61,14 +61,19 @@ Supports offline and Microsoft accounts, custom `.png` skin uploads, and all 16 
 
 ## Build
 
-You need Minecraft 26.3 (started once from the official launcher), JDK 17 and JDK 25, Python 3.10+ with `pillow`, Git, Node.js, and 16 GB of RAM. `wasm-opt` and [Zig](https://ziglang.org) are optional (for smaller builds and single-file offline HTML bundles).
+You need Minecraft 26.4.1 (started once from the official launcher), JDK 17 and JDK 25, Python 3.10+ with `pillow`, Git, Node.js, and 16 GB of RAM. `wasm-opt` and [Zig](https://ziglang.org) are optional (for smaller builds and single-file offline HTML bundles).
+
+This development port uses `build/26.4.1/` and `site-26.4.1/`. The `263` module names are shared with the previous port. `webcraft-version.json` describes the published Webcraft release, not the Minecraft version used to build locally.
 
 ```sh
+python build.py preflight
 python build.py all --jdk17 /path/to/jdk-17 --jdk25 /path/to/jdk-25
-python scripts/serve_minecraft_web.py --web site
+python scripts/serve_minecraft_web.py --web site-26.4.1
 ```
 
-Open `http://127.0.0.1:8262`. To pack a finished build into a single offline HTML file, run `python scripts/make_offline.py --web site`.
+Open `http://127.0.0.1:8262`. To pack a finished build into a single offline HTML file, run `python scripts/make_offline.py --web site-26.4.1`.
+
+For a nonstandard launcher location, set `WEBCRAFT_MINECRAFT_DIR` to the folder containing `versions/`, `libraries/` and `assets/`. This lets `build.py` and the bootstrapped checks use the same installation. An explicit `--minecraft-dir` takes precedence.
 
 For Java mods, [prepare the linked mod engine](scripts/mod_engine/README.md#build-a-matching-set-of-files) and stage with `python build.py site --mod-engine build/mod-engine` before packaging. The same staged files support hosted and single-file builds.
 
@@ -88,7 +93,7 @@ For Java mods, [prepare the linked mod engine](scripts/mod_engine/README.md#buil
 
 ## Legal
 
-There is no Minecraft code and there are no Minecraft assets in this repository. It only holds the browser platform layer, build tooling, and patches; the build reads your own 26.3 install from the official launcher. Don't host your build for other people, since it contains Mojang's game. This project is not affiliated with Mojang or Microsoft.
+There is no Minecraft code and there are no Minecraft assets in this repository. It only holds the browser platform layer, build tooling, and patches; the build reads your own 26.4.1 install from the official launcher. Don't host your build for other people, since it contains Mojang's game. This project is not affiliated with Mojang or Microsoft.
 
 ## License
 

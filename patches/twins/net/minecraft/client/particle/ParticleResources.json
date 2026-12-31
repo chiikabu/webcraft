@@ -1,120 +1,120 @@
 [
   {
-    "start": 19587,
+    "start": 21812,
     "delete": 0,
     "insert": [
-      "   private AtlasManager.@Nullable PendingStitchResults web263DeferredStitch;\n   private @Nullable ResourceManager web263DeferredManager;\n   private boolean web263Bound;\n\n   private void web263BindDeferred() {\n      AtlasManager.PendingStitchResults pending = this.web263DeferredStitch;",
+      "   private static volatile @Nullable ParticleResources web263ActiveInstance;\n   private AtlasManager.@Nullable PendingStitchResults web263DeferredStitch;\n   private @Nullable ResourceManager web263DeferredManager;\n   private boolean web263Bound;\n\n   private void web263BindDeferred() {\n      AtlasManager.PendingStitchResults pending = this.web263DeferredStitch;",
       {
-        "copy": 19791,
+        "copy": 22016,
         "length": 33
       },
       "this.web263DeferredManager;\n      if (pending == null || manager == null) {\n         return;\n      }\n      this.web263DeferredStitch = null;\n      this.web263DeferredManager = null;\n      Preparations sprites = pending.get(AtlasIds.PARTICLES).join();\n      Map<Identifier, Resource> definitionsToScan = PARTICLE_LISTER.listMatchingResources(manager);\n      if (this.onReload != null) {\n         this.onReload.run();\n      }\n      ",
       {
-        "copy": 21458,
+        "copy": 23786,
         "length": 49
       },
       "\n      ",
       {
-        "copy": 21517,
+        "copy": 23845,
         "length": 53
       },
-      "\n      definitionsToScan.forEach((resourceId, resource) -> {\n         Identifier particleId = PARTICLE_LISTER.fileToId(resourceId);\n         ",
+      "\n      definitionsToScan.forEach((resourceId, resource) -> {\n         Identifier particleId = PARTICLE_LISTER.fileToId(resourceId);\n         ResourceKey<ParticleProvider<?>> key = ResourceKey.create(ClientRegistries.PARTICLE_PROVIDER, particleId);\n         ParticleResources.MutableSpriteSet spriteSet = SPRITE_SETS.get(key);\n         if (spriteSet == null) {\n            return;\n         }\n         ",
       {
-        "copy": 21631,
+        "copy": 23959,
         "length": 39
       },
-      "this.loadParticleDescription(particleId, resource);\n         if (!spriteIds.isEmpty()) {\n            ",
+      "this.loadParticleDescription(key, resource);\n         if (!spriteIds.isEmpty()) {\n            ",
       {
-        "copy": 21738,
+        "copy": 24066,
         "length": 54
       },
       "\n            ",
       {
-        "copy": 21809,
+        "copy": 24137,
         "length": 45
       },
       "\n               ",
       {
-        "copy": 21873,
+        "copy": 24201,
         "length": 56
       },
-      "\n               if (sprite == null) {\n                  missingSprites.add(spriteId);\n                  contents.add(missingSprite);\n               } else {\n                  contents.add(sprite);\n               }\n            }\n            if (contents.isEmpty()) {\n               contents.add(missingSprite);\n            }\n            this.spriteSets.get(particleId).rebind(contents);\n         }\n      });\n      this.web263Bound = true;\n      ",
+      "\n               if (sprite == null) {\n                  missingSprites.add(spriteId);\n                  contents.add(missingSprite);\n               } else {\n                  contents.add(sprite);\n               }\n            }\n            if (contents.isEmpty()) {\n               contents.add(missingSprite);\n            }\n            spriteSet.rebind(contents);\n         }\n      });\n      this.web263Bound = true;\n      ",
       {
-        "copy": 22382,
+        "copy": 24706,
         "length": 32
       },
       "\n         ",
       {
-        "copy": 22427,
+        "copy": 24751,
         "length": 137
       },
       "\n      }\n   }\n\n"
     ]
   },
   {
-    "start": 19857,
+    "start": 22082,
     "delete": 0,
     "insert": [
       "      AtlasManager.PendingStitchResults stitchResults",
       {
-        "copy": 20951,
+        "copy": 23279,
         "length": 49
       },
-      ";\n      if (stitchResults.web263IsDeferred(AtlasIds.PARTICLES)) {\n         this.web263DeferredStitch = stitchResults;\n         this.web263DeferredManager = manager;\n         this.web263Bound = false;\n         stitchResults.web263OnAtlasUploaded(AtlasIds.PARTICLES, this::web263BindDeferred);\n         return preparationBarrier.wait(net.minecraft.util.Unit.INSTANCE).thenAcceptAsync(unused -> {\n            if (this.onReload != null) {\n               this.onReload.run();\n            }\n         }, reloadExecutor);\n      }\n      this.web263DeferredStitch = null;\n      this.web263DeferredManager = null;\n"
+      ";\n      if (stitchResults.web263IsDeferred(AtlasIds.PARTICLES)) {\n         web263ActiveInstance = this;\n         this.web263DeferredStitch = stitchResults;\n         this.web263DeferredManager = manager;\n         this.web263Bound = false;\n         stitchResults.web263OnAtlasUploaded(AtlasIds.PARTICLES, this::web263BindDeferred);\n         return preparationBarrier.wait(net.minecraft.util.Unit.INSTANCE).thenAcceptAsync(unused -> {\n            if (this.onReload != null) {\n               this.onReload.run();\n            }\n         }, reloadExecutor);\n      }\n      this.web263DeferredStitch = null;\n      this.web263DeferredManager = null;\n"
     ]
   },
   {
-    "start": 20954,
+    "start": 23282,
     "delete": 46,
     "insert": "stitchResults"
   },
   {
-    "start": 22373,
+    "start": 24697,
     "delete": 0,
     "insert": "         this.web263Bound = true;\n"
   },
   {
-    "start": 23495,
-    "delete": 6,
-    "insert": "void web263EnsureBound() {\n      if (!this.web263Bound && this.web263DeferredStitch != null) {\n         this.web263BindDeferred();\n      }\n   }\n\n   private"
-  },
-  {
-    "start": 23595,
+    "start": 25937,
     "delete": 0,
-    "insert": "\n\n      private List<TextureAtlasSprite> ensureSprites() {\n         List<TextureAtlasSprite> s = this.sprites;\n         if (s == null) {\n            ParticleResources.this.web263EnsureBound();\n            s = this.sprites;\n         }\n         return s;\n      }"
+    "insert": "   private void web263EnsureBound() {\n      if (!this.web263Bound && this.web263DeferredStitch != null) {\n         this.web263BindDeferred();\n      }\n   }\n\n"
   },
   {
-    "start": 23692,
+    "start": 26050,
+    "delete": 0,
+    "insert": "      private List<TextureAtlasSprite> ensureSprites() {\n         List<TextureAtlasSprite> s = this.sprites;\n         if (s == null) {\n            ParticleResources inst = ParticleResources.web263ActiveInstance;\n            if (inst != null) {\n               inst.web263EnsureBound();\n            }\n            s = this.sprites;\n         }\n         return s;\n      }\n\n"
+  },
+  {
+    "start": 26145,
     "delete": 6,
     "insert": "List<TextureAtlasSprite> s ="
   },
   {
-    "start": 23704,
+    "start": 26157,
     "delete": 7,
     "insert": "ensureSprites();\n         return s"
   },
   {
-    "start": 23725,
+    "start": 26178,
     "delete": 12,
     "insert": "s"
   },
   {
-    "start": 23857,
+    "start": 26310,
     "delete": 6,
     "insert": "List<TextureAtlasSprite> s ="
   },
   {
-    "start": 23869,
+    "start": 26322,
     "delete": 7,
     "insert": "ensureSprites();\n         return s"
   },
   {
-    "start": 23896,
+    "start": 26349,
     "delete": 12,
     "insert": "s"
   },
   {
-    "start": 24007,
+    "start": 26460,
     "delete": 7,
     "insert": "ensureSprites()"
   }

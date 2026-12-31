@@ -60,6 +60,7 @@ class CacheInvalidationTests(unittest.TestCase):
         html = (ROOT / "target_teavm_263" / "wasm-gc" / "index.html").read_text(encoding="utf-8")
         self.assertEqual(html.count(stage_site.ASSET_URLS_MARK), 1)
         self.assertEqual(html.count(stage_site.ENGINE_PARTS_MARK), 1)
+        self.assertEqual(html.count(stage_site.TARGET_VERSION_MARK), 1)
 
     def test_stage_page_versions_static_tags_and_asset_manifest_and_updates_on_change(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -110,6 +111,9 @@ class CacheInvalidationTests(unittest.TestCase):
 
             out1 = root / "out1"
             html1 = run_stage(out1)
+            target = html1.split("window.__minecraftWebTargetVersion = ", 1)[1].split(";", 1)[0]
+            self.assertEqual(json.loads(target), {"version": "26.4.1", "assetIndex": "36"})
+            self.assertNotIn(stage_site.TARGET_VERSION_MARK, html1)
             # Every static core asset tag carries its ?v=<sha12> query string.
             shell_v1 = io_utils.file_sha256(out1 / "minecraft-web-shell.js")[:12]
             wasm_v1 = io_utils.file_sha256(out1 / "wasm-gc/classes263.wasm")[:12]

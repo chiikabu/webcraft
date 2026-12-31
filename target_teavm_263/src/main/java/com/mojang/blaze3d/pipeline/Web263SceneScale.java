@@ -9,7 +9,8 @@ import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import java.util.Optional;
 import java.util.OptionalDouble;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.RenderPassLayouts;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import org.teavm.jso.JSBody;
 
 /**
@@ -90,8 +91,8 @@ public final class Web263SceneScale {
 			return;
 		}
 		try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder()
-			.createRenderPass(() -> "Scene scale", main.colorTextureView, Optional.empty(), null, OptionalDouble.empty())) {
-			pass.setPipeline(RenderSystem.getCompiledPipeline(RenderPipelines.TRACY_BLIT));
+			.createRenderPass(() -> "Scene scale", RenderPassLayouts.COLOR_ONLY, main.colorTextureView, Optional.empty())) {
+			pass.setPipeline(RenderSystem.getCompiledPipeline(RenderPipelines.TRACY_BLIT, pass.activeSubpass()));
 			RenderSystem.bindDefaultUniforms(pass);
 			pass.setUniform("InSampler", spare.colorTextureView, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
 			pass.draw(3, 1, 0, 0);

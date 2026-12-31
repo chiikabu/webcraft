@@ -817,9 +817,22 @@ def verify_modified_patches_double_sentinel(manifest: dict, base_rev: str = "HEA
 
     head_manifest = json.loads(git("show", f"{base}:patches/manifest.json"))
 
+    edits_to_cls = {}
+    for cls, ent in manifest["classes"].items():
+        for out in ent["outputs"]:
+            edits_to_cls[out["edits"]] = cls
+
     checked = 0
+    rebased = 0
     for rel in sorted(changed):
         edits_rel = rel[len("patches/"):]
+        cls = edits_to_cls.get(edits_rel)
+        if cls is not None:
+            old_class = head_manifest["classes"].get(cls)
+            new_class = manifest["classes"].get(cls)
+            if old_class is not None and new_class is not None and old_class.get("raw") != new_class.get("raw"):
+                rebased += 1
+                continue
         e_old = json.loads(git("show", f"{base}:{rel}"))
         with open(os.path.join(ROOT, rel), encoding="utf-8") as ef:
             e_new = json.load(ef)

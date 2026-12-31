@@ -1,185 +1,185 @@
 [
   {
-    "start": 774,
+    "start": 761,
     "delete": 0,
     "insert": "import java.util.function.BiPredicate;\n"
   },
   {
-    "start": 810,
+    "start": 797,
     "delete": 0,
     "insert": "import java.util.function.Predicate;\nimport java.util.function.Supplier;\n"
   },
   {
-    "start": 1712,
+    "start": 1699,
     "delete": 0,
     "insert": "import net.minecraft.client.input.KeyEvent;\nimport net.minecraft.client.input.MouseButtonEvent;\n"
   },
   {
-    "start": 3454,
+    "start": 3519,
     "delete": 0,
     "insert": "   @Nullable\n   public static Runnable openPackFolderOverride;\n   @Nullable\n   public static Component openPackFolderTitleOverride;\n   @Nullable\n   public static Predicate<Path> canBrowseModrinthOverride;\n   @Nullable\n   public static Consumer<PackSelectionScreen> browseModrinthOverride;\n   @Nullable\n   public static BiPredicate<Path, String> isPackRemovableOverride;\n   @Nullable\n   public static BiPredicate<Path, String> removePackOverride;\n   @Nullable\n   public static Supplier<List<String>> drainPendingInstalledPacksOverride;\n"
   },
   {
-    "start": 3986,
+    "start": 4120,
     "delete": 0,
     "insert": "private @Nullable Button addPackButton;\n   private @Nullable Button browseModrinthButton;\n   private @Nullable Button removeButton;\n   "
   },
   {
-    "start": 4022,
+    "start": 4156,
     "delete": 0,
     "insert": "\n   private TransferableSelectionList.@Nullable Entry lastAvailableSelection;\n   private TransferableSelectionList.@Nullable Entry lastSelectedSelection;"
   },
   {
-    "start": 5664,
+    "start": 5832,
     "delete": 0,
     "insert": "boolean showBrowse = this.canBrowseModrinth();\n      boolean showRemove = removePackOverride != null && isPackRemovableOverride != null;\n      "
   },
   {
-    "start": 5744,
+    "start": 5912,
     "delete": 0,
     "insert": "showBrowse && showRemove ? 6 : "
   },
   {
-    "start": 5755,
+    "start": 5923,
     "delete": 0,
     "insert": "Runnable openFolder = openPackFolderOverride;\n      this.addPackButton = "
   },
   {
-    "start": 5781,
+    "start": 5949,
     "delete": 0,
     "insert": "openFolder != null\n            ? Button.builder(\n                  openPackFolderTitleOverride != null ? openPackFolderTitleOverride : OPEN_PACK_FOLDER_TITLE,\n                  button -> openFolder.run()\n               )\n               .build()\n            : "
   },
   {
-    "start": 5861,
+    "start": 6029,
     "delete": 0,
     "insert": "\n               "
   },
   {
-    "start": 5911,
+    "start": 6079,
     "delete": 0,
     "insert": "\n               "
   },
   {
-    "start": 5928,
+    "start": 6096,
     "delete": 1,
     "insert": "\n      if (showBrowse) {\n         this.browseModrinthButton = footer.addChild(\n            Button.builder(Component.literal(\"Browse Modrinth\"), button -> {\n                  Consumer<PackSelectionScreen> opener = browseModrinthOverride;\n                  if (opener != null) {\n                     opener.accept(this);\n                  }\n               })\n               .build()\n         );\n      } else {\n         this.browseModrinthButton = null;\n      }\n\n      if (showRemove) {\n         this.removeButton = footer.addChild(\n            Button.builder(Component.literal(\"Remove\"), button -> this.removeSelectedPack())\n               .build()\n         );\n         this.removeButton.active = false;\n      } else {\n         this.removeButton = null;\n      }\n\n"
   },
   {
-    "start": 6545,
+    "start": 6713,
     "delete": 12,
     "insert": "PackSelectionModel."
   },
   {
-    "start": 6567,
+    "start": 6735,
     "delete": 2,
     "insert": "EntryBase"
   },
   {
-    "start": 6968,
+    "start": 7136,
     "delete": 12,
     "insert": "PackSelectionModel."
   },
   {
-    "start": 6990,
+    "start": 7158,
     "delete": 2,
     "insert": "EntryBase"
   },
   {
-    "start": 7201,
+    "start": 7369,
     "delete": 0,
     "insert": "!isInternalModAssetPack(packEntry)\n               && ("
   },
   {
-    "start": 7216,
+    "start": 7384,
     "delete": 16,
     "insert": "\n                  "
   },
   {
-    "start": 7302,
+    "start": 7470,
     "delete": 16,
     "insert": "\n                  "
   },
   {
-    "start": 7403,
+    "start": 7571,
     "delete": 16,
     "insert": "\n                  "
   },
   {
-    "start": 7510,
+    "start": 7678,
     "delete": 0,
     "insert": ")"
   },
   {
-    "start": 7606,
+    "start": 7774,
     "delete": 0,
     "insert": [
       "   private static boolean isInternalModAssetPack(final Entry packEntry) {\n      String id = packEntry.getId();\n      if (id.startsWith(\"file/__mcweb_mod_\")) {\n         return true;\n      }\n      if (id.startsWith(\"file/mod_\")) {\n         String desc =",
       {
-        "copy": 7421,
+        "copy": 7589,
         "length": 39
       },
       ";\n         if (desc.endsWith(\"(Mod Assets)\")) {\n            return true;\n         }\n      }\n      return false;\n   }\n\n"
     ]
   },
   {
-    "start": 7660,
+    "start": 7828,
     "delete": 0,
     "insert": "      this.updateFooterButtonWidths();\n"
   },
   {
-    "start": 8086,
+    "start": 8254,
     "delete": 0,
     "insert": [
       "      }",
       {
-        "copy": 4461,
+        "copy": 4611,
         "length": 35
       },
       "added() {\n      super.added",
       {
-        "copy": 7693,
+        "copy": 7861,
         "length": 62
       },
       "reload();\n      }\n   }\n\n   @Override\n   public boolean mouseClicked(final MouseButtonEvent event, final boolean doubleClick) {\n      boolean handled = super.mouseClicked(event, doubleClick);\n      this.syncListSelections();\n      return handled;\n   }\n\n   @Override\n   public boolean keyPressed(final KeyEvent event) {\n      boolean handled = super.keyPressed(event);\n      this.syncListSelections();\n      return handled;\n   }\n\n   private boolean canBrowseModrinth() {\n      Predicate<Path> check = canBrowseModrinthOverride;\n      return browseModrinthOverride != null && check != null && check.test(this.packDir);\n   }\n\n   private void updateFooterButtonWidths() {\n      if (this.addPackButton == null || this.doneButton == null) {\n         return;\n      }\n      if (this.browseModrinthButton != null && this.removeButton != null) {\n         int avail = Math.min(392, Math.max(240, this.width - 24 - 18));\n         int browseW = avail * 116 / 392;\n         int addW = avail * 96 / 392;\n         int removeW = avail * 84 / 392;\n         int doneW = Math.max(56, avail - browseW - addW - removeW);\n         this.addPackButton.setWidth(addW);\n         this.browseModrinthButton.setWidth(browseW);\n         this.browseModrinthButton.setMessage(Component.literal(browseW < 92 ? \"Modrinth...\" : \"Browse Modrinth\"));\n         this.removeButton.setWidth(removeW);\n         this.doneButton.setWidth(doneW);\n      } else if (this.browseModrinthButton != null) {\n         int bw = Math.min(120, Math.max(68, (this.width - 32 - 16) / 3));\n         this.addPackButton.setWidth(bw);\n         this.browseModrinthButton.setWidth(bw);\n         this.browseModrinthButton.setMessage(Component.literal(bw < 92 ? \"Modrinth...\" : \"Browse Modrinth\"));\n         this.doneButton.setWidth(bw);\n      } else if (this.removeButton != null) {\n         int bw = Math.min(115, Math.max(66, (this.width - 32 - 16) / 3));\n         this.addPackButton.setWidth(bw);\n         this.removeButton.setWidth(bw);\n         this.doneButton.setWidth(bw);\n      }\n   }\n\n   private void syncListSelections() {\n      TransferableSelectionList.Entry avail = this.availablePackList != null ? this.availablePackList.getSelected() : null;\n      TransferableSelectionList.Entry sel = this.selectedPackList != null ? this.selectedPackList.getSelected() : null;\n      boolean availChanged = avail != this.lastAvailableSelection;\n      boolean selChanged = sel != this.lastSelectedSelection;\n      if (availChanged && avail != null && sel != null && !selChanged && ",
       {
-        "copy": 7910,
+        "copy": 8078,
         "length": 64
       },
       "setSelected(null);\n         sel = null;\n      } else if (selChanged && sel != null && avail != null && !availChanged && ",
       {
-        "copy": 8808,
+        "copy": 8976,
         "length": 66
       },
       "setSelected(null);\n         avail = null;\n      } else if (avail != null && sel != null) {\n         if (this.getFocused() == this.selectedPackList && this.availablePackList != null) {\n            this.availablePackList.setSelected(null);\n            avail = null;\n         } else if (this.selectedPackList != null) {\n            this.selectedPackList.setSelected(null);\n            sel = null;\n         }\n      }\n      this.lastAvailableSelection = avail;\n      this.lastSelectedSelection = sel;\n      this.updateRemoveButtonState();\n   }\n\n   private @Nullable String selectedRemovablePackId() {\n      BiPredicate<Path, String> check = isPackRemovableOverride;\n      if (check == null) {\n         return null;\n      }\n      TransferableSelectionList.Entry sel = this.availablePackList != null ? this.availablePackList.getSelected() : null;\n      if (sel == null && this.selectedPackList != null) {\n         sel = this.selectedPackList.getSelected();\n      }\n      if (!(sel instanceof TransferableSelectionList.PackEntry)) {\n         return null;\n      }\n      String id = sel.getPackId();\n      return id != null && check.test(this.packDir, id) ? id : null;\n   }\n\n   private void updateRemoveButtonState() {\n      if (this.removeButton == null) {\n         return;\n      }\n      boolean removable = this.selectedRemovablePackId() != null;\n      this.removeButton.active = removable;\n      this.removeButton.setTooltip(Tooltip.create(Component.literal(\n         removable ? \"Delete selected pack from browser storage\" : \"Select an added pack to remove\")));\n   }\n\n   private void removeSelectedPack() {\n      String packId = this.selectedRemovablePackId();\n      BiPredicate<Path, String> remover = removePackOverride;\n      if (packId == null || remover == null) {\n         return;\n      }\n      if (remover.test(this.packDir, packId)) {\n         this.reload();\n"
     ]
   },
   {
-    "start": 8572,
+    "start": 8740,
     "delete": 0,
     "insert": "\n      this.syncListSelections();\n"
   },
   {
-    "start": 8614,
+    "start": 8782,
     "delete": 12,
     "insert": "PackSelectionModel."
   },
   {
-    "start": 8636,
+    "start": 8804,
     "delete": 2,
     "insert": "EntryBase"
   },
   {
-    "start": 9186,
+    "start": 9354,
     "delete": 0,
     "insert": "\n      this.syncListSelections();\n"
   },
   {
-    "start": 9195,
+    "start": 9363,
     "delete": 7,
     "insert": "public Path packDir() {\n      return this.packDir;\n   }\n\n   public"
   },
   {
-    "start": 9251,
+    "start": 9419,
     "delete": 0,
     "insert": "\n      if (this.canBrowseModrinth()) {\n         Supplier<List<String>> pendingSupplier = drainPendingInstalledPacksOverride;\n         if (pendingSupplier != null) {\n            List<String> pending = pendingSupplier.get();\n            if (pending != null && !pending.isEmpty()) {\n               Set<String> want = new HashSet<>(pending);\n               List<Entry> toSelect = this.model.getUnselected()\n                  .filter(e -> want.contains(e.getId()))\n                  .collect(Collectors.toList());\n               for (Entry e : toSelect) {\n                  e.select();\n               }\n            }\n         }\n      }"
   }

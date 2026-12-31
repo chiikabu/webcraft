@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 # minecraft-web by chiikabu (https://github.com/chiikabu)
-"""Pre-bake Minecraft 26.3's native shader steps for the browser build.
+"""Pre-bake Minecraft 26.4.1's native shader steps for the browser build.
 
-26.3 compiles every render pipeline GLSL -> SPIR-V (ShaderC), reflects it (SPIRV-Cross) and
+26.4.1 compiles every render pipeline GLSL -> SPIR-V (ShaderC), reflects it (SPIRV-Cross) and
 decompiles it back to GLSL 330 (SPIRV-Cross). None of that can run in the browser, so this runs
-the real 26.3 classes on the desktop JVM with the real LWJGL natives, for every static pipeline
+the real 26.4.1 classes on the desktop JVM with the real LWJGL natives, for every static pipeline
 and every post-effect pass, and writes one compact v2 binary table (reflection metadata + final
 GLSL keyed by mutated location/set/binding state, with raw SPIR-V bytecode stripped; format in
 scripts/shader_bake_263/src/shaderbake263/ShaderBake263.java). The browser twins of
 GlslCompiler / SPIRVModule / GlPipelineRecompiler replay it from
 assets/minecraft/shaders/baked263.bin.
 
-  python scripts/bake_shaders_263.py --jar .../versions/26.3/26.3.jar \
-      --version-json .../versions/26.3/26.3.json --libraries .../.minecraft/libraries \
+  python scripts/bake_shaders_263.py --jar .../versions/26.4.1/26.4.1.jar \
+      --version-json .../versions/26.4.1/26.4.1.json --libraries .../.minecraft/libraries \
       --java .../jdk-25/bin/java.exe --output port263/baked263.bin [--self-check]
 
 --self-check additionally compiles the browser twins (target_teavm_263) against the client jar
@@ -36,9 +36,10 @@ BAKE_DIR = HERE / "shader_bake_263"
 REPO = HERE.parent
 TWIN_ROOT = REPO / "target_teavm_263" / "src" / "main" / "java"
 TWIN_FILES = [
-    "com/mojang/renderpearl/api/pipeline/ShaderSource.java",
+    "com/mojang/blaze3d/pipeline/ShaderSource.java",
+    "com/mojang/blaze3d/pipeline/GlslCompiler.java",
     "com/mojang/renderpearl/frontend/shaders/BakedShaders.java",
-    "com/mojang/renderpearl/frontend/shaders/GlslCompiler.java",
+    "com/mojang/renderpearl/frontend/shaders/PipelineValidator.java",
     "com/mojang/renderpearl/frontend/shaders/RuntimeModShader.java",
     "com/mojang/renderpearl/frontend/shaders/SPIRVModule.java",
     "com/mojang/renderpearl/frontend/shaders/SpvUtil.java",

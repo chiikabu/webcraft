@@ -1,33 +1,28 @@
 [
   {
-    "start": 872,
+    "start": 878,
     "delete": 0,
     "insert": [
-      "   private static final byte[][] WEB263_HOMOGENOUS_BYTES = new byte[16][];\n\n   // web263: collapse uniform network light sections (e.g. all-0xFF sky air or all-0x00 dark sections)\n   // to homogenous DataLayers (0 bytes allocated; also unlocks Web263MeshOffload constant-light fast path)\n   public static DataLayer web263FromNetworkBytes(final byte[] src) {\n      if (src.length == 2048) {\n         byte first = src[0];\n         int lo = first & 15;\n         if (lo == ((first >>> 4) & 15)) {\n            boolean uniform = true;\n            for (int i = 1; i < 2048; i++) {\n               if (src[i] != first) {\n                  uniform = false;\n                  break;\n               }\n            }\n            if (uniform) {\n               return new DataLayer(lo);\n            }\n         }\n      }\n      return new DataLayer((byte[])src.clone());\n   }\n\n   // web263: collapse uniform owned light arrays (e.g. from freshly parsed NBT) without cloning non-uniform arrays\n   public static DataLayer web263FromOwnedBytes(final byte[] src) {\n      if (src.length == 2048) {\n         byte first = src[0];\n         int lo = first & 15;\n         if (lo == ((first >>> 4) & 15)) {\n            boolean uniform = true;\n            for (int i = 1; i < 2048; i++) {\n               if (src[i] != first) {\n                  uniform = false;\n                  break;\n               }\n            }\n            if (uniform) {\n               return new DataLayer(lo);\n            }\n         }\n      }\n      return new DataLayer(src);\n   }\n\n   // web263: read-only 2048-byte view for homogenous DataLayers (avoids per-packet / per-save 2KB allocation + fill)\n   public byte[] web263ReadOnlyBytes() {\n      if (this.data !",
+      "   private static final byte[][] WEB263_HOMOGENOUS_BYTES = new byte[16][];\n\n   // web263: collapse uniform network light sections (e.g. all-0xFF sky air or all-0x00 dark sections)\n   // to homogenous DataLayers (0 bytes allocated; also unlocks Web263MeshOffload constant-light fast path)\n   public static DataLayer web263FromNetworkBytes(final byte[] src) {\n      if (src.length == 2048) {\n         byte first = src[0];\n         int lo = first & 15;\n         if (lo == ((first >>> 4) & 15)) {\n            boolean uniform = true;\n            for (int i = 1; i < 2048; i++) {\n               if (src[i] != first) {\n                  uniform = false;\n                  break;\n               }\n            }\n            if (uniform) {\n               return new DataLayer(lo);\n            }\n         }\n      }\n      return new DataLayer((byte[])src.clone());\n   }\n\n   // web263: collapse uniform owned light arrays (e.g. from freshly parsed NBT) without cloning non-uniform arrays\n   public static DataLayer web263FromOwnedBytes(final byte[] src) {\n      if (src.length == 2048) {\n         byte first = src[0];\n         int lo = first & 15;\n         if (lo == ((first >>> 4) & 15)) {\n            boolean uniform = true;\n            for (int i = 1; i < 2048; i++) {\n               if (src[i] != first) {\n                  uniform = false;\n                  break;\n               }\n            }\n            if (uniform) {\n               return new DataLayer(lo);\n            }\n         }\n      }\n      return new DataLayer(src);\n   }\n\n   // web263: read-only 2048-byte view for homogenous DataLayers (avoids per-packet / per-save 2KB allocation + fill)\n   public byte[] web263ReadOnlyBytes() {\n      if (this.data != null) {\n         return this.data;\n      }\n      int val = this.defaultValue & 15;\n      byte[] cached = WEB263_HOMOGENOUS_BYTES[val];\n      if (cached == null) {\n         cached",
       {
-        "copy": 1271,
-        "length": 32
-      },
-      "ata;\n      }\n      int val = this.defaultValue & 15;\n      byte[] cached = WEB263_HOMOGENOUS_BYTES[val];\n      if (cached == null) {\n         cached",
-      {
-        "copy": 2391,
+        "copy": 2397,
         "length": 32
       },
       "val",
       {
-        "copy": 2440,
+        "copy": 2446,
         "length": 33
       },
       "cached, packFilled(val));\n         }\n         WEB263_HOMOGENOUS_BYTES[val] = cached;\n      }\n      return cached;\n   }\n\n"
     ]
   },
   {
-    "start": 1545,
+    "start": 1551,
     "delete": 0,
     "insert": "      int clamped = val & 15;\n      if (this.data == null && clamped == this.defaultValue) {\n         return;\n      }\n"
   },
   {
-    "start": 1726,
+    "start": 1732,
     "delete": 10,
     "insert": "clamped"
   }

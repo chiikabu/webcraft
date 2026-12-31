@@ -37,9 +37,9 @@ public final class ModJarInspector {
 	private static final int MAX_NESTED_JARS = 128;
 	private static final int MAX_HEADER_SCAN_BYTES = 4096;
 	/** Format revision stamped into extracted mod datapack {@code pack.mcmeta} for cache auto-healing. */
-	public static final int DATA_PACK_REVISION = 19;
+	public static final int DATA_PACK_REVISION = 20;
 	/** Format revision stamped into extracted mod resource-pack {@code pack.mcmeta} for cache auto-healing. */
-	public static final int ASSET_PACK_REVISION = 19;
+	public static final int ASSET_PACK_REVISION = 20;
 
 	private static boolean isNestedJarPath(final String pathLower) {
 		return pathLower != null
@@ -1059,7 +1059,7 @@ public final class ModJarInspector {
 	}
 
 	/**
-	 * Build a Minecraft 26.3 resource pack {@code .zip} from a mod archive's {@code assets/} files.
+	 * Build a Minecraft resource pack {@code .zip} from a mod archive's {@code assets/} files.
 	 * Returns {@code null} if the archive contains no {@code assets/} entries.
 	 */
 	public static byte[] buildResourcePackZip(final byte[] modArchive, final ModInfo info, final int resourceMajor) {
@@ -1067,7 +1067,7 @@ public final class ModJarInspector {
 	}
 
 	/**
-	 * Build a Minecraft 26.3 resource pack {@code .zip} from a mod archive's {@code assets/} files.
+	 * Build a Minecraft resource pack {@code .zip} from a mod archive's {@code assets/} files.
 	 * Always normalizes lenient JSON (UTF-8 BOM, {@code //} and {@code /* *&#47;} comments, trailing
 	 * commas, raw control characters inside strings) to strict RFC 8259 JSON. When
 	 * {@code sanitizeUnbakedMod} is true, also sanitizes unregistered custom item model definitions
@@ -1099,7 +1099,7 @@ public final class ModJarInspector {
 	}
 
 	/**
-	 * Build a Minecraft 26.3 data pack {@code .zip} from a mod archive's {@code data/} files.
+	 * Build a Minecraft data pack {@code .zip} from a mod archive's {@code data/} files.
 	 * Returns {@code null} if the archive contains no {@code data/} entries.
 	 */
 	public static byte[] buildDataPackZip(final byte[] modArchive, final ModInfo info, final int dataMajor) {
@@ -1107,7 +1107,7 @@ public final class ModJarInspector {
 	}
 
 	/**
-	 * Build a Minecraft 26.3 data pack {@code .zip} from a mod archive's {@code data/} files.
+	 * Build a Minecraft data pack {@code .zip} from a mod archive's {@code data/} files.
 	 * When {@code sanitizeUnbakedMod} is true (unbaked Fabric bytecode mod running via the
 	 * page-realm JS translator without server-side WasmGC registry entries), rewrites non-vanilla
 	 * tag entries to {@code "required": false} and prunes dynamic registry JSONs that reference
@@ -1188,7 +1188,7 @@ public final class ModJarInspector {
 		return false;
 	}
 
-	/** Build a valid Minecraft 26.3 {@code pack.mcmeta} using {@code min_format} / {@code max_format}. */
+	/** Build a valid Minecraft {@code pack.mcmeta} using {@code min_format} / {@code max_format}. */
 	public static String buildPackMcmetaJson(final String description, final int formatMajor) {
 		return buildPackMcmetaJson(description, formatMajor, false, false);
 	}
@@ -1345,8 +1345,7 @@ public final class ModJarInspector {
 			}
 		}
 
-		// Preserve existing pack.mcmeta only when it already declares 26.3 min_format & max_format;
-		// otherwise synthesize a valid 26.3 pack.mcmeta so Minecraft accepts the pack without errors.
+		// Preserve existing pack.mcmeta only when its format range covers the target version.
 		String existingDesc = null;
 		boolean keepExistingMeta = false;
 		Map<?, ?> parsedExistingMeta = null;

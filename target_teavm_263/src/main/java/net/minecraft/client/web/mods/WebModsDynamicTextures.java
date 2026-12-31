@@ -7,14 +7,18 @@ import com.mojang.blaze3d.webgpu.WebGpuBackend;
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTexture;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.JsonOps;
 import java.nio.ByteBuffer;
 import java.util.HashMap;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+import net.minecraft.client.renderer.texture.TextureHandle;
+import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentSerialization;
@@ -37,32 +41,48 @@ public final class WebModsDynamicTextures {
 	public static final String JSON_COMPONENT_PREFIX = "\0JSON:";
 
 	/**
-	 * Zero-linear-memory dynamic {@link AbstractTexture}: owns only the GPU texture/view/sampler
-	 * and uploads RGBA8 pixel data directly via {@link WebGpuBackend#writeTextureDirectJs} /
-	 * {@link WebGpuBackend#writeTextureDirectBytes} without retaining a {@code NativeImage} in
-	 * TeaVM WASM linear memory.
+	 * Zero-linear-memory dynamic {@link TextureHandle}: owns only the GPU texture/view/sampler
+	 * via {@link TextureResources} and uploads RGBA8 pixel data directly via
+	 * {@link WebGpuBackend#writeTextureDirectJs} / {@link WebGpuBackend#writeTextureDirectBytes}
+	 * without retaining a {@code NativeImage} in TeaVM WASM linear memory.
 	 */
-	private static final class DirectGpuDynamicTexture extends AbstractTexture {
+	private static final class DirectGpuDynamicTexture implements TextureHandle, AutoCloseable {
+		private final TextureResources resources;
 		private boolean closed;
 
 		DirectGpuDynamicTexture(final String label, final int width, final int height, final boolean linearFilter) {
 			GpuDevice dev = RenderSystem.getDevice();
 			int usage = GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING;
-			this.texture = dev.createTexture(label, usage, GpuFormat.RGBA8_UNORM, width, height, 1, 1);
-			this.textureView = dev.createTextureView(this.texture);
-			this.sampler = RenderSystem.getSamplerCache().getClampToEdge(
+			GpuTexture tex = dev.createTexture(label, usage, GpuFormat.RGBA8_UNORM, width, height, 1, 1);
+			GpuTextureView view = dev.createTextureView(tex);
+			GpuSampler sampler = RenderSystem.getSamplerCache().getClampToEdge(
 				linearFilter ? FilterMode.LINEAR : FilterMode.NEAREST);
+			this.resources = new TextureResources(tex, view, sampler);
+		}
+
+		TextureResources resources() {
+			return this.resources;
+		}
+
+		@Override
+		public GpuTextureView textureView() {
+			return this.resources.textureView();
+		}
+
+		@Override
+		public GpuSampler sampler() {
+			return this.resources.sampler();
 		}
 
 		boolean isClosed() {
-			return this.closed || this.texture == null || this.texture.isClosed();
+			return this.closed || this.resources.texture() == null || this.resources.texture().isClosed();
 		}
 
 		boolean uploadJs(final int x, final int y, final int w, final int h, final Int8Array rgba) {
 			if (isClosed() || rgba == null) {
 				return false;
 			}
-			if (WebGpuBackend.writeTextureDirectJs(this.texture, x, y, w, h, rgba)) {
+			if (WebGpuBackend.writeTextureDirectJs(this.resources.texture(), x, y, w, h, rgba)) {
 				return true;
 			}
 			return uploadBytes(x, y, w, h, rgba.copyToJavaArray());
@@ -72,7 +92,7 @@ public final class WebModsDynamicTextures {
 			if (isClosed() || rgba == null) {
 				return false;
 			}
-			if (WebGpuBackend.writeTextureDirectBytes(this.texture, x, y, w, h, rgba)) {
+			if (WebGpuBackend.writeTextureDirectBytes(this.resources.texture(), x, y, w, h, rgba)) {
 				return true;
 			}
 			int byteLen = w * h * 4;
@@ -80,14 +100,16 @@ public final class WebModsDynamicTextures {
 				return false;
 			}
 			RenderSystem.getDevice().createCommandEncoder()
-				.writeToTexture(this.texture, ByteBuffer.wrap(rgba, 0, byteLen), 0, 0, x, y, w, h);
+				.writeToTexture(this.resources.texture(), ByteBuffer.wrap(rgba, 0, byteLen), 0, 0, x, y, w, h);
 			return true;
 		}
 
 		@Override
 		public void close() {
-			this.closed = true;
-			super.close();
+			if (!this.closed) {
+				this.closed = true;
+				this.resources.close();
+			}
 		}
 	}
 
@@ -95,7 +117,7 @@ public final class WebModsDynamicTextures {
 		public final int handle;
 		public final String texId;
 		public final Identifier location;
-		public final AbstractTexture texture;
+		public final TextureHandle texture;
 		final DirectGpuDynamicTexture gpuTexture;
 		public final int width;
 		public final int height;
@@ -219,7 +241,7 @@ public final class WebModsDynamicTextures {
 			} else if (rgbaBytes != null) {
 				tex.uploadBytes(0, 0, width, height, rgbaBytes);
 			}
-			mc.getTextureManager().register(loc, tex);
+			mc.getTextureManager().registerProvider(loc, new ExternalTextureProvider(tex.resources()));
 			Entry entry = new Entry(handle, key, loc, tex, width, height, linearFilter, expectedBytes, ++accessSeq);
 			BY_HANDLE.put(handle, entry);
 			HANDLE_BY_ID.put(key, handle);

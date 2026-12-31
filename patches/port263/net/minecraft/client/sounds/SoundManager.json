@@ -1,186 +1,186 @@
 [
   {
-    "start": 142,
+    "start": 103,
     "delete": 0,
     "insert": "import com.google.gson.internal.GsonTypes;\n"
   },
   {
-    "start": 476,
+    "start": 437,
     "delete": 0,
     "insert": "import java.util.function.Predicate;\n"
   },
   {
-    "start": 972,
+    "start": 955,
     "delete": 0,
     "insert": [
       {
-        "copy": 972,
+        "copy": 955,
         "length": 35
       },
       "SoundBufferLibrary.DebugOutput;\n"
     ]
   },
   {
-    "start": 1433,
+    "start": 1416,
     "delete": 0,
     "insert": [
       {
-        "copy": 1180,
+        "copy": 1163,
         "length": 44
       },
       "PreparableReloadListener.SharedState;\n"
     ]
   },
   {
-    "start": 1552,
+    "start": 1570,
     "delete": 0,
     "insert": [
       "import net.minecraft.util.Util",
       {
-        "copy": 1550,
+        "copy": 1568,
         "length": 38
       },
       "InactiveProfiler;\n"
     ]
   },
   {
-    "start": 1923,
+    "start": 1885,
     "delete": 0,
-    "insert": "   public static @Nullable Predicate<SoundInstance> webSoundPlayHook;\n   public static @Nullable Runnable web263BeforePrepareHook;\n"
+    "insert": "   public static @Nullable Predicate<SoundInstance> webSoundPlayHook;\n   public static @Nullable Runnable web263BeforePrepareHook;\n   private static final WeighedSoundEvents WEB263_EMPTY_SOUND_EVENT = new WeighedSoundEvents(null);\n"
   },
   {
-    "start": 2921,
+    "start": 2164,
     "delete": 0,
     "insert": "@SuppressWarnings(\"unchecked\")\n   "
   },
   {
-    "start": 3020,
+    "start": 2263,
     "delete": 5,
     "insert": "\n      ("
   },
   {
-    "start": 3071,
+    "start": 2314,
     "delete": 0,
     "insert": ")TypeToken.get"
   },
   {
-    "start": 3072,
+    "start": 2315,
     "delete": 0,
     "insert": "\n         GsonTypes.newParameterizedTypeWithOwner(null, Map.class, String.class, SoundEventRegistration.class"
   },
   {
-    "start": 3073,
+    "start": 2316,
     "delete": 3,
     "insert": "\n      )"
   },
   {
-    "start": 3276,
+    "start": 2517,
     "delete": 0,
     "insert": "   private volatile boolean web263InitialReloadDone;\n   private volatile @Nullable ResourceManager web263DeferredManager;\n   private boolean web263BypassSoundCheck;\n"
   },
   {
-    "start": 3434,
+    "start": 2675,
     "delete": 0,
     "insert": "private static boolean web263LazySoundsEnabled() {\n      return !\"false\".equals(System.getProperty(\"web263.lazySounds\"));\n   }\n\n   @Override\n   public void prepareSharedState(final SharedState currentReload) {\n      this.web263DeferredManager = null;\n   }\n\n   "
   },
   {
-    "start": 3541,
+    "start": 2782,
     "delete": 0,
     "insert": [
       "\n      if (!this.web263InitialReloadDone && web263LazySoundsEnabled()) {\n         return new SoundManager.Preparations(true);\n      }\n\n      this.web263DeferredManager = null;\n      return this.prepareNow(manager, profiler);\n   }\n\n   private SoundManager.Preparations prepareNow",
       {
-        "copy": 3477,
+        "copy": 2718,
         "length": 71
       },
       "Runnable beforePrepare = web263BeforePrepareHook;\n      if (beforePrepare != null) {\n         beforePrepare.run();\n      }"
     ]
   },
   {
-    "start": 4843,
+    "start": 4084,
     "delete": 0,
     "insert": "            LOGGER.warn(\"Failed to read {} for namespace '{}'\", \"sounds.json\", namespace, var21);\n"
   },
   {
-    "start": 5030,
+    "start": 4271,
     "delete": 0,
     "insert": [
       "      this.web263InitialReloadDone = true;\n      if (preparations.web263Deferred) {\n         this.web263DeferredManager = manager;\n         this.registry.clear();\n         this.soundCache.clear();\n         this.web263BypassSoundCheck = true;\n\n         try {\n            this.soundEngine.reload();\n         } finally {\n            this.web263BypassSoundCheck = false;\n         }\n\n         return;\n      }\n\n      this.web263DeferredManager = null;\n      this.applyLoaded(preparations);",
       {
-        "copy": 8902,
+        "copy": 8145,
         "length": 43
       },
       "private void applyLoaded(final SoundManager.Preparations preparations) {\n"
     ]
   },
   {
-    "start": 5835,
+    "start": 5068,
     "delete": 0,
     "insert": [
       "   }\n\n   private void ensureSoundsLoaded() {\n      if (this.web263DeferredManager == null) {\n         return;\n      }\n\n      this.loadDeferredSounds();\n   }\n\n   private synchronized void loadDeferredSounds() {\n      ResourceManager manager = this.web263DeferredManager;\n      if (manager == null) {\n         return;\n      }\n\n      this.web263DeferredManager = null;\n      long start = Util.getMillis();",
       {
-        "copy": 3541,
+        "copy": 2782,
         "length": 48
       },
       "this.prepareNow(manager, InactiveProfiler.INSTANCE);\n      this.applyLoaded(preparations);"
     ]
   },
   {
-    "start": 5859,
+    "start": 5092,
     "delete": 6,
     "insert": "web263FlushPreloadQueue"
   },
   {
-    "start": 5868,
+    "start": 5101,
     "delete": 0,
     "insert": "\n      LOGGER.info(\"Deferred sounds.json loaded in {} ms ({} events)\", Util.getMillis() - start, this.registry.size());"
   },
   {
-    "start": 6612,
+    "start": 5845,
     "delete": 0,
-    "insert": "      if (this.web263BypassSoundCheck) {\n         return INTENTIONALLY_EMPTY_SOUND_EVENT;\n      }\n\n      this.ensureSoundsLoaded();\n"
+    "insert": "      if (this.web263BypassSoundCheck) {\n         return WEB263_EMPTY_SOUND_EVENT;\n      }\n\n      this.ensureSoundsLoaded();\n"
   },
   {
-    "start": 6716,
-    "delete": 0,
-    "insert": "      this.ensureSoundsLoaded();\n"
-  },
-  {
-    "start": 6832,
+    "start": 5949,
     "delete": 0,
     "insert": "      this.ensureSoundsLoaded();\n"
   },
   {
-    "start": 6948,
+    "start": 6065,
+    "delete": 0,
+    "insert": "      this.ensureSoundsLoaded();\n"
+  },
+  {
+    "start": 6181,
     "delete": 0,
     "insert": "      this.ensureSoundsLoaded();\n      Predicate<SoundInstance> hook = webSoundPlayHook;\n      if (hook != null && hook.test(instance)) {\n         return PlayResult.NOT_STARTED;\n      }\n"
   },
   {
-    "start": 7076,
+    "start": 6309,
     "delete": 0,
     "insert": "      this.ensureSoundsLoaded();\n"
   },
   {
-    "start": 7458,
+    "start": 6691,
     "delete": 0,
     "insert": "      this.web263DeferredManager = null;\n"
   },
   {
-    "start": 7535,
+    "start": 6768,
     "delete": 0,
     "insert": "      this.web263DeferredManager = null;\n"
   },
   {
-    "start": 8774,
+    "start": 8017,
     "delete": 19,
     "insert": ""
   },
   {
-    "start": 8903,
+    "start": 8146,
     "delete": 0,
     "insert": "      this.ensureSoundsLoaded();\n"
   },
   {
-    "start": 9132,
+    "start": 8373,
     "delete": 0,
     "insert": "      private final boolean web263Deferred;\n\n      protected Preparations() {\n         this(false);\n      }\n\n      private Preparations(final boolean web263Deferred) {\n         this.web263Deferred = web263Deferred;\n      }\n"
   }

@@ -504,11 +504,11 @@ public final class SDLVideo {
 	}
 
 	public static boolean SDL_ShowWindow(long window) {
-		return SDLBrowser.valid(window);
+		return SDLBrowser.showWindow(window);
 	}
 
 	public static boolean SDL_HideWindow(long window) {
-		return SDLBrowser.valid(window);
+		return SDLBrowser.hideWindow(window);
 	}
 
 	public static boolean SDL_RaiseWindow(long window) {

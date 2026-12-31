@@ -6,7 +6,7 @@ See the [26.3 gameplay handoff](GAMEPLAY.md) for the pinned corpus, pack command
 
 ## Build a matching set of files
 
-Use the repository's normal 26.3 build environment with the local TeaVM fork, game sources and dependency jars. Link the mod engine with `-Pweb263.modEngine=true :target_teavm_263:generateWasmGC`. This produces `classes263m.wasm` and the matching `engine-table.json`. Wait for the link to complete before preparing the packs.
+Use the repository's normal 26.4.1 build environment with the local TeaVM fork, game sources and dependency jars. Link the mod engine with `-Pweb263.modEngine=true :target_teavm_263:generateWasmGC`. This produces `classes263m.wasm` and the matching `engine-table.json`. Wait for the link to complete before preparing the packs.
 
 The following example uses JDK 25. Point `GAME_LIBS` at the directory of game library jars including Commons Compress and JOpt Simple, and `MIXIN_LIBS` at the ASM, Sponge Mixin and MixinExtras jars. The optional Fabric API must match `fabric_api.json`.
 
@@ -78,7 +78,7 @@ This measures bytecode compilation only. It does not apply Mixins, link referenc
 
 ### Compare translated position traversal with Java
 
-With `MC_JAR` pointing to the 26.3 client and `GAME_LIBS` set as above, compile a small six-neighbor traversal once and run the same bytecode in JDK 25 and the staged server translator. It looks up a moving cursor among immutable positions, revisits offset map keys and checks the layer count, both collection sizes, visit count and position checksum at seven radii.
+With `MC_JAR` pointing to the 26.4.1 client and `GAME_LIBS` set as above, compile a small six-neighbor traversal once and run the same bytecode in JDK 25 and the staged server translator. It looks up a moving cursor among immutable positions, revisits offset map keys and checks the layer count, both collection sizes, visit count and position checksum at seven radii.
 
 ```sh
 node --stack-size=6300 scripts/mod_engine/probe/check_traversal.mjs --site build/site
@@ -93,7 +93,7 @@ After linking the plain client and preparing the matched mod engine, stage both 
 
 ```sh
 python3 build.py site --mod-engine build/mod-engine
-python3 scripts/make_offline.py --web site --formats html --variants sound --profile fast --out build/webcraft.html
+python3 scripts/make_offline.py --web site-26.4.1 --formats html --variants sound --profile fast --out build/webcraft.html
 python3 scripts/mod_engine/test_offline.py
 ```
 
@@ -180,7 +180,7 @@ node --stack-size=7200 scripts/mod_engine/probe/capture_pipelines.mjs \
   --field 'dev.kikugie.elytratrims.render.ElytraRenderPipelines#COSMIC' \
   --out build/mod-pipelines.json
 python3 scripts/bake_shaders_263.py --jar "$MC_JAR" \
-  --version-json "$MC_DIR/versions/26.3/26.3.json" --libraries "$MC_DIR/libraries" \
+  --version-json "$MC_DIR/versions/26.4.1/26.4.1.json" --libraries "$MC_DIR/libraries" \
   --java "$JDK25_HOME/bin/java" --pipeline-data build/mod-pipelines.json \
   --output build/baked-with-mods.bin
 ```
@@ -235,7 +235,7 @@ After compiling the port, run the same bytecode first against the unmodified gam
 
 ```sh
 classes="$PWD/target_teavm_263/build/classes/java/main"
-classlib=$(find "$PWD/build/teavm/maven/org/teavm" -name 'teavm-*-0.12.1-browserport.1.jar' -print | paste -sd ':')
+classlib=$(find "$PWD/build/26.4.1/teavm/maven/org/teavm" -name 'teavm-*-0.12.1-browserport.1.jar' -print | paste -sd ':')
 test -f "$classes/io/netty/util/DefaultAttributeMap.class"
 javac --release 25 -proc:none -d build/check-channel -cp "$GAME_LIBS/*" scripts/mod_engine/probe/ChannelAttributeCheck.java
 java -cp "build/check-channel:$GAME_LIBS/*" org.webcraft.probe.ChannelAttributeCheck
@@ -248,7 +248,7 @@ Restored Java menu bodies can query the browser's draft state and dispatch the e
 
 ```sh
 classes="$PWD/target_teavm_263/build/classes/java/main"
-cp="build/check-pause:$classes:build/client-26.3-patched.jar:$GAME_LIBS/*"
+cp="build/check-pause:$classes:build/26.4.1/client-26.4.1-patched.jar:$GAME_LIBS/*"
 javac --release 25 -proc:none -d build/check-pause -cp "$cp" scripts/mod_engine/probe/PauseCallbackCheck.java
 java -cp "$cp" PauseCallbackCheck build/mod-engine/engine-table.json build/mod-engine/engine-classes.zip
 ```
@@ -270,7 +270,7 @@ To isolate depth, filtering, short-circuiting and errors in the virtual file sys
 set -eu
 cp=target_teavm_263/build/classes/java/main
 for lib in core interop classlib platform jso;do
-  jar=$(find build/teavm/maven/org/teavm/teavm-$lib -name '*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' |head -1)
+  jar=$(find build/26.4.1/teavm/maven/org/teavm/teavm-$lib -name '*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' |head -1)
   cp="$cp:$jar"
 done
 mkdir -p build/traversal-check
@@ -328,7 +328,7 @@ game="$MC_JAR:$GAME_LIBS/*"
 src=target_teavm_263/src/main/java
 javac -proc:none --release 25 -cp "$game" -d "$p" scripts/mod_engine/probe/AttachmentPositions.java
 javac -proc:none --release 25 -cp "$game" -d "$p/port" "$src/net/minecraft/util/datafix/DataFixers.java" "$src/dev/browserport/datafix/LegacyItems.java"
-client="$PWD/build/client-26.3-patched.jar"
+client="$PWD/build/26.4.1/client-26.4.1-patched.jar"
 archive="$PWD/build/mod-corpus/jars/3c6ba4ba36ad5c6e647a5c669c7f33a805831fcb.jar"
 cd "$p"
 for mode in vanilla port; do

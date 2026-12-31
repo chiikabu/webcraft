@@ -29,6 +29,11 @@ import shutil
 import struct
 import subprocess
 import sys
+
+if __package__:
+    from .buildlib import paths
+else:
+    from buildlib import paths
 import tempfile
 import zlib
 
@@ -3114,7 +3119,7 @@ def get_wsc03_js_unpacker(minified=True):
     if _JS_MIN_CACHE is not None:
         return _JS_MIN_CACHE
     repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    uglify_bin = os.path.join(repo, "build", "teavm", "source", "core", "node_modules", "uglify-js", "bin", "uglifyjs")
+    uglify_bin = os.path.join(repo, paths.UGLIFY)
     node_bin = shutil.which("node")
     if node_bin and os.path.isfile(uglify_bin):
         try:
@@ -3147,7 +3152,7 @@ def selfcheck(wasm_paths=None):
     repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     if wasm_paths is None:
         wasm_paths = []
-        for rel in ("build/engine/classes263.wasm", "site/wasm-gc/minecraft_web_wgsl.wasm"):
+        for rel in (paths.BUILD / "engine/classes263.wasm", os.path.join(paths.SITE, "wasm-gc/minecraft_web_wgsl.wasm")):
             p = os.path.join(repo, rel)
             if os.path.isfile(p):
                 wasm_paths.append(p)

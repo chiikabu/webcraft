@@ -20,8 +20,8 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.state.GameRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.state.level.SkyRenderState;
-import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.minecraft.client.renderer.texture.TextureHandle;
 import net.minecraft.client.web.lod.WebLodEngine;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -1052,7 +1052,7 @@ public final class ShaderUniforms {
 	}
 
 	private int cachedZZeroToOne; // 0 = unknown, 1 = false, 2 = true
-	private AbstractTexture cachedBlockAtlas;
+	private TextureHandle cachedBlockAtlas;
 
 	private boolean isZZeroToOne() {
 		int c = this.cachedZZeroToOne;
@@ -1395,13 +1395,13 @@ public final class ShaderUniforms {
 			float atlasW = 1024.0F;
 			float atlasH = 1024.0F;
 			try {
-				AbstractTexture atlasTex = this.cachedBlockAtlas;
+				TextureHandle atlasTex = this.cachedBlockAtlas;
 				if (atlasTex == null) {
 					atlasTex = mc.getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS);
 					this.cachedBlockAtlas = atlasTex;
 				}
 				if (atlasTex != null) {
-					GpuTextureView view = atlasTex.getTextureView();
+					GpuTextureView view = atlasTex.textureView();
 					int aw = view.getWidth(0);
 					int ah = view.getHeight(0);
 					if (aw > 0 && ah > 0) {

@@ -8,8 +8,9 @@ import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.User;
 import net.minecraft.client.gui.screens.TitleScreen;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
 import net.minecraft.client.renderer.texture.SkinTextureDownloader;
+import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.core.ClientAsset;
 import net.minecraft.core.UUIDUtil;
@@ -352,13 +353,22 @@ public final class WebProfile {
 		}
 	}
 
+	private static net.minecraft.client.renderer.texture.@Nullable TextureResources customSkinResources;
+
 	private static boolean uploadCustomSkinTexture(final String dataUrl) {
 		NativeImage image = null;
 		try {
 			image = NativeImage.read(decodeDataUrl(dataUrl));
 			image = SkinTextureDownloader.processLegacySkin(image, "custom skin upload");
-			Minecraft.getInstance().getTextureManager().register(CUSTOM_SKIN_ID, new DynamicTexture(() -> "minecraft_web custom skin", image));
+			TextureResources res = TextureResources.from2dImage(() -> "minecraft_web custom skin", image);
+			image.close();
 			image = null;
+			TextureResources prev = customSkinResources;
+			customSkinResources = res;
+			Minecraft.getInstance().getTextureManager().registerProvider(CUSTOM_SKIN_ID, new ExternalTextureProvider(res));
+			if (prev != null) {
+				prev.close();
+			}
 			return true;
 		} catch (Throwable e) {
 			if (image != null) {

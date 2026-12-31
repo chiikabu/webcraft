@@ -1,286 +1,218 @@
 [
   {
-    "start": 359,
+    "start": 587,
     "delete": 0,
     "insert": "import java.lang.ref.WeakReference;\n"
   },
   {
-    "start": 464,
-    "delete": 0,
-    "insert": "import java.util.HashMap;\n"
-  },
-  {
-    "start": 612,
+    "start": 913,
     "delete": 0,
     "insert": "import java.util.concurrent.ConcurrentHashMap;\n"
   },
   {
-    "start": 714,
+    "start": 1055,
     "delete": 0,
     "insert": "import net.minecraft.core.IdMap;\n"
   },
   {
-    "start": 1188,
+    "start": 1605,
     "delete": 0,
-    "insert": "import net.minecraft.nbt.StringTag;\nimport net.minecraft.nbt.Tag;\n"
+    "insert": "import net.minecraft.nbt.Tag;\n"
   },
   {
-    "start": 1231,
-    "delete": 0,
-    "insert": "import net.minecraft.resources.ResourceKey;\n"
-  },
-  {
-    "start": 1847,
+    "start": 2586,
     "delete": 0,
     "insert": [
       {
-        "copy": 1685,
+        "copy": 2424,
         "length": 39
       },
       "state.StateDefinition",
       {
-        "copy": 1788,
+        "copy": 2527,
         "length": 47
       },
       "properties.Property;\n"
     ]
   },
   {
-    "start": 2403,
+    "start": 3142,
     "delete": 0,
     "insert": [
       {
-        "copy": 1847,
+        "copy": 2586,
         "length": 39
       },
       "Strategy;\n"
     ]
   },
   {
-    "start": 5153,
+    "start": 6090,
     "delete": 0,
     "insert": [
-      "   private static final ConcurrentHashMap<BlockState, Tag> WEB263_BLOCK_STATE_TAG_CACHE = new ConcurrentHashMap<>();\n   private static final ConcurrentHashMap<String, BlockState> WEB263_DEFAULT_STATE_BY_ID = new ConcurrentHashMap<>();\n   private static final ConcurrentHashMap<ResourceKey<Biome>, StringTag> WEB263_BIOME_TAG_CACHE = new ConcurrentHashMap<>();\n   private static volatile @Nullable Web263BiomeLookupCache WEB263_BIOME_LOOKUP_CACHE;\n\n   private record Web263BiomeLookupCache(WeakReference<IdMap<Holder<Biome>>> mapRef, Map<String, Holder<Biome>> byName) {\n   }\n\n   public static void web263ClearBiomeLookupCache() {\n      WEB263_BIOME_LOOKUP_CACHE = null;\n   }\n\n   private static Tag web263EncodeBlockState(final BlockState state) {\n      Tag cached = WEB263_BLOCK_STATE_TAG_CACHE.get(state);\n      if (cached == null) {\n         Block block = state.getBlock();\n         if (state == block.defaultBlockState()) {\n            cached = StringTag.valueOf(BuiltInRegistries.BLOCK.getKey(block).toString()",
+      "   private static final ConcurrentHashMap<BlockState, Tag> WEB263_BLOCK_STATE_TAG_CACHE = new ConcurrentHashMap<>();\n   private static final ConcurrentHashMap<String, BlockState> WEB263_DEFAULT_STATE_BY_ID = new ConcurrentHashMap<>();\n   private static final ConcurrentHashMap<ResourceKey<Biome>, StringTag> WEB263_BIOME_TAG_CACHE = new ConcurrentHashMap<>();\n   private static volatile @Nullable Web263BiomeLookupCache WEB263_BIOME_LOOKUP_CACHE;\n\n   private record Web263BiomeLookupCache(WeakReference<IdMap<Holder<Biome>>> mapRef, Map<String, Holder<Biome>> byName) {\n   }\n\n   public static void web263ClearBiomeLookupCache() {\n      WEB263_BIOME_LOOKUP_CACHE = null;\n   }\n\n   private static Tag web263EncodeBlockState(final BlockState state) {\n      Tag cached = WEB263_BLOCK_STATE_TAG_CACHE.get(state);\n      if (cached == null) {\n         Block block = state.getBlock();\n         if (state == block.defaultBlockState()) {\n            cached = StringTag.valueOf(BuiltInRegistries.BLOCK.getKey(block).toString());\n         } else {\n            cached = NbtUtils.writeBlockState(state);\n         }\n         Tag prev = WEB263_BLOCK_STATE_TAG_CACHE.putIfAbsent(state, cached);\n         if (prev != null) {\n            cached = prev;\n         }\n      }\n      return cached instanceof CompoundTag ct ? ct.copy() : cached;\n   }\n\n   private static @Nullable BlockState web263LookupDefaultBlockState(final String idStr) {\n      BlockState cached = WEB263_DEFAULT_STATE_BY_ID.get(idStr);\n      if (cached != null) {\n         return cached;\n      }\n      Identifier id = Identifier.tryParse(idStr);\n      if (id == null) {\n         return null;\n      }\n      Optional<Block> opt = BuiltInRegistries.BLOCK.getOptional(id);\n      if (opt",
       {
-        "copy": 25710,
-        "length": 33
-      },
-      "cached = NbtUtils.writeBlockState(state);\n         }\n         Tag prev = WEB263_BLOCK_STATE_TAG_CACHE.putIfAbsent(state, cached);\n         if (prev != null) {\n            cached = prev;\n         }\n      }\n      return cached instanceof CompoundTag ct ? ct.copy() : cached",
-      {
-        "copy": 22589,
-        "length": 36
-      },
-      "BlockState web263LookupDefaultBlockState(final String idStr) {\n      BlockState cached = WEB263_DEFAULT_STATE_BY_ID.get(idStr);\n      if (cached != null) {\n         return cached;\n      }\n      ",
-      {
-        "copy": 25506,
-        "length": 36
-      },
-      "idStr);\n      if (id == null",
-      {
-        "copy": 5378,
-        "length": 33
-      },
-      "\n      Optional<Block> opt = BuiltInRegistries.BLOCK.getOptional(id);\n      if (opt",
-      {
-        "copy": 5368,
+        "copy": 6305,
         "length": 43
       },
-      "\n      BlockState def = opt.get().defaultBlockState();\n      WEB263_DEFAULT_STATE_BY_ID.putIfAbsent(idStr, def);\n      return def;\n   }\n\n   private static <T extends Comparable<T>> @Nullable BlockState web263ApplyProperty(final BlockState state, final Property<T> prop, final String valStr) {\n      Optional<T> parsed = prop.getValue(valStr);\n      return parsed.isPresent() ? state.setValue(prop, parsed.get()) : null",
+      "\n      BlockState def = opt.get().defaultBlockState();\n      WEB263_DEFAULT_STATE_BY_ID.putIfAbsent(idStr, def);\n      return def;\n   }\n\n   private static <T extends Comparable<T>> @Nullable BlockState web263ApplyProperty(final BlockState state, final Property<T> prop, final String valStr) {\n      Optional<T> parsed = prop.getValue(valStr);\n      return parsed.isPresent() ? state.setValue(prop, parsed.get()) : null;\n   }\n\n   private static @Nullable BlockState web263DecodeBlockState(final Tag elem) {\n      if (elem instanceof StringTag st) {\n         return web263LookupDefaultBlockState(st.value());\n      }\n      if (elem instanceof CompoundTag ct) {\n         Tag idTag = ct.get(\"id\");\n         if (!(idTag instanceof StringTag idSt)) {\n            return null;\n         }\n         BlockState defState = web263LookupDefaultBlockState(idSt.value());\n         if (defState == null) {\n            return null;\n         }\n         Tag propsRaw = ct.get(\"properties\");\n         if (propsRaw == null) {\n            return defState;\n         }\n         if (!(propsRaw instanceof CompoundTag propsTag)) {\n            return null;\n         }\n         StateDefinition<Block, BlockState> def = defState.getBlock().getStateDefinition();\n         if (def.isSingletonState()) {\n            return defState;\n         }\n         BlockState state = defState;\n         for (String propName : propsTag.keySet()) {\n            Property<?> prop = def.getProperty(propName);\n            if (prop == null) {\n               return null;\n            }\n            Tag valTag = propsTag.get(propName);\n            if (!(valTag instanceof StringTag valSt)) {\n               return null;\n            }\n            state = web263ApplyProperty(state, prop, valSt.value());\n            if (state == null) {\n               return null;\n            }\n         }\n         return state;\n      }\n      return null;\n   }\n\n   private static Map<String, Holder<Biome>> web263GetBiomeMap(final IdMap<Holder<Biome>> globalMap) {\n      Web263BiomeLookupCache cache = WEB263_BIOME_LOOKUP_CACHE;\n      if (cache != null && cache.mapRef().get() == globalMap) {\n         return cache.byName();\n      }\n      int size = globalMap.size();\n      HashMap<String, Holder<Biome>> map = new HashMap<>(size * 2);\n      for (int i = 0; i < size; i++) {\n         Holder<Biome> holder = globalMap.byId(i);\n         if (holder != null) {\n            Optional<ResourceKey<Biome>> keyOpt = holder.unwrapKey();\n            if (keyOpt.isPresent()) {\n               map.put(keyOpt.get().identifier().toString(), holder);\n            }\n         }\n      }\n      WEB263_BIOME_LOOKUP_CACHE = new Web263BiomeLookupCache(new WeakReference<>(globalMap), map);\n      return map;\n   }\n\n   private static CompoundTag web263EncodeBlockStates(final PalettedContainer<BlockState> states, final Strategy<BlockState> strategy) {\n      PalettedContainer.Web263FastPacked<BlockState> packed = states.web263PackDirect(strategy);\n      List<BlockState> entries = packed.paletteEntries();\n      ListTag paletteTag = new ListTag();\n      for (int i = 0, n = entries.size(); i < n; i++) {\n         paletteTag.add(web263EncodeBlockState(entries.get(i)));\n      }\n      CompoundTag out = new CompoundTag();\n      out.put(\"palette\", paletteTag);\n      long[] data = packed.storage();\n      if (data != null) {\n         out.putLongArray(\"data\", data);\n      }\n      return out;\n   }\n\n   private static @Nullable CompoundTag web263EncodeBiomes(final PalettedContainerRO<Holder<Biome>> biomesRO, final Strategy<Holder<Biome>> strategy) {\n      if (!(biomesRO instanceof PalettedContainer<Holder<Biome>> biomes)) {\n         return null;\n      }\n      PalettedContainer.Web263FastPacked<Holder<Biome>> packed = biomes.web263PackDirect(strategy);\n      List<Holder<Biome>> entries = packed.paletteEntries();\n      ListTag paletteTag = new ListTag();\n      for (int i = 0, n = entries.size(); i < n; i++) {\n         Optional<ResourceKey<Biome>> keyOpt = entries.get(i).unwrapKey();\n         if (keyOpt.isEmpty()) {\n            return null;\n         }\n         ResourceKey<Biome> key = keyOpt.get();\n         StringTag st = WEB263_BIOME_TAG_CACHE.get(key);\n         if (st == null) {\n            st = StringTag.valueOf(key.identifier().toString());\n            StringTag prev = WEB263_BIOME_TAG_CACHE.putIfAbsent(key, st);\n            if (prev != null) {\n               st = prev;\n            }\n         }\n         paletteTag.add(st);\n      }\n      CompoundTag out = new CompoundTag();\n      out.put(\"palette\", paletteTag);\n      long[] data = packed.storage();\n      if (data != null) {\n         out.putLongArray(\"data\", data);\n      }\n      return out;\n   }\n\n   private static @Nullable PalettedContainer<BlockState> web263ParseBlockStates(final CompoundTag container, final Strategy<BlockState> strategy) {\n      Tag rawPalette = container.get(\"palette\");\n      if (!(rawPalette instanceof ListTag paletteTag) || paletteTag.isEmpty()) {\n         return null;\n      }\n      int pSize = paletteTag.size();\n      List<BlockState> entries = new ArrayList<>(pSize);\n      for (int i = 0; i < pSize; i++) {\n         BlockState state = web263DecodeBlockState(paletteTag.get(i));\n         if (state == null) {\n            return null;\n         }\n         entries.add(state);\n      }\n      Tag rawData = container.get(\"data\");\n      long[] data = null;\n      if (rawData != null) {\n         if (!(rawData instanceof LongArrayTag lat)) {\n            return null;\n         }\n         data = lat.getAsLongArray();\n      }\n      return PalettedContainer.web263UnpackDirect(strategy, entries, data)",
       {
-        "copy": 22589,
+        "copy": 25016,
         "length": 36
       },
-      "BlockState web263DecodeBlockState(final Tag elem) {\n      if (elem instanceof StringTag st) {\n         return web263LookupDefaultBlockState(st.value());\n      }\n      if (elem instanceof CompoundTag ct) {\n         Tag idTag = ct.get(\"id\");\n         if (!(idTag instanceof StringTag idSt)) {\n            return null;\n         }\n         BlockState defState = web263LookupDefaultBlockState(idSt.value());\n         if (defState == null) {\n            return null;\n         }\n         Tag propsRaw = ct.get(\"properties\");\n         if (propsRaw == null) {\n            return defState;\n         }\n         if (!(propsRaw instanceof CompoundTag propsTag)) {\n            return null;\n         }\n         StateDefinition<Block, BlockState> def = defState.getBlock().getStateDefinition();\n         if (def.isSingletonState()) {\n            return defState;\n         }\n         BlockState state = defState;\n         for (String propName : propsTag.keySet()) {\n            Property<?> prop = def.getProperty(propName);\n            if (prop == null) {\n               return null;\n            }\n            Tag valTag = propsTag.get(propName);\n            if (!(valTag instanceof StringTag valSt)) {\n               return null;\n            }\n            state = web263ApplyProperty(state, prop, valSt.value());\n            if (state == null) {\n               return null",
+      "PalettedContainerRO<Holder<Biome>> web263ParseBiomes(final CompoundTag container, final Strategy<Holder<Biome>> strategy) {\n      Tag rawPalette = container.get(\"palette\");\n      if (!(rawPalette instanceof ListTag paletteTag) || paletteTag.isEmpty()) {\n         return null;\n      }\n      Map<String, Holder<Biome>> byName = web263GetBiomeMap(strategy.globalMap());\n      int pSize = paletteTag.size();\n      List<Holder<Biome>> entries = new ArrayList<>(pSize);\n      for (int i = 0; i < pSize; i++) {\n         Tag elem = paletteTag.get(i);\n         if (!(elem instanceof StringTag st",
       {
-        "copy": 12561,
-        "length": 33
+        "copy": 32983,
+        "length": 40
       },
-      "   return state;\n      }\n      return null",
-      {
-        "copy": 25042,
-        "length": 33
-      },
-      "ing, Holder<Biome>> web263GetBiomeMap(final IdMap<Holder<Biome>> globalMap) {\n      Web263BiomeLookupCache cache = WEB263_BIOME_LOOKUP_CACHE;\n      if (cache != null && cache.mapRef().get() == globalMap) {\n         return cache.byName();\n      }\n      int size = globalMap.size();\n      HashMap<String, Holder<Biome>> map = new HashMap<>(size * 2);\n      for (int i = 0; i < size; i++) {\n         Holder<Biome> holder = globalMap.byId(i);\n         if (holder != null) {\n            Optional<ResourceKey<Biome>> keyOpt = holder.unwrapKey();\n            if (keyOpt.isPresent()) {\n               map.put(keyOpt.get().identifier().toString(), holder",
-      {
-        "copy": 12560,
-        "length": 36
-      },
-      "      WEB263_BIOME_LOOKUP_CACHE = new Web263BiomeLookupCache(new WeakReference<>(globalMap), map);\n      return map",
-      {
-        "copy": 23907,
-        "length": 38
-      },
-      "web263EncodeBlockStates(final PalettedContainer<BlockState> states, final Strategy<BlockState> strategy) {\n      PalettedContainer.Web263FastPacked<BlockState> packed = states.web263PackDirect(strategy);\n      List<BlockState> entries = packed.paletteEntries();\n      ListTag paletteTag = new ListTag();\n      for (int i = 0, n = entries.size(); i < n; i++) {\n         paletteTag.add(web263EncodeBlockState(entries.get(i)));\n      }\n      CompoundTag out = new CompoundTag();\n      out.put(\"palette\", paletteTag);\n      long[] data = packed.storage();\n      if (data != null) {\n         out.putLongArray(\"data\", data);\n      }\n      return out",
-      {
-        "copy": 22589,
-        "length": 36
-      },
-      "CompoundTag web263EncodeBiomes(final",
-      {
-        "copy": 9310,
-        "length": 42
-      },
-      "RO, final Strategy<Holder<Biome>> strategy) {\n      if (!(biomesRO instanceof PalettedContainer<Holder<Biome>> biomes",
-      {
-        "copy": 5377,
-        "length": 34
-      },
-      "\n      PalettedContainer.Web263FastPacked<Holder<Biome>> packed = biomes.web263PackDirect(strategy);\n      List<Holder<Biome>> entries = packed.paletteEntries();\n      ListTag paletteTag = new ListTag();\n      for (int i = 0, n = entries.size(); i < n; i++) {\n         Optional<ResourceKey<Biome>> keyOpt = entries.get(i).unwrapKey();\n         if (keyOpt.isEmpty()) {\n            return null;\n         }\n         ResourceKey<Biome> key = keyOpt.get();\n         StringTag st = WEB263_BIOME_TAG_CACHE.get(key);\n         if (st == null) {\n            st = StringTag.valueOf(key.identifier().toString());\n            StringTag prev = WEB263_BIOME_TAG_CACHE.putIfAbsent(key, st);\n            if (prev != null) {\n               st = prev",
-      {
-        "copy": 12561,
-        "length": 33
-      },
-      "   paletteTag.add(st);\n      }\n      CompoundTag out = new CompoundTag();\n      out.put(\"palette\", paletteTag);\n      long[] data = packed.storage();\n      if (data != null) {\n         out.putLongArray(\"data\", data);\n      }\n      return out",
-      {
-        "copy": 22589,
-        "length": 37
-      },
-      "alettedContainer<BlockState> web263ParseBlockStates(final CompoundTag container, final Strategy<BlockState> strategy) {\n      Tag rawPalette = container.get(\"palette\");\n      if (!(rawPalette instanceof ListTag paletteTag) || paletteTag",
-      {
-        "copy": 5368,
-        "length": 43
-      },
-      "\n      int pSize = paletteTag.size();\n      List<BlockState> entries = new ArrayList<>(pSize);\n      for (int i = 0; i < pSize; i++) {\n         BlockState state = web263DecodeBlockState(paletteTag.get(i));\n         if (state == null) {\n            return null;\n         }\n         entries.add(state);\n      }\n      Tag rawData = container.get(\"data\");\n      long[] data = null;\n      if (rawData != null) {\n         if (!(rawData instanceof LongArrayTag lat)) {\n            return null;\n         }\n         data = lat.getAsLongArray();\n      }\n      return PalettedContainer.web263UnpackDirect(strategy, entries, data)",
-      {
-        "copy": 22589,
-        "length": 36
-      },
-      {
-        "copy": 9311,
-        "length": 35
-      },
-      "web263ParseBiomes(final CompoundTag container, final Strategy<Holder<Biome>> strategy) {\n      Tag rawPalette = container.get(\"palette\");\n      if (!(rawPalette instanceof ListTag paletteTag) || paletteTag",
-      {
-        "copy": 5368,
-        "length": 43
-      },
-      "\n      Map<String, Holder<Biome>> byName = web263GetBiomeMap(strategy.globalMap());\n      int pSize = paletteTag.size();\n      List<Holder<Biome>> entries = new ArrayList<>(pSize);\n      for (int i = 0; i < pSize; i++) {\n         Tag elem = paletteTag.get(i);\n         if (!(elem instanceof StringTag st)) {\n            return null;\n         }\n         String name = st.value();\n         Holder<Biome> holder = byName.get(name);\n         if (holder == null && name.indexOf(':') < 0) {\n            holder = byName.get(\"minecraft:\" + name);\n         }\n         if (holder == null) {\n            return null;\n         }\n         entries.add(holder);\n      }\n      Tag rawData = container.get(\"data\");\n      long[] data = null;\n      if (rawData != null) {\n         if (!(rawData instanceof LongArrayTag lat)) {\n            return null;\n         }\n         data = lat.getAsLongArray();\n      }\n      return PalettedContainer.web263UnpackDirect(strategy, entries, data);\n   }\n"
+      "\n         String name = st.value();\n         Holder<Biome> holder = byName.get(name);\n         if (holder == null && name.indexOf(':') < 0) {\n            holder = byName.get(\"minecraft:\" + name);\n         }\n         if (holder == null) {\n            return null;\n         }\n         entries.add(holder);\n      }\n      Tag rawData = container.get(\"data\");\n      long[] data = null;\n      if (rawData != null) {\n         if (!(rawData instanceof LongArrayTag lat)) {\n            return null;\n         }\n         data = lat.getAsLongArray();\n      }\n      return PalettedContainer.web263UnpackDirect(strategy, entries, data);\n   }\n"
     ]
   },
   {
-    "start": 8381,
+    "start": 9394,
     "delete": 0,
     "insert": "         Strategy<BlockState> blockStatesStrategy = containerFactory.blockStatesStrategy();\n         Strategy<Holder<Biome>> biomeStrategy = containerFactory.biomeStrategy();\n"
   },
   {
-    "start": 8980,
+    "start": 10190,
     "delete": 0,
     "insert": " {\n                           PalettedContainer<BlockState> fast = web263ParseBlockStates(container, blockStatesStrategy);\n                           return fast != null\n                              ? fast\n                              :"
   },
   {
-    "start": 9031,
+    "start": 10241,
     "delete": 28,
     "insert": "\n                                 "
   },
   {
-    "start": 9110,
+    "start": 10320,
     "delete": 28,
     "insert": "\n                                 "
   },
   {
-    "start": 9196,
+    "start": 10406,
     "delete": 0,
     "insert": ";\n                        }"
   },
   {
-    "start": 9451,
+    "start": 10661,
     "delete": 0,
     "insert": [
       " {\n                           ",
       {
-        "copy": 9311,
+        "copy": 10521,
         "length": 35
       },
       "fast = web263ParseBiomes(container, biomeStrategy);\n                           return fast != null\n                              ? fast\n                              :"
     ]
   },
   {
-    "start": 9497,
+    "start": 10707,
     "delete": 28,
     "insert": "\n                                 "
   },
   {
-    "start": 9576,
+    "start": 10786,
     "delete": 28,
     "insert": "\n                                 "
   },
   {
-    "start": 9662,
+    "start": 10872,
     "delete": 0,
     "insert": ";\n                        }"
   },
   {
-    "start": 9988,
+    "start": 11692,
     "delete": 3,
     "insert": "web263FromOwnedBytes"
   },
   {
-    "start": 10094,
+    "start": 11798,
     "delete": 3,
     "insert": "web263FromOwnedBytes"
   },
   {
-    "start": 20180,
-    "delete": 113,
+    "start": 22416,
+    "delete": 23,
+    "insert": "Strategy"
+  },
+  {
+    "start": 22451,
+    "delete": 1,
     "insert": ""
   },
   {
-    "start": 20392,
-    "delete": 0,
-    "insert": "\n      Strategy<BlockState> blockStatesStrategy = this.containerFactory.blockStatesStrategy();\n      Strategy<Holder<Biome>> biomeStrategy = this.containerFactory.biomeStrategy();"
+    "start": 22453,
+    "delete": 16,
+    "insert": "blockStatesStrategy"
   },
   {
-    "start": 20646,
+    "start": 22494,
+    "delete": 25,
+    "insert": "blockStatesStrategy();\n      Strategy<Holder<Biome>> biomeStrategy = this.containerFactory.biomeStrategy"
+  },
+  {
+    "start": 22776,
     "delete": 5,
     "insert": "put"
   },
   {
-    "start": 20668,
+    "start": 22798,
     "delete": 18,
     "insert": "web263EncodeBlockStates("
   },
   {
-    "start": 20710,
+    "start": 22840,
     "delete": 0,
     "insert": ", blockStatesStrategy)"
   },
   {
-    "start": 20725,
+    "start": 22855,
     "delete": 0,
-    "insert": "CompoundTag encodedBiomes = web263EncodeBiomes(chunkSection.getBiomes(), biomeStrategy);\n            if (encodedBiomes != null) {\n               sectionTag.put(\"biomes\", encodedBiomes);\n            } else {\n               "
+    "insert": [
+      "CompoundTag encodedBiomes = web263EncodeBiomes(chunkSection.getBiomes(), biomeStrategy);\n            if (encodedBiomes",
+      {
+        "copy": 23112,
+        "length": 38
+      },
+      "put(\"biomes\", encodedBiomes",
+      {
+        "copy": 29377,
+        "length": 39
+      }
+    ]
   },
   {
-    "start": 20790,
+    "start": 22920,
     "delete": 0,
     "insert": "\n            }"
   },
   {
-    "start": 20882,
+    "start": 23309,
     "delete": 0,
     "insert": "\n               "
   },
   {
-    "start": 20895,
+    "start": 23322,
     "delete": 0,
     "insert": "\n               section.blockLight.isDefinitelyHomogenous() ? section.blockLight.web263ReadOnlyBytes() :"
   },
   {
-    "start": 20924,
+    "start": 23351,
     "delete": 0,
     "insert": "\n            "
   },
   {
-    "start": 21016,
+    "start": 23443,
     "delete": 0,
     "insert": "\n               "
   },
   {
-    "start": 21027,
+    "start": 23454,
     "delete": 0,
     "insert": "\n               section.skyLight.isDefinitelyHomogenous() ? section.skyLight.web263ReadOnlyBytes() :"
   },
   {
-    "start": 21054,
+    "start": 23481,
     "delete": 0,
     "insert": "\n            "
   }

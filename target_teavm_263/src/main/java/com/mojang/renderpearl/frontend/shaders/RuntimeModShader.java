@@ -2,12 +2,13 @@
 
 package com.mojang.renderpearl.frontend.shaders;
 
-import com.mojang.renderpearl.api.pipeline.ShaderSource;
+import com.mojang.blaze3d.pipeline.ShaderSource;
 import com.mojang.renderpearl.api.pipeline.ShaderType;
-import com.mojang.renderpearl.backend.api.BackendRenderPipeline;
-import com.mojang.renderpearl.backend.api.SpvModule;
+import com.mojang.renderpearl.api.pipeline.SpvModule;
 import com.mojang.renderpearl.backend.browser.RenderPearlGlslEs;
 import com.mojang.renderpearl.util.ShaderCompileException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -125,6 +126,60 @@ public final class RuntimeModShader {
 		return ptr == 0L ? null : INCLUDE_REGISTRY.get(ptr);
 	}
 
+	public static final int RUNTIME_HANDLE_MAGIC = 0x4D435254;
+	private static long nextRuntimeId = 1L;
+	private static final Map<Long, RuntimeModShader> RUNTIME_REGISTRY = new HashMap<>();
+
+	public static synchronized ByteBuffer compileToHandle(
+		final String name,
+		final String rawSource,
+		final ShaderType type,
+		final ShaderDefines shaderDefines,
+		final @Nullable ShaderSource shaderSource,
+		final String bakeKey
+	) throws ShaderCompileException {
+		RuntimeModShader runtime = compileInternal(name, rawSource, type, shaderDefines, shaderSource, bakeKey);
+		long id = nextRuntimeId++;
+		if (id == 0L) {
+			id = nextRuntimeId++;
+		}
+		RUNTIME_REGISTRY.put(id, runtime);
+		ByteBuffer handle = ByteBuffer.allocate(12).order(ByteOrder.LITTLE_ENDIAN);
+		handle.putInt(RUNTIME_HANDLE_MAGIC);
+		handle.putLong(id);
+		handle.flip();
+		return handle;
+	}
+
+	public static boolean isRuntimeHandle(final @Nullable ByteBuffer buf) {
+		if (buf == null || buf.remaining() != 12) {
+			return false;
+		}
+		int p = buf.position();
+		int magic = (buf.get(p) & 0xFF)
+			| ((buf.get(p + 1) & 0xFF) << 8)
+			| ((buf.get(p + 2) & 0xFF) << 16)
+			| ((buf.get(p + 3) & 0xFF) << 24);
+		return magic == RUNTIME_HANDLE_MAGIC;
+	}
+
+	public static synchronized @Nullable RuntimeModShader takeRuntimeHandle(final ByteBuffer buf) {
+		if (!isRuntimeHandle(buf)) {
+			return null;
+		}
+		int p = buf.position() + 4;
+		long lo = (buf.get(p) & 0xFFL)
+			| ((buf.get(p + 1) & 0xFFL) << 8)
+			| ((buf.get(p + 2) & 0xFFL) << 16)
+			| ((buf.get(p + 3) & 0xFFL) << 24);
+		long hi = (buf.get(p + 4) & 0xFFL)
+			| ((buf.get(p + 5) & 0xFFL) << 8)
+			| ((buf.get(p + 6) & 0xFFL) << 16)
+			| ((buf.get(p + 7) & 0xFFL) << 24);
+		long id = lo | (hi << 32);
+		return RUNTIME_REGISTRY.remove(id);
+	}
+
 	public static SPIRVModule compile(
 		final String name,
 		final String rawSource,
@@ -181,11 +236,11 @@ public final class RuntimeModShader {
 	 * Links implicit-location varyings by name when both stages are runtime shaders,
 	 * preventing silent channel swaps when VS outputs and FS inputs are declared in different orders.
 	 */
-	public static void linkStageVaryings(final List<BackendRenderPipeline.CreateInfo.Shader> shaders) throws ShaderCompileException {
+	public static void linkStageVaryings(final List<SpvModule> shaders) throws ShaderCompileException {
 		RuntimeModShader vs = null;
 		RuntimeModShader fs = null;
-		for (BackendRenderPipeline.CreateInfo.Shader sh : shaders) {
-			if (sh.module() instanceof SPIRVModule sm && sm.runtimeShader != null) {
+		for (SpvModule sh : shaders) {
+			if (sh instanceof SPIRVModule sm && sm.runtimeShader != null) {
 				if (sm.type() == ShaderType.VERTEX) {
 					vs = sm.runtimeShader;
 				} else if (sm.type() == ShaderType.FRAGMENT) {
@@ -2030,6 +2085,11 @@ public final class RuntimeModShader {
 		@Override
 		public void binding(final int binding) {
 			this.binding = binding;
+		}
+
+		@Override
+		public int inputAttachmentIndex() {
+			return 0;
 		}
 	}
 

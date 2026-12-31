@@ -660,6 +660,10 @@ def validate_webcraft_version(data: object) -> list[str]:
 
 
 def run_gradle_compile() -> list[str]:
+    if __package__:
+        from .buildlib import paths
+    else:
+        from buildlib import paths
     env = dict(os.environ)
     jdk17 = Path(env.get("JDK17_HOME") or env.get("JAVA_HOME") or _HOME / "Tools" / "jdk-17")
     jdk25 = Path(env.get("JDK25_HOME") or _HOME / "Tools" / "jdk-25")
@@ -674,9 +678,9 @@ def run_gradle_compile() -> list[str]:
         wrapper,
         "--no-daemon",
         "--console=plain",
-        f"-Dmaven.repo.local={REPO / 'build' / 'teavm' / 'maven'}",
+        f"-Dmaven.repo.local={REPO / paths.MAVEN}",
         *([f"-Porg.gradle.java.installations.paths={','.join(jdk_paths)}"] if jdk_paths else []),
-        f"-Pgame263.reconstructedJar={REPO / 'build' / 'client-26.3-patched.jar'}",
+        f"-Pgame263.reconstructedJar={REPO / paths.CLIENT}",
         ":target_teavm_263:compileJava",
     ]
     proc = subprocess.run(cmd, cwd=str(REPO), env=env, capture_output=True, text=True, timeout=240)

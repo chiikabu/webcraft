@@ -1,342 +1,338 @@
 [
   {
-    "start": 1284,
+    "start": 1032,
     "delete": 0,
     "insert": [
       "   private static final java.util.function.Supplier<String>[] WEB263_LAYER_DEBUG_GROUPS = web263BuildLayerDebugGroups();\n   private static final GpuBufferSlice[] WEB263_EMPTY_SLICES = new GpuBufferSlice[0];\n\n   @SuppressWarnings(\"unchecked\")\n   private static java.util.function.Supplier<String>[] web263BuildLayerDebugGroups() {\n      ChunkSectionLayer[] vals = ChunkSectionLayer.values();\n      java.util.function.Supplier<String>[] out = new java.util.function.Supplier[vals.length];\n      for (int i = 0; i < vals.length; i++) {\n         final String label = \"Terrain layer: \" + vals[i].label();\n         out[i] = () -> label;\n      }\n      return out;",
       {
-        "copy": 4352,
+        "copy": 4167,
         "length": 36
       },
       "Web263SectionUboRing implements AutoCloseable {\n      private static final int SLOTS = 3;\n      private final java.util.function.Supplier<String> label;\n      private final @Nullable GpuBuffer[] buffers = new GpuBuffer[SLOTS]",
       {
-        "copy": 4555,
+        "copy": 4370,
         "length": 37
       },
-      "@Nullable [][] sliceCache = new GpuBufferSlice[SLOTS][];\n      private java.nio.@Nullable ByteBuffer cpuScratch;\n      private int capacity;\n      private int stride;\n      private int slot;\n      private long cachedVersion = Long.MIN_VALUE;\n      private int cachedCount = -1;\n      private int cachedSlot = -1;\n\n      public Web263SectionUboRing(final java.util.function.Supplier<String> label) {\n         this.label = label;\n      }\n\n      public GpuBufferSlice[] write(\n         final int[] xs, final int[] ys, final int[] zs, final float[] vis, final int count, final long version\n      ) {\n         if (count <= 0) {\n            return WEB263_EMPTY_SLICES;\n         }\n         if (version != Long.MIN_VALUE\n            && version == this.cachedVersion\n            && count == this.cachedCount\n            && this.cachedSlot >= 0) {\n            GpuBuffer cachedBuf = this.buffers[this.cachedSlot];\n            GpuBufferSlice[] cachedSlices = this.sliceCache[this.cachedSlot];\n            if (cachedBuf != null && !cachedBuf.isClosed() && cachedSlices != null && cachedSlices.length >= count) {\n               return cachedSlices;",
+      "@Nullable [][] sliceCache = new GpuBufferSlice[SLOTS][];\n      private java.nio.@Nullable ByteBuffer cpuScratch;\n      private int capacity;\n      private int stride;\n      private int slot;\n      private long cachedVersion = Long.MIN_VALUE;\n      private int cachedCount = -1;\n      private int cachedSlot = -1;\n\n      public Web263SectionUboRing(final java.util.function.Supplier<String> label) {\n         this.label = label;\n      }\n\n      public GpuBufferSlice[] write(\n         final int[] xs,\n         final int[] ys,\n         final int[] zs,\n         final float[] vis,\n         final int[] bufStarts,\n         final int[] bakedStarts,\n         final int count,\n         final long version\n      ) {\n         if (count <= 0) {\n            return WEB263_EMPTY_SLICES;\n         }\n         if (version != Long.MIN_VALUE\n            && version == this.cachedVersion\n            && count == this.cachedCount\n            && this.cachedSlot >= 0) {\n            GpuBuffer cachedBuf = this.buffers[this.cachedSlot];\n            GpuBufferSlice[] cachedSlices = this.sliceCache[this.cachedSlot];\n            if (cachedBuf != null && !cachedBuf.isClosed() && cachedSlices != null && cachedSlices.length >= count) {\n               return cachedSlices;\n            }\n         }\n         int align",
       {
-        "copy": 7217,
-        "length": 32
-      },
-      "   int align",
-      {
-        "copy": 5679,
+        "copy": 5557,
         "length": 52
       },
-      ".minUniformOffsetAlignment();\n         int wantStride = net.minecraft.util.Mth.roundToward(net.minecraft.client.renderer.DynamicGpuData.CHUNK_SECTION_UBO_SIZE, align);\n         if (this.cpuScratch == null || this.capacity < count || this.stride != wantStride) {\n            this.close();\n            int newCap = Math.max(256, net.minecraft.util.Mth.smallestEncompassingPowerOfTwo(count));\n            this.cpuScratch = org.lwjgl.system.MemoryUtil.memAlloc(newCap * wantStride).order(java.nio.ByteOrder.LITTLE_ENDIAN);\n            this.capacity = newCap;\n            this.stride = wantStride;\n            this.slot = 0;\n         }\n         int s = this.slot;\n         this.slot = (s + 1) % SLOTS;\n         GpuBuffer buf = this.buffers[s];\n         GpuBufferSlice[] slices = this.sliceCache[s];\n         if (buf == null || buf.isClosed() || slices == null || slices.length < this.capacity) {\n            if (buf != null && !buf.isClosed()) {\n               buf.close();\n            }\n            buf = RenderSystem.getDevice().createBuffer(\n               this.label, GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, (long) this.capacity * (long) this.stride\n            );\n            this.buffers[s] = buf;\n            slices = new GpuBufferSlice[this.capacity];\n            for (int i = 0; i < this.capacity; i++) {\n               slices[i] = buf.slice((long) i * (long) this.stride, (long) this.stride);\n            }\n            this.sliceCache[s] = slices;\n         }\n         java.nio.ByteBuffer cpu = this.cpuScratch;\n         int st = this.stride;\n         for (int i = 0, off = 0; i < count; i++, off += st) {\n            cpu.putInt(off, xs[i]);\n            cpu.putInt(off + 4, ys[i]);\n            cpu.putInt(off + 8, zs[i]);\n            cpu.putFloat(off + 12, vis[i]);\n         }\n         int totalBytes = count * st;\n         cpu.position(0).limit(totalBytes);\n         RenderSystem.getDevice().createCommandEncoder().writeToBuffer(buf.slice(0L, (long) totalBytes), cpu);\n         cpu.clear();\n         this.cachedVersion = version;\n         this.cachedCount = count;\n         this.cachedSlot = s;\n         return slices;\n      }\n\n      public void invalidate() {\n         this.cachedVersion = Long.MIN_VALUE;\n         this.cachedCount = -1;\n         this.cachedSlot = -1",
+      ".minUniformOffsetAlignment();\n         int wantStride = net.minecraft.util.Mth.roundToward(net.minecraft.client.renderer.DynamicGpuData.CHUNK_SECTION_UBO_SIZE, align);\n         if (this.cpuScratch == null || this.capacity < count || this.stride != wantStride) {\n            this.close();\n            int newCap = Math.max(256, net.minecraft.util.Mth.smallestEncompassingPowerOfTwo(count));\n            this.cpuScratch = org.lwjgl.system.MemoryUtil.memAlloc(newCap * wantStride).order(java.nio.ByteOrder.LITTLE_ENDIAN);\n            this.capacity = newCap;\n            this.stride = wantStride;\n            this.slot = 0;\n         }\n         int s = this.slot;\n         this.slot = (s + 1) % SLOTS;\n         GpuBuffer buf = this.buffers[s];\n         GpuBufferSlice[] slices = this.sliceCache[s];\n         if (buf == null || buf.isClosed() || slices == null || slices.length < this.capacity) {\n            if (buf != null && !buf.isClosed()) {\n               buf.close();\n            }\n            buf = RenderSystem.getDevice().createBuffer(\n               this.label, GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, (long) this.capacity * (long) this.stride\n            );\n            this.buffers[s] = buf;\n            slices = new GpuBufferSlice[this.capacity];\n            for (int i = 0; i < this.capacity; i++) {\n               slices[i] = buf.slice((long) i * (long) this.stride, (long) this.stride);\n            }\n            this.sliceCache[s] = slices;\n         }\n         java.nio.ByteBuffer cpu = this.cpuScratch;\n         int st = this.stride;\n         for (int i = 0, off = 0; i < count; i++, off += st) {\n            cpu.putInt(off, xs[i]);\n            cpu.putInt(off + 4, ys[i]);\n            cpu.putInt(off + 8, zs[i]);\n            cpu.putFloat(off + 12, vis[i]);\n            cpu.putInt(off + 16, bufStarts[i]);\n            cpu.putInt(off + 20, bakedStarts[i]);\n         }\n         int totalBytes = count * st;\n         cpu.position(0).limit(totalBytes);\n         RenderSystem.getDevice().createCommandEncoder().writeToBuffer(buf.slice(0L, (long) totalBytes), cpu);\n         cpu.clear();\n         this.cachedVersion = version;\n         this.cachedCount = count;\n         this.cachedSlot = s;\n         return slices;\n      }\n\n      public void invalidate() {\n         this.cachedVersion = Long.MIN_VALUE;\n         this.cachedCount = -1;\n         this.cachedSlot = -1",
       {
-        "copy": 7889,
+        "copy": 7844,
         "length": 33
       },
       "public void close() {\n         for (int i = 0; i < SLOTS; i++) {\n            if (this.buffers[i] != null) {\n               if (!this.buffers[i].isClosed()) {\n                  this.buffers[i].close();\n               }\n               this.buffers[i] = null;\n            }\n            this.sliceCache[i] = null;\n         }\n         if (this.cpuScratch != null) {\n            org.lwjgl.system.MemoryUtil.memFree(this.cpuScratch);\n            this.cpuScratch = null;\n         }\n         this.capacity = 0;\n         this.stride = 0;\n         this.slot = 0;\n         this.invalidate();\n      }\n   }\n\n"
     ]
   },
   {
-    "start": 1592,
+    "start": 1340,
     "delete": 0,
     "insert": "   }\n\n   protected GpuBufferSlice terrainTransformUBO() {\n      return this.terrainTransformUBO;\n"
   },
   {
-    "start": 4130,
+    "start": 3941,
     "delete": 0,
     "insert": "WEB263_LAYER_DEBUG_GROUPS[layer.ordinal"
   },
   {
-    "start": 4132,
+    "start": 3943,
     "delete": 37,
     "insert": "]"
   },
   {
-    "start": 5937,
+    "start": 5815,
     "delete": 0,
     "insert": "int groupCount = drawGroups.size();\n         "
   },
   {
-    "start": 5941,
+    "start": 5819,
     "delete": 21,
     "insert": "groupCount > 0"
   },
   {
-    "start": 6059,
+    "start": 5937,
     "delete": 0,
     "insert": "int gi = 0; gi < groupCount; gi++) {\n            "
   },
   {
-    "start": 6122,
+    "start": 6000,
     "delete": 1,
     "insert": "="
   },
   {
-    "start": 6134,
+    "start": 6012,
     "delete": 0,
     "insert": ".get(gi"
   },
   {
-    "start": 6135,
+    "start": 6013,
     "delete": 0,
     "insert": ";\n            int"
   },
   {
-    "start": 6136,
+    "start": 6014,
     "delete": 16,
     "insert": "remainingDrawCount"
   },
   {
-    "start": 6153,
+    "start": 6031,
     "delete": 1,
     "insert": "= "
   },
   {
-    "start": 6178,
+    "start": 6056,
     "delete": 0,
     "insert": ";\n            if (remainingDrawCount"
   },
   {
-    "start": 6548,
-    "delete": 0,
-    "insert": "Slice"
+    "start": 6432,
+    "delete": 9,
+    "insert": "GpuBufferSlice"
   },
   {
-    "start": 6549,
+    "start": 6442,
     "delete": 85,
     "insert": "indirectSlice"
   },
   {
-    "start": 6673,
+    "start": 6566,
     "delete": 0,
-    "insert": [
-      ";\n               if (remainingDrawCount <= maxDrawIndirectDrawCount && indirectSlice.length() == remainingDrawCount * 20L) {",
-      {
-        "copy": 7028,
-        "length": 50
-      },
-      "indirectSlice, remainingDrawCount);\n               } else {\n   ",
-      {
-        "copy": 6524,
-        "length": 42
-      },
-      "Slice.buffer();\n   ",
-      {
-        "copy": 6603,
-        "length": 42
-      },
-      "Slice"
-    ]
+    "insert": ";\n               if (remainingDrawCount <= maxDrawIndirectDrawCount && indirectSlice.length() == remainingDrawCount * 20L) {\n                  renderPass.drawIndexedIndirect(indirectSlice, remainingDrawCount);\n               } else {\n                  GpuBuffer buffer = indirectSlice.buffer();\n                  long startOffset = indirectSlice"
   },
   {
-    "start": 6699,
-    "delete": 64,
-    "insert": ""
+    "start": 6576,
+    "delete": 83,
+    "insert": "\n                  "
   },
   {
-    "start": 6817,
-    "delete": 0,
-    "insert": "   "
+    "start": 6691,
+    "delete": 19,
+    "insert": "\n                     "
   },
   {
-    "start": 6914,
-    "delete": 0,
-    "insert": "   "
+    "start": 6788,
+    "delete": 19,
+    "insert": "\n                     "
   },
   {
-    "start": 6967,
-    "delete": 0,
-    "insert": "   "
+    "start": 6841,
+    "delete": 19,
+    "insert": "\n                     "
   },
   {
-    "start": 7047,
-    "delete": 0,
-    "insert": "   "
+    "start": 6921,
+    "delete": 19,
+    "insert": "\n                     "
   },
   {
-    "start": 7123,
-    "delete": 0,
-    "insert": "   "
+    "start": 6997,
+    "delete": 19,
+    "insert": "\n                     "
   },
   {
-    "start": 7178,
-    "delete": 0,
-    "insert": "   "
+    "start": 7052,
+    "delete": 19,
+    "insert": "\n                     "
   },
   {
-    "start": 7200,
+    "start": 7093,
     "delete": 0,
     "insert": "\n                  }"
   },
   {
-    "start": 7379,
-    "delete": 22,
-    "insert": "net.minecraft.client.renderer.LevelRenderer.ChunkDrawGroup"
+    "start": 7272,
+    "delete": 21,
+    "insert": "net"
   },
   {
-    "start": 7404,
-    "delete": 13,
-    "insert": "drawGroupsPerLayer"
+    "start": 7294,
+    "delete": 21,
+    "insert": "minecraft.client.renderer.LevelRenderer.ChunkDrawGroup"
   },
   {
-    "start": 7439,
+    "start": 7358,
     "delete": 0,
     "insert": "boolean respectTranslucentOrder;\n      private "
   },
   {
-    "start": 7453,
+    "start": 7372,
     "delete": 0,
     "insert": " @Nullable "
   },
   {
-    "start": 7474,
+    "start": 7393,
     "delete": 0,
-    "insert": "\n      private int @Nullable [] web263SecX;\n      private int @Nullable [] web263SecY;\n      private int @Nullable [] web263SecZ;\n      private float @Nullable [] web263SecVis;\n      private int web263SectionCount;"
+    "insert": "\n      private int @Nullable [] web263SecX;\n      private int @Nullable [] web263SecY;\n      private int @Nullable [] web263SecZ;\n      private float @Nullable [] web263SecVis;\n      private int @Nullable [] web263SecBufStart;\n      private int @Nullable [] web263SecBakedStart;\n      private int web263SectionCount;\n      private @Nullable Web263SectionUboRing web263SecUboRing;\n      private long web263DataVersion = Long.MIN_VALUE;"
   },
   {
-    "start": 7475,
+    "start": 7516,
+    "delete": 21,
+    "insert": "net"
+  },
+  {
+    "start": 7538,
+    "delete": 21,
+    "insert": "minecraft.client.renderer.LevelRenderer.ChunkDrawGroup"
+  },
+  {
+    "start": 7580,
     "delete": 0,
-    "insert": "      private @Nullable Web263SectionUboRing web263SecUboRing;\n      private long web263DataVersion = Long.MIN_VALUE;\n"
+    "insert": ",\n         final boolean respectTranslucentOrder"
   },
   {
-    "start": 7597,
-    "delete": 22,
-    "insert": "net.minecraft.client.renderer.LevelRenderer.ChunkDrawGroup"
-  },
-  {
-    "start": 7622,
-    "delete": 13,
-    "insert": [
-      {
-        "copy": 4789,
-        "length": 35
-      },
-      "boolean respectTranslucentOrder"
-    ]
-  },
-  {
-    "start": 7705,
+    "start": 7650,
     "delete": 0,
     "insert": " @Nullable "
   },
   {
-    "start": 7807,
-    "delete": 13,
-    "insert": "drawGroupsPerLayer"
+    "start": 7802,
+    "delete": 0,
+    "insert": "this.respectTranslucentOrder = respectTranslucentOrder;\n         "
   },
   {
-    "start": 7823,
-    "delete": 13,
-    "insert": [
-      {
-        "copy": 4998,
-        "length": 34
-      },
-      "respectTranslucentOrder = respectTranslucentOrder"
-    ]
-  },
-  {
-    "start": 7890,
+    "start": 7845,
     "delete": 0,
     "insert": [
-      "\n      }\n\n      public void setSectionStaging(final int[] xs, final int[] ys, final int[] zs, final float[] vis, final int count) {\n         this.web263SecX = xs;\n         this.web263SecY = ys;\n         this.web263SecZ = zs;\n         this.web263SecVis = vis;\n         this.web263SectionCount = count;\n      }\n\n      public void setSectionUboRing(final @Nullable Web263SectionUboRing ring, final long dataVersion) {\n         this.web263SecUboRing = ring;\n         this.web263DataVersion = dataVersion;\n      }\n\n      private GpuBufferSlice[] ensureChunkSectionInfos() {\n         GpuBufferSlice[] slices = this.chunkSectionInfos;\n         if (slices != null) {\n            return slices;\n         }\n         int count = this.web263SectionCount;\n         if (count == 0) {\n            slices = WEB263_EMPTY_SLICES;\n   ",
+      "\n      }\n\n      public void setSectionStaging(\n         final int[] xs,\n         final int[] ys,\n         final int[] zs,\n         final float[] vis,\n         final int[] bufStarts,\n         final int[] bakedStarts,\n         final int count\n      ) {\n         this.web263SecX = xs;\n         this.web263SecY = ys;\n         this.web263SecZ = zs;\n         this.web263SecVis = vis;\n         this.web263SecBufStart = bufStarts;\n         this.web263SecBakedStart = bakedStarts;\n         this.web263SectionCount = count;\n      }\n\n      public void setSectionUboRing(final @Nullable Web263SectionUboRing ring, final long dataVersion) {\n         this.web263SecUboRing = ring;\n         this.web263DataVersion = dataVersion;\n      }\n\n      private GpuBufferSlice[] ensureChunkSectionInfos() {\n         GpuBufferSlice[] slices = this.chunkSectionInfos;\n         if (slices != null) {\n            return slices;\n         }\n         int count = this.web263SectionCount;\n         if (count == 0) {\n            slices = WEB263_EMPTY_SLICES;\n            this.chunkSectionInfos = slices;\n            return slices;\n         }\n         int[] xs = this.web263SecX;\n         int[] ys = this.web263SecY;\n         int[] zs = this.web263SecZ;\n         float[] vis = this.web263SecVis;\n         int[] bufStarts = this.web263SecBufStart;\n         int[] bakedStarts = this.web263SecBakedStart;\n         if (this.web263SecUboRing != null && xs != null) {\n            slices = this.web263SecUboRing.write(xs, ys, zs, vis, bufStarts, bakedStarts, count, this.web263DataVersion);\n            this.chunkSectionInfos = slices;\n            return slices;\n         }\n         net.minecraft.client.renderer.DynamicGpuData.ChunkSectionInfo[] arr = new net.minecraft.client.renderer.DynamicGpuData.ChunkSectionInfo[count];\n         for (int i = 0; i < count; i++) {\n            arr[i] = new net.minecraft.client.renderer.DynamicGpuData.ChunkSectionInfo(xs[i], ys[i], zs[i], vis[i], bufStarts[i], bakedStarts[i]);\n         }\n         slices = RenderSystem.getDynamicUniforms().writeChunkSections(arr)",
       {
-        "copy": 5018,
-        "length": 34
-      },
-      "slices;\n            return slices;\n         }\n         int[] xs = this.web263SecX;\n         int[] ys = this.web263SecY;\n         int[] zs = this.web263SecZ;\n         float[] vis = this.web263SecVis;\n         if (this.web263SecUboRing != null && xs != null) {\n            slices = this.web263SecUboRing.write(xs, ys, zs, vis, count, this.web263DataVersion);\n   ",
-      {
-        "copy": 5018,
-        "length": 34
-      },
-      "slices;\n            return slices;\n         }\n         net.minecraft.client.renderer.DynamicGpuData.ChunkSectionInfo[] arr = new net.minecraft.client.renderer.DynamicGpuData.ChunkSectionInfo[count];\n         for (int i = 0; i < count; i++) {\n            arr[i] = new net.minecraft.client.renderer.DynamicGpuData.ChunkSectionInfo(xs[i], ys[i], zs[i], vis[i]);\n         }\n         slices = RenderSystem.getDynamicUniforms().writeChunkSections(arr)",
-      {
-        "copy": 5016,
+        "copy": 4831,
         "length": 36
       },
       "slices;\n         return slices;"
     ]
   },
   {
-    "start": 8439,
-    "delete": 22,
-    "insert": "net.minecraft.client.renderer.LevelRenderer.ChunkDrawGroup"
+    "start": 8484,
+    "delete": 13,
+    "insert": "         List<net.minecraft.client.renderer.LevelRenderer.ChunkDrawGroup>"
   },
   {
-    "start": 8463,
-    "delete": 5,
+    "start": 8498,
+    "delete": 44,
     "insert": "groups"
   },
   {
-    "start": 8476,
-    "delete": 13,
-    "insert": "drawGroupsPerLayer"
+    "start": 8543,
+    "delete": 11,
+    "insert": "="
   },
   {
-    "start": 8515,
-    "delete": 1,
-    "insert": "groups == null || groups.isEmpty()) {\n            return;\n         }\n         GpuBufferSlice[] sectionSlices = this.ensureChunkSectionInfos();\n         boolean reverse = layer.translucent() && this.respectTranslucentOrder;\n         int groupCount = groups.size();\n         for (int gi = 0; gi < groupCount; gi++) {\n            net.minecraft.client.renderer.LevelRenderer.ChunkDrawGroup group = groups.get(reverse ? groupCount - 1 - gi : gi);\n            List<net.minecraft.client.renderer.DynamicGpuData.IndexedDraw> draws = group.draws();\n            if ("
-  },
-  {
-    "start": 8534,
+    "start": 8589,
     "delete": 0,
-    "insert": "\n               continue;\n            }"
-  },
-  {
-    "start": 8558,
-    "delete": 19,
-    "insert": "setVertexBuffer"
-  },
-  {
-    "start": 8578,
-    "delete": 5,
-    "insert": "0"
-  },
-  {
-    "start": 8585,
-    "delete": 0,
-    "insert": "group.vertexBuffer());\n            GpuBuffer idxBuf = group.indexBuffer() == null ? "
-  },
-  {
-    "start": 8603,
-    "delete": 0,
-    "insert": [
-      " : group.indexBuffer().buffer();\n            IndexType idxType = group",
-      {
-        "copy": 6308,
-        "length": 42
-      },
-      "group.indexType();\n            renderPass.setIndexBuffer(idxBuf"
-    ]
+    "insert": ";\n         if (groups == null || groups.isEmpty()"
   },
   {
     "start": 8605,
-    "delete": 17,
-    "insert": "idxType);\n            int"
+    "delete": 0,
+    "insert": "return;\n         }\n         GpuBufferSlice[] sectionSlices = this.ensureChunkSectionInfos();\n         boolean reverse = layer.translucent() && this.respectTranslucentOrder;\n         int groupCount = groups.size();\n         for (int gi = 0; gi < groupCount; gi++) {\n            net.minecraft.client.renderer.LevelRenderer.ChunkDrawGroup group = groups.get(reverse ? groupCount - 1 - gi : gi);\n            List<net.minecraft.client.renderer.DynamicGpuData.IndexedDraw> draws = group.draws();\n            "
   },
   {
-    "start": 8623,
+    "start": 8609,
+    "delete": 11,
+    "insert": ""
+  },
+  {
+    "start": 8654,
+    "delete": 0,
+    "insert": "continue;\n            }\n            "
+  },
+  {
+    "start": 8699,
+    "delete": 9,
+    "insert": "group"
+  },
+  {
+    "start": 8721,
+    "delete": 0,
+    "insert": "()"
+  },
+  {
+    "start": 8723,
+    "delete": 25,
+    "insert": "\n            GpuBuffer"
+  },
+  {
+    "start": 8749,
+    "delete": 9,
+    "insert": "idxBuf"
+  },
+  {
+    "start": 8761,
+    "delete": 9,
+    "insert": [
+      "group",
+      {
+        "copy": 6322,
+        "length": 46
+      },
+      "group.indexBuffer().buffer();\n            IndexType idxType = group"
+    ]
+  },
+  {
+    "start": 8812,
+    "delete": 9,
+    "insert": "group"
+  },
+  {
+    "start": 8834,
+    "delete": 16,
+    "insert": "\n            "
+  },
+  {
+    "start": 8876,
+    "delete": 9,
+    "insert": "idxBuf, idxType);\n            int drawCount = draws"
+  },
+  {
+    "start": 8886,
+    "delete": 11,
+    "insert": "size"
+  },
+  {
+    "start": 8899,
+    "delete": 0,
+    "insert": ";\n            for (int di"
+  },
+  {
+    "start": 8901,
+    "delete": 0,
+    "insert": " 0; di < drawCount; di++) {\n               net.minecraft.client.renderer.DynamicGpuData.IndexedDraw draw "
+  },
+  {
+    "start": 8903,
     "delete": 4,
-    "insert": "drawCount = draws"
+    "insert": "draws.get(reverse"
   },
   {
-    "start": 8628,
-    "delete": 2,
-    "insert": "size();\n            for (int di = 0; di < drawCount; di++) {\n               net.minecraft.client.renderer.DynamicGpuData.IndexedDraw draw = draws.get(reverse ? drawCount - 1 - di : di);\n               renderPass.setUniform"
+    "start": 8910,
+    "delete": 18,
+    "insert": "drawCount - 1 - di"
   },
   {
-    "start": 8645,
+    "start": 8931,
+    "delete": 43,
+    "insert": "di"
+  },
+  {
+    "start": 9003,
+    "delete": 44,
+    "insert": "setUniform"
+  },
+  {
+    "start": 9062,
     "delete": 0,
     "insert": ", sectionSlices[draw.baseInstance()]);\n               renderPass.drawIndexed(draw.indexCount("
   },
   {
-    "start": 8648,
+    "start": 9065,
     "delete": 4,
     "insert": "1, draw"
   },
   {
-    "start": 8653,
+    "start": 9070,
     "delete": 17,
     "insert": "firstIndex(), draw.baseVertex(), 0"
-  },
-  {
-    "start": 8672,
-    "delete": 0,
-    "insert": "\n            }"
   }
 ]

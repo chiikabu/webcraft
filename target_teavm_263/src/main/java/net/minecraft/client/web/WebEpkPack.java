@@ -422,7 +422,7 @@ final class WebEpkPack {
 			modern.putInt("yPos", dimension == 0 ? -4 : 0);
 			modern.putLong("LastUpdate", level.getLongOr("LastUpdate", 0));
 			modern.putLong("InhabitedTime", level.getLongOr("InhabitedTime", 0));
-			modern.putString("Status", "minecraft:full");
+			modern.putString("status", "minecraft:full");
 			modern.putBoolean("isLightOn", false);
 			Map<Integer, CompoundTag> tileStates = new HashMap<>();
 			modern.put("block_entities", blockEntities(level.getListOrEmpty("TileEntities"), x, z, tileStates));
@@ -462,7 +462,7 @@ final class WebEpkPack {
 			data.putInt("version", 19133);
 			CompoundTag version = new CompoundTag();
 			version.putInt("Id", VERSION);
-			version.putString("Name", "26.3");
+			version.putString("Name", SharedConstants.getCurrentVersion().name());
 			version.putString("Series", SharedConstants.SERIES);
 			version.putBoolean("Snapshot", false);
 			data.put("Version", version);
@@ -779,11 +779,11 @@ final class WebEpkPack {
 	}
 
 	private static CompoundTag biomePalette(byte[] biomes, int dimension) {
-		int[] indices = new int[64];
+		// 26.4 stores biomes per block. Repeat each legacy X/Z column through the section.
+		int[] indices = new int[4096];
 		ListTag palette = new ListTag();
-		for (int i = 0; i < 16; i++) {
-			int sample = (i >> 2) * 64 + (i & 3) * 4 + 34;
-			int id = biomes == null ? 1 : biomes[sample] & 255;
+		for (int i = 0; i < 256; i++) {
+			int id = biomes == null ? 1 : biomes[i] & 255;
 			String name = dimension == 1 ? "nether_wastes" : dimension == 2 ? "the_end" : biome(id);
 			StringTag tag = StringTag.valueOf("minecraft:" + name);
 			int index = palette.indexOf(tag);
@@ -791,7 +791,7 @@ final class WebEpkPack {
 				index = palette.size();
 				palette.add(tag);
 			}
-			for (int j = i; j < 64; j += 16) indices[j] = index;
+			for (int j = i; j < indices.length; j += 256) indices[j] = index;
 		}
 		return packed(palette, indices, 1);
 	}

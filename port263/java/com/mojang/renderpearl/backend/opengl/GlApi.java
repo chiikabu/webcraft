@@ -38,6 +38,8 @@ public final class GlApi {
 	public static void glClear(int mask) { throw new UnsupportedOperationException("browser GlApi only"); }
 	public static void glClearColor(float r, float g, float b, float a) { throw new UnsupportedOperationException("browser GlApi only"); }
 	public static void glClearDepth(double depth) { throw new UnsupportedOperationException("browser GlApi only"); }
+	public static void glClearStencil(int s) { throw new UnsupportedOperationException("browser GlApi only"); }
+	public static void glStencilMask(int mask) { throw new UnsupportedOperationException("browser GlApi only"); }
 	public static void glClearBufferfv(int buffer, int drawbuffer, java.nio.FloatBuffer value) { throw new UnsupportedOperationException("browser GlApi only"); }
 	public static void glClearBufferfv(int buffer, int drawbuffer, float[] value) { throw new UnsupportedOperationException("browser GlApi only"); }
 	public static void glClearBufferiv(int buffer, int drawbuffer, int[] value) { throw new UnsupportedOperationException("browser GlApi only"); }

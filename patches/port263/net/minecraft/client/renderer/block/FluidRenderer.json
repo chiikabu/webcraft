@@ -1,497 +1,497 @@
 [
   {
-    "start": 1193,
+    "start": 1334,
     "delete": 0,
     "insert": "   private final BlockPos.MutableBlockPos scratchPos = new BlockPos.MutableBlockPos();\n   private final BlockPos.MutableBlockPos scratchAbove = new BlockPos.MutableBlockPos();\n"
   },
   {
-    "start": 2951,
+    "start": 3078,
     "delete": 0,
     "insert": "int px = pos.getX();\n      int py = pos.getY();\n      int pz = pos.getZ();\n      BlockPos.MutableBlockPos scratch = this.scratchPos;\n      "
   },
   {
-    "start": 2999,
+    "start": 3126,
     "delete": 3,
     "insert": "scratch"
   },
   {
-    "start": 3003,
+    "start": 3130,
     "delete": 8,
     "insert": "set"
   },
   {
-    "start": 3012,
+    "start": 3139,
     "delete": 14,
     "insert": "px, py - 1, pz"
   },
   {
-    "start": 3148,
+    "start": 3275,
     "delete": 3,
     "insert": "scratch"
   },
   {
-    "start": 3152,
+    "start": 3279,
     "delete": 8,
     "insert": "set"
   },
   {
-    "start": 3161,
+    "start": 3288,
     "delete": 12,
     "insert": "px, py + 1, pz"
   },
   {
-    "start": 3294,
+    "start": 3421,
     "delete": 3,
     "insert": "scratch"
   },
   {
-    "start": 3298,
+    "start": 3425,
     "delete": 8,
     "insert": "set"
   },
   {
-    "start": 3307,
+    "start": 3434,
     "delete": 15,
     "insert": "px, py, pz - 1"
   },
   {
-    "start": 3449,
+    "start": 3576,
     "delete": 3,
     "insert": "scratch"
   },
   {
-    "start": 3453,
+    "start": 3580,
     "delete": 8,
     "insert": "set"
   },
   {
-    "start": 3462,
+    "start": 3589,
     "delete": 15,
     "insert": "px, py, pz + 1"
   },
   {
-    "start": 3603,
+    "start": 3730,
     "delete": 3,
     "insert": "scratch"
   },
   {
-    "start": 3607,
+    "start": 3734,
     "delete": 8,
     "insert": "set"
   },
   {
-    "start": 3616,
+    "start": 3743,
     "delete": 14,
     "insert": "px - 1, py, pz"
   },
   {
-    "start": 3754,
+    "start": 3881,
     "delete": 3,
     "insert": "scratch"
   },
   {
-    "start": 3758,
+    "start": 3885,
     "delete": 8,
     "insert": "set"
   },
   {
-    "start": 3767,
+    "start": 3894,
     "delete": 14,
     "insert": "px + 1, py, pz"
   },
   {
-    "start": 4208,
+    "start": 4335,
     "delete": 0,
     "insert": [
       {
-        "copy": 4022,
+        "copy": 4149,
         "length": 50
       },
       "NORTH, 1.0F, blockStateNorth"
     ]
   },
   {
-    "start": 4313,
+    "start": 4440,
     "delete": 0,
     "insert": [
       {
-        "copy": 4023,
+        "copy": 4150,
         "length": 49
       },
       "SOUTH, 1.0F, blockStateSouth)"
     ]
   },
   {
-    "start": 4413,
+    "start": 4540,
     "delete": 0,
     "insert": [
       {
-        "copy": 4022,
+        "copy": 4149,
         "length": 50
       },
       "WEST, 1.0F, blockStateWest"
     ]
   },
   {
-    "start": 4515,
+    "start": 4642,
     "delete": 0,
     "insert": [
       {
-        "copy": 4023,
+        "copy": 4150,
         "length": 49
       },
       "EAST, 1.0F, blockStateEast)"
     ]
   },
   {
-    "start": 4673,
+    "start": 4800,
     "delete": 0,
     "insert": [
       "         output.addAnimatedSprite(model.stillMaterial().sprite());\n         output.addAnimatedSprite(",
       {
-        "copy": 8096,
+        "copy": 8205,
         "length": 32
       },
       ");\n         ",
       {
-        "copy": 12650,
+        "copy": 13193,
         "length": 37
       },
       "output.addAnimatedSprite(",
       {
-        "copy": 12892,
+        "copy": 13435,
         "length": 32
       },
       ");\n"
     ]
   },
   {
-    "start": 5443,
-    "delete": 3,
-    "insert": "scratch"
-  },
-  {
-    "start": 5447,
-    "delete": 5,
-    "insert": "set"
-  },
-  {
-    "start": 5453,
-    "delete": 0,
-    "insert": "px, py, pz - 1"
-  },
-  {
-    "start": 5551,
+    "start": 5552,
     "delete": 3,
     "insert": "scratch"
   },
   {
     "start": 5556,
-    "delete": 4,
-    "insert": "et"
+    "delete": 5,
+    "insert": "set"
   },
   {
-    "start": 5561,
+    "start": 5562,
+    "delete": 0,
+    "insert": "px, py, pz - 1"
+  },
+  {
+    "start": 5660,
+    "delete": 3,
+    "insert": "scratch"
+  },
+  {
+    "start": 5664,
+    "delete": 5,
+    "insert": "set"
+  },
+  {
+    "start": 5670,
     "delete": 0,
     "insert": "px, py, pz + 1"
   },
   {
-    "start": 5658,
+    "start": 5767,
     "delete": 3,
     "insert": "scratch"
   },
   {
-    "start": 5662,
-    "delete": 3,
-    "insert": "se"
+    "start": 5771,
+    "delete": 4,
+    "insert": "set"
   },
   {
-    "start": 5667,
+    "start": 5776,
     "delete": 0,
     "insert": "px + 1, py, pz"
   },
   {
-    "start": 5762,
+    "start": 5871,
     "delete": 3,
     "insert": "scratch"
   },
   {
-    "start": 5766,
-    "delete": 3,
-    "insert": "se"
+    "start": 5875,
+    "delete": 4,
+    "insert": "set"
   },
   {
-    "start": 5771,
+    "start": 5880,
     "delete": 0,
     "insert": "px - 1, py, pz"
   },
   {
-    "start": 5931,
+    "start": 6040,
     "delete": 3,
     "insert": "scratch"
   },
   {
-    "start": 5935,
+    "start": 6044,
     "delete": 8,
     "insert": "set"
   },
   {
-    "start": 5944,
+    "start": 6053,
     "delete": 40,
     "insert": "px + 1, py, pz - 1"
   },
   {
-    "start": 6125,
+    "start": 6234,
     "delete": 3,
     "insert": "scratch"
   },
   {
-    "start": 6129,
+    "start": 6238,
     "delete": 8,
     "insert": "set"
   },
   {
-    "start": 6138,
+    "start": 6247,
     "delete": 40,
     "insert": "px - 1, py, pz - 1"
   },
   {
-    "start": 6319,
+    "start": 6428,
     "delete": 3,
     "insert": "scratch"
   },
   {
-    "start": 6323,
+    "start": 6432,
     "delete": 8,
     "insert": "set"
   },
   {
-    "start": 6332,
+    "start": 6441,
     "delete": 40,
     "insert": "px + 1, py, pz + 1"
   },
   {
-    "start": 6513,
+    "start": 6622,
     "delete": 3,
     "insert": "scratch"
   },
   {
-    "start": 6517,
+    "start": 6626,
     "delete": 8,
     "insert": "set"
   },
   {
-    "start": 6526,
+    "start": 6635,
     "delete": 40,
     "insert": "px - 1, py, pz + 1"
   },
   {
-    "start": 6615,
-    "delete": 9,
-    "insert": "x"
+    "start": 6723,
+    "delete": 10,
+    "insert": "px"
   },
   {
-    "start": 6651,
-    "delete": 9,
-    "insert": "y"
+    "start": 6759,
+    "delete": 10,
+    "insert": "py"
   },
   {
-    "start": 6687,
-    "delete": 9,
-    "insert": "z"
+    "start": 6795,
+    "delete": 10,
+    "insert": "pz"
   },
   {
-    "start": 9417,
+    "start": 9730,
     "delete": 3,
     "insert": "scratch"
   },
   {
-    "start": 9421,
+    "start": 9734,
     "delete": 5,
     "insert": "set"
   },
   {
-    "start": 9427,
+    "start": 9740,
     "delete": 0,
     "insert": "px, py + 1, pz"
   },
   {
-    "start": 9799,
+    "start": 10194,
     "delete": 3,
     "insert": "scratch"
   },
   {
-    "start": 9803,
+    "start": 10198,
     "delete": 5,
     "insert": "set"
   },
   {
-    "start": 9809,
+    "start": 10204,
     "delete": 0,
     "insert": "px, py - 1, pz"
   },
   {
-    "start": 15599,
+    "start": 16468,
     "delete": 2,
     "insert": ""
   },
   {
-    "start": 15602,
+    "start": 16471,
     "delete": 14,
     "insert": "sum"
   },
   {
-    "start": 15619,
+    "start": 16488,
     "delete": 3,
     "insert": "0.0F;\n         float"
   },
   {
-    "start": 15623,
+    "start": 16492,
     "delete": 8,
     "insert": "weight = 0.0F"
   },
   {
-    "start": 15850,
+    "start": 16719,
     "delete": 4,
     "insert": "if (heightCorner >= 0"
   },
   {
-    "start": 15855,
+    "start": 16724,
     "delete": 33,
     "insert": "8F) {\n               sum +="
   },
   {
-    "start": 15901,
+    "start": 16770,
     "delete": 0,
     "insert": " * 10.0F;\n               weight += 10.0F;\n            } else if (heightCorner >= 0.0F"
   },
   {
-    "start": 15902,
+    "start": 16771,
     "delete": 0,
     "insert": " {\n               sum += heightCorner"
   },
   {
-    "start": 15903,
+    "start": 16772,
     "delete": 0,
     "insert": "\n               weight++;\n            }"
   },
   {
-    "start": 15925,
+    "start": 16794,
     "delete": 4,
     "insert": "if (heightSelf >= 0"
   },
   {
-    "start": 15930,
+    "start": 16799,
     "delete": 33,
     "insert": "8F) {\n            sum +="
   },
   {
-    "start": 15974,
+    "start": 16843,
     "delete": 1,
     "insert": " * 10.0F;\n            weight += 10.0F"
   },
   {
-    "start": 15986,
+    "start": 16855,
     "delete": 4,
     "insert": "} else if (heightSelf >= 0"
   },
   {
-    "start": 15991,
+    "start": 16860,
     "delete": 17,
     "insert": "0F) {\n            sum += heightSelf;\n            weight++;\n         }\n\n         if "
   },
   {
-    "start": 16009,
+    "start": 16878,
     "delete": 15,
     "insert": "height1 >= 0.8F) {\n            sum +="
   },
   {
-    "start": 16032,
+    "start": 16901,
     "delete": 1,
     "insert": " * 10.0F;\n            weight += 10.0F"
   },
   {
-    "start": 16044,
+    "start": 16913,
     "delete": 4,
     "insert": "} else if (height1 >= 0"
   },
   {
-    "start": 16049,
+    "start": 16918,
     "delete": 17,
     "insert": "0F) {\n            sum += height1;\n            weight++;\n         }\n\n         if "
   },
   {
-    "start": 16067,
+    "start": 16936,
     "delete": 15,
     "insert": "height2 >= 0.8F) {\n            sum +="
   },
   {
-    "start": 16090,
+    "start": 16959,
     "delete": 1,
     "insert": " * 10.0F;\n            weight += 10.0F"
   },
   {
-    "start": 16102,
+    "start": 16971,
     "delete": 0,
     "insert": "} else if (height2 >= 0.0F) {\n            sum += height2;\n            weight++;\n         }\n\n         "
   },
   {
-    "start": 16109,
+    "start": 16978,
     "delete": 17,
     "insert": "sum"
   },
   {
-    "start": 16135,
-    "delete": 11,
-    "insert": ""
+    "start": 16998,
+    "delete": 17,
+    "insert": "weight"
   },
   {
-    "start": 16185,
+    "start": 17054,
     "delete": 314,
     "insert": ""
   },
   {
-    "start": 17018,
+    "start": 17873,
     "delete": 0,
     "insert": "this.scratchAbove.set("
   },
   {
-    "start": 17022,
+    "start": 17877,
     "delete": 5,
     "insert": "getX"
   },
   {
-    "start": 17028,
+    "start": 17883,
     "delete": 0,
     "insert": "), pos.getY() + 1, pos.getZ()"
   },
   {
-    "start": 17626,
+    "start": 18467,
     "delete": 0,
     "insert": "\n         "
   },
   {
-    "start": 17669,
-    "delete": 0,
-    "insert": "\n        "
+    "start": 18510,
+    "delete": 1,
+    "insert": "\n         "
   },
   {
-    "start": 17708,
+    "start": 18549,
     "delete": 0,
     "insert": "this.scratchAbove.set("
   },
   {
-    "start": 17712,
+    "start": 18553,
     "delete": 5,
     "insert": "getX(), pos.getY() + 1, pos.getZ"
   },
   {
-    "start": 17721,
+    "start": 18562,
     "delete": 0,
     "insert": "\n      )"
   },
   {
-    "start": 17840,
+    "start": 18755,
     "delete": 0,
     "insert": "\n      default void addAnimatedSprite(TextureAtlasSprite sprite) {}\n"
   }

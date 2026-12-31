@@ -46,7 +46,7 @@ public final class SDLBrowser {
 	private static final class Win {
 		final int id;
 		final long handle;
-		final long createFlags;
+		long createFlags;
 		String title;
 		boolean mouseGrab;
 
@@ -63,7 +63,7 @@ public final class SDLBrowser {
 	private static Win canvasWindow;
 
 	static long createWindow(String title, long flags) {
-		ensureInstalled();
+		init();
 		Win win = new Win(nextWindowId++, flags, title == null ? "" : title);
 		windows.add(win);
 		if ((flags & SDLVideo.SDL_WINDOW_HIDDEN) == 0 || canvasWindow == null) {
@@ -79,6 +79,45 @@ public final class SDLBrowser {
 			recordGeometry();
 		}
 		return win.handle;
+	}
+
+	static boolean showWindow(long handle) {
+		Win win = find(handle);
+		if (win == null) {
+			SDLError.set("Parameter 'window' is invalid");
+			return false;
+		}
+		win.createFlags &= ~SDLVideo.SDL_WINDOW_HIDDEN;
+		canvasWindow = win;
+		if (dom && win.title != null && !win.title.isEmpty()) {
+			setDocumentTitle(win.title);
+		}
+		if (canvas != null) {
+			syncCanvasBackingStore(canvas, highPixelDensity);
+		}
+		recordGeometry();
+		return true;
+	}
+
+	static boolean hideWindow(long handle) {
+		Win win = find(handle);
+		if (win == null) {
+			SDLError.set("Parameter 'window' is invalid");
+			return false;
+		}
+		win.createFlags |= SDLVideo.SDL_WINDOW_HIDDEN;
+		if (win == canvasWindow) {
+			canvasWindow = null;
+			for (int i = windows.size() - 1; i >= 0 && canvasWindow == null; i--) {
+				if ((windows.get(i).createFlags & SDLVideo.SDL_WINDOW_HIDDEN) == 0) {
+					canvasWindow = windows.get(i);
+				}
+			}
+			if (canvasWindow == null) {
+				canvasWindow = win;
+			}
+		}
+		return true;
 	}
 
 	static void destroyWindow(long handle) {

@@ -65,7 +65,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 from PIL import Image
-from buildlib import artifacts, io_utils
+from buildlib import artifacts, io_utils, paths
 
 SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_DIR = os.path.dirname(SCRIPTS_DIR)
@@ -78,9 +78,7 @@ LIMG06_WASM_PATH = os.path.join(SCRIPTS_DIR, "limg06_decoder.wasm")
 UHEX03_C_PATH = os.path.join(SCRIPTS_DIR, "uhex03.c")
 UHEX03_WASM_PATH = os.path.join(SCRIPTS_DIR, "uhex03_decoder.wasm")
 DEFAULT_CACHE_DIR = os.path.join(REPO_DIR, "build", "cache", "stage")
-DEFAULT_UGLIFY = os.path.join(
-    REPO_DIR, "build", "teavm", "source", "core", "node_modules", "uglify-js", "bin", "uglifyjs"
-)
+DEFAULT_UGLIFY = os.path.join(REPO_DIR, paths.UGLIFY)
 
 PANO_PATHS = (
     "assets/minecraft/textures/gui/title/background/panorama_0.png",
@@ -2721,16 +2719,16 @@ def verify_repo(zig=None, node=None):
     )
 
     # Load ground-truth assets & structures from site/
-    site_assets = gzip.decompress(open(os.path.join(REPO_DIR, "site", "assets.bin.gz"), "rb").read())
-    site_index = json.loads(gzip.decompress(open(os.path.join(REPO_DIR, "site", "assets_index.json.gz"), "rb").read()).decode("utf-8"))
+    site_assets = gzip.decompress(open(os.path.join(REPO_DIR, paths.SITE, "assets.bin.gz"), "rb").read())
+    site_index = json.loads(gzip.decompress(open(os.path.join(REPO_DIR, paths.SITE, "assets_index.json.gz"), "rb").read()).decode("utf-8"))
     site_spans = _decode_spans(site_index)
     pano_map = {p: site_assets[site_spans[p][0]:site_spans[p][0] + site_spans[p][1]] for p in PANO_PATHS}
 
     # Load ground-truth Unifont ZIPs from site/objects/ via site/lazy_assets.json
-    lazy_map = json.loads(open(os.path.join(REPO_DIR, "site", "lazy_assets.json"), encoding="utf-8").read())
+    lazy_map = json.loads(open(os.path.join(REPO_DIR, paths.SITE, "lazy_assets.json"), encoding="utf-8").read())
     unifont_zips = {}
     for ap, sha in sorted(lazy_map.items()):
-        with open(os.path.join(REPO_DIR, "site", "objects", sha[:2], sha), "rb") as f:
+        with open(os.path.join(REPO_DIR, paths.SITE, "objects", sha[:2], sha), "rb") as f:
             unifont_zips[ap] = f.read()
 
     # Load dist/ silent & sound META (unpack META02 if already packed so we verify raw->META02 roundtrip!)
@@ -2742,8 +2740,8 @@ def verify_repo(zig=None, node=None):
         m_obj = unpack_meta_v2(rest["meta"])
         return json.dumps(m_obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
-    raw_meta_sil = load_rest_meta("minecraft-26.3-offline-silent.html")
-    raw_meta_snd = load_rest_meta("minecraft-26.3-offline-sound.html")
+    raw_meta_sil = load_rest_meta(f"minecraft-{paths.VERSION}-offline-silent.html")
+    raw_meta_snd = load_rest_meta(f"minecraft-{paths.VERSION}-offline-sound.html")
 
     # 1. Panoramas: Pass 3 PLMG03 (LIMG06) vs Pass 2 PLMG02 (LIMG05)
     t_p = time.time()
@@ -2770,8 +2768,8 @@ def verify_repo(zig=None, node=None):
 
     # 3. Structures SNBT03
     t_s = time.time()
-    s_bin = gzip.decompress(open(os.path.join(REPO_DIR, "site", "structures.bin.gz"), "rb").read())
-    s_idx = gzip.decompress(open(os.path.join(REPO_DIR, "site", "structures_index.json.gz"), "rb").read())
+    s_bin = gzip.decompress(open(os.path.join(REPO_DIR, paths.SITE, "structures.bin.gz"), "rb").read())
+    s_idx = gzip.decompress(open(os.path.join(REPO_DIR, paths.SITE, "structures_index.json.gz"), "rb").read())
     snbt03, s_ok, s_fb = pack_structures_snbt03(s_bin, s_idx)
     print(f"[3/6] SNBT03 ({s_ok} ok / {s_fb} fb): {len(_xz_est(snbt03)):,} B XZ [{time.time()-t_s:.2f}s]", flush=True)
 

@@ -1,55 +1,30 @@
 [
   {
-    "start": 3425,
+    "start": 3431,
     "delete": 0,
     "insert": [
-      "   }\n\n   public int sentNonEmptyBlockCount",
+      "   public int sentNonEmptyBlockCount",
       {
         "copy": 3459,
         "length": 41
       },
-      ";\n"
+      ";\n   }\n\n"
     ]
   },
   {
-    "start": 6136,
+    "start": 6040,
     "delete": 0,
     "insert": [
-      "   public void web263WriteTerrain",
-      {
-        "copy": 5939,
-        "length": 131
-      },
-      "buffer.writeShort(this.ticking",
-      {
-        "copy": 6009,
-        "length": 42
-      },
-      "tickingF",
-      {
-        "copy": 6052,
-        "length": 48
-      },
-      "}\n\n   public void web263ReadTerrain",
+      "   public void web263WriteTerrain(final FriendlyByteBuf buffer) {\n      buffer.writeShort(this.nonEmptyBlockCount);\n      buffer.writeShort(this.fluidCount);\n      buffer.writeShort(this.tickingBlockCount);\n      buffer.writeShort(this.tickingFluidCount);\n      this.states.write(buffer);\n   }\n\n   public void web263ReadTerrain",
       {
         "copy": 5434,
         "length": 140
       },
-      "ticking",
-      {
-        "copy": 5486,
-        "length": 44
-      },
-      "tickingF",
-      {
-        "copy": 5531,
-        "length": 67
-      },
-      "}\n\n"
+      "tickingBlockCount = buffer.readShort();\n      this.tickingFluidCount = buffer.readShort();\n      this.states.read(buffer);\n   }\n\n"
     ]
   },
   {
-    "start": 6536,
+    "start": 6405,
     "delete": 0,
     "insert": "   public Holder<Biome> web263SingleBiome() {\n      return this.biomes.bitsPerEntry() == 0 ? this.biomes.get(0, 0, 0) : null;\n   }\n\n"
   }

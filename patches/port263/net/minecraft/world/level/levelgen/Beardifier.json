@@ -7,30 +7,18 @@
   {
     "start": 2251,
     "delete": 0,
-    "insert": [
-      "\n   @FunctionalInterface\n   public interface VolumeSimdHook {\n      boolean sampleVolume(",
-      {
-        "copy": 2740,
-        "length": 33
-      },
-      "pieces,",
-      {
-        "copy": 2800,
-        "length": 40
-      },
-      ",\n         float[] beardKernel,\n         int minBlockX,\n         int minBlockY,\n         int minBlockZ,\n         int nx,\n         int ny,\n         int nz,\n         DensityBuffer outputBuffer,\n         DensityVolume volume,\n         int startX,\n         int startY,\n         int startZ,\n         boolean accumulate\n      );\n   }\n"
-    ]
+    "insert": "\n   @FunctionalInterface\n   public interface VolumeSimdHook {\n      boolean sampleVolume(\n         List<Beardifier.Rigid> pieces,\n         List<JigsawJunction> junctions,\n         float[] beardKernel,\n         int minBlockX,\n         int minBlockY,\n         int minBlockZ,\n         int nx,\n         int ny,\n         int nz,\n         DensityBuffer outputBuffer,\n         DensityVolume volume,\n         int startX,\n         int startY,\n         int startZ,\n         boolean accumulate\n      );\n   }\n"
   },
   {
-    "start": 5287,
+    "start": 5293,
     "delete": 0,
     "insert": [
-      "   }\n\n   public List<Beardifier.Rigid> web263Pieces() {\n      return this.pieces;\n   }\n\n   public List<JigsawJunction> web263Junctions() {\n      return this.junctions;\n   }\n\n   public @Nullable BoundingBox web263AffectedBox(",
+      "   public List<Beardifier.Rigid> web263Pieces() {\n      return this.pieces;\n   }\n\n   public List<JigsawJunction> web263Junctions() {\n      return this.junctions;\n   }\n\n   public @Nullable BoundingBox web263AffectedBox(",
       {
         "copy": 7167,
         "length": 33
       },
-      ";\n"
+      ";\n   }\n\n"
     ]
   },
   {
@@ -42,54 +30,44 @@
         "copy": 5631,
         "length": 70
       },
-      "this.web263EvalIntoVolume(outputBuffer, volume, true);\n   }\n\n   private void web263EvalIntoVolume(",
-      {
-        "copy": 5631,
-        "length": 60
-      },
-      ", final boolean accumulate) {\n"
+      "this.web263EvalIntoVolume(outputBuffer, volume, true);\n   }\n\n   private void web263EvalIntoVolume(final DensityBuffer outputBuffer, final DensityVolume volume, final boolean accumulate) {\n"
     ]
   },
   {
     "start": 6544,
     "delete": 0,
-    "insert": "         VolumeSimdHook hook = simdVolumeHook;\n         if (hook != null\n            && volume.stepBlockX() == 1\n            && volume.stepBlockY() == 1\n            && volume.stepBlockZ() == 1\n            && maxX >= minX\n            && maxY >= minY\n            && maxZ >= minZ) {\n            int nx = maxX - minX + 1;\n            int ny = maxY - minY + 1;\n            int nz = maxZ - minZ + 1;\n            if ((long)nx * (long)ny * (long)nz >= 16L\n               && hook.sampleVolume(\n                  this.pieces,\n                  this.junctions,\n                  BEARD_KERNEL,\n                  volume.blockX(minX),\n                  volume.blockY(minY),\n                  volume.blockZ(minZ),\n                  nx,\n                  ny,\n                  nz,\n                  outputBuffer,\n                  volume,\n                  minX,\n                  minY,\n                  minZ,\n                  accumulate\n               )) {\n               return;\n            }\n         }\n"
+    "insert": "         VolumeSimdHook hook = simdVolumeHook;"
   },
   {
     "start": 6554,
     "delete": 0,
-    "insert": "float[] out = SamplerContext.web263RawValues(outputBuffer);\n         if (accumulate) {\n            "
+    "insert": "if (hook != null\n            && volume.stepBlockX() == 1\n            && volume.stepBlockY() == 1\n            && volume.stepBlockZ() == 1\n            && maxX >= minX\n            && maxY >= minY\n            && maxZ >= minZ) {\n            int nx = maxX - minX + 1;\n            int ny = maxY - minY + 1;\n            int nz = maxZ - minZ + 1;\n            if ((long)nx * (long)ny * (long)nz >= 16L\n               && hook.sampleVolume(\n                  this.pieces,\n                  this.junctions,\n                  BEARD_KERNEL,\n                  volume.blockX(minX),\n                  volume.blockY(minY),\n                  volume.blockZ(minZ),\n                  nx,\n                  ny,\n                  nz,\n                  outputBuffer,\n                  volume,\n                  minX,\n                  minY,\n                  minZ,\n                  accumulate\n               )) {\n               return;\n            }\n         }\n\n         float[] out = SamplerContext.web263RawValues(outputBuffer);\n         if (accumulate) {\n            "
   },
   {
-    "start": 6603,
-    "delete": 0,
-    "insert": "   "
+    "start": 6590,
+    "delete": 13,
+    "insert": "\n               "
   },
   {
-    "start": 6647,
-    "delete": 0,
-    "insert": "   "
+    "start": 6633,
+    "delete": 14,
+    "insert": "\n\n               "
   },
   {
-    "start": 6699,
-    "delete": 0,
-    "insert": "   "
+    "start": 6683,
+    "delete": 16,
+    "insert": "\n                  "
   },
   {
-    "start": 6730,
-    "delete": 1,
-    "insert": "                  int idx = volume.indexUnchecked(x, minY, z);\n\n   "
+    "start": 6729,
+    "delete": 17,
+    "insert": "\n                  int idx = volume.indexUnchecked(x, minY, z);\n\n                  "
   },
   {
     "start": 6782,
     "delete": 0,
     "insert": [
-      "\n                     out[idx++] +=",
-      {
-        "copy": 6935,
-        "length": 35
-      },
-      "volume.blockY(y), blockZ",
+      "\n                     out[idx++] += this.sampleValueUnchecked(blockX, volume.blockY(y), blockZ",
       {
         "copy": 4719,
         "length": 64
@@ -99,12 +77,7 @@
         "copy": 6554,
         "length": 36
       },
-      "\n   ",
-      {
-        "copy": 6591,
-        "length": 56
-      },
-      "   ",
+      "\n               int blockX = volume.blockX(x);\n\n               ",
       {
         "copy": 6647,
         "length": 36
@@ -113,8 +86,8 @@
   },
   {
     "start": 6805,
-    "delete": 4,
-    "insert": "blockX = volume.blockX(x);\n                  int id"
+    "delete": 5,
+    "insert": "blockZ = volume.blockZ(z);\n                  int idx"
   },
   {
     "start": 6838,
@@ -122,9 +95,9 @@
     "insert": "minY"
   },
   {
-    "start": 6845,
-    "delete": 18,
-    "insert": "\n                  for ("
+    "start": 6844,
+    "delete": 19,
+    "insert": "\n\n                  for ("
   },
   {
     "start": 6867,

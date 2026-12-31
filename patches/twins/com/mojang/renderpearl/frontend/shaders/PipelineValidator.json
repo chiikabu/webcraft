@@ -1,0 +1,82 @@
+[
+  {
+    "start": 50,
+    "delete": 114,
+    "insert": ""
+  },
+  {
+    "start": 215,
+    "delete": 340,
+    "insert": ""
+  },
+  {
+    "start": 678,
+    "delete": 596,
+    "insert": "ShaderType"
+  },
+  {
+    "start": 1342,
+    "delete": 315,
+    "insert": ""
+  },
+  {
+    "start": 1678,
+    "delete": 158,
+    "insert": ""
+  },
+  {
+    "start": 1870,
+    "delete": 3,
+    "insert": "\t"
+  },
+  {
+    "start": 2001,
+    "delete": 11,
+    "insert": "\n\t\t//"
+  },
+  {
+    "start": 2013,
+    "delete": 7,
+    "insert": "Pre-baked"
+  },
+  {
+    "start": 2021,
+    "delete": 1,
+    "insert": "and"
+  },
+  {
+    "start": 2023,
+    "delete": 3,
+    "insert": "runtime-translated browser shaders bypass native libshaderc/spirv-val"
+  },
+  {
+    "start": 2027,
+    "delete": 427,
+    "insert": "\n\t"
+  },
+  {
+    "start": 2455,
+    "delete": 77,
+    "insert": "\n\n\t"
+  },
+  {
+    "start": 2667,
+    "delete": 10,
+    "insert": "\n\t\tRuntimeModShader.linkStageVaryings"
+  },
+  {
+    "start": 2678,
+    "delete": 4678,
+    "insert": ""
+  },
+  {
+    "start": 7377,
+    "delete": 58,
+    "insert": ""
+  },
+  {
+    "start": 7436,
+    "delete": 13783,
+    "insert": "\n\t"
+  }
+]

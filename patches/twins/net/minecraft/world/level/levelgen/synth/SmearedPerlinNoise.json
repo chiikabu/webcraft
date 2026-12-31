@@ -5,9 +5,9 @@
     "insert": "import net.minecraft.SharedConstants;\n"
   },
   {
-    "start": 538,
+    "start": 539,
     "delete": 0,
-    "insert": "\n   @FunctionalInterface\n   public interface SimdSmearedVolumeHook {\n      boolean addToVolume(\n         byte[] perms,\n         double offsetX,\n         double offsetY,\n         double offsetZ,\n         double fudgeYScale,\n         DensityBuffer buffer,\n         DensityVolume volume,\n         double xzScale,\n         double yScale,\n         float amplitude\n      );\n   }\n\n   public static SimdSmearedVolumeHook simdSmearedVolumeHook;\n"
+    "insert": "   @FunctionalInterface\n   public interface SimdSmearedVolumeHook {\n      boolean addToVolume(\n         byte[] perms,\n         double offsetX,\n         double offsetY,\n         double offsetZ,\n         double fudgeYScale,\n         DensityBuffer buffer,\n         DensityVolume volume,\n         double xzScale,\n         double yScale,\n         float amplitude\n      );\n   }\n\n   public static SimdSmearedVolumeHook simdSmearedVolumeHook;\n\n"
   },
   {
     "start": 682,

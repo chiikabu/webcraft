@@ -12,7 +12,7 @@ import java.util.zip.ZipOutputStream;
 /**
  * Synthesizes a compact built-in {@code data/c/tags/**} conventional tag datapack
  * ({@code "replace": false} on every file) mapping standard cross-loader {@code c:} community tags
- * to vanilla Minecraft 26.3 items, blocks, fluids, entity types, enchantments, and biomes.
+ * to vanilla Minecraft items, blocks, fluids, entity types, enchantments, and biomes.
  *
  * <p>Fabric packs typically receive {@code c:} tags from {@code fabric-convention-tags-v2} inside
  * Fabric API, whereas NeoForge and Forge ship them inside the loader itself. Attaching this pack
@@ -39,14 +39,14 @@ public final class WebModConventionalTags {
 
 	/** Returns the cached built-in {@code c:} conventional tag datapack ZIP for {@code dataMajor}. */
 	public static byte[] buildZip(final int dataMajor) {
-		int major = dataMajor > 0 ? dataMajor : 94;
+		int major = dataMajor > 0 ? dataMajor : WebMods.FALLBACK_DATA_FORMAT;
 		if (cachedZipBytes != null && cachedDataMajor == major) {
 			return cachedZipBytes;
 		}
 		Map<String, List<String>> tags = collectTags();
 		ByteArrayOutputStream baos = new ByteArrayOutputStream(16384);
 		try (ZipOutputStream zos = new ZipOutputStream(baos)) {
-			String mcmeta = "{\"pack\":{\"description\":\"Built-in conventional c: tags (vanilla 26.3)\","
+			String mcmeta = "{\"pack\":{\"description\":\"Built-in conventional c: tags\","
 				+ "\"min_format\":" + major + ",\"max_format\":" + major
 				+ ",\"pack_format\":" + major + "}}";
 			writeEntry(zos, "pack.mcmeta", mcmeta);

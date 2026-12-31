@@ -11,671 +11,592 @@
     ]
   },
   {
-    "start": 1080,
+    "start": 1153,
     "delete": 55,
     "insert": ""
   },
   {
-    "start": 1830,
+    "start": 1916,
     "delete": 0,
     "insert": "\n   public static final class SimdHooks {\n      public static @Nullable VoronoiSimdHook voronoiHook;\n\n      private SimdHooks() {\n      }\n   }\n\n   @FunctionalInterface\n   public interface VoronoiSimdHook {\n      boolean voronoiBatchScatter(\n         int[] cellXyz,\n         int[] cellGridIdx,\n         int cellCount,\n         int[] queryXyz,\n         int[] querySlot,\n         int queryStart,\n         int queryCount,\n         int[] outSlotIdx4,\n         int[] outSlotDist4,\n         boolean[] outSlotValid\n      );\n   }\n"
   },
   {
-    "start": 5382,
+    "start": 5860,
     "delete": 0,
     "insert": "      private double barrierNoiseValue = Double.NaN;\n      private final BlockState airState;\n      private final BlockState lavaState;\n"
   },
   {
-    "start": 5598,
+    "start": 6076,
     "delete": 0,
     "insert": "      private final int gridYStride;\n"
   },
   {
-    "start": 5717,
+    "start": 6195,
     "delete": 0,
     "insert": "      private static final ThreadLocal<SimdStripScratch> SIMD_SCRATCH = ThreadLocal.withInitial(SimdStripScratch::new);\n      private @Nullable SimdStripScratch simdScratch;\n      private int simdCount;\n      private int simdCursor;\n"
   },
   {
-    "start": 6220,
+    "start": 6698,
     "delete": 0,
     "insert": [
-      "         this.airState =",
+      "         this.airState = Blocks.AIR.defaultBlockState();\n         this.lavaState",
       {
-        "copy": 3570,
-        "length": 32
-      },
-      "\n         this.lavaState",
-      {
-        "copy": 27570,
+        "copy": 28101,
         "length": 35
       },
       "\n         this.surfaceLevelCache.defaultReturnValue(Integer.MIN_VALUE);\n"
     ]
   },
   {
-    "start": 7339,
+    "start": 7817,
     "delete": 0,
     "insert": "         this.gridYStride = this.gridSizeZ * this.gridSizeX;\n"
   },
   {
-    "start": 7997,
+    "start": 8475,
     "delete": 0,
     "insert": "int web263SkipSamplingAboveY() {\n         return this.skipSamplingAboveY;\n      }\n\n      "
   },
   {
-    "start": 8086,
+    "start": 8564,
     "delete": 36,
     "insert": ""
   },
   {
-    "start": 8128,
+    "start": 8606,
     "delete": 2,
     "insert": " & ~3"
   },
   {
-    "start": 8158,
+    "start": 8636,
     "delete": 36,
     "insert": ""
   },
   {
-    "start": 8200,
+    "start": 8678,
     "delete": 2,
     "insert": " & ~3"
   },
   {
-    "start": 8213,
+    "start": 8691,
     "delete": 6,
     "insert": "long"
   },
   {
-    "start": 8220,
+    "start": 8698,
     "delete": 52,
     "insert": "key = "
   },
   {
-    "start": 8309,
+    "start": 8787,
     "delete": 1,
     "insert": ";\n         int"
   },
   {
-    "start": 8311,
+    "start": 8789,
     "delete": 1,
     "insert": "cached"
   },
   {
-    "start": 8313,
+    "start": 8791,
     "delete": 2,
     "insert": "= this.surfaceLevelCache.get(key);\n         if (cached != Integer.MIN_VALUE || this.surfaceLevelCache.containsKey(key)) {\n            return cached;\n         }\n         int computed ="
   },
   {
-    "start": 8383,
+    "start": 8861,
     "delete": 0,
     "insert": ";\n         this.surfaceLevelCache.put(key, computed"
   },
   {
-    "start": 8385,
+    "start": 8863,
     "delete": 0,
     "insert": "\n         return computed;"
   },
   {
-    "start": 10392,
+    "start": 10883,
     "delete": 0,
     "insert": "blockY < "
   },
   {
-    "start": 10404,
+    "start": 10895,
     "delete": 10,
     "insert": "fluidLevel ? globalFluid.fluidType : this.airState"
   },
   {
-    "start": 10439,
+    "start": 10930,
     "delete": 0,
     "insert": "blockY < "
   },
   {
-    "start": 10451,
+    "start": 10942,
     "delete": 10,
     "insert": "fluidLevel && globalFluid.fluidType"
   },
   {
-    "start": 10607,
+    "start": 11098,
     "delete": 6,
     "insert": "this"
   },
   {
-    "start": 10614,
+    "start": 11105,
     "delete": 23,
     "insert": "airState"
   },
   {
-    "start": 10640,
+    "start": 11131,
     "delete": 6,
     "insert": "this"
   },
   {
-    "start": 10647,
+    "start": 11138,
     "delete": 24,
     "insert": "lavaState"
   },
   {
-    "start": 11204,
+    "start": 11695,
     "delete": 0,
     "insert": "               boolean simdHit = false;"
   },
   {
-    "start": 11220,
+    "start": 11711,
     "delete": 0,
     "insert": "if (this.simdCursor < this.simdCount) {\n                  SimdStripScratch sc = this.simdScratch;\n                  int s = this.simdCursor;\n                  if (sc != null && sc.slotY[s] == blockY && sc.slotX[s] == blockX && sc.slotZ[s] == blockZ) {\n                     this.simdCursor = s + 1;\n                     if (sc.slotValid[s]) {\n                        int s4 = s << 2;\n                        int[] sIdx4 = sc.slotIdx4;\n                        int[] sDist4 = sc.slotDist4;\n                        closestIndex1 = sIdx4[s4];\n                        closestIndex2 = sIdx4[s4 + 1];\n                        closestIndex3 = sIdx4[s4 + 2];\n                        closestIndex4 = sIdx4[s4 + 3];\n                        distanceSqr1 = sDist4[s4];\n                        distanceSqr2 = sDist4[s4 + 1];\n                        distanceSqr3 = sDist4[s4 + 2];\n                        distanceSqr4 = sDist4[s4 + 3];\n                        simdHit = true;\n                     }\n                  }\n               }\n\n               if (!simdHit) {\n                  long[] locCache = this.aquiferLocationCache;\n                  int zStride = this.gridSizeX;\n                  int yStride = this.gridYStride;\n                  int baseIndex = ((yAnchor - 1 - this.minGridY) * this.gridSizeZ + (zAnchor - this.minGridZ)) * zStride + (xAnchor - this.minGridX);\n\n                  "
   },
   {
-    "start": 11253,
+    "start": 11744,
     "delete": 19,
     "insert": "\n                     int spacedGridX = xAnchor + x1;\n                     int xBase = baseIndex + x1;\n\n                     "
   },
   {
-    "start": 11306,
+    "start": 11797,
     "delete": 22,
     "insert": [
       {
-        "copy": 11417,
+        "copy": 11908,
         "length": 85
       },
       "xyBase = xBase + (y1 + 1) * yStride;\n\n                        "
     ]
   },
   {
-    "start": 11361,
+    "start": 11852,
     "delete": 25,
     "insert": "\n                           "
   },
   {
-    "start": 11390,
+    "start": 11881,
     "delete": 11,
     "insert": "index"
   },
   {
-    "start": 11404,
+    "start": 11895,
     "delete": 7,
     "insert": "z1 == 0 ? xyBase : xyBase"
   },
   {
-    "start": 11414,
+    "start": 11905,
     "delete": 2,
     "insert": "zStride"
   },
   {
-    "start": 11417,
+    "start": 11908,
     "delete": 28,
     "insert": "\n                           long"
   },
   {
-    "start": 11446,
+    "start": 11937,
     "delete": 11,
     "insert": "location"
   },
   {
-    "start": 11460,
+    "start": 11951,
     "delete": 7,
     "insert": "locCache[index];\n                           if"
   },
   {
-    "start": 11468,
+    "start": 11959,
     "delete": 1,
     "insert": "(location"
   },
   {
-    "start": 11470,
+    "start": 11961,
     "delete": 28,
     "insert": "== Long.MAX_VALUE) {\n                              "
   },
   {
-    "start": 11529,
+    "start": 12020,
     "delete": 394,
     "insert": "\n                              "
   },
   {
-    "start": 12016,
+    "start": 12507,
     "delete": 28,
     "insert": "\n                              "
   },
   {
-    "start": 12071,
+    "start": 12562,
     "delete": 31,
     "insert": "\n                                 "
   },
   {
-    "start": 12231,
+    "start": 12722,
     "delete": 28,
     "insert": "\n                              "
   },
   {
-    "start": 12261,
+    "start": 12752,
     "delete": 53,
     "insert": "\n                              locCache"
   },
   {
-    "start": 12333,
+    "start": 12824,
     "delete": 25,
     "insert": "\n                           "
   },
   {
-    "start": 12359,
+    "start": 12850,
     "delete": 26,
     "insert": "\n\n                           "
   },
   {
-    "start": 12427,
+    "start": 12918,
     "delete": 25,
     "insert": "\n                           "
   },
   {
-    "start": 12494,
+    "start": 12985,
     "delete": 25,
     "insert": "\n                           "
   },
   {
-    "start": 12561,
+    "start": 13052,
     "delete": 25,
     "insert": "\n                           "
   },
   {
-    "start": 12632,
+    "start": 13123,
     "delete": 25,
     "insert": "\n                           "
   },
   {
-    "start": 12691,
+    "start": 13182,
     "delete": 28,
     "insert": "\n                              "
   },
   {
-    "start": 12749,
+    "start": 13240,
     "delete": 28,
     "insert": "\n                              "
   },
   {
-    "start": 12807,
+    "start": 13298,
     "delete": 28,
     "insert": "\n                              "
   },
   {
-    "start": 12865,
+    "start": 13356,
     "delete": 28,
     "insert": "\n                              "
   },
   {
-    "start": 12915,
+    "start": 13406,
     "delete": 28,
     "insert": "\n                              "
   },
   {
-    "start": 12971,
+    "start": 13462,
     "delete": 28,
     "insert": "\n                              "
   },
   {
-    "start": 13027,
+    "start": 13518,
     "delete": 28,
     "insert": "\n                              "
   },
   {
-    "start": 13083,
+    "start": 13574,
     "delete": 28,
     "insert": "\n                              "
   },
   {
-    "start": 13138,
+    "start": 13629,
     "delete": 25,
     "insert": "\n                           "
   },
   {
-    "start": 13204,
+    "start": 13695,
     "delete": 28,
     "insert": "\n                              "
   },
   {
-    "start": 13262,
+    "start": 13753,
     "delete": 28,
     "insert": "\n                              "
   },
   {
-    "start": 13320,
+    "start": 13811,
     "delete": 28,
     "insert": "\n                              "
   },
   {
-    "start": 13370,
+    "start": 13861,
     "delete": 28,
     "insert": "\n                              "
   },
   {
-    "start": 13426,
+    "start": 13917,
     "delete": 28,
     "insert": "\n                              "
   },
   {
-    "start": 13482,
+    "start": 13973,
     "delete": 28,
     "insert": "\n                              "
   },
   {
-    "start": 13537,
+    "start": 14028,
     "delete": 25,
     "insert": "\n                           "
   },
   {
-    "start": 13603,
+    "start": 14094,
     "delete": 28,
     "insert": "\n                              "
   },
   {
-    "start": 13661,
+    "start": 14152,
     "delete": 28,
     "insert": "\n                              "
   },
   {
-    "start": 13711,
+    "start": 14202,
     "delete": 28,
     "insert": "\n                              "
   },
   {
-    "start": 13767,
+    "start": 14258,
     "delete": 28,
     "insert": "\n                              "
   },
   {
-    "start": 13822,
+    "start": 14313,
     "delete": 25,
     "insert": "\n                           "
   },
   {
-    "start": 13888,
+    "start": 14379,
     "delete": 28,
     "insert": "\n                              "
   },
   {
-    "start": 13938,
+    "start": 14429,
     "delete": 28,
     "insert": "\n                              "
   },
   {
-    "start": 13993,
+    "start": 14484,
     "delete": 0,
     "insert": "\n                           }"
   },
   {
-    "start": 14287,
+    "start": 14778,
     "delete": 0,
     "insert": "blockY < "
   },
   {
-    "start": 14302,
+    "start": 14793,
     "delete": 10,
     "insert": "fluidLevel ? closestStatus1.fluidType : this.airState"
   },
   {
-    "start": 14408,
+    "start": 14899,
     "delete": 6,
     "insert": "this"
   },
   {
-    "start": 14415,
+    "start": 14906,
     "delete": 23,
     "insert": "airState"
   },
   {
-    "start": 15201,
+    "start": 15692,
     "delete": 14,
     "insert": "this."
   },
   {
-    "start": 15235,
+    "start": 15726,
     "delete": 18,
     "insert": ""
   },
   {
-    "start": 15263,
+    "start": 15754,
     "delete": 1,
     "insert": ""
   },
   {
-    "start": 15458,
+    "start": 15949,
     "delete": 19,
     "insert": ""
   },
   {
-    "start": 16083,
+    "start": 16587,
     "delete": 19,
     "insert": ""
   },
   {
-    "start": 16653,
+    "start": 17170,
     "delete": 19,
     "insert": ""
   },
   {
-    "start": 18279,
+    "start": 18809,
     "delete": 48,
     "insert": ""
   },
   {
-    "start": 18466,
+    "start": 18996,
     "delete": 0,
     "insert": "blockY < "
   },
   {
-    "start": 18481,
+    "start": 19011,
     "delete": 10,
     "insert": "fluidLevel ? statusClosest1.fluidType : this.airState"
   },
   {
-    "start": 18521,
+    "start": 19051,
     "delete": 0,
     "insert": "blockY < "
   },
   {
-    "start": 18536,
+    "start": 19066,
     "delete": 10,
     "insert": "fluidLevel ? statusClosest2.fluidType : this.airState"
   },
   {
-    "start": 19084,
+    "start": 19614,
     "delete": 300,
     "insert": ""
   },
   {
-    "start": 19625,
+    "start": 20155,
     "delete": 6,
     "insert": ""
   },
   {
-    "start": 20179,
+    "start": 20709,
     "delete": 39,
     "insert": ""
   },
   {
-    "start": 20359,
+    "start": 20889,
     "delete": 0,
     "insert": "this."
   },
   {
-    "start": 20376,
+    "start": 20906,
     "delete": 14,
     "insert": ""
   },
   {
-    "start": 20568,
+    "start": 21098,
     "delete": 0,
     "insert": "this."
   },
   {
-    "start": 20585,
+    "start": 21115,
     "delete": 10,
     "insert": " = "
   },
   {
-    "start": 20607,
+    "start": 21137,
     "delete": 1,
     "insert": ""
   },
   {
-    "start": 21535,
+    "start": 22065,
     "delete": 0,
     "insert": [
-      "      }\n\n      static int web263G",
+      "      }\n\n      static int web263GridZ(final int blockCoord) {\n         return gridZ(blockCoord);\n      }\n\n      void web263PrepareStripVoronoi(final DensityBuffer densityBuffer, final DensityVolume volume, final int zStart, final int zEnd) {\n         this.simdScratch = null;\n         this.simdCount = 0;\n         this.simdCursor = 0;\n         VoronoiSimdHook hook = SimdHooks.voronoiHook;\n         if (hook == null || zEnd < zStart) {\n            return;\n         }\n         int minYBlock = volume.minBlockY();\n         int maxYBlock = Math.min(volume.maxBlockY(), this.skipSamplingAboveY);\n         if (maxYBlock < minYBlock) {\n            return;\n         }\n         int zAnchor = gridZ(volume.blockZ(zStart) + -5);\n         int sizeX = volume.sizeX();\n         int xAnchor0 = gridX(volume.blockX(0) + -5);\n         int xAnchorMax = gridX(volume.blockX(sizeX - 1) + -5);\n         int numX = xAnchorMax - xAnchor0 + 1;\n         int yAnchorMin = gridY(minYBlock + 1);\n         int yAnchorMax = gridY(maxYBlock + 1);\n         int numY = yAnchorMax - yAnchorMin + 1;\n         int numBuckets = numX * numY;\n         if (numBuckets <= 0) {\n            return;\n         }\n\n         SimdStripScratch sc = SIMD_SCRATCH.get();\n         sc.ensureBuckets(numBuckets);\n         int[] bucketCounts = sc.bucketCounts;\n         Arrays.fill(bucketCounts, 0, numBuckets, 0);\n\n         int maxYIdx = maxYBlock - minYBlock;\n         sc.ensureYTable(maxYIdx + 1);\n         int[] yBucketTable = sc.yBucketTable;\n         for (int y = 0; y <= maxYIdx; y++) {\n            yBucketTable[y] = gridY(minYBlock + y + 1) - yAnchorMin;\n         }\n\n         Aquifer.FluidPicker fluidPicker = this.globalFluidPicker;\n         int[] slotX = sc.slotX;\n         int[] slotY = sc.slotY;\n         int[] slotZ = sc.slotZ;\n         int[] slotBucket = sc.slotBucket;\n         boolean[] slotValid = sc.slotValid;\n         int slotCap = slotX.length;\n\n         int total = 0;\n         for (int z = zStart; z <= zEnd; z++) {\n            int blockZ = volume.blockZ(z);\n            for (int x = 0; x < sizeX; x++) {\n               int blockX = volume.blockX(x);\n               int xBucketBase = (gridX(blockX + -5) - xAnchor0) * numY;\n               int colBase = volume.indexUnchecked(x, 0, z);\n               for (int y = maxYIdx; y >= 0; y--) {\n                  if (densityBuffer.get(colBase + y) > 0.0F) {\n                     continue;\n                  }\n                  int blockY = minYBlock + y;\n                  ",
       {
-        "copy": 21473,
-        "length": 45
-      },
-      "gridZ(blockCoord);\n      }\n\n      void web263PrepareStripVoronoi(final DensityBuffer densityBuffer, final DensityVolume volume, final int zStart, final int zEnd) {\n         this.simdScratch = null;\n         this.simdCount = 0;\n         this.simdCursor = 0;\n         VoronoiSimdHook hook = SimdHooks.voronoiHook;\n         if (hook == null || zEnd < zStart) {\n            return;\n         }\n         int minYBlock = volume.minBlockY();\n         int maxYBlock = Math.min(volume.maxBlockY(), this.skipSamplingAboveY);\n         if (maxYBlock < minYBlock) {\n            return;\n         }\n         int zAnchor = gridZ(volume.blockZ(zStart) + -5);\n         int sizeX = volume.sizeX();\n         int xAnchor0 = gridX(volume.blockX(0) + -5);\n         int xAnchorMax = gridX(volume.blockX(sizeX - 1) + -5);\n         int numX = xAnchorMax - xAnchor0 + 1;\n         int yAnchorMin = gridY(minYBlock + 1);\n         int yAnchorMax = gridY(maxYBlock + 1);\n         int numY = yAnchorMax - yAnchorMin + 1;\n         int numBuckets = numX * numY;\n         if (numBuckets <= 0) {\n            return;\n         }\n\n         SimdStripScratch sc = SIMD_SCRATCH.get();\n         sc.ensureBuckets(numBuckets);\n         int[] bucketCounts = sc.bucketCounts;\n         Arrays.fill(bucketCounts, 0, numBuckets, 0);\n\n         int maxYIdx = maxYBlock - minYBlock;\n         sc.ensureYTable(maxYIdx + 1);\n         int[] yBucketTable = sc.yBucketTable;\n         for (int y = 0; y <= maxYIdx; y++) {\n            yBucketTable[y] = gridY(minYBlock + y + 1) - yAnchorMin;\n         }\n\n         Aquifer.FluidPicker fluidPicker = this.globalFluidPicker;\n         int[] slotX = sc.slotX;\n         int[] slotY = sc.slotY;\n         int[] slotZ = sc.slotZ;\n         int[] slotBucket = sc.slotBucket;\n         boolean[] slotValid = sc.slotValid;\n         int slotCap = slotX.length;\n\n         int total = 0;\n         for (int z = zStart; z <= zEnd; z++) {\n            int blockZ = volume.blockZ(z);\n",
-      {
-        "copy": 9147,
-        "length": 32
-      },
-      "sizeX; x++) {\n               int blockX = volume.blockX(x);\n               int xBucketBase = (gridX(blockX + -5) - xAnchor0) * numY;\n               int colBase = volume.indexUnchecked(x, 0, z);\n               for (int y = maxYIdx; y >= 0; y--) {\n                  if (densityBuffer.get(colBase + y) > 0.0F) {\n                     contin",
-      {
-        "copy": 20734,
-        "length": 39
-      },
-      "   int blockY = minYBlock + y;\n                  ",
-      {
-        "copy": 10168,
+        "copy": 10659,
         "length": 34
       },
       "fluidPicker",
       {
-        "copy": 10224,
+        "copy": 10715,
         "length": 38
       },
-      "\n                  if (blockY < globalFluid.fluidLevel && globalFluid.fluidType",
+      "\n                  if (blockY < globalFluid.fluidLevel && globalFluid.fluidType.is(Blocks.LAVA)) {\n                     continue;\n                  }\n                  int b = xBucketBase + yBucketTable[y];\n                  if (total >= slotCap) {\n                     sc.ensureSlots(total + 1);\n                     slotX = sc.slotX;\n                     slotY = sc.slotY;\n                     slotZ = sc.slotZ;\n                     slotBucket = sc.slotBucket;\n                     slotValid = sc.slotValid;\n                     slotCap = slotX.length;\n                  }\n                  slotX[total] = blockX;\n                  slotY[total] = blockY;\n                  slotZ[total] = blockZ;\n                  slotBucket[total] = b;\n                  slotValid[total] = false;\n                  bucketCounts[b]++;\n                  total++;\n               }\n            }\n         }\n         if (total < 16) {\n            return;\n         }\n\n         int[] bucketOffsets = sc.bucketOffsets;\n         int[] bucketWrite = sc.bucketWrite;\n         int queryTotal = 0;\n         for (int b = 0; b < numBuckets; b++) {\n            int cnt = bucketCounts[b];\n            if (cnt >= 16) {\n               bucketOffsets[b] = queryTotal;\n               bucketWrite[b] = queryTotal;\n               queryTotal += cnt",
       {
-        "copy": 15039,
+        "copy": 11162,
         "length": 38
       },
-      "   contin",
+      "bucketOffsets[b] = -1;\n               bucketWrite[b] = -1;\n            }\n         }\n         if (queryTotal == 0) {\n            return;\n         }\n\n         sc.ensureQueries(queryTotal);\n         int[] querySlot = sc.querySlot;\n         int[] queryXyz = sc.queryXyz;\n         for (int s = 0; s < total; s++) {\n            int b = slotBucket[s];\n            int q = bucketWrite[b];\n            if (q >= 0) {\n               bucketWrite[b] = q + 1;\n               querySlot[q] = s;\n               int q3 = q * 3;\n               queryXyz[q3] = slotX[s];\n               queryXyz[q3 + 1] = slotY[s];\n               queryXyz[q3 + 2] = slotZ[s];\n            }\n         }\n\n         long[] locCache = this.aquiferLocationCache;\n         int zStride = this.gridSizeX;\n         int yStride = this.gridYStride;\n         int[] cellGridIdx = sc.cellGridIdx;\n         int[] cellXyz = sc.cellXyz;\n         int[] slotIdx4 = sc.slotIdx4;\n         int[] slotDist4 = sc.slotDist4;\n         boolean anyComputed = false;\n         for (int xb = 0; xb < numX; xb++) {\n            int xAnchor = xAnchor0 + xb;\n            int xBucketBase = xb * numY;\n            for (int yb = 0; yb < numY; yb++) {\n               int b = xBucketBase + yb;\n               int cnt = bucketCounts[b];\n               if (cnt < 16) {\n                  continue;\n               }\n               int yAnchor = yAnchorMin + yb;\n               int baseIndex = ((yAnchor - 1 - this.minGridY) * this.gridSizeZ + (zAnchor - this.minGridZ)) * zStride + (xAnchor - this.minGridX);\n               int cellIdx = 0;\n               ",
       {
-        "copy": 20734,
-        "length": 39
-      },
-      "   int b = xBucketBase + yBucketTable[y];\n                  if (total >= slotCap) {\n                     sc.ensureSlots(total + 1);\n                     slotX = sc.slotX;\n                     slotY = sc.slotY;\n                     slotZ = sc.slotZ;\n                     slotBucket = sc.slotBucket;\n                     slotValid = sc.slotValid;\n                     slotCap = slotX.length",
-      {
-        "copy": 9490,
-        "length": 37
-      },
-      "   slotX[total] = blockX;\n                  slotY[total] = blockY;\n                  slotZ[total] = blockZ;\n                  slotBucket[total] = b;\n                  slotValid[total] = false;\n                  bucketCounts[b]++;\n                  total++;",
-      {
-        "copy": 17790,
-        "length": 42
-      },
-      "\n         if (total < 16) {\n            return;\n         }\n\n         int[] bucketOffsets = sc.bucketOffsets;\n         int[] bucketWrite = sc.bucketWrite;\n         int queryTotal = 0;\n         for (int b = 0; b < numBuckets; b++) {\n            int cnt = bucketCounts[b];\n            if (cnt >= 16) {\n               bucketOffsets[b] = queryTotal;\n               bucketWrite[b] = queryTotal;\n               queryTotal += cnt",
-      {
-        "copy": 10671,
-        "length": 38
-      },
-      "bucketOffsets[b] = -1;\n               bucketWrite[b] = -1;",
-      {
-        "copy": 17807,
-        "length": 32
-      },
-      "   if (queryTotal == 0) {\n            return;\n         }\n\n         sc.ensureQueries(queryTotal);\n         int[] querySlot = sc.querySlot;\n         int[] queryXyz = sc.queryXyz;\n         for (int s = 0; s < total; s++) {\n            int b = slotBucket[s];\n            int q = bucketWrite[b];\n            if (q >= 0) {\n               bucketWrite[b] = q + 1;\n               querySlot[q] = s;\n               int q3 = q * 3;\n               queryXyz[q3] = slotX[s];\n               queryXyz[q3 + 1] = slotY[s];\n               queryXyz[q3 + 2] = slotZ[s]",
-      {
-        "copy": 27604,
-        "length": 37
-      },
-      "long[] locCache = this.aquiferLocationCache;\n         int zStride = this.gridSizeX;\n         int yStride = this.gridYStride;\n         int[] cellGridIdx = sc.cellGridIdx;\n         int[] cellXyz = sc.cellXyz;\n         int[] slotIdx4 = sc.slotIdx4;\n         int[] slotDist4 = sc.slotDist4;\n         boolean anyComputed = false;\n         for (int xb = 0; xb < numX; xb++) {\n            int xAnchor = xAnchor0 + xb;\n            int xBucketBase = xb * numY;\n            for (int yb = 0; yb < numY; yb++) {\n               int b = xBucketBase + yb;\n               int cnt = bucketCounts[b];\n               if (cnt < 16) {\n                  continue;\n",
-      {
-        "copy": 9495,
-        "length": 32
-      },
-      "int yAnchor = yAnchorMin + yb;\n               int baseIndex = ((yAnchor - 1 - this.minGridY) * this.gridSizeZ + (zAnchor - this.minGridZ)) * zStride + (xAnchor - this.minGridX);\n               int cellIdx = 0;\n               ",
-      {
-        "copy": 11220,
+        "copy": 11711,
         "length": 33
       },
-      "\n",
+      "\n                  int spacedGridX = xAnchor + x1;\n                  int xBase = baseIndex + x1;",
       {
-        "copy": 11424,
-        "length": 32
-      },
-      "X = xAnchor + x1;\n                  int xBase = baseIndex + x1;",
-      {
-        "copy": 11253,
+        "copy": 11744,
         "length": 53
       },
-      "\n",
+      "\n                     int spacedGridY = yAnchor + y1;\n                     int xyBase = xBase + (y1 + 1) * yStride;",
       {
-        "copy": 11421,
-        "length": 74
-      },
-      "int xyBase = xBase + (y1 + 1) * yStride;",
-      {
-        "copy": 11306,
+        "copy": 11797,
         "length": 84
       },
-      "index = z1 == 0 ? xyBase : xyBase + zStride;\n                        long location = locCache[index];\n                        if (location == Long.MAX_VALUE) {\n   ",
+      "index = z1 == 0 ? xyBase : xyBase + zStride;\n                        long location = locCache[index];\n                        if (location == Long.MAX_VALUE) {\n                           int spacedGridZ = zAnchor + z1;",
       {
-        "copy": 11474,
-        "length": 55
-      },
-      {
-        "copy": 11895,
+        "copy": 12386,
         "length": 394
       },
       "locCache",
       {
-        "copy": 12314,
+        "copy": 12805,
         "length": 45
       },
       "\n                        cellGridIdx[cellIdx] = index;\n                        int c3 = cellIdx * 3;\n                        cellXyz[c3] = BlockPos.getX(location);\n                        cellXyz[c3 + 1] = BlockPos.getY(location);\n                        cellXyz[c3 + 2] = BlockPos.getZ(location);\n                        cellIdx++;",
       {
-        "copy": 14019,
+        "copy": 14510,
         "length": 60
       },
       "\n               int qOff = bucketOffsets[b];\n               if (hook.voronoiBatchScatter(cellXyz, cellGridIdx, 12, queryXyz, querySlot, qOff, cnt, slotIdx4, slotDist4, slotValid)) {\n                  anyComputed = true;",
       {
-        "copy": 17790,
+        "copy": 18320,
         "length": 42
       },
       "\n         if (anyComputed) {\n            this.simdScratch = sc;\n            this.simdCount = total;\n            this.simdCursor = 0;\n         }\n      }\n\n      void web263ClearStripVoronoi() {\n         this.simdScratch = null;\n         this.simdCount = 0;\n         this.simdCursor = 0",
       {
-        "copy": 17955,
+        "copy": 18485,
         "length": 32
       },
       "final class SimdStripScratch {\n         int[] bucketCounts = new int[128];\n         int[] bucketOffsets = new int[128];\n         int[] bucketWrite = new int[128];\n         int[] yBucketTable = new int[384];\n         int[] slotX = new int[1024];\n         int[] slotY = new int[1024];\n         int[] slotZ = new int[1024];\n         int[] slotBucket = new int[1024];\n         boolean[] slotValid = new boolean[1024];\n         int[] slotIdx4 = new int[4096];\n         int[] slotDist4 = new int[4096];\n         int[] querySlot = new int[1024];\n         int[] queryXyz = new int[3072];\n         final int[] cellGridIdx = new int[12];\n         final int[] cellXyz = new int[36];\n\n         void ensureBuckets(final int n) {\n            if (this.bucketCounts.length < n) {\n               int cap = Math.max(n, this.bucketCounts.length * 2);\n               this.bucketCounts = new int[cap];\n               this.bucketOffsets = new int[cap];\n               this.bucketWrite = new int[cap]",
       {
-        "copy": 27604,
+        "copy": 28135,
         "length": 37
       },
-      "void ensureYTable(final int n) {\n            if (this.yBucketTable.length < n) {\n               this.yBucketTable = new int[Math.max(n, this.yBucketTable.length * 2)]",
-      {
-        "copy": 27604,
-        "length": 37
-      },
-      "void ensureSlots(final int n) {\n            if (this.slotX.length < n) {\n               int cap = Math.max(n, this.slotX.length * 2);\n               this.slotX = Arrays.copyOf(this.slotX, cap);\n               this.slotY = Arrays.copyOf(this.slotY, cap);\n               this.slotZ = Arrays.copyOf(this.slotZ, cap);\n               this.slotBucket = Arrays.copyOf(this.slotBucket, cap);\n               this.slotValid = Arrays.copyOf(this.slotValid, cap);\n               this.slotIdx4 = new int[cap * 4];\n               this.slotDist4 = new int[cap * 4]",
-      {
-        "copy": 27604,
-        "length": 37
-      },
-      "void ensureQueries(final int n) {\n            if (this.querySlot.length < n) {\n               int cap = Math.max(n, this.querySlot.length * 2);\n               this.querySlot = new int[cap];\n               this.queryXyz = new int[cap * 3];\n            }\n         }\n"
+      "void ensureYTable(final int n) {\n            if (this.yBucketTable.length < n) {\n               this.yBucketTable = new int[Math.max(n, this.yBucketTable.length * 2)];\n            }\n         }\n\n         void ensureSlots(final int n) {\n            if (this.slotX.length < n) {\n               int cap = Math.max(n, this.slotX.length * 2);\n               this.slotX = Arrays.copyOf(this.slotX, cap);\n               this.slotY = Arrays.copyOf(this.slotY, cap);\n               this.slotZ = Arrays.copyOf(this.slotZ, cap);\n               this.slotBucket = Arrays.copyOf(this.slotBucket, cap);\n               this.slotValid = Arrays.copyOf(this.slotValid, cap);\n               this.slotIdx4 = new int[cap * 4];\n               this.slotDist4 = new int[cap * 4];\n            }\n         }\n\n         void ensureQueries(final int n) {\n            if (this.querySlot.length < n) {\n               int cap = Math.max(n, this.querySlot.length * 2);\n               this.querySlot = new int[cap];\n               this.queryXyz = new int[cap * 3];\n            }\n         }\n"
     ]
   },
   {
-    "start": 27101,
+    "start": 27632,
     "delete": 6,
     "insert": "this"
   },
   {
-    "start": 27108,
+    "start": 27639,
     "delete": 24,
     "insert": "lavaState"
   },
   {
-    "start": 27573,
+    "start": 28104,
     "delete": 6,
     "insert": "this"
   },
   {
-    "start": 27580,
+    "start": 28111,
     "delete": 24,
     "insert": "lavaState"
   }

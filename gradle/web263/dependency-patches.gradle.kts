@@ -2,6 +2,7 @@
 
 val teaVMVersion: String by extra
 val hostJavac: Provider<JavaCompiler> by extra
+val hostLauncher: Provider<JavaLauncher> by extra
 val patchedJar: Task.(FileCollection, String, List<String>, FileTree?) -> Unit by extra
 
 val classlibSource by extra(configurations.detachedConfiguration(
@@ -61,6 +62,7 @@ val replacedClasslibClasses = listOf(
 	"org/teavm/classlib/java/lang/TRuntime",
 	"org/teavm/classlib/java/util/concurrent/TConcurrentHashMap",
 	"org/teavm/classlib/java/util/concurrent/atomic/TAtomicInteger",
+	"org/teavm/classlib/java/util/stream/TStream",
 	"org/teavm/classlib/java/util/stream/TStreamSupport",
 	"org/teavm/classlib/java/lang/TClass",
 	"org/teavm/classlib/java/lang/TClassLoader",
@@ -86,7 +88,7 @@ val replacedClasslibClasses = listOf(
 )
 
 val gsonSource = configurations.detachedConfiguration(
-	dependencies.create("com.google.code.gson:gson:2.14.0")
+	dependencies.create("com.google.code.gson:gson:2.15.0")
 ).apply { isTransitive = false }
 
 fun classFiles(classes: List<String>) = classes.flatMap { listOf("$it.class", "$it\$*.class") }
@@ -100,24 +102,66 @@ tasks.register("patchGson") {
 		"com/google/gson/internal/reflect/ReflectionHelper",
 		"com/google/gson/internal/ReflectionAccessFilterHelper"
 	)
-	patchedJar(gsonSource, "patched-gson/gson-2.14.0-patched.jar", classFiles(replaced), null)
+	patchedJar(gsonSource, "patched-gson/gson-2.15.0-patched.jar", classFiles(replaced), null)
 	outputs.cacheIf { true }
 }
 
 val guavaSource = configurations.detachedConfiguration(
-	dependencies.create("com.google.guava:guava:33.6.0-jre")
+	dependencies.create("com.google.guava:guava:33.8.0-jre")
 ).apply { isTransitive = false }
 
 tasks.register("patchGuava") {
 	inputs.property("patchRev", 2)
-	patchedJar(guavaSource, "patched-guava/guava-33.6.0-jre-patched.jar",
+	patchedJar(guavaSource, "patched-guava/guava-33.8.0-jre-patched.jar",
 		listOf("com/google/common/util/concurrent/AbstractFutureState*.class"), null)
 	outputs.cacheIf { true }
 }
 
 val dfuSource = configurations.detachedConfiguration(
-	dependencies.create("com.mojang:datafixerupper:10.0.21")
+	dependencies.create("com.mojang:datafixerupper:11.0.22")
 ).apply { isTransitive = false }
+
+val flipDfu = tasks.register("flipDfu") {
+	val flipped = layout.buildDirectory.file("flipped-dfu/datafixerupper-11.0.22-flipped.jar")
+	inputs.files(dfuSource).withPathSensitivity(PathSensitivity.NONE)
+	inputs.property("targetMajor", 68)
+	outputs.file(flipped)
+	outputs.cacheIf { true }
+	doLast {
+		val outFile = flipped.get().asFile
+		outFile.parentFile.mkdirs()
+		val part = outFile.resolveSibling(outFile.name + ".part")
+		val archiveTime = java.time.LocalDateTime.of(1980, 2, 1, 0, 0)
+		try {
+			java.util.zip.ZipOutputStream(part.outputStream().buffered()).use { out ->
+				java.util.zip.ZipFile(dfuSource.singleFile).use { zip ->
+					for (entry in zip.entries().asSequence().sortedBy { it.name }) {
+						val bytes = if (entry.isDirectory) ByteArray(0) else zip.getInputStream(entry).use { it.readBytes() }
+						if (!entry.isDirectory && entry.name.endsWith(".class") && bytes.size > 8) {
+							val major = ((bytes[6].toInt() and 0xff) shl 8) or (bytes[7].toInt() and 0xff)
+							if (major == 69) {
+								bytes[6] = 0
+								bytes[7] = 68
+							}
+						}
+						out.putNextEntry(java.util.zip.ZipEntry(entry.name).apply {
+							method = java.util.zip.ZipEntry.STORED
+							setTimeLocal(archiveTime)
+							size = bytes.size.toLong()
+							crc = java.util.zip.CRC32().apply { update(bytes) }.value
+						})
+						if (bytes.isNotEmpty()) out.write(bytes)
+						out.closeEntry()
+					}
+				}
+			}
+			java.nio.file.Files.move(part.toPath(), outFile.toPath(),
+				java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+		} finally {
+			java.nio.file.Files.deleteIfExists(part.toPath())
+		}
+	}
+}
 
 val dfuPatchAsm = configurations.detachedConfiguration(
 	dependencies.create("org.ow2.asm:asm:9.10.1")
@@ -138,23 +182,26 @@ val prepareDfuPatch = tasks.register<Sync>("prepareDfuPatch") {
 }
 
 val compileDfuPatch = tasks.register<JavaCompile>("compileDfuPatch") {
+	dependsOn(flipDfu)
+	javaCompiler.set(hostJavac)
 	source(prepareDfuPatch)
-	classpath = dfuSource + dfuPatchAsm
+	classpath = files(flipDfu) + dfuPatchAsm
 	destinationDirectory.set(layout.buildDirectory.dir("dfu-patch-tool-classes"))
-	options.release.set(17)
+	options.release.set(24)
 }
 
 val applyDfuPatch = tasks.register<JavaExec>("applyDfuPatch") {
-	dependsOn(compileDfuPatch)
-	inputs.files(dfuSource).withPathSensitivity(PathSensitivity.NONE)
+	dependsOn(compileDfuPatch, flipDfu)
+	inputs.files(flipDfu).withPathSensitivity(PathSensitivity.NONE)
 	inputs.files(compileDfuPatch).withPathSensitivity(PathSensitivity.RELATIVE)
 	val outDir = layout.buildDirectory.dir("dfu-patched-classes")
 	outputs.dir(outDir)
 	classpath(compileDfuPatch, dfuPatchAsm)
 	mainClass.set("PatchDfuCodec")
+	javaLauncher.set(hostLauncher)
 	doFirst {
 		setArgs(listOf(
-			dfuSource.singleFile.absolutePath,
+			flipDfu.get().outputs.files.singleFile.absolutePath,
 			compileDfuPatch.get().destinationDirectory.get().asFile.absolutePath,
 			outDir.get().asFile.absolutePath
 		))
@@ -162,8 +209,9 @@ val applyDfuPatch = tasks.register<JavaExec>("applyDfuPatch") {
 }
 
 tasks.register("patchDfu") {
-	inputs.property("patchRev", 1)
-	patchedJar(dfuSource, "patched-dfu/datafixerupper-10.0.21-patched.jar",
+	dependsOn(flipDfu)
+	inputs.property("patchRev", 2)
+	patchedJar(files(flipDfu), "patched-dfu/datafixerupper-11.0.22-patched.jar",
 		listOf("com/mojang/serialization/Codec.class"), files(applyDfuPatch).asFileTree)
 	outputs.cacheIf { true }
 }

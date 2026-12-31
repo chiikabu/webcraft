@@ -262,8 +262,8 @@ public class LanDdosStressRunner {
     static byte[] makeHandshakePacket(String host, int intent) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         out.write(0); // packet id 0
-        // protocol varint 770
-        out.write(0x82); out.write(0x06);
+        // 26.4.1 protocol VarInt (779)
+        out.write(0x8B); out.write(0x06);
         byte[] hb = host.getBytes(StandardCharsets.UTF_8);
         int v = hb.length;
         while ((v & ~0x7F) != 0) { out.write((v & 0x7F) | 0x80); v >>>= 7; }
@@ -272,6 +272,13 @@ public class LanDdosStressRunner {
         out.write(0x63); out.write(0xDD); // port 25565
         out.write(intent); // 1=status, 2=login
         return out.toByteArray();
+    }
+
+    static void checkModRequestProtocol(byte[] wire, String name) {
+        List<byte[]> packets = LanGate.unwrapFramedPackets(wire, LanGate.MAX_HANDSHAKE_BYTES);
+        LanGate.Handshake h = packets != null && packets.size() == 1 ? LanGate.Handshake.parse(packets.get(0)) : null;
+        check(h != null && h.protocol == 779 && h.intent == LanGate.INTENT_STATUS,
+            name, h == null ? "invalid handshake" : "protocol=" + h.protocol + ", intent=" + h.intent, false);
     }
 
     public static void main(String[] args) {
@@ -618,6 +625,7 @@ public class LanDdosStressRunner {
             hostP2p.onFrame(makePeerOpenFrame(p2pId, "p2p-peer-1:0"));
             sentFrames.clear();
             byte[] p2pQueryWire = LanGate.encodeModManifestRequest("127.0.0.1", 65534, blobPw);
+            checkModRequestProtocol(p2pQueryWire, "lan_manifest_request_protocol");
             hostP2p.onFrame(WispCodec.data(p2pId, p2pQueryWire));
             boolean p2pManifestOk = sentFrames.stream().anyMatch(f -> {
                 if (f.length <= WispCodec.HEADER_BYTES || (f[0] & 0xFF) != WispCodec.TYPE_DATA) return false;
@@ -631,6 +639,7 @@ public class LanDdosStressRunner {
 
             sentFrames.clear();
             byte[] p2pBlobWire = LanGate.encodeModBlobRequest("127.0.0.1", 65534, blobPw, "packmod-1.jar");
+            checkModRequestProtocol(p2pBlobWire, "lan_blob_request_protocol");
             hostP2p.onFrame(WispCodec.data(p2pId, p2pBlobWire));
             boolean p2pBlobOk = sentFrames.stream().anyMatch(f -> {
                 if (f.length <= WispCodec.HEADER_BYTES || (f[0] & 0xFF) != WispCodec.TYPE_DATA) return false;

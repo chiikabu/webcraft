@@ -23,6 +23,11 @@ final class WebGpuSurface implements GpuSurfaceBackend {
 	}
 
 	@Override
+	public boolean isDXGI() {
+		return false;
+	}
+
+	@Override
 	public void configure(GpuSurface.Configuration config) throws SurfaceException {
 		if (configured) {
 			WebGpuNatives.reconfigureSwapchain();

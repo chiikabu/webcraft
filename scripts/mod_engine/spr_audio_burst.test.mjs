@@ -267,8 +267,8 @@ function makeTranslatorProbe() {
     });
     ctx.self = ctx.window = ctx;
     const exposed = translatorSrc.replace(
-        "const api={\n/** The method",
-        "const api={engineSoundPhysics,compileJvmMethod,soundPhysicsBudget,\n/** The method"
+        "const api={",
+        "const api={engineSoundPhysics,compileJvmMethod,soundPhysicsBudget,"
     );
     new vm.Script(exposed, {filename: "jvm-translator.js"}).runInContext(ctx);
     return {ctx, T: ctx.EaglerJvmTranslator};

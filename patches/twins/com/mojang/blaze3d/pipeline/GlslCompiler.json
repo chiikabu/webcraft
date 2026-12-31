@@ -1,0 +1,271 @@
+[
+  {
+    "start": 38,
+    "delete": 138,
+    "insert": ""
+  },
+  {
+    "start": 284,
+    "delete": 0,
+    "insert": [
+      "import com.mojang.renderpearl.frontend.shaders.BakedShaders",
+      {
+        "copy": 174,
+        "length": 32
+      },
+      "frontend.shaders.RuntimeModShader;\n"
+    ]
+  },
+  {
+    "start": 402,
+    "delete": 50,
+    "insert": ""
+  },
+  {
+    "start": 478,
+    "delete": 28,
+    "insert": ""
+  },
+  {
+    "start": 560,
+    "delete": 230,
+    "insert": ""
+  },
+  {
+    "start": 853,
+    "delete": 10,
+    "insert": "\tpublic"
+  },
+  {
+    "start": 864,
+    "delete": 5,
+    "insert": "static"
+  },
+  {
+    "start": 870,
+    "delete": 27,
+    "insert": "boolean"
+  },
+  {
+    "start": 898,
+    "delete": 20,
+    "insert": "reflectionOnly"
+  },
+  {
+    "start": 919,
+    "delete": 184,
+    "insert": "\n\n\t"
+  },
+  {
+    "start": 1126,
+    "delete": 270,
+    "insert": "\n\t"
+  },
+  {
+    "start": 1397,
+    "delete": 886,
+    "insert": "\n\n\t"
+  },
+  {
+    "start": 2292,
+    "delete": 4,
+    "insert": "\n\t"
+  },
+  {
+    "start": 2317,
+    "delete": 38,
+    "insert": "\n\t}\n\n\tpublic ByteBuffer compileToSpv"
+  },
+  {
+    "start": 2356,
+    "delete": 389,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 2751,
+    "delete": 4,
+    "insert": "String"
+  },
+  {
+    "start": 2756,
+    "delete": 9,
+    "insert": "name,\n\t\tfinal"
+  },
+  {
+    "start": 2766,
+    "delete": 54,
+    "insert": "String"
+  },
+  {
+    "start": 2821,
+    "delete": 4,
+    "insert": "source,\n\t\tfinal"
+  },
+  {
+    "start": 2826,
+    "delete": 24,
+    "insert": [
+      "ShaderType type,\n\t\t",
+      {
+        "copy": 4087,
+        "length": 34
+      },
+      "\n\t\t",
+      {
+        "copy": 4128,
+        "length": 32
+      },
+      "\n\t\t"
+    ]
+  },
+  {
+    "start": 2877,
+    "delete": 0,
+    "insert": "\n\t"
+  },
+  {
+    "start": 2879,
+    "delete": 0,
+    "insert": "throws ShaderCompileException "
+  },
+  {
+    "start": 2880,
+    "delete": 485,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 3368,
+    "delete": 0,
+    "insert": "("
+  },
+  {
+    "start": 3394,
+    "delete": 0,
+    "insert": " && !reflectionOnly"
+  },
+  {
+    "start": 3396,
+    "delete": 78,
+    "insert": "||"
+  },
+  {
+    "start": 3475,
+    "delete": 264,
+    "insert": ""
+  },
+  {
+    "start": 3786,
+    "delete": 1907,
+    "insert": "\n\t\t\t"
+  },
+  {
+    "start": 5727,
+    "delete": 8,
+    "insert": "Baked"
+  },
+  {
+    "start": 5736,
+    "delete": 5,
+    "insert": "shaders"
+  },
+  {
+    "start": 5742,
+    "delete": 5,
+    "insert": "assume"
+  },
+  {
+    "start": 5748,
+    "delete": 0,
+    "insert": "isZeroToOne=false and shaderDrawParameters=false ("
+  },
+  {
+    "start": 5752,
+    "delete": 47,
+    "insert": "name + \""
+  },
+  {
+    "start": 5800,
+    "delete": 0,
+    "insert": "\""
+  },
+  {
+    "start": 5802,
+    "delete": 13,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 5816,
+    "delete": 24,
+    "insert": "\n\t\tString"
+  },
+  {
+    "start": 5841,
+    "delete": 5,
+    "insert": "key"
+  },
+  {
+    "start": 5849,
+    "delete": 7,
+    "insert": "BakedShaders"
+  },
+  {
+    "start": 5857,
+    "delete": 24,
+    "insert": "spvKey"
+  },
+  {
+    "start": 5882,
+    "delete": 6,
+    "insert": "name, type, shaderDefines"
+  },
+  {
+    "start": 5890,
+    "delete": 13,
+    "insert": "\n\t\tBakedShaders baked = BakedShaders.get();\n\t\t"
+  },
+  {
+    "start": 5921,
+    "delete": 10,
+    "insert": "baked"
+  },
+  {
+    "start": 5932,
+    "delete": 9,
+    "insert": "spirv"
+  },
+  {
+    "start": 5942,
+    "delete": 17,
+    "insert": "key"
+  },
+  {
+    "start": 5961,
+    "delete": 31,
+    "insert": "\n\t\tif "
+  },
+  {
+    "start": 5993,
+    "delete": 6,
+    "insert": "copy"
+  },
+  {
+    "start": 6000,
+    "delete": 4,
+    "insert": "== null"
+  },
+  {
+    "start": 6005,
+    "delete": 19,
+    "insert": " {\n\t\t\tString equivalent"
+  },
+  {
+    "start": 6027,
+    "delete": 0,
+    "insert": "baked.equivalentKey(key, source, type, shaderSource);\n\t\t\tif (equivalent != null) {\n\t\t\t\tkey = equivalent;\n\t\t\t\tcopy = baked.spirv(key);\n\t\t\t}\n\t\t}\n\t\tif (copy == null || !baked.matchesSource(key, source, type, shaderSource)) {\n\t\t\treturn RuntimeModShader.compileToHandle(name, source, type, shaderDefines, shaderSource, key);\n\t\t}\n\t\tBakedShaders.recordPendingMetadata(copy, key, name, source, shaderDefines);\n\t\treturn "
+  },
+  {
+    "start": 6032,
+    "delete": 329,
+    "insert": "\n\t"
+  }
+]

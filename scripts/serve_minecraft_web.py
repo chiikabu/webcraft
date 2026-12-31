@@ -39,10 +39,10 @@ import threading
 import urllib.parse
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-WEB = os.path.join(ROOT, "site")
-STAGE_CACHE = os.path.join(ROOT, "build", "stage-cache")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from buildlib import artifacts, io_utils, tools
+from buildlib import artifacts, io_utils, paths, tools
+WEB = os.path.join(ROOT, paths.SITE)
+STAGE_CACHE = os.path.join(ROOT, paths.BUILD, "stage-cache")
 from minecraft_xz import format_experiments_help, parse_experiments
 MC_OBJECTS = os.path.join(tools.default_minecraft_dir(), "assets", "objects")
 ENCODINGS = ((".br", "br"), (".zst", "zstd"), (".gz", "gzip"))

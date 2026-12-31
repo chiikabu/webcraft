@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # minecraft-web by chiikabu (https://github.com/chiikabu)
-"""Pack the staged 26.3 WASM-GC game into single offline files that open from disk.
+"""Pack the staged WASM-GC game into single offline files that open from disk.
 
 Reads what site/ serves (the page scripts, the linked client engine, the asset shards)
 and writes self-contained files that run from file:// with no server and no network
@@ -57,7 +57,7 @@ import zipfile
 import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from buildlib import artifacts, io_utils, tools
+from buildlib import artifacts, io_utils, paths, tools
 import minecraft_xz
 import build_xz_decoder
 from minecraft_xz import (
@@ -103,9 +103,9 @@ import ota_sign
 from mod_engine import offline as offline_engine
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SRC = os.path.join(REPO, "site")
-STAGE_CACHE = os.path.join(REPO, "build", "stage-cache")
-OFFLINE_CACHE = os.path.join(REPO, "build", "offline-cache")
+SRC = os.path.join(REPO, paths.SITE)
+STAGE_CACHE = os.path.join(REPO, paths.BUILD, "stage-cache")
+OFFLINE_CACHE = os.path.join(REPO, paths.BUILD, "offline-cache")
 MC_OBJECTS = os.path.join(tools.default_minecraft_dir(), "assets", "objects")
 DEFAULT_ZIG = os.environ.get("ZIG", "")
 MESH_WORKER_SPAWN = 'new Worker(new URL("minecraft-web-mesh-worker.js", location.href))'
@@ -863,9 +863,10 @@ P_BOOT_BOOTSTRAP = r""""use strict";
 		});
 	}
 	function variantData(parsed, variant, version) {
-		const mc = version.split(".").slice(0, 2).join(".");
+		const family = version.split(".").slice(0, 2).join(".");
+		const mc = meta("minecraft-version") || family;
 		if (parsed.schemaVersion !== 1 || parsed.minecraftVersion !== mc ||
-			!parsed.version.startsWith(mc + ".") || !(compareVersions(parsed.version, version) > 0)) {
+			!parsed.version.startsWith(family + ".") || !(compareVersions(parsed.version, version) > 0)) {
 			throw new Error("incompatible OTA version");
 		}
 		const data = parsed.variants && parsed.variants[variant], chunks = data && data.chunks;
@@ -3037,6 +3038,8 @@ window.__minecraftBootMain = async function (__ctx) {
 			}
 			var apLib = window.__minecraftAssetPack || null;
 			var meta = apLib ? apLib.unpackMeta02(rest.meta) : JSON.parse(td.decode(rest.meta));
+			// Offline pages do not run the hosted index.html bootstrap.
+			window.__minecraftWebTargetVersion = { version: meta.version, assetIndex: meta.assetIndex };
 			if (rest.js_ogvp_v7 && rest.js_ogvp_v7.length) {
 				(0, eval)(td.decode(rest.js_ogvp_v7));
 			} else if (rest.js_ogvp_v6 && rest.js_ogvp_v6.length) {
@@ -5697,7 +5700,7 @@ def build_archive(sounds_mode, xz_preset, xz_extreme, zig, shaderpacks_dir=None,
             "sounds.json": packed_sounds_json,
         }
         meta = {
-            "version": version, "profile": "fast", "files": files, "objects": sha_map,
+            "version": version, "assetIndex": paths.ASSET_INDEX, "profile": "fast", "files": files, "objects": sha_map,
             "sounds": sounds_mode, "hasStructures": bool(a_fast["struct_bin"]),
             "hasWgsl": bool(a_fast["has_wgsl"]),
             "wasmSha256": sha256(wasm), "runtimeSha256": sha256(runtime),
@@ -5900,7 +5903,7 @@ def build_archive(sounds_mode, xz_preset, xz_extreme, zig, shaderpacks_dir=None,
         "version.json": opt_version_bytes.decode("utf-8"),
         "sounds.json": packed_sounds_json,
     }
-    meta = {"version": version, "files": files, "objects": sha_map, "sounds": sounds_mode,
+    meta = {"version": version, "assetIndex": paths.ASSET_INDEX, "files": files, "objects": sha_map, "sounds": sounds_mode,
             "hasStructures": bool(struct_snbt), "hasWgsl": bool(a_cache["has_wgsl"]),
             "wasmSha256": sha256(wasm), "runtimeSha256": sha256(runtime), "assetsSha256": a_cache["assets_sha"],
             "built": _archive_timestamp()}
@@ -6571,6 +6574,7 @@ def render(fmt, parts, archive, variant, html_encoding="uutf4", xml_encoding="xu
         '<meta name="author" content="chiikabu (github.com/chiikabu)" />',
         '<meta name="theme-color" content="%s" />' % BG,
         '<meta name="minecraft-build" content="%s" />' % build_tag,
+        '<meta name="minecraft-version" content="%s" />' % _xml_attr(archive["version"]),
         '<meta name="minecraft-cache-key" content="%s" />' % cache_key,
     ]
     if active_exps:
@@ -6783,7 +6787,7 @@ def main():
 def _main():
     global SRC, OFFLINE_CACHE, MC_OBJECTS
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--web", help="the staged site folder to pack (default: site)")
+    parser.add_argument("--web", help="the staged site folder to pack (default: %s)" % paths.SITE)
     parser.add_argument("--minecraft-dir", help="launcher folder for fallback sound, language and lazy assets")
     parser.add_argument("--out-dir", default=os.path.join(REPO, "dist"))
     parser.add_argument("--ota-out", metavar="DIR", help="publish signed OTA manifest.json and chunks/")
@@ -6852,6 +6856,12 @@ def _main():
     if args.web:
         SRC = os.path.abspath(args.web)
     version_info = _app_version_info()
+    if args.ota_out:
+        staged_version = io_utils.read_stamp(Path(SRC) / "version.json").get("id")
+        if not staged_version:
+            parser.error("--ota-out requires a staged Minecraft version.json")
+        if version_info.get("minecraftVersion") != staged_version:
+            parser.error("--ota-out requires a release feed for Minecraft " + staged_version)
     ota_variants = {} if args.ota_out else None
     try:
         pubkey = base64.b64decode(args.ota_pubkey, validate=True)

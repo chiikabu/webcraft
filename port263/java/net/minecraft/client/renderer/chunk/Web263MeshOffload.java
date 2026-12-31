@@ -4,10 +4,10 @@ package net.minecraft.client.renderer.chunk;
 
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.MeshData;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexSorting;
 import com.mojang.renderpearl.api.pipeline.IndexType;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -1461,7 +1461,7 @@ public final class Web263MeshOffload {
                } else {
                   int wqx = qBaseX + rqx;
                   int wqz = qBaseZ + rqz;
-                  net.minecraft.core.Holder<net.minecraft.world.level.biome.Biome> first = sLow != null ? sLow : chunk.getNoiseBiome(wqx, qyMin, wqz);
+                  net.minecraft.core.Holder<net.minecraft.world.level.biome.Biome> first = sLow != null ? sLow : chunk.getBiome(wqx << 2, qyMin << 2, wqz << 2);
                   if (first != null) {
                      boolean ySame = true;
                      if (sMid != null) {
@@ -1470,14 +1470,14 @@ public final class Web263MeshOffload {
                         }
                      } else {
                         for (int qy = qBaseY; qy <= qBaseY + 3; qy++) {
-                           if (chunk.getNoiseBiome(wqx, qy, wqz) != first) {
+                           if (chunk.getBiome(wqx << 2, qy << 2, wqz << 2) != first) {
                               ySame = false;
                               break;
                            }
                         }
                      }
                      if (ySame) {
-                        net.minecraft.core.Holder<net.minecraft.world.level.biome.Biome> top = sHigh != null ? sHigh : chunk.getNoiseBiome(wqx, qyMax, wqz);
+                        net.minecraft.core.Holder<net.minecraft.world.level.biome.Biome> top = sHigh != null ? sHigh : chunk.getBiome(wqx << 2, qyMax << 2, wqz << 2);
                         if (top == first) {
                            colB = first;
                         }
@@ -2173,20 +2173,19 @@ public final class Web263MeshOffload {
          int bytes = MemoryUtil.memGetInt(r + 24L + 4L * i);
          if (bytes > 0) {
             ChunkSectionLayer layer = layers()[i];
-            VertexFormat format = layer.vertexFormat();
             ByteBufferBuilder builder = pack.buffer(layer);
             long target = builder.reserve(bytes);
             MemoryUtil.memCopy(source, target, bytes);
             ByteBufferBuilder.Result vertexBuffer = builder.build();
-            int vertices = bytes / format.getVertexSize();
+            int vertices = bytes / 32;
             MeshData mesh = new MeshData(
                vertexBuffer,
-               new MeshData.DrawState(format, vertices, PrimitiveTopology.QUADS.indexCount(vertices), PrimitiveTopology.QUADS, IndexType.least(vertices))
+               new MeshData.DrawState(vertices, PrimitiveTopology.QUADS.indexCount(vertices), PrimitiveTopology.QUADS, IndexType.least(vertices))
             );
             if (layer == ChunkSectionLayer.TRANSLUCENT) {
                TranslucentSortHook sortHook = translucentSortHook;
                VertexSorting effectiveSorting = sortHook != null ? sortHook.wrap(mesh, sorting) : sorting;
-               results.transparencyState = mesh.sortQuads(builder, effectiveSorting);
+               results.transparencyState = mesh.sortQuads(builder, effectiveSorting, layer);
             }
 
             results.renderedLayers.put(layer, mesh);
@@ -2505,7 +2504,7 @@ public final class Web263MeshOffload {
          if (!fluid.isEmpty()) {
             need |= NEED_FLUID | NEED_NONCUBE;
             Fluid type = fluid.getType();
-            Fluid groupKey = type instanceof FlowingFluid flowing ? flowing.getSource() : type;
+            Fluid groupKey = type instanceof FlowingFluid flowing ? flowing.getSource().getType() : type;
             Integer group = fluidGroups.get(groupKey);
             if (group == null) {
                group = fluidGroups.size() + 1;
@@ -2516,7 +2515,7 @@ public final class Web263MeshOffload {
             amount = fluid.getAmount();
             ownHeight = fluid.getOwnHeight();
             if (fluid.isSource()) flags |= F_FLUID_SOURCE;
-            if (fluid.hasProperty(FlowingFluid.FALLING) && fluid.getValue(FlowingFluid.FALLING)) flags |= F_FLUID_FALLING;
+            if (type instanceof FlowingFluid flowing && flowing.isFalling(fluid)) flags |= F_FLUID_FALLING;
             FluidModel fluidModel = compiler.web263FluidModels().get(fluid);
             fluidModelId = fluidModelId(fluidModel);
             if (fluidModel.layer() == ChunkSectionLayer.TRANSLUCENT) need |= NEED_TRANSLUCENT;

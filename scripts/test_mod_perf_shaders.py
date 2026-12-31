@@ -222,13 +222,14 @@ class RealShaders(unittest.TestCase):
     def test_immersive(self):
         from playwright.sync_api import sync_playwright
         from bake_shaders_263 import library_classpath
+        from buildlib import paths, tools
         build = Path(os.environ["WEBCRAFT_SHADER_BUILD"])
         jdk = Path(os.environ["JDK25_HOME"]) / "bin"
-        minecraft = Path(os.environ["APPDATA"]) / ".minecraft"
-        vanilla = minecraft / "versions/26.3/26.3.jar"
+        minecraft = Path(tools.default_minecraft_dir())
+        vanilla = minecraft / "versions" / paths.VERSION / (paths.VERSION + ".jar")
         jar = Path(tempfile.gettempdir()) / "ImmersiveVFX-2.4.0-fabric.jar"
         browser = ROOT / "game263-teavm/src/main/java/com/mojang"
-        wasm = build / "build/wgsl-translator/minecraft_web_wgsl.wasm"
+        wasm = build / paths.BUILD / "wgsl-translator/minecraft_web_wgsl.wasm"
         with tempfile.TemporaryDirectory() as td, zipfile.ZipFile(jar) as archive, zipfile.ZipFile(vanilla) as mc:
             base = Path(td)
             cp = os.pathsep.join(map(str, [td, build / "target_teavm_263/build/classes/java/main",
@@ -265,8 +266,8 @@ def translator_probe(js, *args):
 const assert=require("node:assert/strict"), fs=require("node:fs"), vm=require("node:vm");
 const ctx={TextDecoder, TextEncoder, performance, console, setTimeout, clearTimeout, Uint8Array};
 ctx.self=ctx.window=ctx;
-vm.runInNewContext(fs.readFileSync(process.argv[1],"utf8").replace("const api={\n/** The method",
- "const api={engineSoundPhysics,compileJvmMethod,soundPhysicsBudget,spriteRolls,\n/** The method")
+vm.runInNewContext(fs.readFileSync(process.argv[1],"utf8").replace("const api={",
+ "const api={engineSoundPhysics,compileJvmMethod,soundPhysicsBudget,spriteRolls,")
  .replace("const fn=factory(_CH,C,Math,BigInt,void 0);","self.constants=C;self.body=body;const fn=factory(_CH,C,Math,BigInt,void 0);"),ctx);
 const T=ctx.EaglerJvmTranslator;
 """ + js, TRANSLATOR, *args)

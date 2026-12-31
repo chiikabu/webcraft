@@ -1,0 +1,403 @@
+[
+  {
+    "start": 157,
+    "delete": 0,
+    "insert": "import java.math.BigInteger;\n"
+  },
+  {
+    "start": 220,
+    "delete": 47,
+    "insert": ""
+  },
+  {
+    "start": 297,
+    "delete": 16,
+    "insert": "MessageDigest"
+  },
+  {
+    "start": 315,
+    "delete": 0,
+    "insert": "import java.security.PrivateKey;\n"
+  },
+  {
+    "start": 394,
+    "delete": 8,
+    "insert": "util"
+  },
+  {
+    "start": 403,
+    "delete": 82,
+    "insert": "Arrays"
+  },
+  {
+    "start": 518,
+    "delete": 96,
+    "insert": ""
+  },
+  {
+    "start": 1153,
+    "delete": 63,
+    "insert": ""
+  },
+  {
+    "start": 1379,
+    "delete": 18,
+    "insert": "byte[]"
+  },
+  {
+    "start": 1398,
+    "delete": 8,
+    "insert": "X25519_SPKI_PREFIX"
+  },
+  {
+    "start": 1409,
+    "delete": 18,
+    "insert": [
+      "{\n      0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x6e, 0x03, 0x21, 0x00\n   }",
+      {
+        "copy": 911,
+        "length": 33
+      },
+      "X25519_PKCS8_PREFIX = {\n      0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x6e, 0x04, 0x22, 0x04, 0x20\n   };\n   private static final BigInteger P25519 = BigInteger"
+    ]
+  },
+  {
+    "start": 1428,
+    "delete": 6,
+    "insert": "ONE.shiftLeft(255).subtract(BigInteger.valueOf(19))"
+  },
+  {
+    "start": 1435,
+    "delete": 1,
+    "insert": [
+      "\n   private static final BigInteger A24 = BigInteger.valueOf(121665)",
+      {
+        "copy": 911,
+        "length": 33
+      },
+      "BASEPOINT = new byte[32];\n\n   static {\n      BASEPOINT[0] = 9;\n   }\n\n"
+    ]
+  },
+  {
+    "start": 1970,
+    "delete": 3,
+    "insert": "byte[]"
+  },
+  {
+    "start": 1974,
+    "delete": 44,
+    "insert": "priv"
+  },
+  {
+    "start": 2021,
+    "delete": 16,
+    "insert": "new byte[32];\n      random"
+  },
+  {
+    "start": 2038,
+    "delete": 11,
+    "insert": "nextBytes"
+  },
+  {
+    "start": 2050,
+    "delete": 113,
+    "insert": "priv"
+  },
+  {
+    "start": 2172,
+    "delete": 0,
+    "insert": "byte[] pub = x25519(priv, BASEPOINT);\n      return new KeyPair(new X25519PublicKey(pub), new X25519PrivateKey(priv));\n   "
+  },
+  {
+    "start": 2173,
+    "delete": 0,
+    "insert": "\n\n   public"
+  },
+  {
+    "start": 2174,
+    "delete": 5,
+    "insert": "static PublicKey parseX509PublicKey(final byte[] der) {\n      if"
+  },
+  {
+    "start": 2181,
+    "delete": 9,
+    "insert": "der"
+  },
+  {
+    "start": 2191,
+    "delete": 4,
+    "insert": "== null || der.length != X25519_SPKI_PREFIX.length + 32"
+  },
+  {
+    "start": 2218,
+    "delete": 29,
+    "insert": "IllegalArgumentException"
+  },
+  {
+    "start": 2248,
+    "delete": 4,
+    "insert": "\"Expected 44-byte X25519 X.509 SPKI\""
+  },
+  {
+    "start": 2262,
+    "delete": 0,
+    "insert": "\n      for (int i = 0; i < X25519_SPKI_PREFIX.length; i++) {\n         if (der[i] != X25519_SPKI_PREFIX[i]) {\n            throw new IllegalArgumentException(\"Invalid X25519 SPKI prefix\");\n         }\n      }\n      return new X25519PublicKey(Arrays.copyOfRange(der, X25519_SPKI_PREFIX.length, der.length));"
+  },
+  {
+    "start": 2603,
+    "delete": 2,
+    "insert": "byte[]"
+  },
+  {
+    "start": 2606,
+    "delete": 0,
+    "insert": "peerRaw = extractX25519Public"
+  },
+  {
+    "start": 2627,
+    "delete": 0,
+    "insert": ");\n      byte[] ownPriv = extractX25519Private(this"
+  },
+  {
+    "start": 2628,
+    "delete": 82,
+    "insert": "ownKeyPair"
+  },
+  {
+    "start": 2711,
+    "delete": 33,
+    "insert": "getPrivate"
+  },
+  {
+    "start": 2747,
+    "delete": 13,
+    "insert": ";\n      "
+  },
+  {
+    "start": 2817,
+    "delete": 10,
+    "insert": "\n      "
+  },
+  {
+    "start": 2884,
+    "delete": 10,
+    "insert": "\n      "
+  },
+  {
+    "start": 2964,
+    "delete": 10,
+    "insert": "\n      "
+  },
+  {
+    "start": 3032,
+    "delete": 235,
+    "insert": "\n\n      "
+  },
+  {
+    "start": 3289,
+    "delete": 27,
+    "insert": "x25519"
+  },
+  {
+    "start": 3317,
+    "delete": 0,
+    "insert": "ownPriv, peerRaw"
+  },
+  {
+    "start": 3319,
+    "delete": 16,
+    "insert": "\n      byte[]"
+  },
+  {
+    "start": 3336,
+    "delete": 3,
+    "insert": "fullSalt"
+  },
+  {
+    "start": 3342,
+    "delete": 3,
+    "insert": "Bytes"
+  },
+  {
+    "start": 3346,
+    "delete": 119,
+    "insert": "concat"
+  },
+  {
+    "start": 3507,
+    "delete": 10,
+    "insert": ", "
+  },
+  {
+    "start": 3523,
+    "delete": 13,
+    "insert": "\n      byte[] prk = hmacSha256(fullSalt, sharedSecret);\n      "
+  },
+  {
+    "start": 3553,
+    "delete": 3,
+    "insert": "StreamCryptoUtils"
+  },
+  {
+    "start": 3557,
+    "delete": 9,
+    "insert": "rawSecretKey"
+  },
+  {
+    "start": 3574,
+    "delete": 21,
+    "insert": "hkdfExpand"
+  },
+  {
+    "start": 3596,
+    "delete": 0,
+    "insert": "prk, "
+  },
+  {
+    "start": 3666,
+    "delete": 13,
+    "insert": "\n      "
+  },
+  {
+    "start": 3696,
+    "delete": 3,
+    "insert": "StreamCryptoUtils"
+  },
+  {
+    "start": 3700,
+    "delete": 9,
+    "insert": "rawSecretKey"
+  },
+  {
+    "start": 3717,
+    "delete": 21,
+    "insert": "hkdfExpand"
+  },
+  {
+    "start": 3739,
+    "delete": 0,
+    "insert": "prk, "
+  },
+  {
+    "start": 3809,
+    "delete": 13,
+    "insert": "\n      "
+  },
+  {
+    "start": 3851,
+    "delete": 3,
+    "insert": "StreamCryptoUtils"
+  },
+  {
+    "start": 3855,
+    "delete": 9,
+    "insert": "rawSecretKey"
+  },
+  {
+    "start": 3865,
+    "delete": 0,
+    "insert": "\n         "
+  },
+  {
+    "start": 3879,
+    "delete": 21,
+    "insert": "hkdfExpand"
+  },
+  {
+    "start": 3901,
+    "delete": 0,
+    "insert": "prk, "
+  },
+  {
+    "start": 3969,
+    "delete": 0,
+    "insert": "\n      "
+  },
+  {
+    "start": 3971,
+    "delete": 13,
+    "insert": "\n      "
+  },
+  {
+    "start": 4018,
+    "delete": 3,
+    "insert": "StreamCryptoUtils"
+  },
+  {
+    "start": 4022,
+    "delete": 9,
+    "insert": "rawSecretKey"
+  },
+  {
+    "start": 4032,
+    "delete": 0,
+    "insert": "\n         "
+  },
+  {
+    "start": 4046,
+    "delete": 21,
+    "insert": "hkdfExpand"
+  },
+  {
+    "start": 4068,
+    "delete": 0,
+    "insert": "prk, "
+  },
+  {
+    "start": 4130,
+    "delete": 0,
+    "insert": "\n      "
+  },
+  {
+    "start": 4132,
+    "delete": 13,
+    "insert": "\n      "
+  },
+  {
+    "start": 4260,
+    "delete": 222,
+    "insert": ""
+  },
+  {
+    "start": 4912,
+    "delete": 4,
+    "insert": ""
+  },
+  {
+    "start": 4997,
+    "delete": 1,
+    "insert": ""
+  },
+  {
+    "start": 5072,
+    "delete": 4,
+    "insert": ""
+  },
+  {
+    "start": 5157,
+    "delete": 1,
+    "insert": ""
+  },
+  {
+    "start": 5219,
+    "delete": 0,
+    "insert": "\n      "
+  },
+  {
+    "start": 5325,
+    "delete": 0,
+    "insert": "\n   "
+  },
+  {
+    "start": 5578,
+    "delete": 0,
+    "insert": [
+      "   }\n\n   private static byte[] extractX25519Public(final PublicKey key) {\n      if (key instanceof X25519PublicKey xk) {\n         return xk.raw;\n      }\n      byte[] enc = key.getEncoded();\n      if (enc != null && enc.length == X25519_SPKI_PREFIX.length + 32) {\n         return Arrays.copyOfRange(enc, X25519_SPKI_PREFIX.length, enc.length);\n      }\n      ",
+      {
+        "copy": 4408,
+        "length": 66
+      },
+      "\n   }\n\n   private static byte[] extractX25519Private(final PrivateKey key) {\n      if (key instanceof X25519PrivateKey xk) {\n         return xk.raw;\n      }\n      byte[] enc = key.getEncoded();\n      if (enc != null && enc.length >= 32) {\n         return Arrays.copyOfRange(enc, enc.length - 32, enc.length);\n      }\n      throw new UnsupportedOperationException(\"Wrong private key\");\n   }\n\n   public static byte[] hmacSha256(final byte[] key, final byte[] data) {\n      try {\n         MessageDigest sha = MessageDigest.getInstance(\"SHA-256\");\n         byte[] k = key.length > 64 ? sha.digest(key) : key;\n         byte[] ipad = new byte[64];\n         byte[] opad = new byte[64];\n         Arrays.fill(ipad, (byte) 0x36);\n         Arrays.fill(opad, (byte) 0x5c);\n         for (int i = 0; i < k.length; i++) {\n            ipad[i] ^= k[i];\n            opad[i] ^= k[i];\n         }\n         sha.reset();\n         sha.update(ipad);\n         sha.update(data);\n         byte[] inner = sha.digest();\n         sha.reset();\n         sha.update(opad);\n         sha.update(inner);\n         return sha.digest();\n      } catch (Exception var7) {\n         throw new UnsupportedOperationException(var7);\n      }\n   }\n\n   private static byte[] hkdfExpand(final byte[] prk, final byte[] info, final int length) {\n      byte[] okm = new byte[length];\n      byte[] prev = new byte[0];\n      int offset = 0;\n      int counter = 1;\n      while (offset < length) {\n         byte[] input = new byte[prev.length + info.length + 1];\n         System.arraycopy(prev, 0, input, 0, prev.length);\n         System.arraycopy(info, 0, input, prev.length, info.length);\n         input[input.length - 1] = (byte) counter++;\n         prev = hmacSha256(prk, input);\n         int take = Math.min(prev.length, length - offset);\n         System.arraycopy(prev, 0, okm, offset, take);\n         offset += take;\n      }\n      return okm;\n   }\n\n   private static byte[] x25519(final byte[] scalarBytes, final byte[] uBytes) {\n      byte[] kBytes = scalarBytes.clone();\n      kBytes[0] &= (byte) 248;\n      kBytes[31] &= 127;\n      kBytes[31] |= 64;\n      byte[] uCopy = uBytes.clone();\n      uCopy[31] &= 127;\n      BigInteger u = decodeLittleEndian(uCopy).mod(P25519);\n      BigInteger x1 = u;\n      BigInteger x2 = BigInteger.ONE;\n      BigInteger z2 = BigInteger.ZERO;\n      BigInteger x3 = u;\n      BigInteger z3 = BigInteger.ONE;\n      int swap = 0;\n\n      for (int t = 254; t >= 0; t--) {\n         int kt = (kBytes[t >>> 3] >>> (t & 7)) & 1;\n         swap ^= kt;\n         if (swap != 0) {\n            BigInteger tmp = x2;\n            x2 = x3;\n            x3 = tmp;\n            tmp = z2;\n            z2 = z3;\n            z3 = tmp;\n         }\n         swap = kt;\n         BigInteger a = x2.add(z2).mod(P25519);\n         BigInteger aa = a.multiply(a).mod(P25519);\n         BigInteger b = x2.subtract(z2).mod(P25519);\n         BigInteger bb = b.multiply(b).mod(P25519);\n         BigInteger e = aa.subtract(bb).mod(P25519);\n         BigInteger c = x3.add(z3).mod(P25519);\n         BigInteger d = x3.subtract(z3).mod(P25519);\n         BigInteger da = d.multiply(a).mod(P25519);\n         BigInteger cb = c.multiply(b).mod(P25519);\n         BigInteger sum = da.add(cb).mod(P25519);\n         x3 = sum.multiply(sum).mod(P25519);\n         BigInteger diff = da.subtract(cb).mod(P25519);\n         z3 = x1.multiply(diff.multiply(diff).mod(P25519)).mod(P25519);\n         x2 = aa.multiply(bb).mod(P25519);\n         z2 = e.multiply(aa.add(A24.multiply(e)).mod(P25519)).mod(P25519);\n      }\n\n      if (swap != 0) {\n         BigInteger tmp = x2;\n         x2 = x3;\n         x3 = tmp;\n         tmp = z2;\n         z2 = z3;\n         z3 = tmp;\n      }\n\n      BigInteger res = x2.multiply(z2.modPow(P25519.subtract(BigInteger.TWO), P25519)).mod(P25519);\n      return encodeLittleEndian(res);\n   }\n\n   private static BigInteger decodeLittleEndian(final byte[] b) {\n      byte[] be = new byte[b.length];\n      for (int i = 0; i < b.length; i++) {\n         be[i] = b[b.length - 1 - i];\n      }\n      return new BigInteger(1, be);\n   }\n\n   private static byte[] encodeLittleEndian(final BigInteger v) {\n      byte[] be = v.toByteArray();\n      byte[] le = new byte[32];\n      for (int i = 0; i < 32; i++) {\n         int src = be.length - 1 - i;\n         le[i] = src >= 0 ? be[src] : 0;\n      }\n      return le;\n   }\n\n   private static final class X25519PublicKey implements PublicKey {\n      final byte[] raw;\n      final byte[] encoded;\n\n      X25519PublicKey(final byte[] raw) {\n         this.raw = raw.clone();\n         this.encoded = Bytes.concat(X25519_SPKI_PREFIX, this.raw);\n      }\n\n      @Override\n      public String getAlgorithm() {\n         return \"XDH\";\n      }\n\n      @Override\n      public String getFormat() {\n         return \"X.509\";\n      }\n\n      @Override\n      public byte[] getEncoded() {\n         return this.encoded.clone();\n      }\n   }\n\n   private static final class X25519PrivateKey implements PrivateKey {\n      final byte[] raw;\n      final byte[] encoded;\n\n      X25519PrivateKey(final byte[] raw) {\n         this.raw = raw.clone();\n         this.encoded = Bytes.concat(X25519_PKCS8_PREFIX, this.raw);\n      }\n\n      @Override\n      public String getAlgorithm() {\n         return \"XDH\";\n      }\n\n      @Override\n      public String getFormat() {\n         return \"PKCS#8\";\n      }\n\n      @Override\n      public byte[] getEncoded() {\n         return this.encoded.clone();\n      }\n"
+    ]
+  }
+]

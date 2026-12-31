@@ -287,6 +287,7 @@ public class WebMain {
 			Minecraft.web263MaxTicksPerFrame = Math.max(1, Math.min(10, queryInt("maxticks", 4)));
 			Minecraft.web263TickBudgetNanos = queryInt("maxticks", -1) >= 0 ? 0L : (cachedLowEnd ? 12_000_000L : 18_000_000L);
 			net.minecraft.client.FramerateLimiter.externallyPaced = true;
+			net.minecraft.util.Util.setTimeSource(RenderSystem.initBackendSystem());
 			minecraft = new Minecraft(gameConfig(canvas));
 			MappedRegistry.webCompleteBuiltInRegistries();
 			WebProfile.syncActiveSession();
@@ -430,7 +431,6 @@ public class WebMain {
 				false,
 				SharedConstants.getCurrentVersion().name(),
 				"release",
-				false,
 				false,
 				false,
 				false,
@@ -796,7 +796,7 @@ public class WebMain {
 			if (WebMods.isReloading()) {
 				return;
 			}
-			net.minecraft.client.renderer.texture.CubeMapTexture.tickDeferredWorldEvict(minecraft);
+			net.minecraft.client.renderer.texture.CubemapTextureProvider.tickDeferredWorldEvict(minecraft);
 			try {
 				WebMods.onFrame();
 				WebUpdater.onFrame(minecraft);
@@ -882,9 +882,10 @@ public class WebMain {
 			if (webGpu) {
 				com.mojang.blaze3d.webgpu.WebGpuBackend.recoverAfterFrameFailure();
 			} else {
-				com.mojang.renderpearl.backend.opengl.GlStateManager._glBindFramebuffer(36160, 0);
-				com.mojang.renderpearl.backend.opengl.GlStateManager._disableScissorTest();
-				com.mojang.renderpearl.backend.opengl.GlStateManager._colorMask(15);
+				com.mojang.renderpearl.backend.opengl.GlStateManager glsm = com.mojang.renderpearl.backend.opengl.GlStateManager.current();
+				glsm._glBindFramebuffer(36160, 0);
+				glsm._disableScissorTest();
+				glsm._colorMask(15);
 				GlApi.invalidateDrawStateShadow();
 			}
 		} catch (Throwable ignored) {

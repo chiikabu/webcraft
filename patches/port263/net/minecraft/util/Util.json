@@ -1,1 +1,1 @@
-[{"start":4004,"delete":0,"insert":"   @Nullable\n   public static Predicate<URI> openUriHandler;\n"},{"start":23899,"delete":8,"insert":""}]
+[{"start":3847,"delete":0,"insert":"   @Nullable\n   public static Predicate<URI> openUriHandler;\n"},{"start":23389,"delete":8,"insert":""}]

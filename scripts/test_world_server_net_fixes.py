@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import unittest
 
+from scripts.buildlib import paths
 from scripts.buildlib.tools import default_minecraft_dir
 from scripts.java_es5_audit import extract_jsbody_blocks
 
@@ -508,6 +509,15 @@ import net.minecraft.resources.*;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.Util;
 import net.minecraft.util.thread.ConsecutiveExecutor;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.LevelHeightAccessor;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.Biomes;
+import net.minecraft.world.level.chunk.PalettedContainerFactory;
+import net.minecraft.world.level.chunk.ProtoChunk;
+import net.minecraft.world.level.chunk.UpgradeData;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
 import org.teavm.jso.browser.Window;
 import static net.minecraft.client.multiplayer.ServerList.LoadStatus.*;
 
@@ -717,9 +727,46 @@ public class WorldServerCheck {
         WebSavesIpc.receive(null);
         check(WebSavesIpc.listKnown() && sent.size()==3 && WebMods.warnings==2, "malformed retry hung");
     }
+    static void generation() {
+        net.minecraft.server.Bootstrap.bootStrap();
+        var registry = new MappedRegistry<Biome>(Registries.BIOME, Lifecycle.stable());
+        net.minecraft.data.registries.VanillaRegistries.createWorldLookup().lookupOrThrow(Registries.BIOME)
+            .listElements().forEach(h -> registry.register(h.key(), h.value(), RegistrationInfo.BUILT_IN));
+        registry.freeze();
+        var factory = PalettedContainerFactory.create(registry);
+        var forest = registry.getOrThrow(Biomes.FOREST);
+        var desert = registry.getOrThrow(Biomes.DESERT);
+        var height = LevelHeightAccessor.create(-64, 384);
+        var pos = new ChunkPos(-3, 7);
+        var src = new ProtoChunk(pos, UpgradeData.EMPTY, height, factory, null);
+        var dst = new ProtoChunk(pos, UpgradeData.EMPTY, height, factory, null);
+        src.fillNoiseBiomesFromNoise(factory, (x,y,z) -> y < 0 || (x & 3) == 3 ? forest : desert);
+        var buf = WebGenCodec.buf();
+        try {
+            WebGenCodec.writeNoiseBiomes(buf, src);
+            WebGenCodec.readNoiseBiomes(buf, dst, factory);
+            check(!buf.isReadable(), "noise palette framing");
+            var noise = dst.getNoiseBiomeChunk();
+            check(noise.getNoiseBiome(-12,-16,28) == forest, "negative section");
+            check(noise.getNoiseBiome(-12,79,28) == desert && noise.getNoiseBiome(-9,79,28) == forest, "top noise palette");
+            src.fillBiomes((x,y,z) -> (x & 15) == 15 ? forest : desert);
+            WebGenCodec.writeBiomes(buf, src);
+            WebGenCodec.readBiomes(buf, dst);
+            dst.setPersistedStatus(ChunkStatus.BIOMES);
+            check(!buf.isReadable() && dst.getBiome(-34,319,112) == desert && dst.getBiome(-33,319,112) == forest, "per-block terrain palette");
+            buf.writeVarInt(1);
+            try {
+                WebGenCodec.readNoiseBiomes(buf, dst, factory);
+                throw new AssertionError("wrong noise section count accepted");
+            } catch (IllegalStateException expected) {}
+        } finally {
+            buf.release();
+        }
+    }
     public static void main(String[] args) throws Exception {
         SharedConstants.tryDetectVersion();
         switch (args[0]) {
+            case "generation" -> generation();
             case "servers" -> servers();
             case "session" -> session();
             case "timeout" -> timeout();
@@ -737,7 +784,7 @@ public class WorldServerCheck {
 class CompiledTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        jar = ROOT / "build/client-26.3-patched.jar"
+        jar = ROOT / paths.CLIENT
         classes = ROOT / "target_teavm_263/build/classes/java/main"
         if not jar.exists() or not (classes / "net/minecraft/client/OptionsStorage.class").is_file():
             raise unittest.SkipTest("requires build.py jar and :target_teavm_263:compileJava")
@@ -757,7 +804,7 @@ class CompiledTests(unittest.TestCase):
         else:
             game = Path(default_minecraft_dir())
             libs.extend(game / "libraries" / path for path in json.loads(read(ROOT / "patches/manifest.json"))["libraries"])
-        libs.extend(p for p in (ROOT / "build/teavm/maven").rglob("teavm-jso*.jar")
+        libs.extend(p for p in (ROOT / paths.MAVEN).rglob("teavm-jso*.jar")
                     if not p.name.endswith(("-sources.jar", "-javadoc.jar")))
         cls.cp = os.pathsep.join(map(str, [cls.directory, *libs]))
         sources = []
@@ -780,6 +827,9 @@ class CompiledTests(unittest.TestCase):
 
     def test_server_timeout_is_terminal(self):
         self.exercise("timeout")
+
+    def test_generation_worker_biome_round_trip(self):
+        self.exercise("generation")
 
     def test_normal_and_dynamic_freeze(self):
         self.exercise("registry")

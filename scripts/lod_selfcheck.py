@@ -28,6 +28,11 @@ import sys
 import tempfile
 from pathlib import Path
 
+if __package__:
+    from .buildlib import paths
+else:
+    from buildlib import paths
+
 REPO = Path(__file__).resolve().parent.parent
 LOD_DIR = REPO / "target_teavm_263" / "src" / "main" / "java" / "net" / "minecraft" / "client" / "web" / "lod"
 WEB_DIR = REPO / "target_teavm_263" / "src" / "main" / "java" / "net" / "minecraft" / "client" / "web"
@@ -72,7 +77,7 @@ def discover_classpath() -> list[str]:
 
     # Prefer patched client jar (non-flipped JDK 25 bytecode matches host JDK 25 cleanly)
     for jar in (
-        REPO / "build" / "client-26.3-patched.jar",
+        REPO / paths.CLIENT,
         REPO / "game263" / "build" / "libs" / "game263-reconstructed-flipped.jar",
     ):
         if jar.is_file():
@@ -89,7 +94,7 @@ def discover_classpath() -> list[str]:
                 for entry in raw_cp.split(os.pathsep):
                     entry = entry.strip()
                     if entry and Path(entry).exists() and entry not in cp:
-                        # Avoid putting raw unpatched 26.3.jar ahead of client-26.3-patched.jar
+                        # Keep the patched client ahead of the raw launcher JAR.
                         cp.append(entry)
                 break
 
@@ -103,7 +108,7 @@ def discover_classpath() -> list[str]:
 
     # TeaVM jso-apis jar (for @JSBody / JSObject class resolution if loaded)
     for search_root in (
-        REPO / "build" / "teavm" / "maven" / "org" / "teavm",
+        REPO / paths.MAVEN / "org" / "teavm",
         Path.home() / ".gradle" / "caches" / "modules-2" / "files-2.1" / "org.teavm",
     ):
         if search_root.is_dir():

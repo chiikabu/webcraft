@@ -1,552 +1,332 @@
 [
   {
-    "start": 1153,
+    "start": 1533,
+    "delete": 0,
+    "insert": "import java.util.Optional;\nimport java.util.OptionalDouble;\n"
+  },
+  {
+    "start": 2410,
     "delete": 0,
     "insert": [
       {
-        "copy": 1041,
-        "length": 55
-      },
-      ".CachedIncludeSource;\n"
-    ]
-  },
-  {
-    "start": 1825,
-    "delete": 0,
-    "insert": "import net.minecraft.client.PrioritizeChunkUpdates;\n"
-  },
-  {
-    "start": 2518,
-    "delete": 0,
-    "insert": [
-      {
-        "copy": 2448,
+        "copy": 2340,
         "length": 68
       },
       ".PreparedFrame;\n"
     ]
   },
   {
-    "start": 2572,
+    "start": 2464,
     "delete": 0,
     "insert": [
       {
-        "copy": 2518,
+        "copy": 2410,
         "length": 52
       },
       ".FogMode;\n"
     ]
   },
   {
-    "start": 5055,
+    "start": 5060,
     "delete": 0,
     "insert": "   public static @Nullable Runnable webFrameStartHook;\n   public static @Nullable Runnable webFrameEndHook;\n   public static @Nullable Runnable webWorldRenderStartHook;\n   public static @Nullable Runnable webWorldRenderEndHook;\n"
   },
   {
-    "start": 7063,
+    "start": 7068,
     "delete": 0,
     "insert": "   private static final java.util.function.Supplier<String> WEB263_ITEM_IN_HAND_LABEL = () -> \"Item in hand\";\n"
   },
   {
-    "start": 7343,
+    "start": 7348,
     "delete": 0,
     "insert": "   private boolean web263PostEffectsValidated;\n"
   },
   {
-    "start": 12018,
-    "delete": 13,
-    "insert": ""
-  },
-  {
-    "start": 12165,
+    "start": 12107,
     "delete": 19,
     "insert": ""
   },
   {
-    "start": 12636,
+    "start": 12751,
     "delete": 19,
     "insert": ""
   },
   {
-    "start": 12662,
-    "delete": 13,
-    "insert": ""
-  },
-  {
-    "start": 12797,
-    "delete": 19,
-    "insert": ""
-  },
-  {
-    "start": 12876,
-    "delete": 13,
-    "insert": ""
-  },
-  {
-    "start": 14487,
+    "start": 14718,
     "delete": 0,
     "insert": "<Identifier>"
   },
   {
-    "start": 14522,
+    "start": 14753,
     "delete": 13,
     "insert": ""
   },
   {
-    "start": 14662,
+    "start": 14894,
     "delete": 0,
-    "insert": "\n      this.web263PostEffectsValidated = false;"
+    "insert": "      this.web263PostEffectsValidated = false;\n"
   },
   {
-    "start": 16717,
+    "start": 16945,
     "delete": 0,
-    "insert": "public boolean web263HasRetainedHud() {\n      return this.guiRenderer.web263HasRetainedHud();\n   }\n\n   "
+    "insert": "   public boolean web263HasRetainedHud() {\n      return this.guiRenderer.web263HasRetainedHud();\n   }\n\n   private boolean web263HandClearDepth;\n   private boolean web263HandDrawn;\n\n   // The original name and arguments, so that mods can hook the first-person hand; what this port adds travels in\n   // fields: whether the pass clears the depth, and whether anything was drawn.\n"
   },
   {
-    "start": 16725,
-    "delete": 4,
-    "insert": "boolean web263HandClearDepth;\n   private boolean web263HandDrawn;\n\n   // The original name and arguments, so that mods can hook the first-person hand; what this port adds travels in\n   // fields: whether the pass clears the depth, and whether anything was drawn.\n   private void"
-  },
-  {
-    "start": 18095,
-    "delete": 3,
-    "insert": "if"
-  },
-  {
-    "start": 18100,
+    "start": 18326,
     "delete": 0,
-    "insert": "this.handAndScreenSubmitNodeStorage.web263IsEmpty()) {"
+    "insert": "if (this.handAndScreenSubmitNodeStorage.web263IsEmpty()) {\n               modelViewStack.popMatrix();\n               poseStack.popPose();\n               return;\n            }\n\n            "
   },
   {
-    "start": 18116,
-    "delete": 23,
-    "insert": "modelViewStack"
+    "start": 18347,
+    "delete": 24,
+    "insert": ""
   },
   {
-    "start": 18140,
-    "delete": 0,
-    "insert": "popMatrix();\n               poseStack.popPose();\n               return;\n            }\n\n            "
-  },
-  {
-    "start": 18241,
-    "delete": 0,
-    "insert": "\n\n            try {"
-  },
-  {
-    "start": 18406,
+    "start": 18615,
     "delete": 20,
-    "insert": "WEB263_ITEM_IN_HAND_LABEL"
+    "insert": "\n                     WEB263_ITEM_IN_HAND_LABEL"
   },
   {
-    "start": 18427,
+    "start": 18636,
     "delete": 1,
     "insert": "\n                     "
   },
   {
-    "start": 18472,
+    "start": 18667,
     "delete": 1,
     "insert": "\n                     "
   },
   {
-    "start": 18490,
-    "delete": 1,
-    "insert": "\n                     "
-  },
-  {
-    "start": 18508,
+    "start": 18712,
     "delete": 0,
-    "insert": "\n                     this.web263HandClearDepth ? OptionalDouble.of(0.0) :"
+    "insert": "\n                     Optional.empty(),\n                     depthTextureView,\n                     this.web263HandClearDepth"
   },
   {
-    "start": 18552,
-    "delete": 14,
-    "insert": "\n\n               try"
-  },
-  {
-    "start": 18568,
+    "start": 18713,
     "delete": 16,
-    "insert": "\n                  "
+    "insert": "? OptionalDouble.of(0.0"
   },
   {
-    "start": 18629,
-    "delete": 16,
-    "insert": "\n                  "
+    "start": 18730,
+    "delete": 1,
+    "insert": " : OptionalDouble.empty()\n                  )"
   },
   {
-    "start": 18706,
-    "delete": 0,
-    "insert": [
-      "\n               } catch (Throwable var12) {\n                  if (renderPass != null) {\n                     try {\n                        renderPass.close();\n                     } catch (Throwable var11) {\n                        var12.addSuppressed(var11);\n                     }\n                  }\n\n                  throw var12;\n               }\n\n               if (renderPass != null) {\n                  renderPass.close(",
-      {
-        "copy": 24406,
-        "length": 33
-      },
-      " catch (Throwable var13) {\n               if (frame != null) {\n                  try {\n                     frame.close();\n                  } catch (Throwable var10) {\n                     var13.addSuppressed(var10);\n                  }\n               }\n\n               throw var13;\n            }\n\n            if (frame != null) {\n               frame.close();"
-    ]
-  },
-  {
-    "start": 18795,
+    "start": 18974,
     "delete": 0,
     "insert": "            this.web263HandDrawn = true;\n               return;\n"
   },
   {
-    "start": 18814,
+    "start": 18993,
     "delete": 0,
     "insert": "      return;\n"
   },
   {
-    "start": 21153,
+    "start": 21393,
     "delete": 0,
     "insert": "      if (webFrameStartHook != null) {\n         webFrameStartHook.run();\n      }\n"
   },
   {
-    "start": 21532,
-    "delete": 0,
-    "insert": [
-      "if (!this.",
-      {
-        "copy": 22004,
-        "length": 34
-      },
-      "|| !Web263RenderFlags.TBDR_FUSE) {\n         "
-    ]
-  },
-  {
-    "start": 21556,
-    "delete": 10,
-    "insert": "\n            "
-  },
-  {
-    "start": 21589,
-    "delete": 10,
-    "insert": "\n            "
-  },
-  {
-    "start": 21627,
-    "delete": 13,
-    "insert": "\n               "
-  },
-  {
-    "start": 21781,
-    "delete": 10,
-    "insert": "\n            "
-  },
-  {
-    "start": 21793,
-    "delete": 0,
-    "insert": "\n      }"
-  },
-  {
-    "start": 23022,
+    "start": 23277,
     "delete": 0,
     "insert": "if (!Web263RenderFlags.TBDR_FUSE) {\n         "
   },
   {
-    "start": 23134,
+    "start": 23389,
     "delete": 0,
     "insert": "\n      }"
   },
   {
-    "start": 23334,
+    "start": 23589,
     "delete": 0,
     "insert": "      if (Web263RenderFlags.TBDR_FUSE) {\n         com.mojang.renderpearl.backend.opengl.GlApi.glInvalidateDrawDepth();\n      }\n"
   },
   {
-    "start": 23463,
+    "start": 23718,
     "delete": 0,
     "insert": "      if (webFrameEndHook != null) {\n         webFrameEndHook.run();\n      }\n"
   },
   {
-    "start": 23551,
+    "start": 23806,
     "delete": 0,
     "insert": [
       "      if (!this.shouldResetFailedPostEffects) {\n         if (requestedPostEffects.isEmpty() && this.appliedPostEffects.isEmpty()",
       {
-        "copy": 15394,
+        "copy": 15625,
         "length": 45
       },
       "int size = requestedPostEffects.size();\n         if (this.web263PostEffectsValidated && size == this.appliedPostEffects.size()) {\n            boolean same = true;\n            for (int i = 0; i < size; i++) {\n               if (!this.appliedPostEffects.get(i).id().equals(requestedPostEffects.get(i))) {\n                  same = false;\n                  break;\n               }\n            }\n            if (same) {\n               return",
       {
-        "copy": 25823,
+        "copy": 26078,
         "length": 34
       },
       "\n\n"
     ]
   },
   {
-    "start": 24742,
+    "start": 24997,
     "delete": 0,
     "insert": "      this.web263PostEffectsValidated = true;\n"
   },
   {
-    "start": 25113,
+    "start": 25368,
     "delete": 0,
     "insert": "            this.web263PostEffectsValidated = false;\n"
   },
   {
-    "start": 26531,
+    "start": 26786,
     "delete": 1,
     "insert": "{\n               "
   },
   {
-    "start": 26583,
+    "start": 26838,
     "delete": 1,
     "insert": ";\n\n               try"
   },
   {
-    "start": 26586,
+    "start": 26841,
     "delete": 16,
     "insert": "\n                  "
   },
   {
-    "start": 26658,
+    "start": 26913,
     "delete": 16,
     "insert": "\n                  "
   },
   {
-    "start": 26707,
+    "start": 26962,
     "delete": 0,
     "insert": ");\n               } catch (Throwable var15) {\n                  try {\n                     scaled.close();\n                  } catch (Throwable var14) {\n                     var15.addSuppressed(var14);\n                  }\n\n                  throw var15;\n               }\n\n               scaled.close("
   },
   {
-    "start": 26812,
+    "start": 27067,
     "delete": 11,
     "insert": ""
   },
   {
-    "start": 28379,
+    "start": 28634,
     "delete": 0,
     "insert": "      if (webWorldRenderStartHook != null) {\n         webWorldRenderStartHook.run();\n      }\n"
   },
   {
-    "start": 30316,
+    "start": 30481,
     "delete": 12,
     "insert": ""
   },
   {
-    "start": 30838,
+    "start": 30833,
     "delete": 0,
     "insert": "      if (webWorldRenderEndHook != null) {\n         webWorldRenderEndHook.run();\n      }\n"
   },
   {
-    "start": 31761,
+    "start": 31756,
     "delete": 0,
     "insert": "boolean fuseClear = Web263RenderFlags.TBDR_FUSE && !consistentDepthRequired;\n      if (!fuseClear) {\n         "
   },
   {
-    "start": 31853,
+    "start": 31848,
     "delete": 0,
     "insert": "}\n      boolean handClearedDepth = !fuseClear;\n      this.web263HandClearDepth = fuseClear;\n      this.web263HandDrawn = false;\n      "
   },
   {
-    "start": 31919,
+    "start": 31914,
     "delete": 0,
     "insert": "\n      if (this.web263HandDrawn) {\n         handClearedDepth = true;\n      }"
   },
   {
-    "start": 32251,
-    "delete": 10,
-    "insert": "      if"
+    "start": 32246,
+    "delete": 7,
+    "insert": "      if (!this.handAndScreenSubmitNodeStorage.web263IsEmpty()) {\n         "
   },
   {
-    "start": 32263,
-    "delete": 23,
-    "insert": "!this"
+    "start": 32258,
+    "delete": 24,
+    "insert": ""
   },
   {
-    "start": 32287,
-    "delete": 0,
-    "insert": "handAndScreenSubmitNodeStorage.web263IsEmpty()) {\n         "
-  },
-  {
-    "start": 32387,
-    "delete": 1,
-    "insert": ";\n\n         try"
-  },
-  {
-    "start": 32390,
+    "start": 32385,
     "delete": 10,
     "insert": "\n            "
   },
   {
-    "start": 32423,
-    "delete": 18,
+    "start": 32418,
+    "delete": 13,
     "insert": "\n               "
   },
   {
-    "start": 32613,
-    "delete": 1,
+    "start": 32484,
+    "delete": 19,
     "insert": "\n                     "
   },
   {
-    "start": 32658,
-    "delete": 1,
+    "start": 32526,
+    "delete": 19,
     "insert": "\n                     "
   },
   {
-    "start": 32676,
-    "delete": 1,
-    "insert": "\n                     "
-  },
-  {
-    "start": 32694,
+    "start": 32563,
     "delete": 0,
-    "insert": "\n                     !handClearedDepth ? OptionalDouble.of(0.0) :"
+    "insert": "\n                        "
   },
   {
-    "start": 32737,
+    "start": 32586,
     "delete": 1,
-    "insert": ";\n               handClearedDepth = true;\n\n               try"
+    "insert": "\n                        "
   },
   {
-    "start": 32740,
+    "start": 32617,
+    "delete": 1,
+    "insert": "\n                        "
+  },
+  {
+    "start": 32662,
+    "delete": 0,
+    "insert": "\n                        Optional.empty(),\n                        depthTextureView,\n                        !handClearedDepth"
+  },
+  {
+    "start": 32663,
+    "delete": 16,
+    "insert": "? OptionalDouble.of(0.0) : OptionalDouble.empty()\n                     "
+  },
+  {
+    "start": 32683,
+    "delete": 16,
+    "insert": "\n                  handClearedDepth = true;\n                  "
+  },
+  {
+    "start": 32744,
     "delete": 16,
     "insert": "\n                  "
   },
   {
-    "start": 32801,
-    "delete": 16,
-    "insert": "\n                  "
-  },
-  {
-    "start": 32878,
+    "start": 32821,
     "delete": 0,
-    "insert": "\n               } catch (Throwable var14) {\n                  if (renderPass != null) {\n                     try {\n                        renderPass.close();\n                     } catch (Throwable var13) {\n                        var14.addSuppressed(var13);\n                     }\n                  }\n\n                  throw var14;\n               }\n\n               if (renderPass != null) {\n                  renderPass.close();\n               }"
+    "insert": "\n               }"
   },
   {
-    "start": 32892,
-    "delete": 0,
-    "insert": "\n         } catch (Throwable var15) {\n            if (frame != null) {\n               try {\n                  frame.close();\n               } catch (Throwable var12) {\n                  var15.addSuppressed(var12);\n               }\n            }\n\n            throw var15;\n         }\n\n         if (frame != null) {\n            frame.close();"
-  },
-  {
-    "start": 32994,
+    "start": 32937,
     "delete": 12,
     "insert": ""
   },
   {
-    "start": 33204,
+    "start": 33147,
     "delete": 0,
     "insert": [
       "         if (!handClearedDepth) {\n            ",
       {
-        "copy": 31761,
+        "copy": 31756,
         "length": 85
       },
       "\n         }\n"
     ]
   },
   {
-    "start": 33834,
-    "delete": 12,
-    "insert": "      "
-  },
-  {
-    "start": 33960,
-    "delete": 1,
-    "insert": ";\n\n      try"
-  },
-  {
-    "start": 34203,
-    "delete": 0,
-    "insert": "      } catch (Throwable var7) {\n         if (renderPass != null) {\n            try {\n               renderPass.close();\n            } catch (Throwable var6) {\n               var7.addSuppressed(var6);\n            }\n         }\n\n         throw var7;\n      }\n\n      if (renderPass != null) {\n         renderPass.close();\n"
-  },
-  {
-    "start": 34853,
-    "delete": 0,
-    "insert": "(Integer)"
-  },
-  {
-    "start": 34915,
-    "delete": 0,
-    "insert": "(Boolean)"
-  },
-  {
-    "start": 34987,
-    "delete": 0,
-    "insert": "(Boolean)"
-  },
-  {
-    "start": 35063,
-    "delete": 0,
-    "insert": "(Boolean)"
-  },
-  {
-    "start": 35217,
-    "delete": 0,
-    "insert": "(Double)"
-  },
-  {
-    "start": 35356,
-    "delete": 0,
-    "insert": "(TextureFilteringMethod)"
-  },
-  {
-    "start": 35419,
-    "delete": 0,
-    "insert": "(Boolean)"
-  },
-  {
-    "start": 35483,
-    "delete": 0,
-    "insert": "((Double)"
-  },
-  {
-    "start": 35515,
-    "delete": 0,
-    "insert": ")"
-  },
-  {
-    "start": 35563,
-    "delete": 0,
-    "insert": "(Double)"
-  },
-  {
-    "start": 35626,
-    "delete": 0,
-    "insert": "(Double)"
-  },
-  {
-    "start": 35697,
-    "delete": 0,
-    "insert": "(Double)"
-  },
-  {
-    "start": 35776,
-    "delete": 0,
-    "insert": "(Boolean)"
-  },
-  {
-    "start": 35858,
-    "delete": 0,
-    "insert": "((Double)"
-  },
-  {
-    "start": 35895,
-    "delete": 0,
-    "insert": ")"
-  },
-  {
-    "start": 36144,
-    "delete": 0,
-    "insert": "(Double)"
-  },
-  {
-    "start": 36228,
-    "delete": 0,
-    "insert": "(PrioritizeChunkUpdates)"
-  },
-  {
-    "start": 36293,
-    "delete": 0,
-    "insert": "(Integer)"
-  },
-  {
-    "start": 37844,
+    "start": 36177,
     "delete": 13,
     "insert": ""
   },
   {
-    "start": 38199,
+    "start": 36532,
     "delete": 13,
     "insert": ""
   }

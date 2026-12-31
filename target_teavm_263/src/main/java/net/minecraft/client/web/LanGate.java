@@ -39,6 +39,7 @@ public final class LanGate {
 	public static final int HOST_TRANSFER_CHUNK_BYTES = 32 * 1024;
 
 	private static final int MAX_HOST = 255;
+	private static final int MOD_QUERY_PROTOCOL = 779; // Minecraft 26.4.1
 	public static final int INTENT_STATUS = 1;
 	public static final int INTENT_LOGIN = 2;
 	public static final int INTENT_TRANSFER = 3;
@@ -307,7 +308,7 @@ public final class LanGate {
 		if (cleanHost.length() > 48) {
 			cleanHost = cleanHost.substring(0, 48);
 		}
-		Handshake h = new Handshake(777, cleanHost, Math.max(1, Math.min(65535, port)), INTENT_STATUS);
+		Handshake h = new Handshake(MOD_QUERY_PROTOCOL, cleanHost, Math.max(1, Math.min(65535, port)), INTENT_STATUS);
 		byte[] packet = tagHandshake(h.encode(), passwordHash, CAP_MOD_BLOB_PREFIX + filename);
 		return framePacket(packet);
 	}
@@ -411,7 +412,7 @@ public final class LanGate {
 		if (cleanHost.length() > 64) {
 			cleanHost = cleanHost.substring(0, 64);
 		}
-		Handshake h = new Handshake(777, cleanHost, Math.max(1, Math.min(65535, port)), INTENT_STATUS);
+		Handshake h = new Handshake(MOD_QUERY_PROTOCOL, cleanHost, Math.max(1, Math.min(65535, port)), INTENT_STATUS);
 		byte[] packet = tagHandshake(h.encode(), passwordHash, CAP_MOD_QUERY);
 		return framePacket(packet);
 	}

@@ -22,24 +22,24 @@
     ]
   },
   {
-    "start": 4216,
+    "start": 4342,
     "delete": 0,
     "insert": [
       "         if (this.noise instanceof NoiseStack stack && stack.fillVolumeSimd",
       {
-        "copy": 4281,
+        "copy": 4407,
         "length": 55
       },
       ") {\n            return;\n         }\n"
     ]
   },
   {
-    "start": 7128,
+    "start": 7254,
     "delete": 0,
     "insert": [
       "            if (this.noise instanceof NoiseStack stack\n               && stack.sampleShiftedXzVolumeSimd(outputBuffer, shiftZBuffer",
       {
-        "copy": 4294,
+        "copy": 4420,
         "length": 35
       },
       ")) {\n               return;\n            }\n            if (this.noise.getClass() == PerlinNoise.class\n               && NoiseStack.sampleShiftedXzSinglePerlinSimd((PerlinNoise)this.noise, outputBuffer, shiftZBuffer, volume, this.xzScale, this.yScale)) {\n               return;\n            }\n"
