@@ -4114,10 +4114,20 @@ window.__minecraftBootMain = async function (__ctx) {
 			var engineParsed = document.readyState === "loading" && engineMetaObj
 				? new Promise(function (resolve) { document.addEventListener("DOMContentLoaded", resolve, {once: true}); })
 				: Promise.resolve();
-			async function engineData(name) {
+			async function finishEngineData(name, bytes) {
+				var xzParts = engineMetaObj && engineMetaObj.xzParts;
+				if (!bytes || !xzParts || xzParts.indexOf(name) < 0) { return bytes; }
+				var loader = await getLoaderModPromise();
+				if (!window.__minecraftXZDecode) { throw new Error("XZ engine decoder is unavailable"); }
+				var entries = await window.__minecraftXZDecode(bytes, loader);
+				var out = entries && entries[name];
+				if (!out) { throw new Error("XZ engine part " + name + " is missing"); }
+				return out;
+			}
+			async function readEnginePart(name) {
 				var id = "p-engine-" + name;
 				var bytes = await readOtaPayload(id);
-				if (bytes) return bytes;
+				if (bytes) { return bytes; }
 				// Unchanged OTA chunks reuse the original embedded data.
 				if (window.__webcraftOtaActive && !hasPayload(id)) { throw new Error("Missing OTA engine part " + name); }
 				await engineParsed;
@@ -4132,14 +4142,17 @@ window.__minecraftBootMain = async function (__ctx) {
 				}
 				return window.__minecraftPayloadDecodeAsync(s, enc, loader);
 			}
+			async function engineData(name) {
+				return finishEngineData(name, await readEnginePart(name));
+			}
 			function startEngineWasmCompile(capturedWasmRef) {
-				if (engineMetaObj && engineMetaObj.wasmFormat === "wsc05-xz") {
+				if (engineMetaObj && (engineMetaObj.wasmFormat === "wsc05-xz" || engineMetaObj.wasmFormat === "xz")) {
 					return engineData("wasm").then(async function (packedWasm) {
 						var loader = await getLoaderModPromise();
-						if (!window.__minecraftXZDecode) { throw new Error("WSC05 engine decoder is unavailable"); }
+						if (!window.__minecraftXZDecode) { throw new Error(engineMetaObj.wasmFormat === "wsc05-xz" ? "WSC05 engine decoder is unavailable" : "XZ engine decoder is unavailable"); }
 						var entries = await window.__minecraftXZDecode(packedWasm, loader);
 						var wasmBytes = entries && entries.wasm;
-						if (!wasmBytes || !isWasmMagic(wasmBytes)) { throw new Error("WSC05 engine Wasm decode failed"); }
+						if (!wasmBytes || !isWasmMagic(wasmBytes)) { throw new Error("Mod engine Wasm decode failed"); }
 						engineWasmBytes = wasmBytes;
 						if (capturedWasmRef) { capturedWasmRef.promise = Promise.resolve(wasmBytes); }
 						return WebAssembly.compile(wasmBytes, { builtins: ["js-string"] });
@@ -6384,6 +6397,102 @@ def _pack_mod_engine_wsc05(meta_text, payloads):
     return json.dumps(meta, separators=(",", ":")), payloads
 
 
+def _engine_xz_container(raw, cache_name, cache_extra, produce):
+    """Cache a lossless engine container by the SHA-256 of its raw input."""
+    entry = artifacts.Entry(OFFLINE_CACHE, "engine-xz",
+                            ["engine-xz-v1", cache_name, sha256(raw), 9, True, 64, *cache_extra])
+    fields = entry.load() if entry is not None and len(raw) >= 16384 else None
+    if not fields or not fields.get("data"):
+        fields = produce()
+        if entry is not None and len(raw) >= 16384:
+            entry.save(fields)
+    return fields
+
+
+def _pack_mod_engine_compact(meta_text, payloads, use_wsc05=False):
+    """Recompress engine modules with lossless MCXC/XZ containers for compact pages.
+
+    The page loader decodes classes, mixins and table through its XZ loader before
+    handing raw bytes to the mod runtime. The Wasm uses WSC05 when the page already
+    ships that loader, otherwise plain XZ. Gzip stays for the ZIP-packaged Fabric
+    API and mappings pack, because XZ cannot shrink them.
+    """
+    meta = json.loads(meta_text)
+    if not isinstance(meta, dict):
+        raise ValueError("mod engine metadata is not an object")
+    out = dict(payloads)
+    xz_parts = []
+    changed = False
+    if "wasm" in out and meta.get("wasmFormat", "gzip") == "gzip":
+        try:
+            raw = gzip.decompress(out["wasm"])
+        except (OSError, zlib.error) as exc:
+            raise ValueError("mod engine Wasm gzip payload is invalid") from exc
+        if not raw.startswith(b"\0asm"):
+            raise ValueError("mod engine Wasm is missing the Wasm magic")
+        digest = hashlib.sha256(raw).hexdigest()
+        if use_wsc05:
+            def produce_wsc05():
+                flat = wsc05.pack_wsc05(raw)
+                if not flat:
+                    raise ValueError("WSC05 could not pack the mod engine Wasm")
+                packed, _, _ = xz_container({"wsc05": flat}, preset=9, extreme=True, dictionary_mib=64)
+                unpacked = unpack_container(packed)
+                if unpacked.get("wsc05") != flat or wsc05.unpack_wsc05(unpacked["wsc05"]) != raw:
+                    raise ValueError("mod engine WSC05 MCXC roundtrip failed")
+                return {"data": packed, "flatLen": len(flat)}
+            fields = _engine_xz_container(raw, "wasm-wsc05", ["wsc05"], produce_wsc05)
+            packed = fields["data"]
+            meta["wasmFormat"] = "wsc05-xz"
+            meta["wasmSha256"] = digest
+            meta["wasmRawSize"] = len(raw)
+            meta["wasmWsc05Size"] = int(fields["flatLen"])
+            meta["wasmPackedSize"] = len(packed)
+        else:
+            def produce_wasm_xz():
+                packed, _, _ = xz_container({"wasm": raw}, preset=9, extreme=True, dictionary_mib=64)
+                if unpack_container(packed).get("wasm") != raw:
+                    raise ValueError("mod engine Wasm XZ roundtrip failed")
+                return {"data": packed}
+            fields = _engine_xz_container(raw, "wasm-xz", ["xz"], produce_wasm_xz)
+            packed = fields["data"]
+            meta["wasmFormat"] = "xz"
+            meta["wasmSha256"] = digest
+            meta["wasmRawSize"] = len(raw)
+            meta["wasmPackedSize"] = len(packed)
+        out["wasm"] = packed
+        changed = True
+    for key in ("classes", "mixins", "table"):
+        if key not in out:
+            continue
+        try:
+            raw = gzip.decompress(out[key])
+        except (OSError, zlib.error) as exc:
+            raise ValueError("mod engine %s gzip payload is invalid" % key) from exc
+        if key in ("classes", "mixins") and not raw.startswith(offline_engine.MAGIC):
+            raise ValueError("Unsupported class pack format in mod engine " + key)
+        def produce_part(raw=raw, key=key):
+            packed, _, _ = xz_container({key: raw}, preset=9, extreme=True, dictionary_mib=64)
+            if unpack_container(packed).get(key) != raw:
+                raise ValueError("mod engine %s XZ roundtrip failed" % key)
+            return {"data": packed}
+        out[key] = _engine_xz_container(raw, key, ["xz"], produce_part)["data"]
+        xz_parts.append(key)
+        changed = True
+    if xz_parts:
+        meta["xzParts"] = xz_parts
+    if changed:
+        meta["cacheTag"] = hashlib.sha256(
+            (str(meta.get("cacheTag", "")) + "|enginePack:v1|xz:" + ",".join(xz_parts)
+             + "|wasm:" + str(meta.get("wasmFormat", "gzip"))).encode("utf-8")
+        ).hexdigest()[:12]
+    print("[engine-compact] " + ", ".join(
+        "%s %.2f MB" % (key, len(out[key]) / 1e6)
+        for key in ("wasm", "classes", "mixins", "table", "fabric", "intermediary") if key in out
+    ), flush=True)
+    return json.dumps(meta, separators=(",", ":")), out
+
+
 def _collect_mod_engine(site, experiments=()):
     use_wsc05 = "engine-wsc05" in set(experiments or ())
 
@@ -6577,6 +6686,8 @@ def render(fmt, parts, archive, variant, html_encoding="uutf4", xml_encoding="xu
         head.append('<meta name="webcraft-experiments" content="%s" />' % _xml_attr(",".join(active_exps)))
     if app_ver_info.get("version"):
         head.append('<meta name="webcraft-version" content="%s" />' % _xml_attr(app_ver_info["version"]))
+        # A single-file bundle has no sibling webcraft-version.json to probe.
+        head.append('<meta name="webcraft-local-version" content="0" />')
     if app_ver_info.get("feedUrl"):
         head.append('<meta name="webcraft-update-feed" content="%s" />' % _xml_attr(app_ver_info["feedUrl"]))
     if app_ver_info.get("downloadUrl"):
@@ -6598,6 +6709,10 @@ def render(fmt, parts, archive, variant, html_encoding="uutf4", xml_encoding="xu
     active_enc = html_encoding if fmt == "html" else xml_encoding
     strip_legacy = (active_enc in ("b64", "uutf4", "xutf3")) and use_p_boot
     use_wsc05 = (archive.get("wasm_format") == "wsc05") or (archive.get("meta", {}).get("wsc") == "v5") or ("engine-wsc05" in active_exps)
+    compact_transport = bool(use_p_boot and archive.get("loader") and active_enc in ("uutf4", "xutf3", "win1252"))
+    if parts.get("mod_engine") and compact_transport:
+        parts = dict(parts)
+        parts["mod_engine"] = _pack_mod_engine_compact(*parts["mod_engine"], use_wsc05=use_wsc05)
     use_wsc04 = (not use_wsc05) and ((archive.get("wasm_format") == "wsc04") or (archive.get("meta", {}).get("wsc") == "v4"))
     use_wsc03 = (not use_wsc05) and (not use_wsc04) and ((archive.get("wasm_format") == "wsc03") or (archive.get("meta", {}).get("wsc") == "v3"))
     if xml:
@@ -6695,7 +6810,7 @@ def render(fmt, parts, archive, variant, html_encoding="uutf4", xml_encoding="xu
         body.append(data("p-engine", engine_meta))
         # Only split archives ship the compact transport decoder in p-boot.
         # Preserve Base64 for fast, legacy and loader-free builds.
-        compact = use_p_boot and archive.get("loader") and active_enc in ("uutf4", "xutf3")
+        compact = compact_transport
         for key, raw in engine_payloads.items():
             if compact:
                 encoded, enc = _encode_stream({"engine_packed": raw}, "engine", fmt,
