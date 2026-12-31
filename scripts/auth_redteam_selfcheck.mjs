@@ -556,6 +556,11 @@ const mustProtect = [
 	"net/minecraft/class_7853",
 	"net/minecraft/network/protocol/login/ServerboundKeyPacket",
 	"net/minecraft/class_2917",
+	"net/minecraft/network/protocol/login/ClientboundKeyPacket",
+	"net/minecraft/util/crypto/SessionKeyExchange",
+	"net/minecraft/util/crypto/SessionKeys",
+	"net/minecraft/util/crypto/SigningCryptoUtils",
+	"net/minecraft/util/crypto/StreamCryptoUtils",
 ];
 const missed = mustProtect.filter((c) => !guard.isProtectedClass(c));
 check(missed.length === 0, "guard_protects_all_auth_classes", missed.length ? "missed=" + missed.join(",") : `${mustProtect.length}/${mustProtect.length}`);

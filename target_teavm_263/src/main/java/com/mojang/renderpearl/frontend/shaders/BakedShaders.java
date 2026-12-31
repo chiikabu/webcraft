@@ -2,10 +2,11 @@
 
 package com.mojang.renderpearl.frontend.shaders;
 
-import com.mojang.renderpearl.api.pipeline.ShaderSource;
+import com.mojang.blaze3d.pipeline.GlslCompiler;
+import com.mojang.blaze3d.pipeline.ShaderSource;
 import com.mojang.renderpearl.api.pipeline.ShaderType;
 import net.minecraft.resources.Identifier;
-import com.mojang.renderpearl.backend.api.SpvModule;
+import com.mojang.renderpearl.api.pipeline.SpvModule;
 import com.mojang.renderpearl.util.ShaderCompileException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -30,9 +31,37 @@ public final class BakedShaders {
 	private static final int MAGIC = 0x4D435342;
 	private static final int VERSION_V1 = 1;
 	private static final int VERSION_V2 = 2;
-	// 12-byte synthetic SPIR-V handle for v2 (4-byte magic + 8-byte original module hash); cannot collide with SPIR-V magic 0x07230203.
+	private static final int VERSION_V3 = 3;
+	// 12-byte synthetic SPIR-V handle for v2/v3 (4-byte magic + 8-byte original module hash); cannot collide with SPIR-V magic 0x07230203.
 	static final int V2_HANDLE_MAGIC = 0x4D435356;
 	private static @Nullable BakedShaders instance;
+
+	public static final class PendingMetadata {
+		public final String bakeKey;
+		public final String fallbackName;
+		public final String fallbackSource;
+		public final ShaderDefines fallbackDefines;
+
+		PendingMetadata(final String bakeKey, final String fallbackName, final String fallbackSource, final ShaderDefines fallbackDefines) {
+			this.bakeKey = bakeKey;
+			this.fallbackName = fallbackName;
+			this.fallbackSource = fallbackSource;
+			this.fallbackDefines = fallbackDefines;
+		}
+	}
+
+	private static final Map<Long, PendingMetadata> PENDING_METADATA = new HashMap<>();
+
+	public static synchronized void recordPendingMetadata(
+		final ByteBuffer handle, final String bakeKey, final String name, final String source, final ShaderDefines defines
+	) {
+		long key = isV2Handle(handle) ? readV2HandleHash(handle) : fnv1a64(handle);
+		PENDING_METADATA.put(key, new PendingMetadata(bakeKey, name, source, defines));
+	}
+
+	public static synchronized @Nullable PendingMetadata lookupPendingMetadata(final long originalHash) {
+		return PENDING_METADATA.get(originalHash);
+	}
 
 	private @Nullable byte[] data;
 	private boolean capturedShaders;
@@ -48,7 +77,7 @@ public final class BakedShaders {
 		this.data = data;
 		if (this.i32() != MAGIC) throw new IllegalStateException("baked263.bin: bad magic");
 		int version = this.i32();
-		if (version != VERSION_V1 && version != VERSION_V2) {
+		if (version != VERSION_V1 && version != VERSION_V2 && version != VERSION_V3) {
 			throw new IllegalStateException("baked263.bin: unsupported version " + version);
 		}
 		this.version = version;
@@ -85,7 +114,7 @@ public final class BakedShaders {
 		// skip building the map eagerly and drop the raw baked263.bin byte[] (v2 stores hashes only).
 		if (!GlslCompiler.reflectionOnly) {
 			this.glsl = this.readGlslTable(this.glslOffset);
-		} else if (version == VERSION_V2) {
+		} else if (version >= VERSION_V2) {
 			this.data = null;
 		}
 	}
@@ -161,14 +190,14 @@ public final class BakedShaders {
 	// against the exact input to the compiler, including the current reload's include cache.
 	private static final Pattern INCLUDE = Pattern.compile("(?m)^[ \\t]*#[ \\t]*(?:include|moj_import)[ \\t]*[<\"]([^>\"]+)[>\"]");
 
-	boolean matchesSource(String key, String source, ShaderType type, ShaderSource resources) {
+	public boolean matchesSource(String key, String source, ShaderType type, ShaderSource resources) {
 		if (source == null) return false;
 		boolean captured = key.startsWith("@");
 		String name = key.substring(captured ? key.indexOf(':') + 1 : 0, key.indexOf('|'));
 		Identifier id = Identifier.tryParse(name);
 		if (id == null) return false;
 		if (!captured) {
-			Identifier file = type.idConverter().idToFile(id);
+			Identifier file = new net.minecraft.resources.FileToIdConverter("shaders", type.getExtension()).idToFile(id);
 			String path = "assets/" + file.getNamespace() + "/" + file.getPath();
 			byte[] original = WebPackResources.rawAsset(path);
 			if (original == null) {
@@ -212,7 +241,7 @@ public final class BakedShaders {
 	/** A resource pack can publish the very same shader under a second ID.
 	 * Compare source on misses only. Keep the full stage and defines suffix,
 	 * and avoid relative imports whose resolution depends on the file path. */
-	@Nullable String equivalentKey(String key, String source, ShaderType type, ShaderSource resources) throws ShaderCompileException {
+	public @Nullable String equivalentKey(String key, String source, ShaderType type, ShaderSource resources) throws ShaderCompileException {
 		if (resources == null || source == null || source.isBlank()) return null;
 		if (this.capturedShaders) {
 			String captured = capturedKey(key, source);
@@ -228,7 +257,7 @@ public final class BakedShaders {
 			}
 		}
 		String suffix = key.substring(key.indexOf('|'));
-		for (String candidate : this.version == VERSION_V2 ? this.spvHashes.keySet() : this.spv.keySet()) {
+		for (String candidate : this.version >= VERSION_V2 ? this.spvHashes.keySet() : this.spv.keySet()) {
 			int separator = candidate.indexOf('|');
 			if (separator < 0 || !candidate.substring(separator).equals(suffix)) continue;
 			Identifier id = Identifier.tryParse(candidate.substring(0, separator));
@@ -274,7 +303,7 @@ public final class BakedShaders {
 	}
 
 	public @Nullable ByteBuffer spirv(String key) {
-		if (this.version == VERSION_V2) {
+		if (this.version >= VERSION_V2) {
 			Long hash = this.spvHashes.get(key);
 			if (hash == null) return null;
 			ByteBuffer handle = ByteBuffer.allocate(12).order(ByteOrder.LITTLE_ENDIAN);
@@ -437,7 +466,8 @@ public final class BakedShaders {
 			totalDescriptors += n;
 			List<Desc> list = new ArrayList<>(n);
 			for (int i = 0; i < n; i++) {
-				list.add(new Desc(this.str(), this.type(), resourceType, this.i32(), this.i32()));
+				int inputAttachmentIndex = this.version >= VERSION_V3 ? this.i32() : 0;
+				list.add(new Desc(this.str(), this.type(), resourceType, this.i32(), this.i32(), inputAttachmentIndex));
 			}
 			descriptors.add(list);
 		}
@@ -516,16 +546,18 @@ public final class BakedShaders {
 		final String name;
 		final TypeInfo type;
 		final int resourceType;
-		// In v1: SPIR-V word offsets. In v2: initial descriptor set and binding values.
+		// In v1: SPIR-V word offsets. In v2/v3: initial descriptor set and binding values.
 		final int set;
 		final int binding;
+		final int inputAttachmentIndex;
 
-		Desc(String name, TypeInfo type, int resourceType, int set, int binding) {
+		Desc(String name, TypeInfo type, int resourceType, int set, int binding, int inputAttachmentIndex) {
 			this.name = name;
 			this.type = type;
 			this.resourceType = resourceType;
 			this.set = set;
 			this.binding = binding;
+			this.inputAttachmentIndex = inputAttachmentIndex;
 		}
 	}
 

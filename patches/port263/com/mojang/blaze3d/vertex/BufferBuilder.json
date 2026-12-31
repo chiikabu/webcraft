@@ -1,381 +1,378 @@
 [
   {
-    "start": 1211,
+    "start": 1066,
     "delete": 0,
-    "insert": "   private final boolean particleFormat;\n"
+    "insert": "private final boolean particleFormat;\n   "
   },
   {
-    "start": 1244,
+    "start": 1095,
     "delete": 0,
-    "insert": "   private final int positionOffset;\n"
+    "insert": "\n   private final int positionOffset;"
   },
   {
-    "start": 1909,
+    "start": 1761,
     "delete": 0,
     "insert": "static "
   },
   {
-    "start": 1915,
+    "start": 1767,
     "delete": 9,
     "insert": "java.util.concurrent.ConcurrentHashMap<VertexFormat,"
   },
   {
-    "start": 1925,
+    "start": 1777,
     "delete": 21,
     "insert": "FormatInfo>"
   },
   {
-    "start": 1947,
+    "start": 1799,
     "delete": 8,
     "insert": "WEB263_FORMAT_CACHE"
   },
   {
-    "start": 1962,
-    "delete": 32,
-    "insert": "java"
-  },
-  {
-    "start": 1995,
-    "delete": 7,
-    "insert": "util.concurrent.ConcurrentHashMap<>(16)"
-  },
-  {
-    "start": 2004,
-    "delete": 56,
-    "insert": "   private"
-  },
-  {
-    "start": 2067,
-    "delete": 17,
-    "insert": "int[]"
-  },
-  {
-    "start": 2085,
-    "delete": 18,
-    "insert": "elementOffsets;\n\n   private"
-  },
-  {
-    "start": 2104,
-    "delete": 0,
+    "start": 1814,
+    "delete": 19,
     "insert": [
-      "static final class FormatInfo {\n      final int vertexSize;\n      final int positionOffset;\n      ",
+      "java.util.concurrent.ConcurrentHashMap<>(16);\n   private final int[] elementOffsets;\n\n   private static final class FormatInfo {\n      final int vertexSize;\n      final int positionOffset;\n      final int initialElementsToFill;\n      final int[] offsets;\n      final boolean blockFormat;\n      final boolean entityFormat;\n      final boolean particleFormat;\n\n      FormatInfo(final VertexFormat format) {\n         ",
       {
-        "copy": 1255,
-        "length": 32
+        "copy": 1991,
+        "length": 35
       },
-      "\n      final int[] offsets;\n      final boolean blockFormat;\n     ",
+      "\n            ",
       {
-        "copy": 1182,
-        "length": 32
+        "copy": 2036,
+        "length": 81
       },
-      "   final boolean particleFormat;\n\n      FormatInfo("
+      "\n         }",
+      {
+        "copy": 2247,
+        "length": 64
+      },
+      "[] offs = new int"
     ]
   },
   {
-    "start": 2139,
+    "start": 1855,
     "delete": 0,
-    "insert": "   "
+    "insert": [
+      "\n         int mask = 0;\n         ",
+      {
+        "copy": 2340,
+        "length": 60
+      },
+      {
+        "copy": 2450,
+        "length": 48
+      },
+      "elementNames[i]",
+      {
+        "copy": 2509,
+        "length": 53
+      },
+      "mask |= 1 << i;\n               offs[i] = element.offset();\n            } else {\n               offs[i] = -1;\n            }\n         }\n         this.offsets = offs;\n         this.positionOffset = offs[0];\n         this.initialElementsToFill = mask",
+      {
+        "copy": 2703,
+        "length": 138
+      },
+      "\n         this.particleFormat = format == DefaultVertexFormat.PARTICLE;",
+      {
+        "copy": 5748,
+        "length": 33
+      },
+      "FormatInfo formatInfo(final VertexFormat format) {\n      FormatInfo info = WEB263_FORMAT_CACHE.get(format);\n      if (info == null) {\n         info = new FormatInfo(format);\n         WEB263_FORMAT_CACHE.putIfAbsent(format, info);\n      }\n      return info;\n   }"
+    ]
   },
   {
-    "start": 2184,
+    "start": 1991,
+    "delete": 2,
+    "insert": "FormatInfo"
+  },
+  {
+    "start": 1994,
     "delete": 0,
-    "insert": "   "
+    "insert": "info = formatInfo"
   },
   {
-    "start": 2272,
-    "delete": 0,
-    "insert": "   "
-  },
-  {
-    "start": 2273,
-    "delete": 122,
-    "insert": ""
-  },
-  {
-    "start": 2459,
-    "delete": 0,
-    "insert": "[]"
-  },
-  {
-    "start": 2460,
-    "delete": 9,
-    "insert": "offs = new int[elementNames.length];\n         int m"
-  },
-  {
-    "start": 2478,
+    "start": 1995,
     "delete": 1,
     "insert": ""
   },
   {
-    "start": 2548,
-    "delete": 50,
+    "start": 2002,
+    "delete": 113,
     "insert": ""
   },
   {
-    "start": 2657,
-    "delete": 0,
-    "insert": "s[i]"
+    "start": 2124,
+    "delete": 18,
+    "insert": ""
   },
   {
-    "start": 2710,
-    "delete": 9,
-    "insert": "m"
+    "start": 2163,
+    "delete": 10,
+    "insert": "\n      "
   },
   {
-    "start": 2746,
-    "delete": 27,
-    "insert": "   off"
+    "start": 2216,
+    "delete": 10,
+    "insert": "\n      "
   },
   {
-    "start": 2787,
-    "delete": 0,
-    "insert": [
-      ".offset();\n            } else {\n               offs[i] = -1",
-      {
-        "copy": 5883,
-        "length": 33
-      },
-      "   this.offsets = offs"
-    ]
+    "start": 2247,
+    "delete": 10,
+    "insert": "\n      "
   },
   {
-    "start": 2798,
-    "delete": 2,
-    "insert": "this.positionOffset = offs[0];"
+    "start": 2275,
+    "delete": 6,
+    "insert": "info"
   },
   {
-    "start": 2839,
-    "delete": 9,
-    "insert": "m"
+    "start": 2282,
+    "delete": 15,
+    "insert": "vertexSize"
   },
   {
-    "start": 2990,
-    "delete": 0,
-    "insert": [
-      "         this.particleFormat",
-      {
-        "copy": 2883,
-        "length": 33
-      },
-      "PARTICLE;\n"
-    ]
+    "start": 2298,
+    "delete": 26,
+    "insert": "\n      this.positionOffset"
   },
   {
-    "start": 2998,
-    "delete": 0,
-    "insert": [
-      "   }\n\n   private static FormatInfo formatInfo(",
-      {
-        "copy": 2104,
-        "length": 35
-      },
-      "FormatInfo info = WEB263_FORMAT_CACHE.get(format);\n      if (info == null) {\n         info = new FormatInfo(format);\n         WEB263_FORMAT_CACHE.putIfAbsent(format, info);\n      }\n      return info;\n   }",
-      {
-        "copy": 2003,
-        "length": 136
-      },
-      "FormatInfo info = formatInfo(format);\n",
-      {
-        "copy": 2284,
-        "length": 34
-      },
-      {
-        "copy": 2321,
-        "length": 43
-      },
-      "\n",
-      {
-        "copy": 2368,
-        "length": 34
-      },
-      "this.vertexSize = info.vertexSize;\n      this.positionOffset = info.positionOffset;\n      this.elementOffsets = info.offsets;\n",
-      {
-        "copy": 2804,
-        "length": 35
-      },
-      "info.initialElementsToFill;\n      this.blockFormat = info.blockFormat;\n      this.entityFormat = info.entityFormat;\n      this.particleFormat = info.particleFormat;\n"
-    ]
+    "start": 2327,
+    "delete": 1,
+    "insert": "info.positionOffset"
   },
   {
-    "start": 4713,
+    "start": 2329,
+    "delete": 21,
+    "insert": "\n      this.elementOffsets"
+  },
+  {
+    "start": 2353,
+    "delete": 1,
+    "insert": "info.offsets"
+  },
+  {
+    "start": 2355,
+    "delete": 307,
+    "insert": "\n      "
+  },
+  {
+    "start": 2691,
     "delete": 17,
-    "insert": "i"
+    "insert": "info.initialElementsToFill"
   },
   {
-    "start": 4733,
+    "start": 2709,
+    "delete": 10,
+    "insert": "\n      "
+  },
+  {
+    "start": 2738,
+    "delete": 29,
+    "insert": "info"
+  },
+  {
+    "start": 2768,
+    "delete": 5,
+    "insert": "blockFormat"
+  },
+  {
+    "start": 2774,
+    "delete": 10,
+    "insert": "\n      "
+  },
+  {
+    "start": 2804,
     "delete": 6,
-    "insert": "offse"
+    "insert": "info.entityFormat;\n      this.particleFormat"
   },
   {
-    "start": 4755,
-    "delete": 0,
-    "insert": "Offset"
+    "start": 2812,
+    "delete": 1,
+    "insert": ""
   },
   {
-    "start": 4810,
+    "start": 2814,
+    "delete": 19,
+    "insert": "info"
+  },
+  {
+    "start": 2834,
     "delete": 6,
-    "insert": "offse"
+    "insert": "particleFormat"
   },
   {
-    "start": 4818,
+    "start": 2841,
+    "delete": 8,
+    "insert": ""
+  },
+  {
+    "start": 4552,
+    "delete": 19,
+    "insert": "int"
+  },
+  {
+    "start": 4572,
+    "delete": 7,
+    "insert": "offset"
+  },
+  {
+    "start": 4587,
+    "delete": 8,
+    "insert": "elementOffsets"
+  },
+  {
+    "start": 4649,
+    "delete": 7,
+    "insert": "offset"
+  },
+  {
+    "start": 4657,
     "delete": 1,
     "insert": ">"
   },
   {
-    "start": 4821,
+    "start": 4660,
     "delete": 4,
     "insert": "0"
   },
   {
-    "start": 5094,
+    "start": 4933,
     "delete": 8,
     "insert": ""
   },
   {
-    "start": 5108,
+    "start": 4947,
     "delete": 2,
     "insert": ""
   },
   {
-    "start": 6562,
+    "start": 6401,
     "delete": 62,
     "insert": ""
   },
   {
-    "start": 6660,
+    "start": 6499,
     "delete": 15,
     "insert": "this"
   },
   {
-    "start": 6676,
+    "start": 6515,
     "delete": 8,
     "insert": "positionOffset"
   },
   {
-    "start": 10521,
+    "start": 10361,
     "delete": 8,
     "insert": "int abgr = ARGB.toABGR"
   },
   {
-    "start": 10530,
+    "start": 10370,
     "delete": 51,
     "insert": ""
   },
   {
-    "start": 10598,
+    "start": 10438,
     "delete": 10,
     "insert": "Web263VertexWrite"
   },
   {
-    "start": 10609,
+    "start": 10449,
     "delete": 11,
     "insert": "block"
   },
   {
-    "start": 10621,
+    "start": 10461,
     "delete": 0,
     "insert": [
       "\n            pointer,\n            Float.floatToRawIntBits(x),\n            Float.floatToRawIntBits(y),\n            Float.floatToRawIntBits(z),\n            ",
       {
-        "copy": 6065,
+        "copy": 5904,
         "length": 52
       },
       ",\n            Float.floatToRawIntBits(u),\n            Float.floatToRawIntBits(v),\n            lightCoords\n         ",
       {
-        "copy": 10738,
+        "copy": 10578,
         "length": 37
       },
       " && IS_LITTLE_ENDIAN) {\n         long "
     ]
   },
   {
-    "start": 10629,
+    "start": 10469,
     "delete": 1,
     "insert": "="
   },
   {
-    "start": 10631,
+    "start": 10471,
     "delete": 6,
     "insert": "this.beginVertex("
   },
   {
-    "start": 10649,
+    "start": 10489,
     "delete": 10,
     "insert": "int normal = (normalIntValue(nx) & 0xFF) | (normalIntValue(ny) & 0xFF) << 8 | (normalIntValue(nz) & 0xFF) << 16;\n         Web263VertexWrite"
   },
   {
-    "start": 10660,
+    "start": 10500,
     "delete": 11,
     "insert": "entity"
   },
   {
-    "start": 10672,
+    "start": 10512,
     "delete": 0,
     "insert": "\n            "
   },
   {
-    "start": 10679,
+    "start": 10519,
     "delete": 6,
     "insert": ""
   },
   {
-    "start": 10686,
+    "start": 10526,
     "delete": 1,
     "insert": "\n            Float.floatToRawIntBits(x),\n            Float.floatToRawIntBits(y),\n            Float.floatToRawIntBits(z),\n            ARGB.toABGR(color),\n            Float.floatToRawIntBits(u),\n            Float.floatToRawIntBits("
   },
   {
-    "start": 10689,
+    "start": 10529,
     "delete": 1,
     "insert": ",\n            overlayCoords,\n            lightCoords,\n            normal"
   },
   {
-    "start": 10700,
+    "start": 10540,
     "delete": 38,
     "insert": ""
   },
   {
-    "start": 11283,
+    "start": 11123,
     "delete": 0,
     "insert": [
-      "\n   public boolean web263CanWriteEntityFast() {\n      return this.entityFormat && IS_LITTLE_ENDIAN && this.primitiveTopology != PrimitiveTopology.LINES;\n   }\n\n   public boolean web263CanWriteParticleFast() {\n      return this.particleFormat && IS_LITTLE_ENDIAN && this.primitiveTopology != PrimitiveTopology.LINES;\n   }\n\n   public static int web263PackNormal(",
+      "\n   public boolean web263CanWriteEntityFast() {\n      return this.entityFormat && IS_LITTLE_ENDIAN && this.primitiveTopology != PrimitiveTopology.LINES;\n   }\n\n   public boolean web263CanWriteParticleFast() {\n      return this.particleFormat && IS_LITTLE_ENDIAN && this.primitiveTopology != PrimitiveTopology.LINES;\n   }\n\n   public static int web263PackNormal(final float nx, final float ny, final float nz) {\n      return (normalIntValue(nx) & 0xFF) | (normalIntValue(ny) & 0xFF) << 8 | (normalIntValue(nz) & 0xFF) << 16;\n   }\n\n   public void web263WriteEntityQuad(\n      final float x0, final float y0, final float z0, final float u0, final float v0,\n      final float x1, final float y1, final float z1, final float u1, final float v1,\n      final float x2, final float y2, final float z2, final float u2, final float v2,\n      final float x3, final float y3, final float z3, final float u3, final float v3,\n      final int abgr, final int overlayCoords, final int lightCoords, final int packedNormal\n   ",
       {
-        "copy": 9899,
-        "length": 56
-      },
-      "return (normalIntValue(nx) & 0xFF) | (normalIntValue(ny) & 0xFF) << 8 | (normalIntValue(nz) & 0xFF) << 16;\n   }\n\n   public void web263WriteEntityQuad(\n      final float x0, final float y0, final float z0, final float u0, final float v0,\n      final float x1, final float y1, final float z1, final float u1, final float v1,\n      final float x2, final float y2, final float z2, final float u2, final float v2,\n      final float x3, final float y3, final float z3, final float u3, final float v3,\n      final int abgr, final int overlayCoords, final int lightCoords, final int packedNormal\n   ",
-      {
-        "copy": 4160,
+        "copy": 3999,
         "length": 85
       },
       "+ 4 >",
       {
-        "copy": 4247,
+        "copy": 4086,
         "length": 130
       },
-      "\n      this.vertices += 4;\n      long p = this.buffer.reserve(144);\n      this.vertexPointer = p + 108L;\n      this.elementsToFill = 0;\n      Web263VertexWrite.entity(p, Float.floatToRawIntBits(x0), Float.floatToRawIntBits(y0), Float.floatToRawIntBits(z0), abgr, Float.floatToRawIntBits(u0), Float.floatToRawIntBits(v0), overlayCoords, lightCoords, packedNormal);\n      Web263VertexWrite.entity(p + 36L, Float.floatToRawIntBits(x1), Float.floatToRawIntBits(y1), Float.floatToRawIntBits(z1), abgr, Float.floatToRawIntBits(u1), Float.floatToRawIntBits(v1), overlayCoords, lightCoords, packedNormal);\n      Web263VertexWrite.entity(p + 72L, Float.floatToRawIntBits(x2), Float.floatToRawIntBits(y2), Float.floatToRawIntBits(z2), abgr, Float.floatToRawIntBits(u2), Float.floatToRawIntBits(v2), overlayCoords, lightCoords, packedNormal);\n      Web263VertexWrite.entity(p + 108L, Float.floatToRawIntBits(x3), Float.floatToRawIntBits(y3), Float.floatToRawIntBits(z3), abgr, Float.floatToRawIntBits(u3), Float.floatToRawIntBits(v3), overlayCoords, lightCoords, packedNormal);\n   }\n\n   public void web263WriteParticleQuad(\n      final float x0, final float y0, final float z0, final float u0, final float v0,\n      final float x1, final float y1, final float z1, final float u1, final float v1,\n      final float x2, final float y2, final float z2, final float u2, final float v2,\n      final float x3, final float y3, final float z3, final float u3, final float v3,\n      final int argb, final int lightCoords\n   ",
+      "\n      this.vertices += 4;\n      long p = this.buffer.reserve(144);\n      this.vertexPointer = p + 108L;\n      this.elementsToFill = 0;\n      Web263VertexWrite.entity(p, Float.floatToRawIntBits(x0), Float.floatToRawIntBits(y0), Float.floatToRawIntBits(z0), abgr, Float.floatToRawIntBits(u0), Float.floatToRawIntBits(v0), overlayCoords, lightCoords, packedNormal);\n      Web263VertexWrite.entity(p + 36L, Float.floatToRawIntBits(x1), Float.floatToRawIntBits(y1), Float.floatToRawIntBits(z1), abgr, Float.floatToRawIntBits(u1), Float.floatToRawIntBits(v1), overlayCoords, lightCoords, packedNormal);\n      Web263VertexWrite.entity(p + 72L, Float.floatToRawIntBits(x2), Float.floatToRawIntBits(y2), Float.floatToRawIntBits(z2), abgr, Float.floatToRawIntBits(u2), Float.floatToRawIntBits(v2), overlayCoords, lightCoords, packedNormal);\n      Web263VertexWrite.entity(p + 108L, Float.floatToRawIntBits(x3), Float.floatToRawIntBits(y3), Float.floatToRawIntBits(z3), abgr, Float.floatToRawIntBits(u3), Float.floatToRawIntBits(v3), overlayCoords, lightCoords, packedNormal);\n   }\n\n   public void web263WriteParticleQuad(\n      final float x0, final float y0, final float z0, final float u0, final float v0,\n      final float x1, final float y1, final float z1, final float u1, final float v1,\n      final float x2, final float y2, final float z2, final float u2, final float v2,\n      final float x3, final float y3, final float z3, final float u3, final float v3,\n      final int argb, final int lightCoords\n   ) {\n      this.ensureBuilding();\n      this.endLastVertex();\n      if (this.vertices + 4 > 16777215) {\n         ",
       {
-        "copy": 4160,
-        "length": 85
-      },
-      "+ 4 > 16777215) {\n         ",
-      {
-        "copy": 5527,
+        "copy": 5366,
         "length": 33
       },
+      "Trying to write too many vertices (>16777215) into BufferBuilder\");\n      }\n      this.vertices += 4;\n      long p = this.buffer.reserve(112);\n      this.vertexPointer = p + 84L;\n      this.elementsToFill = 0;",
       {
-        "copy": 4302,
-        "length": 75
-      },
-      "\n      this.vertices += 4;\n      long p = this.buffer.reserve(112);\n      this.vertexPointer = p + 84L;\n      this.elementsToFill = 0;",
-      {
-        "copy": 5992,
+        "copy": 5831,
         "length": 43
       },
       "Web263VertexWrite.particle(p, Float.floatToRawIntBits(x0), Float.floatToRawIntBits(y0), Float.floatToRawIntBits(z0), Float.floatToRawIntBits(u0), Float.floatToRawIntBits(v0), abgr, lightCoords);\n      Web263VertexWrite.particle(p + 28L, Float.floatToRawIntBits(x1), Float.floatToRawIntBits(y1), Float.floatToRawIntBits(z1), Float.floatToRawIntBits(u1), Float.floatToRawIntBits(v1), abgr, lightCoords);\n      Web263VertexWrite.particle(p + 56L, Float.floatToRawIntBits(x2), Float.floatToRawIntBits(y2), Float.floatToRawIntBits(z2), Float.floatToRawIntBits(u2), Float.floatToRawIntBits(v2), abgr, lightCoords);\n      Web263VertexWrite.particle(p + 84L, Float.floatToRawIntBits(x3), Float.floatToRawIntBits(y3), Float.floatToRawIntBits(z3), Float.floatToRawIntBits(u3), Float.floatToRawIntBits(v3), abgr, lightCoords);\n   "
     ]
   },
   {
-    "start": 11285,
+    "start": 11125,
     "delete": 0,
     "insert": "}\n"
   }

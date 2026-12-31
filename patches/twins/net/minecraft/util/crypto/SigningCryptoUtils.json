@@ -1,0 +1,375 @@
+[
+  {
+    "start": 119,
+    "delete": 0,
+    "insert": "import java.math.BigInteger;\n"
+  },
+  {
+    "start": 208,
+    "delete": 10,
+    "insert": "MessageDigest"
+  },
+  {
+    "start": 320,
+    "delete": 135,
+    "insert": ""
+  },
+  {
+    "start": 1003,
+    "delete": 7,
+    "insert": "public"
+  },
+  {
+    "start": 1257,
+    "delete": 0,
+    "insert": [
+      "   ",
+      {
+        "copy": 4718,
+        "length": 34
+      },
+      "RANDOM = new SecureRandom();\n"
+    ]
+  },
+  {
+    "start": 1942,
+    "delete": 2,
+    "insert": "byte[]"
+  },
+  {
+    "start": 1945,
+    "delete": 29,
+    "insert": "decodePem"
+  },
+  {
+    "start": 1975,
+    "delete": 21,
+    "insert": ""
+  },
+  {
+    "start": 2009,
+    "delete": 6,
+    "insert": "pem) {\n      String body = pem.replace(\"-----BEGIN PUBLIC KEY-----\""
+  },
+  {
+    "start": 2017,
+    "delete": 0,
+    "insert": [
+      "\"\")\n         .replace(\"-----END PUBLIC KEY-----\", \"\")\n         .replace(",
+      {
+        "copy": 2922,
+        "length": 35
+      },
+      "\")\n         .replace(\"-----END RSA PUBLIC KEY-----\", \"\")\n         .replace(\"-----BEGIN PRIVATE KEY-----\", \"\")\n         .replace(\"-----END PRIVATE KEY-----\", \"\")\n         .replace(",
+      {
+        "copy": 3639,
+        "length": 32
+      },
+      "\", \"\")\n         .replace(\"-----END RSA PRIVATE KEY-----\", \"\")\n         .replace(\"\\r\", \"\")\n         .replace(\"\\n\", \"\")\n         .replace(\" \", \"\");\n      return Base64.getDecoder().decode(body);\n   }\n\n   public static PrivateKey stringToPemRsaPrivateKey("
+    ]
+  },
+  {
+    "start": 2030,
+    "delete": 77,
+    "insert": "rsaString"
+  },
+  {
+    "start": 2139,
+    "delete": 209,
+    "insert": ""
+  },
+  {
+    "start": 2370,
+    "delete": 14,
+    "insert": "RsaPrivate"
+  },
+  {
+    "start": 2385,
+    "delete": 5,
+    "insert": "parse"
+  },
+  {
+    "start": 2391,
+    "delete": 21,
+    "insert": "decodePem"
+  },
+  {
+    "start": 2413,
+    "delete": 14,
+    "insert": "rsaString"
+  },
+  {
+    "start": 2446,
+    "delete": 24,
+    "insert": "Exception"
+  },
+  {
+    "start": 2471,
+    "delete": 4,
+    "insert": "var2"
+  },
+  {
+    "start": 2513,
+    "delete": 4,
+    "insert": "var2"
+  },
+  {
+    "start": 2537,
+    "delete": 253,
+    "insert": ""
+  },
+  {
+    "start": 2889,
+    "delete": 0,
+    "insert": "try {\n         "
+  },
+  {
+    "start": 2896,
+    "delete": 14,
+    "insert": "byteToPublicKey(decodePem"
+  },
+  {
+    "start": 2920,
+    "delete": 103,
+    "insert": ")"
+  },
+  {
+    "start": 3025,
+    "delete": 0,
+    "insert": [
+      {
+        "copy": 1437,
+        "length": 48
+      },
+      "throw var2",
+      {
+        "copy": 4070,
+        "length": 83
+      }
+    ]
+  },
+  {
+    "start": 3786,
+    "delete": 7,
+    "insert": [
+      {
+        "copy": 4163,
+        "length": 107
+      },
+      "return RsaPublic.parseSpki(keyData);\n      } catch (Exception var2",
+      {
+        "copy": 4473,
+        "length": 38
+      },
+      "var2);\n      }\n   }\n\n   public"
+    ]
+  },
+  {
+    "start": 3896,
+    "delete": 14,
+    "insert": "return"
+  },
+  {
+    "start": 3911,
+    "delete": 33,
+    "insert": "RsaPrivate.parse"
+  },
+  {
+    "start": 3954,
+    "delete": 0,
+    "insert": "\n      } catch (Exception var2) {"
+  },
+  {
+    "start": 3964,
+    "delete": 10,
+    "insert": "throw"
+  },
+  {
+    "start": 3975,
+    "delete": 10,
+    "insert": "new"
+  },
+  {
+    "start": 3986,
+    "delete": 1,
+    "insert": "CryptException(var2);\n      }\n   }\n\n   public"
+  },
+  {
+    "start": 3988,
+    "delete": 22,
+    "insert": [
+      "static byte[] sign(final PrivateKey key, final byte[] message",
+      {
+        "copy": 2107,
+        "length": 32
+      },
+      "if (!(key instanceof RsaPrivate rsa)",
+      {
+        "copy": 2475,
+        "length": 38
+      },
+      "new IllegalArgumentException"
+    ]
+  },
+  {
+    "start": 4012,
+    "delete": 0,
+    "insert": "sign needs an "
+  },
+  {
+    "start": 4015,
+    "delete": 0,
+    "insert": " private key"
+  },
+  {
+    "start": 4017,
+    "delete": 0,
+    "insert": ")"
+  },
+  {
+    "start": 4018,
+    "delete": 0,
+    "insert": "\n      }\n      try {"
+  },
+  {
+    "start": 4035,
+    "delete": 10,
+    "insert": "rsa"
+  },
+  {
+    "start": 4046,
+    "delete": 15,
+    "insert": "signSha256"
+  },
+  {
+    "start": 4062,
+    "delete": 7,
+    "insert": "message"
+  },
+  {
+    "start": 4177,
+    "delete": 9,
+    "insert": "byte[]"
+  },
+  {
+    "start": 4187,
+    "delete": 15,
+    "insert": "encryptUsingKey"
+  },
+  {
+    "start": 4203,
+    "delete": 0,
+    "insert": "final Key key, "
+  },
+  {
+    "start": 4216,
+    "delete": 7,
+    "insert": "input"
+  },
+  {
+    "start": 4255,
+    "delete": 0,
+    "insert": [
+      "if (!(key instanceof RsaPublic rsa)",
+      {
+        "copy": 2475,
+        "length": 38
+      },
+      "new IllegalArgumentException(\"encryptUsingKey needs an RSA public key\"));\n      }\n      "
+    ]
+  },
+  {
+    "start": 4270,
+    "delete": 131,
+    "insert": ""
+  },
+  {
+    "start": 4408,
+    "delete": 10,
+    "insert": "rsa"
+  },
+  {
+    "start": 4419,
+    "delete": 14,
+    "insert": "encryptPkcs1"
+  },
+  {
+    "start": 4434,
+    "delete": 7,
+    "insert": "input"
+  },
+  {
+    "start": 4535,
+    "delete": 31,
+    "insert": "public"
+  },
+  {
+    "start": 4567,
+    "delete": 9,
+    "insert": "static"
+  },
+  {
+    "start": 4577,
+    "delete": 24,
+    "insert": "byte[]"
+  },
+  {
+    "start": 4602,
+    "delete": 7,
+    "insert": "rsaPublicOperation(final"
+  },
+  {
+    "start": 4610,
+    "delete": 4,
+    "insert": "PublicKey"
+  },
+  {
+    "start": 4615,
+    "delete": 9,
+    "insert": "key,"
+  },
+  {
+    "start": 4625,
+    "delete": 6,
+    "insert": "final "
+  },
+  {
+    "start": 4645,
+    "delete": 0,
+    "insert": [
+      "{\n      if (!(key instanceof RsaPublic rsa",
+      {
+        "copy": 3154,
+        "length": 50
+      },
+      "Expected a key from byteToPublicKey\");\n      }\n      int k = (rsa.n.bitLength() + 7) / 8;\n      BigInteger value = new BigInteger(1, input);\n      if (input.length > k || value.compareTo(rsa.n) >= 0",
+      {
+        "copy": 3532,
+        "length": 49
+      },
+      "RSA input out of range\");\n      }\n      byte[] raw = value.modPow(rsa.e, rsa.n).toByteArray();\n      byte[] out = new byte[k];\n      int copy = Math.min(raw.length, k);\n      System.arraycopy(raw, raw.length - copy, out, k - copy, copy);\n      return out;\n   }\n\n   private static final class RsaPrivate implements PrivateKey {\n      private static final byte[] SHA256_DIGEST_INFO = {\n         0x30, 0x31, 0x30, 0x0d, 0x06, 0x09, 0x60, (byte) 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01, 0x05, 0x00, 0x04, 0x20\n      };\n      private final BigInteger n;\n      private final BigInteger d;\n      private final byte[] encoded;\n\n      RsaPrivate(final BigInteger n, final BigInteger d, final byte[] encoded) {\n         this.n = n;\n         this.d = d;\n         this.encoded = encoded;\n      }\n\n      static RsaPrivate parse(final byte[] der) {\n         Der in = new Der(der);\n         in.expect(0x30);\n         in.readLen();\n         in.readInt();\n         if (in.pos < in.der.length && (in.der[in.pos] & 0xff) == 0x30) {\n            in.expect(0x30);\n            int algLen = in.readLen();\n            in.skip(algLen);\n            in.expect(0x04);\n            in.readLen();\n            in.expect(0x30);\n            in.readLen();\n            in.readInt();\n         }\n         BigInteger n = in.readInt();\n         in.readInt();\n         BigInteger d = in.readInt();\n         return new RsaPrivate(n, d, der);\n      }\n\n      byte[] signSha256(final byte[] message) "
+    ]
+  },
+  {
+    "start": 4652,
+    "delete": 14,
+    "insert": "Exception {\n         byte[] hash = MessageDigest.getInstance(\"SHA-256\").digest(message)"
+  },
+  {
+    "start": 4667,
+    "delete": 0,
+    "insert": [
+      "\n         int k = (this.n.bitLength() + 7) / 8;\n         int tLen = SHA256_DIGEST_INFO.length + hash.length;\n         if (tLen + 3 > k) {\n            ",
+      {
+        "copy": 3168,
+        "length": 36
+      },
+      "RSA modulus too small for SHA256withRSA\");\n         }\n         byte[] em = new byte[k];\n         em[0] = 0x00;\n         em[1] = 0x01;\n         int psLen = k - tLen - 3;\n         for (int i = 0; i < psLen; i++) {\n            em[2 + i] = (byte) 0xff;\n         }\n         em[2 + psLen] = 0x00;\n         System.arraycopy(SHA256_DIGEST_INFO, 0, em, 3 + psLen, SHA256_DIGEST_INFO.length);\n         System.arraycopy(hash, 0, em, 3 + psLen + SHA256_DIGEST_INFO.length, hash.length);\n         byte[] sigRaw = new BigInteger(1, em).modPow(this.d, this.n).toByteArray();\n         byte[] sig = new byte[k];\n         if (sigRaw.length >= k) {\n            System.arraycopy(sigRaw, sigRaw.length - k, sig, 0, k);\n         } else {\n            System.arraycopy(sigRaw, 0, sig, k - sigRaw.length, sigRaw.length);\n         }\n         return sig;\n      }\n\n      @Override\n      public String getAlgorithm() {\n         return \"RSA\";\n      }\n\n      @Override\n      public String getFormat() {\n         return \"PKCS#8\";\n      }\n\n      @Override\n      public byte[] getEncoded() {\n         return this.encoded",
+      {
+        "copy": 3767,
+        "length": 34
+      },
+      "final class RsaPublic implements PublicKey {\n      private final BigInteger n;\n      private final BigInteger e;\n      private final byte[] encoded;\n\n      RsaPublic(final BigInteger n, final BigInteger e, final byte[] encoded) {\n         this.n = n;\n         this.e = e;\n         this.encoded = encoded;\n      }\n\n      static RsaPublic parseSpki(final byte[] der) {\n         Der in = new Der(der);\n         in.expect(0x30);\n         in.readLen();\n         in.expect(0x30);\n         int algLen = in.readLen();\n         in.skip(algLen);\n         in.expect(0x03);\n         int bitLen = in.readLen();\n         in.u8();\n         int bitEnd = in.pos + bitLen - 1;\n         in.expect(0x30);\n         in.readLen();\n         BigInteger n = in.readInt();\n         BigInteger e = in.readInt();\n         if (in.pos > bitEnd + 1) {\n            throw new IllegalArgumentException(\"RSA SPKI overran the bit string\");\n         }\n         return new RsaPublic(n, e, der);\n      }\n\n      byte[] encryptPkcs1(final byte[] message) {\n         int k = (this.n.bitLength() + 7) / 8;\n         if (message.length > k - 11) {\n            throw new IllegalArgumentException(\"RSA message too long for modulus\");\n         }\n         byte[] em = new byte[k];\n         em[0] = 0x00;\n         em[1] = 0x02;\n         int psEnd = k - message.length - 1;\n         for (int i = 2; i < psEnd; i++) {\n            int b;\n            do {\n               b = RANDOM.nextInt(256);\n            } while (b == 0);\n            em[i] = (byte) b;\n         }\n         em[psEnd] = 0x00;\n         System.arraycopy(message, 0, em, psEnd + 1, message.length);\n         byte[] c = new BigInteger(1, em).modPow(this.e, this.n).toByteArray();\n         if (c.length == k) {\n            return c;\n         }\n         byte[] out = new byte[k];\n         if (c.length > k) {\n            System.arraycopy(c, c.length - k, out, 0, k);\n         } else {\n            System.arraycopy(c, 0, out, k - c.length, c.length);\n         }\n         return out;\n      }\n\n      @Override\n      public String getAlgorithm() {\n         return \"RSA\";\n      }\n\n      @Override\n      public String getFormat() {\n         return \"X.509\";\n      }\n\n      @Override\n      public byte[] getEncoded() {\n         return this.encoded;\n      }\n   }\n\n   private static final class Der {\n      final byte[] der;\n      int pos;\n\n      Der(final byte[] der) {\n         this.der = der;\n      }\n\n      int u8() {\n         return this.der[this.pos++] & 0xff;\n      }\n\n      void expect(final int tag) {\n         int got = this.u8();\n         if (got != tag) {\n            throw new IllegalArgumentException(\"DER tag \" + tag + \" got \" + got);\n         }\n      }\n\n      int readLen() {\n         int b = this.u8();\n         if (b < 0x80) {\n            return b;\n         }\n         int n = b & 0x7f;\n         int len = 0;\n         while (n-- > 0) {\n            len = len << 8 | this.u8();\n         }\n         return len;\n      }\n\n      void skip(final int n) {\n         this.pos += n;\n      }\n\n      BigInteger readInt() {\n         this.expect(0x02);\n         int len = this.readLen();\n         byte[] v = new byte[len];\n         System.arraycopy(this.der, this.pos, v, 0, len);\n         this.pos += len;\n         return new BigInteger(1, v);\n      }"
+    ]
+  }
+]

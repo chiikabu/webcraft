@@ -1,911 +1,847 @@
 [
   {
-    "start": 4878,
+    "start": 4898,
     "delete": 0,
     "insert": [
       {
-        "copy": 4878,
+        "copy": 4898,
         "length": 40
       },
       "ConnectScreen;\n"
     ]
   },
   {
-    "start": 9342,
+    "start": 9362,
     "delete": 55,
     "insert": ""
   },
   {
-    "start": 9446,
+    "start": 9466,
     "delete": 0,
     "insert": [
       {
-        "copy": 9342,
+        "copy": 9362,
         "length": 53
       },
       ".DebugOutput.Counter;\n"
     ]
   },
   {
-    "start": 14364,
+    "start": 14473,
     "delete": 0,
     "insert": [
       {
-        "copy": 14303,
+        "copy": 14412,
         "length": 59
       },
       ".LevelStorageAccess;\n"
     ]
   },
   {
-    "start": 14616,
+    "start": 14725,
     "delete": 0,
     "insert": [
       {
-        "copy": 14428,
+        "copy": 14537,
         "length": 32
       },
       "Vec3;\n"
     ]
   },
   {
-    "start": 14855,
+    "start": 14964,
     "delete": 0,
     "insert": "   public static int web263MaxTicksPerFrame = 10;\n   public static long web263TickBudgetNanos;\n   public static boolean web263FrameDriven;\n   public static boolean web263SkipRun;\n   public static boolean allowOfflineProfileKeys;\n   public static @Nullable Consumer<@Nullable ClientLevel> web263OnLevelChange;\n   public static @Nullable Runnable web263OnWorldLoadStart;\n   public static @Nullable Runnable web263OnBeforeResourceReload;\n   public static @Nullable Runnable webClientTickHook;\n   public static @Nullable Runnable web263ShaderToggleHook;\n   public static @Nullable Runnable web263ShaderReloadHook;\n"
   },
   {
-    "start": 16541,
+    "start": 16650,
     "delete": 6,
     "insert": ""
   },
   {
-    "start": 17518,
+    "start": 17705,
     "delete": 0,
     "insert": "   private List<String> lastGoodPacks = List.of();\n   private boolean retryingLastGood;\n"
   },
   {
-    "start": 20954,
+    "start": 21196,
     "delete": 0,
     "insert": "   private boolean oomRecovery = false;\n   private @Nullable DiscontinuousFrame tickFrame;\n"
   },
   {
-    "start": 23737,
+    "start": 24038,
     "delete": 0,
     "insert": [
       "      // Forge client initializers can register reload listeners at the mod startup hook below.\n      ",
       {
-        "copy": 30566,
+        "copy": 30458,
         "length": 80
       },
       "\n      System.out.println(\"[26.3-web] ctor after resourceManager\");\n"
     ]
   },
   {
-    "start": 28992,
+    "start": 28653,
     "delete": 0,
     "insert": "         System.out.println(\"[26.3-web] ctor after window\");\n"
   },
   {
-    "start": 29383,
+    "start": 29275,
     "delete": 0,
     "insert": "         System.out.println(\"[26.3-web] ctor after surface\");\n"
   },
   {
-    "start": 29573,
+    "start": 29465,
     "delete": 0,
     "insert": "         System.out.println(\"[26.3-web] ctor after textInput\");\n"
   },
   {
-    "start": 30276,
+    "start": 30168,
     "delete": 0,
     "insert": "         System.out.println(\"[26.3-web] ctor after closeCallback\");\n"
   },
   {
-    "start": 30427,
+    "start": 30319,
     "delete": 0,
     "insert": "System.out.println(\"[26.3-web] ctor after mouse\");\n         "
   },
   {
-    "start": 30486,
+    "start": 30378,
     "delete": 0,
     "insert": "System.out.println(\"[26.3-web] ctor after keyboard\");\n         try {\n            "
   },
   {
-    "start": 30556,
+    "start": 30448,
+    "delete": 14,
+    "insert": "\n            System"
+  },
+  {
+    "start": 30463,
+    "delete": 15,
+    "insert": "out.println(\"[26.3-web]"
+  },
+  {
+    "start": 30479,
+    "delete": 1,
+    "insert": "ctor"
+  },
+  {
+    "start": 30481,
+    "delete": 3,
+    "insert": "after"
+  },
+  {
+    "start": 30485,
+    "delete": 51,
+    "insert": "graphicsPreset\""
+  },
+  {
+    "start": 30538,
     "delete": 0,
-    "insert": "\n            System.out.println(\"[26.3-web] ctor after graphicsPreset\");\n         } catch (Throwable t) {\n            System.out.println(\"[26.3-web] applyGraphicsPreset failed: \" + t);\n         }"
+    "insert": "\n         } catch (Throwable t) {\n            System.out.println(\"[26.3-web] applyGraphicsPreset failed: \" + t);\n         }"
   },
   {
-    "start": 30566,
-    "delete": 90,
-    "insert": ""
-  },
-  {
-    "start": 30691,
+    "start": 30583,
     "delete": 0,
     "insert": ");\n         System.out.println(\"[26.3-web] ctor after packReload\""
   },
   {
-    "start": 30771,
+    "start": 30663,
     "delete": 0,
     "insert": "\n         System.out.println(\"[26.3-web] ctor after loadPacks\");"
   },
   {
-    "start": 31068,
+    "start": 30960,
     "delete": 0,
     "insert": "         System.out.println(\"[26.3-web] ctor after language\");\n"
   },
   {
-    "start": 31216,
+    "start": 31108,
     "delete": 0,
     "insert": "         System.out.println(\"[26.3-web] ctor after texture\");\n"
   },
   {
-    "start": 31404,
+    "start": 31296,
     "delete": 0,
     "insert": "System.out.println(\"[26.3-web] ctor after shader\");\n         "
   },
   {
-    "start": 31513,
+    "start": 31405,
     "delete": 0,
     "insert": ");\n         System.out.println(\"[26.3-web] ctor after skinDownloader\""
   },
   {
-    "start": 31645,
+    "start": 31537,
     "delete": 0,
     "insert": ");\n         System.out.println(\"[26.3-web] ctor after skinManager\""
   },
   {
-    "start": 31813,
+    "start": 31705,
     "delete": 0,
     "insert": "System.out.println(\"[26.3-web] ctor after levelSource\");\n         "
   },
   {
-    "start": 31856,
+    "start": 31748,
     "delete": 0,
     "insert": "\n         System.out.println(\"[26.3-web] ctor after music\");"
   },
   {
-    "start": 31991,
+    "start": 31883,
     "delete": 0,
     "insert": "         System.out.println(\"[26.3-web] ctor after sound\");\n"
   },
   {
-    "start": 32167,
+    "start": 32059,
     "delete": 0,
     "insert": "         System.out.println(\"[26.3-web] ctor after atlas\");\n"
   },
   {
-    "start": 32477,
+    "start": 32363,
     "delete": 0,
     "insert": "         System.out.println(\"[26.3-web] ctor after skinCache\");\n"
   },
   {
-    "start": 33088,
+    "start": 32974,
     "delete": 0,
     "insert": "         System.out.println(\"[26.3-web] ctor after font\");\n"
   },
   {
-    "start": 39090,
+    "start": 38977,
     "delete": 0,
     "insert": " && !allowOfflineProfileKeys"
   },
   {
-    "start": 39823,
+    "start": 39710,
     "delete": 0,
     "insert": [
       "         List<String> loadingPacks = List.copyOf",
       {
-        "copy": 45827,
+        "copy": 46325,
         "length": 45
       },
       ");\n"
     ]
   },
   {
-    "start": 40165,
+    "start": 40052,
     "delete": 0,
     "insert": "         this.modelManager.web263WatchReload(reloadInstance.done());\n"
   },
   {
-    "start": 40610,
+    "start": 40489,
     "delete": 0,
     "insert": "            this.lastGoodPacks = loadingPacks;\n"
   },
   {
-    "start": 43129,
+    "start": 43627,
     "delete": 0,
     "insert": "LOGGER.debug(\"game load: buildInitialScreens\");\n      "
   },
   {
-    "start": 43188,
+    "start": 43686,
     "delete": 0,
     "insert": "\n      LOGGER.debug(\"game load: telemetry\");"
   },
   {
-    "start": 43461,
+    "start": 43959,
     "delete": 0,
     "insert": "LOGGER.debug(\"game load: showScreen\");\n      "
   },
   {
-    "start": 43478,
+    "start": 43976,
     "delete": 0,
     "insert": [
       "\n      if (",
       {
-        "copy": 53012,
+        "copy": 53510,
         "length": 47
       },
       "\n         this.gui.setOverlay(null);\n      }\n      LOGGER.debug(\"game load: options.save\");"
     ]
   },
   {
-    "start": 43548,
+    "start": 44046,
     "delete": 0,
     "insert": "      LOGGER.debug(\"game load: finished\");\n"
   },
   {
-    "start": 45828,
+    "start": 46326,
     "delete": 0,
     "insert": "!this.lastGoodPacks.isEmpty() || "
   },
   {
-    "start": 46157,
+    "start": 46655,
     "delete": 0,
     "insert": "// Retry once even when a changed ZIP kept its ID. A second failure must fall back to defaults.\n      this.retryingLastGood = !this.retryingLastGood && !this.lastGoodPacks.isEmpty();\n      "
   },
   {
-    "start": 46170,
+    "start": 46668,
     "delete": 6,
     "insert": "Resource"
   },
   {
-    "start": 46177,
+    "start": 46675,
     "delete": 5,
     "insert": "reload"
   },
   {
-    "start": 46183,
+    "start": 46681,
     "delete": 21,
     "insert": "failed"
   },
   {
-    "start": 46208,
-    "delete": 3,
-    "insert": "stor"
+    "start": 46704,
+    "delete": 8,
+    "insert": "restoring"
   },
   {
-    "start": 46215,
+    "start": 46713,
     "delete": 3,
     "insert": "{}\","
   },
   {
-    "start": 46219,
-    "delete": 7,
-    "insert": "this.retryingLastGoo"
-  },
-  {
-    "start": 46228,
+    "start": 46717,
     "delete": 8,
-    "insert": "? this.lastGoodPacks : \"default "
+    "insert": "this.retryingLastGood"
   },
   {
-    "start": 46388,
+    "start": 46726,
+    "delete": 13,
+    "insert": "? this.lastGoodPacks : \"default packs"
+  },
+  {
+    "start": 46886,
     "delete": 0,
     "insert": "this.retryingLastGood ? this.lastGoodPacks : "
   },
   {
-    "start": 46510,
+    "start": 47008,
     "delete": 0,
-    "insert": [
-      "      for (var pack : ",
-      {
-        "copy": 45828,
-        "length": 39
-      },
-      "Packs()) {\n         if (!pack.isFixedPosition()) {\n      ",
-      {
-        "copy": 46414,
-        "length": 33
-      },
-      "add(pack.getId());\n            if (!pack.getCompatibility().isCompatible())",
-      {
-        "copy": 46461,
-        "length": 40
-      },
-      "add(pack.getId());\n         }\n      }\n"
-    ]
+    "insert": "      for (var pack : this.resourcePackRepository.getSelectedPacks()) {\n         if (!pack.isFixedPosition()) {\n            this.options.resourcePacks.add(pack.getId());\n            if (!pack.getCompatibility().isCompatible()) this.options.incompatibleResourcePacks.add(pack.getId());\n         }\n      }\n"
   },
   {
-    "start": 48115,
+    "start": 48613,
     "delete": 91,
     "insert": ""
   },
   {
-    "start": 48221,
+    "start": 48719,
     "delete": 39,
     "insert": ""
   },
   {
-    "start": 48279,
+    "start": 48777,
     "delete": 0,
     "insert": " && !web263FrameDriven"
   },
   {
-    "start": 48295,
+    "start": 48793,
     "delete": 157,
     "insert": ""
   },
   {
-    "start": 48457,
+    "start": 48955,
     "delete": 35,
     "insert": "runFrame"
   },
   {
-    "start": 48495,
+    "start": 48993,
     "delete": 899,
     "insert": ""
   },
   {
-    "start": 49798,
+    "start": 50313,
     "delete": 0,
     "insert": [
-      "      }\n   }\n\n   public void runFrame() {\n      if (this.tickFrame == null) {\n         this.",
+      "public void runFrame() {\n      if (this.tickFrame == null) {\n         this.",
       {
-        "copy": 48134,
+        "copy": 48632,
         "length": 64
       },
       "\n      }\n\n      try {\n         ",
       {
-        "copy": 48316,
+        "copy": 48814,
         "length": 84
       },
       "\n         ",
       {
-        "copy": 48416,
+        "copy": 48914,
         "length": 79
       },
       "\n\n         ",
       {
-        "copy": 48512,
+        "copy": 49010,
         "length": 110
       },
       "\n            ",
       {
-        "copy": 48641,
+        "copy": 49139,
         "length": 33
       },
       "\n            this.tickFrame.start();\n            ",
       {
-        "copy": 48730,
+        "copy": 49228,
         "length": 46
       },
       "\n            this.runTick(!this.oomRecovery);\n            this.tickFrame.end();\n            this.metricsRecorder.endTick();\n         }\n\n         ",
       {
-        "copy": 48941,
+        "copy": 49439,
         "length": 62
       },
       "\n      ",
       {
-        "copy": 49016,
+        "copy": 49514,
         "length": 34
       },
       "\n         if (this.oomRecovery) {\n            throw var10;\n         }\n\n         this.emergencySave();\n         ",
       {
-        "copy": 49186,
+        "copy": 49684,
         "length": 44
       },
       "\n         System.gc();\n         ",
       {
-        "copy": 49274,
+        "copy": 49772,
         "length": 71
       },
-      "\n         this.oomRecovery = true;\n"
+      "\n         this.oomRecovery = true;\n      }\n   }\n\n   public "
     ]
   },
   {
-    "start": 49815,
-    "delete": 0,
-    "insert": "public "
-  },
-  {
-    "start": 52834,
+    "start": 53332,
     "delete": 0,
     "insert": "!isRecovery && "
   },
   {
-    "start": 53196,
+    "start": 53694,
     "delete": 0,
     "insert": [
       "            List<String> loadingPacks = List.copyOf",
       {
-        "copy": 45827,
+        "copy": 46325,
         "length": 45
       },
       ");\n"
     ]
   },
   {
-    "start": 53409,
+    "start": 53907,
     "delete": 0,
     "insert": [
-      "            // Finish any running bake before closing its atlases and resource packs.\n            this.modelManager.web263CancelOrAwait();\n            ReloadInstance reload;",
+      "            // Finish any running bake before closing its atlases and resource packs.\n            this.modelManager.web263CancelOrAwait();\n            ReloadInstance reload;\n            try {\n               this.entityRenderDispatcher.web263Cancel();\n               this.blockEntityRenderDispatcher.web263Cancel();\n               this.levelRenderer.cloudRenderer().web263Cancel();\n               Runnable beforeReload = web263OnBeforeResourceReload;\n               if (beforeReload != null) {\n                  beforeReload.run();\n               }\n               reload = ",
       {
-        "copy": 84185,
-        "length": 39
-      },
-      "entityRenderDispatcher.web263Cancel();\n   ",
-      {
-        "copy": 36310,
-        "length": 44
-      },
-      ".web263Cancel();\n               ",
-      {
-        "copy": 36857,
-        "length": 34
-      },
-      ".web263Cancel();\n               Runnable beforeReload = web263OnBeforeResourceReload;\n               if (beforeReload != null) {\n                  beforeReload.run",
-      {
-        "copy": 63037,
-        "length": 33
-      },
-      "   reload = ",
-      {
-        "copy": 53544,
+        "copy": 54042,
         "length": 127
       },
       {
-        "copy": 84246,
+        "copy": 85190,
         "length": 33
       },
       "failure) {\n               this.modelManager.web263ReloadFailed(failure);\n               throw failure;\n            }\n            this.modelManager.web263WatchReload(reload.done());\n"
     ]
   },
   {
-    "start": 53544,
+    "start": 54042,
     "delete": 127,
     "insert": "reload"
   },
   {
-    "start": 53755,
+    "start": 54267,
     "delete": 0,
     "insert": [
-      "if (isRecovery && this.retryingLastGood) {\n                           ",
+      " && this.retryingLastGood) {\n                           ",
       {
-        "copy": 45896,
+        "copy": 46394,
         "length": 52
       },
-      {
-        "copy": 53907,
-        "length": 32
-      }
+      "\n                        } else if (isRecovery"
     ]
   },
   {
-    "start": 54127,
+    "start": 54625,
+    "delete": 0,
+    "insert": "                        this.lastGoodPacks = loadingPacks;\n                        this.retryingLastGood = false;\n"
+  },
+  {
+    "start": 58750,
     "delete": 0,
     "insert": [
-      "                        this.lastGoodPacks = loadingPacks",
+      "      if (this.gui.screen() instanceof LevelLoadingScreen || this.gui.screen() instanceof ConnectScreen) {\n         Runnable onWorldLoad = web263OnWorldLoadStart;\n         if (onWorldLoad != null) {\n            onWorldLoad.run(",
       {
-        "copy": 54125,
+        "copy": 106654,
         "length": 33
-      },
-      "tryingLastGood = false;\n"
-    ]
-  },
-  {
-    "start": 58118,
-    "delete": 0,
-    "insert": [
-      "      if (this.gui.screen() instanceof LevelLoadingScreen || this.gui.screen() instanceof ConnectScreen) {\n         Runnable onWorldLoad = web263OnWorldLoadStart;\n         if (onWorldLoad != null) {\n            onWorldLoad.run",
-      {
-        "copy": 89049,
-        "length": 34
       },
       "modelManager.web263Waiting()) {\n            this.modelManager.web263Start();\n         }\n         this.entityRenderDispatcher.web263EnsureLoaded();\n         this.blockEntityRenderDispatcher.web263EnsureLoaded();\n         this.levelRenderer.cloudRenderer().web263EnsureLoaded();\n      }\n\n"
     ]
   },
   {
-    "start": 58352,
+    "start": 58984,
     "delete": 0,
     "insert": "         ClientPhaseProbe.begin(ClientPhaseProbe.CLIENT_TICK);\n"
   },
   {
-    "start": 58889,
+    "start": 59519,
     "delete": 0,
     "insert": "int tickCount = Math.min(web263MaxTicksPerFrame, ticksToDo);\n         long tickBudget = web263TickBudgetNanos;\n         long tickStart = tickBudget > 0L && tickCount > 1 ? System.nanoTime() : 0L;\n         "
   },
   {
-    "start": 58909,
+    "start": 59539,
     "delete": 23,
     "insert": "tickCount"
   },
   {
-    "start": 58940,
+    "start": 59570,
     "delete": 0,
-    "insert": [
-      "\n            if (i > 0 && tickBudget > 0L && System.nanoTime() - tickStart >= tickBudget) {",
-      {
-        "copy": 104667,
-        "length": 35
-      },
-      "}"
-    ]
+    "insert": "\n            if (i > 0 && tickBudget > 0L && System.nanoTime() - tickStart >= tickBudget) {\n               break;\n            }"
   },
   {
-    "start": 59342,
+    "start": 59972,
     "delete": 0,
     "insert": "         ClientPhaseProbe.end();\n"
   },
   {
-    "start": 60372,
+    "start": 61002,
     "delete": 21,
     "insert": "canPauseGame"
   },
   {
-    "start": 60419,
+    "start": 61049,
     "delete": 0,
     "insert": ";\n      if"
   },
   {
-    "start": 60420,
+    "start": 61050,
     "delete": 2,
     "insert": "(workerWorldHost"
   },
   {
-    "start": 60424,
+    "start": 61054,
     "delete": 0,
     "insert": "= null) {\n         workerWorldHost.setPaused("
   },
   {
-    "start": 60429,
+    "start": 61059,
     "delete": 31,
     "insert": "pause"
   },
   {
-    "start": 60462,
+    "start": 61092,
     "delete": 0,
     "insert": "\n      }"
   },
   {
-    "start": 60779,
+    "start": 61409,
     "delete": 0,
     "insert": [
       "      // web263: a frame that throws after acquiring the window surface presents it before the throw goes on;\n      // left acquired, the check in web263RenderFrame would skip every later frame (black for the session)\n      try {\n         this.web263RenderFrame",
       {
-        "copy": 59775,
+        "copy": 60405,
         "length": 34
       },
       "RuntimeException | Error e) {",
       {
-        "copy": 64069,
+        "copy": 64838,
         "length": 61
       },
       "try {\n               this.windowSurface.present();\n            } catch (RuntimeException | Error second) {\n               try {\n                  GpuTextureView colorTex = this.gameRenderer != null && this.gameRenderer.mainRenderTarget() != null\n                     ?",
       {
-        "copy": 64159,
+        "copy": 64928,
         "length": 59
       },
       "\n                     : null;\n                  if (colorTex != null) {\n                     ",
       {
-        "copy": 64392,
+        "copy": 65161,
         "length": 84
       },
       "colorTex);\n                     this.windowSurface.present();\n                  }\n               } catch (RuntimeException | Error third) {\n                  e.addSuppressed(third);\n               }\n               e.addSuppressed(second);\n            }\n         }\n\n         throw e",
       {
-        "copy": 66242,
+        "copy": 67011,
         "length": 32
       },
       "web263RenderFrame(final boolean advanceGameTime) {\n"
     ]
   },
   {
-    "start": 63121,
+    "start": 63873,
     "delete": 0,
     "insert": "            ClientPhaseProbe.begin(ClientPhaseProbe.UPDATE);\n"
   },
   {
-    "start": 63516,
+    "start": 64285,
     "delete": 0,
     "insert": "            ClientPhaseProbe.end();\n"
   },
   {
-    "start": 63682,
+    "start": 64451,
     "delete": 0,
     "insert": "ClientPhaseProbe.begin(ClientPhaseProbe.EXTRACT);\n            "
   },
   {
-    "start": 63744,
+    "start": 64513,
     "delete": 0,
     "insert": "\n            ClientPhaseProbe.end();"
   },
   {
-    "start": 63757,
+    "start": 64526,
     "delete": 0,
     "insert": "         ClientPhaseProbe.begin(ClientPhaseProbe.RENDER);\n"
   },
   {
-    "start": 64029,
+    "start": 64798,
     "delete": 0,
     "insert": "         ClientPhaseProbe.end();\n         ClientPhaseProbe.begin(ClientPhaseProbe.PRESENT);\n"
   },
   {
-    "start": 65371,
+    "start": 66140,
     "delete": 0,
     "insert": "         ClientPhaseProbe.end();\n         ClientPhaseProbe.begin(ClientPhaseProbe.LIMITER);\n"
   },
   {
-    "start": 66244,
+    "start": 67013,
     "delete": 0,
     "insert": "         ClientPhaseProbe.end();\n"
   },
   {
-    "start": 73366,
+    "start": 74286,
     "delete": 13,
     "insert": "hasSingleplayerServer"
   },
   {
-    "start": 74902,
+    "start": 75822,
     "delete": 0,
     "insert": [
       "private boolean canPauseGame() {\n      return",
       {
-        "copy": 75016,
+        "copy": 75936,
         "length": 71
       },
       "\n         || workerWorldHost != null && workerWorldHost.canPause();\n   }\n\n   "
     ]
   },
   {
-    "start": 75022,
+    "start": 75942,
     "delete": 63,
     "insert": "canPauseGame"
   },
   {
-    "start": 82287,
+    "start": 83231,
     "delete": 0,
     "insert": "      if (webClientTickHook != null) {\n         webClientTickHook.run();\n      }\n"
   },
   {
-    "start": 83097,
+    "start": 84041,
     "delete": 0,
     "insert": "      boolean playerTicked = false;\n"
   },
   {
-    "start": 83542,
+    "start": 84486,
     "delete": 0,
     "insert": [
       "playerTicked = true;\n               if (!this.player.position().isFinite()) {\n                  Vec3 previous = this.player.oldPosition();\n                  if (previous.isFinite(",
       {
-        "copy": 76082,
+        "copy": 77026,
         "length": 38
       },
       "setPos(previous",
       {
-        "copy": 76257,
+        "copy": 77201,
         "length": 38
       },
       "} else if (Float.isFinite(this.player.getYRot()) && Float.isFinite(this.player.getXRot())) {\n                  "
     ]
   },
   {
-    "start": 83568,
+    "start": 84512,
     "delete": 0,
     "insert": "\n               }"
   },
   {
-    "start": 85216,
+    "start": 86160,
     "delete": 0,
     "insert": "// Close the player tick even if the pause state changed after playerSync.\n         "
   },
   {
-    "start": 85242,
+    "start": 86186,
     "delete": 11,
     "insert": "playerTicked"
   },
   {
-    "start": 86485,
+    "start": 87420,
     "delete": 0,
     "insert": [
-      "      while (this.options.keyShaderToggle.consumeClick()",
+      "      }\n\n      while (this.options.keyShaderToggle.consumeClick()",
       {
-        "copy": 124775,
+        "copy": 126316,
         "length": 44
       },
-      "gui.screen() == null && !MouseHandler.webVirtualScreenOpen && web263ShaderToggleHook != null) {\n            web263ShaderToggleHook.run(",
-      {
-        "copy": 86328,
-        "length": 53
-      },
-      "haderReloa",
-      {
-        "copy": 87922,
-        "length": 33
-      },
-      "this.level !",
-      {
-        "copy": 82901,
-        "length": 35
-      },
-      " && !MouseHandler.webVirtualScreenOpen && web263ShaderReloadHook != null) {\n            web263ShaderReloadHook.run();\n         }\n      }\n\n"
+      "gui.screen() == null && !MouseHandler.webVirtualScreenOpen && web263ShaderToggleHook != null) {\n            web263ShaderToggleHook.run();\n         }\n      }\n\n      while (this.options.keyShaderReload.consumeClick()) {\n         if (this.level != null && this.gui.screen() == null && !MouseHandler.webVirtualScreenOpen && web263ShaderReloadHook != null) {\n            web263ShaderReloadHook.run();\n         }\n"
     ]
   },
   {
-    "start": 90611,
+    "start": 91828,
     "delete": 19,
     "insert": ""
   },
   {
-    "start": 93965,
+    "start": 95112,
     "delete": 0,
     "insert": [
       "public void connectToWorkerServer(final SocketAddress serverAddress, final boolean newWorld) {\n      LevelLoadTracker loadTracker;\n      if (this.gui.screen() instanceof LevelLoadingScreen loadingScreen) {\n         loadTracker = loadingScreen.loadTracker();\n      } else {\n         ",
       {
-        "copy": 90935,
+        "copy": 92152,
         "length": 57
       },
       "\n         this.gui.setScreen(",
       {
-        "copy": 91027,
+        "copy": 92244,
         "length": 68
       },
       ");\n      }\n      this.isLocalServer = true;\n      ",
       {
-        "copy": 91824,
+        "copy": 93041,
         "length": 54
       },
       {
-        "copy": 93401,
+        "copy": 94618,
         "length": 65
       },
       "serverAddress",
       {
-        "copy": 93479,
-        "length": 64
+        "copy": 94696,
+        "length": 94
       },
       "serverAddress",
       {
-        "copy": 93556,
-        "length": 112
+        "copy": 94803,
+        "length": 90
       },
       "null",
       {
-        "copy": 93685,
-        "length": 280
+        "copy": 94910,
+        "length": 202
       },
       "@Nullable\n   public static WorkerWorldHost workerWorldHost;\n\n   public interface WorkerWorldHost {\n      boolean hosted();\n\n      boolean active();\n\n      boolean canPause();\n\n      void setPaused(boolean paused);\n\n      void openExisting(String levelId);\n\n      void createNew(\n         String levelId,\n         net.minecraft.world.level.LevelSettings settings,\n         net.minecraft.world.level.levelgen.WorldOptions options,\n         String preset\n      );\n\n      void requestStop(Screen afterStop);\n   }\n\n   "
     ]
   },
   {
-    "start": 94012,
-    "delete": 7,
-    "insert": [
-      {
-        "copy": 98628,
-        "length": 37
-      },
-      {
-        "copy": 4885,
-        "length": 33
-      },
-      "worldselection.CreateWorldScreen.clearCachedVanillaContext();\n         Runnable onWorldLoad = web263OnWorldLoadStart;\n         if (onWorldLoad != null) {\n            onWorldLoad.run();\n         }\n         this.modelManager.web263Await();\n      }\n\n      "
-    ]
+    "start": 95159,
+    "delete": 1,
+    "insert": "\n      if (level != null) {\n         net.minecraft.client.gui.screens.worldselection.CreateWorldScreen.clearCachedVanillaContext();\n         Runnable onWorldLoad = web263OnWorldLoadStart;\n         if (onWorldLoad != null) {\n            onWorldLoad.run();\n         }\n         this.modelManager.web263Await();\n      }\n\n"
   },
   {
-    "start": 94561,
+    "start": 95708,
     "delete": 0,
     "insert": [
       "if (workerWorldHost != null && workerWorldHost.active()) {\n            workerWorldHost.requestStop(titleScreen",
       {
-        "copy": 44900,
+        "copy": 45398,
         "length": 33
       }
     ]
   },
   {
-    "start": 94593,
+    "start": 95740,
     "delete": 0,
     "insert": "\n         }"
   },
   {
-    "start": 95447,
+    "start": 96594,
     "delete": 0,
     "insert": "      Screen afterDisconnect = screen;\n"
   },
   {
-    "start": 96653,
+    "start": 97800,
     "delete": 0,
     "insert": [
       "         } else if (workerWorldHost != null && workerWorldHost.active()) {\n            workerWorldHost.requestStop(screen);\n            afterDisconnect = ",
       {
-        "copy": 94893,
+        "copy": 96040,
         "length": 42
       },
       ";\n"
     ]
   },
   {
-    "start": 96696,
+    "start": 97843,
     "delete": 6,
     "insert": "afterDisconnect"
   },
   {
-    "start": 98305,
+    "start": 99452,
     "delete": 0,
     "insert": "      this.crosshairPickEntity = null;\n      this.hitResult = null;\n      if (level == null) {\n         this.entityRenderDispatcher.resetCamera();\n         ClientLevel.web263ResetStaticCaches();\n      }\n"
   },
   {
-    "start": 98495,
+    "start": 99642,
     "delete": 0,
     "insert": "      Consumer<@Nullable ClientLevel> onLevelChange = web263OnLevelChange;\n      if (onLevelChange != null) {\n         onLevelChange.accept(level);\n      }\n\n"
   },
   {
-    "start": 99090,
+    "start": 100237,
     "delete": 0,
     "insert": "if (!this.userPropertiesFuture.isDone()) {\n         return UserApiService.OFFLINE_PROPERTIES;\n      }\n\n      try {\n         "
   },
   {
-    "start": 99130,
+    "start": 100277,
     "delete": 0,
     "insert": "\n      } catch (RuntimeException var2) {\n         return UserApiService.OFFLINE_PROPERTIES;\n      }"
   },
   {
-    "start": 101196,
+    "start": 102335,
     "delete": 346,
     "insert": ""
   },
   {
-    "start": 101555,
-    "delete": 235,
+    "start": 102694,
+    "delete": 241,
     "insert": ""
   },
   {
-    "start": 111392,
+    "start": 112777,
     "delete": 31,
     "insert": ""
   },
   {
-    "start": 111445,
+    "start": 112830,
     "delete": 31,
     "insert": ""
   },
   {
-    "start": 112407,
+    "start": 113792,
     "delete": 0,
     "insert": "() -> "
   },
   {
-    "start": 112411,
+    "start": 113796,
     "delete": 2,
     "insert": "."
   },
   {
-    "start": 112432,
+    "start": 113817,
     "delete": 0,
     "insert": "()"
   },
   {
-    "start": 113364,
+    "start": 114749,
     "delete": 0,
     "insert": "public void setUser(final User user) {\n      this.user = user;\n   }\n\n   "
   },
   {
-    "start": 113422,
+    "start": 114807,
     "delete": 0,
     "insert": "if (!this.profileFuture.isDone()) {\n         return null;\n      }\n\n      try {\n         "
   },
   {
-    "start": 113455,
+    "start": 114840,
     "delete": 0,
     "insert": "\n      } catch (RuntimeException var2) {\n         return null;\n      }"
   },
   {
-    "start": 113544,
+    "start": 114929,
     "delete": 18,
     "insert": "getProfileResult"
   },
   {
-    "start": 120313,
+    "start": 121698,
     "delete": 118,
     "insert": ""
   }

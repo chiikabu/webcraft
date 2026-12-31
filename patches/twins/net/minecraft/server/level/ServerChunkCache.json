@@ -1,194 +1,194 @@
 [
   {
-    "start": 1605,
+    "start": 1640,
     "delete": 0,
     "insert": [
       {
-        "copy": 1508,
+        "copy": 1543,
         "length": 47
       },
       ".SpawnState;\n"
     ]
   },
   {
-    "start": 2327,
+    "start": 2362,
     "delete": 61,
     "insert": ""
   },
   {
-    "start": 2447,
+    "start": 2482,
     "delete": 0,
     "insert": [
       {
-        "copy": 2327,
+        "copy": 2362,
         "length": 59
       },
       ".LevelStorageAccess;\n"
     ]
   },
   {
-    "start": 3498,
+    "start": 3533,
     "delete": 15,
     "insert": ""
   },
   {
-    "start": 3622,
+    "start": 3657,
     "delete": 19,
     "insert": ""
   },
   {
-    "start": 6904,
+    "start": 6939,
     "delete": 0,
     "insert": [
       "if (!serverFuture.isDone() && !loadOrGenerate && net.minecraft.server.Web263Lan.strictLoaded()) {\n            net.minecraft.server.Web263Lan.chunkSkips++;",
       {
-        "copy": 8043,
+        "copy": 8081,
         "length": 36
       },
       "\n         if (!serverFuture.isDone()) {\n            long waitStart = System.nanoTime();\n            "
     ]
   },
   {
-    "start": 6964,
+    "start": 6999,
     "delete": 0,
     "insert": "\n            net.minecraft.server.Web263Lan.chunkWaitNanos += System.nanoTime() - waitStart;\n            net.minecraft.server.Web263Lan.chunkWaits++;\n         }"
   },
   {
-    "start": 8439,
+    "start": 8477,
     "delete": 0,
     "insert": [
       "   }\n\n   // Whether getChunk(x, z, FULL, true) would return without waiting. When it would not, the chunk is\n   // requested exactly as that call requests it (same ticket, same generation task), only without the wait.\n   public boolean web263FullOrRequest",
       {
-        "copy": 7464,
+        "copy": 7502,
         "length": 35
       },
       "return this.getChunkNow(x, z) != null ||",
       {
-        "copy": 8980,
+        "copy": 9018,
         "length": 37
       },
       "ChunkStatus.FULL, true).isDone();\n"
     ]
   },
   {
-    "start": 11144,
+    "start": 11185,
     "delete": 6,
     "insert": "if"
   },
   {
-    "start": 11151,
+    "start": 11192,
     "delete": 1,
     "insert": "("
   },
   {
-    "start": 11200,
+    "start": 11241,
     "delete": 0,
     "insert": [
       {
-        "copy": 11930,
+        "copy": 11971,
         "length": 34
       },
       "\n      return !net.minecraft.server.Web263Lan.strictLoaded() || chunkHolder.getChunkIfPresent(ChunkStatus.FULL) != null"
     ]
   },
   {
-    "start": 13047,
+    "start": 13088,
     "delete": 0,
     "insert": "long __tDist = System.nanoTime();\n      "
   },
   {
-    "start": 13080,
+    "start": 13121,
     "delete": 0,
     "insert": "\n      net.minecraft.server.Web263ServerTickProbe.add(net.minecraft.server.Web263ServerTickProbe.DIST_MGR, System.nanoTime() - __tDist);"
   },
   {
-    "start": 13176,
+    "start": 13217,
     "delete": 0,
     "insert": "long __tCmt = System.nanoTime();\n         "
   },
   {
-    "start": 13197,
+    "start": 13238,
     "delete": 0,
     "insert": "\n         net.minecraft.server.Web263ServerTickProbe.add(net.minecraft.server.Web263ServerTickProbe.CHUNKMAP_TICK, System.nanoTime() - __tCmt);"
   },
   {
-    "start": 13247,
+    "start": 13288,
     "delete": 0,
     "insert": "long __tIo = System.nanoTime();\n      "
   },
   {
-    "start": 13276,
+    "start": 13317,
     "delete": 0,
     "insert": "\n      net.minecraft.server.Web263ServerTickProbe.add(net.minecraft.server.Web263ServerTickProbe.CHUNK_IO, System.nanoTime() - __tIo);"
   },
   {
-    "start": 13680,
+    "start": 13662,
     "delete": 0,
-    "insert": "long __tBc = System.nanoTime();\n         "
+    "insert": "long __tBc = System.nanoTime();\n      "
   },
   {
-    "start": 13718,
+    "start": 13700,
     "delete": 0,
-    "insert": "\n         net.minecraft.server.Web263ServerTickProbe.add(net.minecraft.server.Web263ServerTickProbe.BROADCAST, System.nanoTime() - __tBc);"
+    "insert": "\n      net.minecraft.server.Web263ServerTickProbe.add(net.minecraft.server.Web263ServerTickProbe.BROADCAST, System.nanoTime() - __tBc);"
   },
   {
-    "start": 14272,
+    "start": 14243,
     "delete": 0,
     "insert": [
       {
-        "copy": 14546,
+        "copy": 14517,
         "length": 83
       },
       "boolean shouldSpawn = doMobSpawning && net.minecraft.server.Web263ServerLoad.spawnThisTick(this.level.getGameTime());\n      SpawnState spawnCookie = this.lastSpawnState;\n      if (shouldSpawn || spawnCookie == null) {\n         "
     ]
   },
   {
-    "start": 14345,
-    "delete": 14,
-    "insert": "   long __tSpawn = System"
+    "start": 14309,
+    "delete": 21,
+    "insert": "\n         long __tSpawn = System"
   },
   {
-    "start": 14360,
-    "delete": 10,
-    "insert": "nanoTime();\n        "
+    "start": 14331,
+    "delete": 11,
+    "insert": "nanoTime();\n         "
   },
   {
-    "start": 14505,
-    "delete": 0,
-    "insert": "   net.minecraft.server.Web263ServerTickProbe.add(net.minecraft.server.Web263ServerTickProbe.SPAWN, System.nanoTime() - __tSpawn);\n         "
+    "start": 14469,
+    "delete": 7,
+    "insert": "\n         net.minecraft.server.Web263ServerTickProbe.add(net.minecraft.server.Web263ServerTickProbe.SPAWN, System.nanoTime() - __tSpawn);\n         "
   },
   {
-    "start": 14546,
+    "start": 14517,
     "delete": 76,
     "insert": "}"
   },
   {
-    "start": 14759,
+    "start": 14730,
     "delete": 13,
     "insert": "shouldSpawn"
   },
   {
-    "start": 15644,
+    "start": 15615,
     "delete": 0,
     "insert": "long __tBlk = System.nanoTime();\n      "
   },
   {
-    "start": 15734,
+    "start": 15705,
     "delete": 0,
     "insert": "\n      net.minecraft.server.Web263ServerTickProbe.add(net.minecraft.server.Web263ServerTickProbe.BLOCK_TICK, System.nanoTime() - __tBlk);"
   },
   {
-    "start": 16011,
+    "start": 15982,
     "delete": 15,
     "insert": ""
   },
   {
-    "start": 21809,
+    "start": 21776,
     "delete": 15,
     "insert": ""
   },
   {
-    "start": 22317,
+    "start": 22284,
     "delete": 56,
     "insert": ""
   }

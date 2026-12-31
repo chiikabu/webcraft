@@ -1,669 +1,640 @@
 [
   {
-    "start": 3692,
+    "start": 1116,
     "delete": 0,
     "insert": [
       {
-        "copy": 3650,
+        "copy": 2872,
+        "length": 34
+      },
+      ".MutableBlockPos;\n"
+    ]
+  },
+  {
+    "start": 3853,
+    "delete": 0,
+    "insert": [
+      {
+        "copy": 3811,
         "length": 34
       },
       "ExperienceOrb;\n"
     ]
   },
   {
-    "start": 3740,
+    "start": 3901,
     "delete": 0,
     "insert": [
       "import net.minecraft.world.entity.boss.enderdragon.EnderDragon",
       {
-        "copy": 3648,
+        "copy": 3809,
         "length": 36
       },
       "boss.wither.WitherBoss",
       {
-        "copy": 3690,
+        "copy": 3851,
         "length": 36
       },
       "decoration.ArmorStand;\nimport net.minecraft.world.entity.decoration.ItemFrame;\nimport net.minecraft.world.entity.decoration.painting.Painting;\nimport net.minecraft.world.entity.item.ItemEntity;\nimport net.minecraft.world.entity.player.Player;\n"
     ]
   },
   {
-    "start": 4485,
+    "start": 4701,
     "delete": 0,
     "insert": "private static int dbgFrames, dbgDirty, dbgScheduled, dbgNoNeighbors, dbgAdded;\n\n   public static @Nullable Runnable webLevelExtractHook;\n   "
   },
   {
-    "start": 4546,
+    "start": 4762,
     "delete": 0,
     "insert": "\n   private static final boolean LOWMEM = Boolean.getBoolean(\"minecraft.lowmem\") || Boolean.getBoolean(\"web263.lowmemCull\");\n   private static final double LOWMEM_ITEM_CULL_DIST_SQR = 32.0 * 32.0;\n   private static final double LOWMEM_DECORATION_CULL_DIST_SQR = 48.0 * 48.0;\n   private static final double LOWMEM_LIVING_CULL_DIST_SQR = 64.0 * 64.0;"
   },
   {
-    "start": 5138,
+    "start": 5354,
     "delete": 0,
     "insert": "   private final PoseStack blockEntityPoseStack = new PoseStack();\n   private final MutableBlockPos scratchBlockPos = new MutableBlockPos();\n   private boolean sectionUpdatesPending = true;\n   private long lastTrackerCameraSection = Long.MIN_VALUE;\n"
   },
   {
-    "start": 5839,
+    "start": 6043,
     "delete": 0,
     "insert": "      if (webLevelExtractHook != null) {\n         webLevelExtractHook.run();\n      }\n"
   },
   {
-    "start": 6131,
+    "start": 6335,
     "delete": 0,
     "insert": "long camSectionLong = SectionPos.asLong(\n            SectionPos.blockToSectionCoord(Mth.floor(cameraPos.x)),\n            SectionPos.blockToSectionCoord(Mth.floor(cameraPos.y)),\n            SectionPos.blockToSectionCoord(Mth.floor(cameraPos.z))\n         );\n         if (camSectionLong != this.lastTrackerCameraSection) {\n            this.lastTrackerCameraSection = camSectionLong;\n            "
   },
   {
-    "start": 6188,
+    "start": 6392,
     "delete": 9,
     "insert": "camSectionLong"
   },
   {
-    "start": 6200,
+    "start": 6404,
     "delete": 0,
     "insert": "\n            this.sectionUpdatesPending = true;\n         }"
   },
   {
-    "start": 7441,
+    "start": 7645,
     "delete": 501,
     "insert": ""
   },
   {
-    "start": 8940,
+    "start": 9144,
     "delete": 0,
     "insert": [
       "this.levelRenderer.web263UpdateOcclusionInExtract(this.levelRenderState.cameraRenderState, this.minecraft.options.fov().get());\n         ",
       {
-        "copy": 7454,
+        "copy": 7658,
         "length": 42
       },
       "\n            ",
       {
-        "copy": 7506,
+        "copy": 7710,
         "length": 50
       },
       "\n            ",
       {
-        "copy": 7566,
+        "copy": 7770,
         "length": 50
       },
       "\n            ",
       {
-        "copy": 7626,
+        "copy": 7830,
         "length": 134
       },
       "\n               ",
       {
-        "copy": 7773,
+        "copy": 7977,
         "length": 33
       },
-      "\n               this.applyFrustum(cullFrustum);\n               this.sectionUpdatesPending = true;\n               this.prevCamRotX = camRotX;\n               this.prevCamRotY = camRotY",
-      {
-        "copy": 9924,
-        "length": 33
-      },
-      "   "
+      "\n               this.applyFrustum(cullFrustum);\n               this.sectionUpdatesPending = true;\n               this.prevCamRotX = camRotX;\n               this.prevCamRotY = camRotY;\n            }\n         }\n         "
     ]
   },
   {
-    "start": 8985,
+    "start": 9189,
     "delete": 0,
     "insert": [
       "if (!",
       {
-        "copy": 8319,
+        "copy": 8523,
         "length": 63
       },
       ".isEmpty()\n            || !",
       {
-        "copy": 8817,
+        "copy": 9021,
         "length": 67
       },
       "isEmpty()) {\n            this.sectionUpdatesPending = true;\n         }\n         dbgAdded += this.levelRenderState.chunkLoadingRenderState.addedLoadedChunks.size();\n         if (this.sectionUpdatesPending) {\n            "
     ]
   },
   {
-    "start": 9011,
+    "start": 9215,
     "delete": 3,
     "insert": "null;\n            boolean"
   },
   {
-    "start": 9015,
+    "start": 9219,
     "delete": 19,
     "insert": "anyDirtyRemaining = false"
   },
   {
-    "start": 9035,
+    "start": 9239,
     "delete": 16,
     "insert": "\n            it.unimi.dsi.fastutil.objects.ObjectArrayList<"
   },
   {
-    "start": 9088,
+    "start": 9292,
     "delete": 0,
     "insert": ">"
   },
   {
-    "start": 9089,
+    "start": 9293,
     "delete": 7,
     "insert": "visible"
   },
   {
-    "start": 9097,
+    "start": 9301,
     "delete": 1,
     "insert": "="
   },
   {
-    "start": 9135,
+    "start": 9339,
     "delete": 0,
     "insert": ";\n\n            for (int i = 0, n = visible.size(); i < n; i++"
   },
   {
-    "start": 9138,
+    "start": 9342,
     "delete": 13,
     "insert": [
       "\n               ",
       {
-        "copy": 9051,
+        "copy": 9255,
         "length": 46
       },
       "= visible.get(i);\n               "
     ]
   },
   {
-    "start": 9248,
+    "start": 9452,
     "delete": 13,
     "insert": "\n               "
   },
   {
-    "start": 9283,
+    "start": 9487,
     "delete": 16,
     "insert": " "
   },
   {
-    "start": 9322,
+    "start": 9526,
     "delete": 18,
     "insert": ") {\n                  dbgDirty++;\n                  if"
   },
   {
-    "start": 9342,
+    "start": 9546,
     "delete": 26,
     "insert": "dirtyState"
   },
   {
-    "start": 9369,
+    "start": 9573,
     "delete": 15,
     "insert": "isDirtyFromPlayer"
   },
   {
-    "start": 9386,
+    "start": 9590,
     "delete": 34,
     "insert": ""
   },
   {
-    "start": 9524,
+    "start": 9728,
     "delete": 17,
     "insert": ""
   },
   {
-    "start": 9544,
+    "start": 9748,
     "delete": 16,
     "insert": [
       "\n                     dbgScheduled++;\n                     if (cache == null) {\n                        ",
       {
-        "copy": 9003,
+        "copy": 9207,
         "length": 32
       },
       "\n                     }\n                     "
     ]
   },
   {
-    "start": 9581,
+    "start": 9785,
     "delete": 19,
     "insert": "\n                        "
   },
   {
-    "start": 9626,
+    "start": 9830,
     "delete": 19,
     "insert": "\n                        "
   },
   {
-    "start": 9650,
+    "start": 9854,
     "delete": 22,
     "insert": "\n                           "
   },
   {
-    "start": 9701,
+    "start": 9905,
     "delete": 25,
     "insert": "\n                              "
   },
   {
-    "start": 9840,
+    "start": 10044,
     "delete": 22,
     "insert": "\n                           "
   },
   {
-    "start": 9863,
+    "start": 10067,
     "delete": 19,
     "insert": "\n                        "
   },
   {
-    "start": 9884,
+    "start": 10088,
     "delete": 16,
     "insert": "\n                     "
   },
   {
-    "start": 9925,
+    "start": 10129,
     "delete": 0,
     "insert": [
       "\n                  } else {\n                     dbgNoNeighbors++;\n                     anyDirtyRemaining = true;",
       {
-        "copy": 25054,
+        "copy": 25672,
         "length": 37
       }
     ]
   },
   {
-    "start": 9939,
+    "start": 10143,
     "delete": 0,
     "insert": [
       "\n            this.sectionUpdatesPending = anyDirtyRemaining;\n         }\n         if (++dbgFrames % 120 == 0) {\n            System.out.println(\"[DEBUG-sched] 120 frames: visible=\" +",
       {
-        "copy": 16978,
+        "copy": 17200,
         "length": 37
       },
-      ".size() + \" dirtySeen=\" + dbgDirty\n               + \" scheduled=\" + dbgScheduled + \" waitingNeighbors=\" + dbgNoNeighbors + \" chunksArrived=\" + dbgAdded + \" | \" +",
-      {
-        "copy": 31457,
-        "length": 45
-      },
-      ".getStats());\n            dbgDirty = dbgScheduled = dbgNoNeighbors = dbgAdded = 0;"
+      ".size() + \" dirtySeen=\" + dbgDirty\n               + \" scheduled=\" + dbgScheduled + \" waitingNeighbors=\" + dbgNoNeighbors + \" chunksArrived=\" + dbgAdded);\n            dbgDirty = dbgScheduled = dbgNoNeighbors = dbgAdded = 0;"
     ]
   },
   {
-    "start": 14566,
+    "start": 14788,
     "delete": 0,
     "insert": "      long now = Util.getMillis();\n      net.minecraft.client.renderer.Web263Culling.renderEpoch++;\n"
   },
   {
-    "start": 14856,
+    "start": 15078,
     "delete": 0,
     "insert": ", now"
   },
   {
-    "start": 15769,
+    "start": 15991,
     "delete": 0,
     "insert": [
       "return ",
       {
-        "copy": 14763,
+        "copy": 14985,
         "length": 56
       },
       "partialTicks, chunkFadeDuration, Util.getMillis());\n   }\n\n   private",
       {
-        "copy": 15532,
+        "copy": 15754,
         "length": 223
       },
       ",\n      final long now\n   ) {\n      "
     ]
   },
   {
-    "start": 15794,
+    "start": 16016,
     "delete": 0,
     "insert": [
+      "\n         return false;\n      } else if (LOWMEM && this.isCulledByLowMemDistance(entity, camX, camY, camZ)",
       {
-        "copy": 15794,
-        "length": 41
+        "copy": 16013,
+        "length": 44
       },
-      "LOWMEM && this.isCulledByLowMemDistance(entity, camX, camY, camZ)) {"
+      "net.minecraft.client.renderer.Web263RenderFlags.FOG_CULLING\n         && net.minecraft.client.renderer.fog.FogRenderer.isFogEnabled()\n         && this.levelRenderState.cameraRenderState.fogData != null\n         && (entity instanceof LivingEntity || entity instanceof ItemEntity || entity instanceof ExperienceOrb)\n         && !(entity instanceof Player || entity instanceof EnderDragon || entity instanceof WitherBoss)\n         && !entity.isCurrentlyGlowing() && !entity.isCustomNameVisible() && !entity.isPassenger() && !entity.isVehicle()\n         && !(entity instanceof net.minecraft.world.entity.Leashable leashable && leashable.getLeashHolder() != null)\n         && net.minecraft.client.renderer.Web263Culling.beyondFog(\n            entity.getBoundingBox(),\n            this.levelRenderState.cameraRenderState.pos != null ? this.levelRenderState.cameraRenderState.pos : new Vec3(camX, camY, camZ),\n            this.levelRenderState.cameraRenderState.fogData\n         )) {\n         net.minecraft.client.renderer.Web263Culling.hiddenEntities++;"
     ]
   },
   {
-    "start": 15795,
-    "delete": 0,
-    "insert": [
-      {
-        "copy": 15795,
-        "length": 40
-      },
-      "net.minecraft.client.renderer.Web263RenderFlags.FOG_CULLING\n         &&",
-      {
-        "copy": 1876,
-        "length": 32
-      },
-      "og.FogRenderer.isFogEnabled()\n         && this.levelRenderState.cameraRenderState.fogData != null\n         && (entity instanceof LivingEntity || entity instanceof ItemEntity || entity instanceof ExperienceOrb)\n         && !(entity instanceof Player || entity instanceof EnderDragon || entity instanceof WitherBoss)\n         && !entity.isCurrentlyGlowing() && !entity.isCustomNameVisible() && !entity.isPassenger() && !entity.isVehicle()\n         && !(entity instanceof net.minecraft.world.entity.Leashable leashable && leashable.getLeashHolder() != null)\n         && net.minecraft.client.renderer.Web263Culling.beyondFog(\n            entity.getBoundingBox()",
-      {
-        "copy": 11239,
-        "length": 36
-      },
-      "cameraRenderState.pos != null ? this.levelRenderState.cameraRenderState.pos : new Vec3(camX, camY, camZ)",
-      {
-        "copy": 11239,
-        "length": 36
-      },
-      "cameraRenderState.fogData\n         )) {\n         net.minecraft.client.renderer.Web263Culling.hiddenEntities++;\n"
-    ]
-  },
-  {
-    "start": 16102,
+    "start": 16324,
     "delete": 6,
     "insert": "if"
   },
   {
-    "start": 16109,
+    "start": 16331,
     "delete": 0,
     "insert": "(!"
   },
   {
-    "start": 16158,
+    "start": 16380,
     "delete": 2,
     "insert": "&&"
   },
   {
-    "start": 16161,
+    "start": 16383,
     "delete": 0,
     "insert": "!"
   },
   {
-    "start": 16235,
+    "start": 16457,
     "delete": 0,
     "insert": ", now"
   },
   {
-    "start": 16236,
+    "start": 16458,
     "delete": 0,
     "insert": [
       ") {\n            return false;\n         }\n         if (net.minecraft.client.renderer.Web263RenderFlags.ENTITY_CULLING\n            && (entity instanceof LivingEntity || entity instanceof ItemEntity || entity instanceof ExperienceOrb)\n            && !(entity instanceof Player || entity instanceof EnderDragon || entity instanceof WitherBoss)\n            && !entity.isCurrentlyGlowing() && !entity.isCustomNameVisible() && !entity.isPassenger() && !entity.isVehicle()\n            && !(entity instanceof net.minecraft.world.entity.Leashable leashable && leashable.getLeashHolder() != null)\n            && this.levelRenderer.isEntityOccluded",
       {
-        "copy": 15834,
+        "copy": 16056,
         "length": 45
       },
       "getBoundingBoxForCulling(entity, partialTicks).inflate(1))) {\n            net.minecraft.client.renderer.Web263Culling.hiddenEntities++;\n            return false;\n         }\n         entity.web263VisibleEpoch = net.minecraft.client.renderer.Web263Culling.renderEpoch;\n         return true"
     ]
   },
   {
-    "start": 16276,
+    "start": 16498,
     "delete": 0,
     "insert": "      }\n   }\n\n   private boolean isCulledByLowMemDistance(final Entity entity, final double camX, final double camY, final double camZ) {\n      if (entity instanceof Player || entity instanceof EnderDragon || entity instanceof WitherBoss || entity.isCustomNameVisible()) {\n         return false;\n      }\n\n      double dx = entity.getX() - camX;\n      double dy = entity.getY() - camY;\n      double dz = entity.getZ() - camZ;\n      double distSqr = dx * dx + dy * dy + dz * dz;\n      if (entity instanceof ItemEntity || entity instanceof ExperienceOrb) {\n         return distSqr > LOWMEM_ITEM_CULL_DIST_SQR;\n      } else if (entity instanceof ArmorStand || entity instanceof ItemFrame || entity instanceof Painting) {\n         return distSqr > LOWMEM_DECORATION_CULL_DIST_SQR;\n      } else {\n         return entity instanceof LivingEntity && distSqr > LOWMEM_LIVING_CULL_DIST_SQR;\n"
   },
   {
-    "start": 16632,
+    "start": 16854,
     "delete": 0,
     "insert": "it.unimi.dsi.fastutil.objects.ObjectArrayList<SectionRenderDispatcher.RenderSection> blockEntitySections = this.levelRenderer.visibleBlockEntitySections();\n      int sectionCount = blockEntitySections.size();\n      if (sectionCount > 0) {\n         "
   },
   {
-    "start": 16667,
+    "start": 16889,
     "delete": 7,
     "insert": "\n         "
   },
   {
-    "start": 16702,
+    "start": 16924,
     "delete": 7,
     "insert": "\n         "
   },
   {
-    "start": 16737,
+    "start": 16959,
     "delete": 7,
     "insert": "\n         "
   },
   {
-    "start": 16772,
+    "start": 16994,
     "delete": 7,
     "insert": "\n         "
   },
   {
-    "start": 16801,
+    "start": 17023,
     "delete": 15,
     "insert": "this.blockEntityPoseStack"
   },
   {
-    "start": 16817,
+    "start": 17039,
     "delete": 7,
     "insert": "\n         "
   },
   {
-    "start": 16918,
+    "start": 17140,
     "delete": 8,
     "insert": [
       "\n         long now = Util.getMillis();\n         boolean hasDestruction = !",
       {
-        "copy": 17446,
+        "copy": 17668,
         "length": 33
       },
       "isEmpty();\n\n         "
     ]
   },
   {
-    "start": 16931,
+    "start": 17153,
     "delete": 0,
     "insert": "int i = 0; i < sectionCount; i++) {\n            "
   },
   {
-    "start": 16977,
+    "start": 17199,
     "delete": 1,
     "insert": "="
   },
   {
-    "start": 16979,
+    "start": 17201,
     "delete": 4,
     "insert": "blockEntitySections"
   },
   {
-    "start": 16984,
+    "start": 17206,
     "delete": 29,
     "insert": "get"
   },
   {
-    "start": 17014,
+    "start": 17236,
     "delete": 0,
     "insert": "i"
   },
   {
-    "start": 17015,
+    "start": 17237,
     "delete": 13,
     "insert": ";\n            "
   },
   {
-    "start": 17126,
+    "start": 17348,
     "delete": 10,
     "insert": "\n            "
   },
   {
-    "start": 17202,
+    "start": 17424,
     "delete": 16,
     "insert": "now"
   },
   {
-    "start": 17249,
+    "start": 17471,
     "delete": 13,
     "insert": "\n               "
   },
   {
-    "start": 17267,
+    "start": 17489,
     "delete": 0,
     "insert": "int j = 0, m = renderableBlockEntities.size(); j < m; j++) {\n                  "
   },
   {
-    "start": 17291,
+    "start": 17513,
     "delete": 1,
     "insert": "="
   },
   {
-    "start": 17316,
+    "start": 17538,
     "delete": 0,
     "insert": ".get(j);\n                  CrumblingOverlay breakProgress = null;\n                  if (hasDestruction"
   },
   {
-    "start": 17319,
+    "start": 17541,
     "delete": 16,
     "insert": "\n                     "
   },
   {
-    "start": 17381,
+    "start": 17603,
     "delete": 16,
     "insert": "\n                     "
   },
   {
-    "start": 17502,
+    "start": 17724,
     "delete": 63,
     "insert": "\n                     "
   },
   {
-    "start": 17615,
+    "start": 17837,
     "delete": 19,
     "insert": "\n                        "
   },
   {
-    "start": 17655,
+    "start": 17877,
     "delete": 19,
     "insert": "\n                        "
   },
   {
-    "start": 17766,
+    "start": 17988,
     "delete": 19,
     "insert": "\n                        "
   },
   {
-    "start": 17873,
+    "start": 18095,
     "delete": 19,
     "insert": "\n                        "
   },
   {
-    "start": 17912,
+    "start": 18134,
     "delete": 16,
     "insert": "\n                     "
   },
   {
-    "start": 17929,
+    "start": 18151,
     "delete": 7,
     "insert": ""
   },
   {
-    "start": 17955,
+    "start": 18177,
     "delete": 37,
     "insert": ""
   },
   {
-    "start": 17993,
+    "start": 18215,
     "delete": 17,
     "insert": "\n\n                  "
   },
   {
-    "start": 18059,
+    "start": 18281,
     "delete": 19,
     "insert": "\n                     "
   },
   {
-    "start": 18108,
+    "start": 18330,
     "delete": 19,
     "insert": "\n                     "
   },
   {
-    "start": 18203,
+    "start": 18425,
     "delete": 0,
     "insert": [
       "\n                  if (state != null) {\n                     ",
       {
-        "copy": 18258,
+        "copy": 18480,
         "length": 52
       },
       "\n                  }",
       {
-        "copy": 18310,
+        "copy": 18532,
         "length": 58
       },
       "if (!this.level.getGloballyRenderedBlockEntities().isEmpty()) {\n         ",
       {
-        "copy": 18368,
+        "copy": 18590,
         "length": 90
       },
       "\n\n         while (iterator.hasNext()) {\n            ",
       {
-        "copy": 18504,
+        "copy": 18726,
         "length": 42
       },
       "\n            if (blockEntity.isRemoved()) {\n               iterator.remove();\n            } else {\n               ",
       {
-        "copy": 18648,
+        "copy": 18870,
         "length": 145
       }
     ]
   },
   {
-    "start": 18361,
+    "start": 18583,
     "delete": 567,
     "insert": ""
   },
   {
-    "start": 19043,
+    "start": 19265,
     "delete": 0,
     "insert": "      levelRenderState.blockBreakingRenderStates.clear();\n      if (this.level.destructionProgress().isEmpty()) {\n         return;\n      }\n"
   },
   {
-    "start": 19190,
+    "start": 19412,
     "delete": 58,
     "insert": ""
   },
   {
-    "start": 23984,
+    "start": 24602,
     "delete": 0,
     "insert": ", this.scratchBlockPos"
   },
   {
-    "start": 24623,
+    "start": 25241,
     "delete": 8,
     "insert": "Vec3 eyeVec = player.getEyePosition();\n                     MutableBlockPos"
   },
   {
-    "start": 24641,
+    "start": 25259,
     "delete": 8,
     "insert": "this"
   },
   {
-    "start": 24650,
+    "start": 25268,
     "delete": 10,
     "insert": "scratchBlockPos.set"
   },
   {
-    "start": 24661,
+    "start": 25279,
     "delete": 6,
     "insert": "Mth"
   },
   {
-    "start": 24668,
+    "start": 25286,
     "delete": 14,
     "insert": "floor"
   },
   {
-    "start": 24683,
+    "start": 25301,
     "delete": 0,
     "insert": "eyeVec.x), Mth.floor(eyeVec.y), Mth.floor(eyeVec.z"
   },
   {
-    "start": 25355,
+    "start": 25973,
     "delete": 0,
     "insert": ", final MutableBlockPos testPos"
   },
   {
-    "start": 25514,
-    "delete": 58,
-    "insert": ""
-  },
-  {
-    "start": 26696,
+    "start": 27165,
     "delete": 0,
     "insert": "         this.levelRenderer.markVisibleSections();\n         this.sectionUpdatesPending = true;\n"
   },
   {
-    "start": 27132,
+    "start": 27601,
     "delete": 0,
     "insert": "      this.lastTrackerCameraSection = Long.MIN_VALUE;\n      this.sectionUpdatesPending = true;\n"
   },
   {
-    "start": 27957,
+    "start": 28426,
     "delete": 0,
     "insert": "         this.lastTrackerCameraSection = cameraSectionPos.asLong();\n         this.sectionUpdatesPending = true;\n"
   },
   {
-    "start": 30538,
+    "start": 31007,
     "delete": 0,
     "insert": "      this.sectionUpdatesPending = true;\n"
   }

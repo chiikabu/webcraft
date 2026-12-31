@@ -112,8 +112,8 @@ public class CreditsScreen extends Screen {
 	}
 
 	@Override
-	public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-		super.extractRenderState(graphics, mouseX, mouseY, a);
+	public void extractRenderState(final GuiGraphicsExtractor graphics) {
+		super.extractRenderState(graphics);
 		int x = this.width / 2;
 		int y = this.height / 2 - 50;
 		graphics.centeredText(this.font, this.title, x, 15, -1);

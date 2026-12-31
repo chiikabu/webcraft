@@ -18,7 +18,7 @@ Checks performed:
          LocalPlayer, KeyBindingHelper, ClientTickEvents, HudRenderCallback, and
          @Mixin / @ModifyReturnValue / @Inject RuntimeVisibleAnnotations.
      Plus an independent JVMS binary parser verifying every emitted .class file.
-  4. Live JavaScript execution via any native Linux JS engine (qjs, node, bun, deno,
+  4. Live JavaScript execution via a native JS engine (qjs, node, bun, deno,
      d8, gjs, jsc — strictly avoiding Windows /mnt/*.exe interop), executing
      minecraft-web-jvm-translator.js + minecraft-web-jvm-bridge.js directly against the
      compiled binary Fabric .jar to prove live end-to-end JVM -> JS execution!
@@ -40,6 +40,12 @@ import xml.parsers.expat
 import zipfile
 from pathlib import Path
 
+if __package__:
+    from .buildlib import paths, tools
+else:
+    from buildlib import paths, tools
+
+TARGET = {"version": paths.VERSION, "assetIndex": paths.ASSET_INDEX}
 REPO = Path(__file__).resolve().parent.parent
 WASM_GC_DIR = REPO / "target_teavm_263" / "wasm-gc"
 JS_WASM_GC_DIR = REPO / "target_teavm_263" / "javascript-wasm-gc"
@@ -2141,12 +2147,10 @@ def check_wiring_and_packaging() -> list:
 
 def check_singleplayer_startup():
     """Exercise the reconstructed registries and model futures when the game has been built."""
-    from buildlib.tools import default_minecraft_dir
-
     manifest = json.loads((REPO / "patches" / "manifest.json").read_text(encoding="utf-8"))
-    jar = REPO / "build" / f"client-{manifest['minecraft']['version']}-patched.jar"
+    jar = REPO / paths.CLIENT
     home = os.environ.get("JDK25_HOME")
-    libs = Path(default_minecraft_dir()) / "libraries"
+    libs = Path(tools.default_minecraft_dir()) / "libraries"
     classpath = [jar, *(libs / path for path in manifest["libraries"])]
     if not home or not all(p.is_file() for p in classpath):
         print("  [SKIP] Singleplayer JVM regression requires JDK25_HOME, the patched JAR and game libraries")
@@ -2166,6 +2170,8 @@ import net.minecraft.server.Bootstrap;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.TagKey;
+import net.minecraft.tags.EntityTypeTags;
+import net.minecraft.world.entity.EntityType;
 import com.mojang.serialization.Lifecycle;
 class Verify {
     static void registries() throws Exception {
@@ -2175,13 +2181,23 @@ class Verify {
         var boot = Bootstrap.class.getDeclaredField("isBootstrapped");
         boot.setAccessible(true);
         boot.setBoolean(null, true);
-        var create = BuiltInRegistries.class.getDeclaredMethod("createContents");
+        var builder = BuiltInRegistries.class.getDeclaredField("BUILDER");
+        builder.setAccessible(true);
+        var create = builder.getType().getDeclaredMethod("createContents");
         create.setAccessible(true);
-        create.invoke(null);
+        create.invoke(builder.get(null));
         var root = (MappedRegistry<?>) BuiltInRegistries.REGISTRY;
-        var entities = (MappedRegistry<?>) BuiltInRegistries.ENTITY_TYPE;
+        var entities = (MappedRegistry<EntityType<?>>) BuiltInRegistries.ENTITY_TYPE;
         assert !root.webIsFrozen() && !entities.webIsFrozen();
+        // 26.4 no longer requests these tags during vanilla bootstrap. Reproduce a mod
+        // requesting them before freeze, and verify the same holders are bound afterward.
+        var entityLookup = entities.createRegistrationLookup();
+        var equipment = List.of(EntityTypeTags.CAN_EQUIP_HARNESS, EntityTypeTags.CAN_EQUIP_SADDLE,
+            EntityTypeTags.CAN_WEAR_HORSE_ARMOR, EntityTypeTags.CAN_WEAR_NAUTILUS_ARMOR);
+        var pending = equipment.stream().map(entityLookup::getOrThrow).toList();
+        for (var tag : pending) assert !tag.isBound();
         MappedRegistry.webCompleteBuiltInRegistries();
+        for (var tag : pending) assert tag.isBound() && tag.size() == 0;
         assert root.webIsFrozen();
         for (var child : BuiltInRegistries.REGISTRY) assert ((MappedRegistry<?>) child).webIsFrozen();
         MappedRegistry.webCompleteBuiltInRegistries();
@@ -2391,7 +2407,7 @@ def check_css_and_java_mod_sources() -> list:
     w_srv_main_src = (web_root_dir / "WebServerMain.java").read_text(encoding="utf-8")
     assert "currentWorldId()" in w_lifecycle_src, "WebWorkerLifecycle.java missing currentWorldId()"
     assert "CH_LOD" in w_lod_bridge_src and "acceptProceduralChunk" in w_lod_bridge_src and "acceptProceduralBilinear3x3(" in w_lod_bridge_src and "acceptProceduralBilinear5x5(" in w_lod_bridge_src and "FLAG_HAS_MATERIALS" in w_lod_bridge_src and "FLAG_BILINEAR_3X3" in w_lod_bridge_src and "FLAG_BILINEAR_5X5" in w_lod_bridge_src and "SCRATCH_CORNER_Y_9" in w_lod_bridge_src and "SCRATCH_CORNER_Y_25" in w_lod_bridge_src and "drainPendingBatches(" in w_lod_bridge_src and "clearPendingBatches(" in w_lod_bridge_src, "WebWorkerLodBridge.java missing CH_LOD / acceptProceduralBilinear / drainPendingBatches / clearPendingBatches"
-    assert "tickIdle(" in w_lod_sampler_src and "getBaseHeight(" in w_lod_sampler_src and "MAX_RADIUS_CHUNKS = 256" in w_lod_sampler_src and "WORLD_SURFACE_WG" in w_lod_sampler_src and "blendRgb256" in w_lod_sampler_src and "FLAG_HAS_MATERIALS" in w_lod_sampler_src and "FLAG_BILINEAR_3X3" in w_lod_sampler_src and "FLAG_BILINEAR_5X5" in w_lod_sampler_src and "sampleChunkBilinear3x3(" in w_lod_sampler_src and "appendBilinear3x3ToPacket(" in w_lod_sampler_src and "sampleChunkBilinear5x5(" in w_lod_sampler_src and "computeStartRing(" in w_lod_sampler_src and "computeInnerSkipRadius(" in w_lod_sampler_src and "computeDetailRing(" in w_lod_sampler_src and "isSurfaceWaterBiome(" in w_lod_sampler_src and "WebLodMaterials" in w_lod_sampler_src, "WebWorkerLodSampler.java missing Phase-8/9/10/11/11b/11c/11d symbols"
+    assert "tickIdle(" in w_lod_sampler_src and "getFirstFreeHeight(" in w_lod_sampler_src and "MAX_RADIUS_CHUNKS = 256" in w_lod_sampler_src and "WORLD_SURFACE_WG" in w_lod_sampler_src and "blendRgb256" in w_lod_sampler_src and "FLAG_HAS_MATERIALS" in w_lod_sampler_src and "FLAG_BILINEAR_3X3" in w_lod_sampler_src and "FLAG_BILINEAR_5X5" in w_lod_sampler_src and "sampleChunkBilinear3x3(" in w_lod_sampler_src and "appendBilinear3x3ToPacket(" in w_lod_sampler_src and "sampleChunkBilinear5x5(" in w_lod_sampler_src and "computeStartRing(" in w_lod_sampler_src and "computeInnerSkipRadius(" in w_lod_sampler_src and "computeDetailRing(" in w_lod_sampler_src and "isSurfaceWaterBiome(" in w_lod_sampler_src and "WebLodMaterials" in w_lod_sampler_src, "WebWorkerLodSampler.java missing Phase-8/9/10/11/11b/11c/11d symbols"
     assert "CH_LOD" in w_net_src, "WebWorkerNet.java missing CH_LOD channel"
     assert "WebWorkerLodSampler.tickIdle" in w_srv_main_src, "WebServerMain.java missing idle WebWorkerLodSampler.tickIdle"
 
@@ -2495,12 +2511,17 @@ def check_css_and_java_mod_sources() -> list:
         "target_teavm_263/src/main/java/net/minecraft/client/resources/language/ClientLanguage.java",
         "patches/twins/net/minecraft/client/resources/language/ClientLanguage.json",
     )
-    assert "web263DefaultDeprecated" in cl_twin and ".renamed()" in cl_twin, "ClientLanguage.java missing guarded deprecated.renamed() handling (selectWorld.allowCommands)"
+    # In the 26.4.1 edit stream the parentheses after renamed are copied from the original.
+    if cl_twin.lstrip().startswith("["):
+        assert "deprecated.renamed" in cl_twin and "entrySet" in cl_twin, "ClientLanguage patch missing rename iteration"
+    else:
+        assert "deprecated.renamed().entrySet()" in cl_twin, "ClientLanguage.java missing rename iteration"
+    assert all(part in cl_twin for part in ("web263DefaultDeprecated", "if (value != null)", "translations.put(rename.getValue(), value)")), "ClientLanguage missing guarded rename (selectWorld.allowCommands)"
     cm_twin = _read_twin_or_patch(
-        "target_teavm_263/src/main/java/net/minecraft/client/renderer/texture/CubeMapTexture.java",
-        "patches/twins/net/minecraft/client/renderer/texture/CubeMapTexture.json",
+        "target_teavm_263/src/main/java/net/minecraft/client/renderer/texture/CubemapTextureProvider.java",
+        "patches/twins/net/minecraft/client/renderer/texture/CubemapTextureProvider.json",
     )
-    assert "pendingEvictForWorld" in cm_twin and "tickDeferredWorldEvict" in cm_twin, "CubeMapTexture.java missing deferred world panorama eviction"
+    assert "pendingEvictForWorld" in cm_twin and "tickDeferredWorldEvict" in cm_twin, "CubemapTextureProvider.java missing deferred world panorama eviction"
     llt_patch = (REPO / "patches" / "port263" / "net" / "minecraft" / "client" / "multiplayer" / "LevelLoadTracker.json").read_text(encoding="utf-8")
     assert "hasExplicitFocus" in llt_patch, "LevelLoadTracker.json missing explicit chunk-cache center guard"
     srd_patch = (REPO / "patches" / "port263" / "net" / "minecraft" / "client" / "renderer" / "chunk" / "SectionRenderDispatcher.json").read_text(encoding="utf-8")
@@ -2717,7 +2738,7 @@ def check_js_files_and_offline_dry_run(skip_sync_check: bool = False) -> list:
         "js_simd_kernels": (WASM_GC_DIR / "minecraft-web-simd-kernels.js").read_text(encoding="utf-8").encode("utf-8"),
     }, preset=0, extreme=False)
     dummy_archive = {
-        "version": "26.3-selfcheck",
+        "version": paths.VERSION,
         "meta": {"wasmSha256": "0" * 64},
         "wasm_packed": dummy_wasm_packed,
         "rest_packed": dummy_rest_packed,
@@ -2725,6 +2746,7 @@ def check_js_files_and_offline_dry_run(skip_sync_check: bool = False) -> list:
     }
     for fmt in make_offline.FORMATS:
         doc = make_offline.render(fmt, parts, dummy_archive, "silent")
+        assert f'<meta name="minecraft-version" content="{paths.VERSION}"' in doc, f"Offline {fmt} has wrong target"
         allowed_encs = ("uutf4", "uutf", "b122", "win1252") if fmt == "html" else ("xutf3", "xutf2", "xutf")
         rest_body, rest_enc = make_offline._extract_script_payload_with_enc(doc, "p-rest")
         assert rest_enc in allowed_encs, f"Offline {fmt} unexpected p-rest encoding {rest_enc!r} (expected one of {allowed_encs})"
@@ -2782,7 +2804,7 @@ def find_native_js_engine():
         ("gjs", "gjs"),
         ("jsc", "jsc"),
     ]
-    if sys.platform == "win32":
+    if sys.platform in ("win32", "darwin"):
         for kind, name in candidates:
             found = shutil.which(name)
             if found and os.path.isfile(found):
@@ -2824,6 +2846,7 @@ def build_live_js_harness(translator_path: Path, bridge_path: Path, jar_bytes: b
 (function () {{
   "use strict";
   var g = typeof globalThis !== "undefined" ? globalThis : this;
+  g.__minecraftWebTargetVersion = {json.dumps(TARGET)};
   if (typeof g.window === "undefined") g.window = g;
   if (typeof g.self === "undefined") g.self = g;
   if (typeof g.console === "undefined") {{
@@ -3201,6 +3224,9 @@ def build_live_js_harness(translator_path: Path, bridge_path: Path, jar_bytes: b
 
   var T = g.EaglerJvmTranslator;
   var B = g.EaglerJvmBridge;
+  check("configured_minecraft_version",
+    T.targetMinecraftVersion === g.__minecraftWebTargetVersion.version &&
+    B.targetMinecraftVersion === g.__minecraftWebTargetVersion.version, g.__minecraftWebTargetVersion.version);
   check("globals_present",
     !!(T && typeof T.loadJar === "function" && B && typeof B.install === "function" &&
        typeof B.attachMixins === "function" && typeof B.renderHudOverlay === "function" &&
@@ -5243,7 +5269,7 @@ def _expected_bench_hot_loop(n: int) -> int:
     return acc
 
 def build_live_js_bench_harness(translator_path: Path, bridge_path: Path, jar_bytes: bytes, engine_kind: str) -> str:
-    """Build Section 5: Live QuickJS Performance Benchmark running on the compiled Java 21 Fabric .jar."""
+    """Build Section 5: Live JS Performance Benchmark running on the compiled Java 21 Fabric .jar."""
     jar_b64 = base64.b64encode(jar_bytes).decode("ascii")
     t_path_js = json.dumps(str(translator_path))
     b_path_js = json.dumps(str(bridge_path))
@@ -5255,6 +5281,7 @@ def build_live_js_bench_harness(translator_path: Path, bridge_path: Path, jar_by
 (function () {{
   "use strict";
   var g = typeof globalThis !== "undefined" ? globalThis : this;
+  g.__minecraftWebTargetVersion = {json.dumps(TARGET)};
   if (typeof g.window === "undefined") g.window = g;
   if (typeof g.self === "undefined") g.self = g;
   if (typeof g.console === "undefined") {{
@@ -5600,7 +5627,7 @@ def build_live_js_bench_harness(translator_path: Path, bridge_path: Path, jar_by
 def run_live_js_benchmarks(jar_bytes: bytes) -> tuple:
     engine = find_native_js_engine()
     if engine is None:
-        return None, "No native Linux JS engine found (skipped live JS benchmarks)"
+        return None, "No native JS engine found (skipped live JS benchmarks)"
     kind, bin_path = engine
     harness = build_live_js_bench_harness(WASM_GC_DIR / TRANSLATOR_FILE, WASM_GC_DIR / BRIDGE_FILE, jar_bytes, kind)
     with tempfile.NamedTemporaryFile("w", suffix=".js", encoding="utf-8", delete=False) as tf:
@@ -5624,7 +5651,7 @@ def run_live_js_benchmarks(jar_bytes: bytes) -> tuple:
 def run_live_js_tests(jar_bytes: bytes, j25_jar_bytes: bytes = None) -> tuple:
     engine = find_native_js_engine()
     if engine is None:
-        return None, "No native Linux JS engine found (skipped live JS execution; run on host Node/browser)"
+        return None, "No native JS engine found (skipped live JS execution; run on host Node/browser)"
     kind, bin_path = engine
     harness = build_live_js_harness(WASM_GC_DIR / TRANSLATOR_FILE, WASM_GC_DIR / BRIDGE_FILE, jar_bytes, kind, j25_jar_bytes=j25_jar_bytes)
     with tempfile.NamedTemporaryFile("w", suffix=".js", encoding="utf-8", delete=False) as tf:
@@ -5702,7 +5729,7 @@ def main():
         args.emit_js_harness.write_text(harness, encoding="utf-8")
         print(f"  [INFO] Wrote standalone JS harness to {args.emit_js_harness}")
 
-    print("=== 4. Live Native Linux JS Runtime Execution ===")
+    print("=== 4. Live Native JS Runtime Execution ===")
     result, skip_reason = run_live_js_tests(jar_bytes, j25_jar_bytes=j25_jar_bytes)
     if skip_reason:
         print("  [SKIP]", skip_reason)
@@ -5715,7 +5742,7 @@ def main():
         assert "LIVE_SELFCHECK_PASS:" in out, "Live JS execution did not emit LIVE_SELFCHECK_PASS marker"
         print("  [PASS] Live end-to-end JVM -> JS execution succeeded")
 
-    print("=== 5. Live QuickJS Performance Benchmark ===")
+    print("=== 5. Live JS Performance Benchmark ===")
     bench_result, bench_skip = run_live_js_benchmarks(jar_bytes)
     if bench_skip:
         print("  [SKIP]", bench_skip)
@@ -5726,7 +5753,7 @@ def main():
             print("   ", ln)
         assert b_rc == 0, f"Live JS performance benchmark failed with exit code {b_rc}"
         assert "LIVE_BENCH_PASS:" in b_out, "Live JS benchmark did not emit LIVE_BENCH_PASS marker"
-        print("  [PASS] Live QuickJS performance benchmarks succeeded")
+        print("  [PASS] Live JS performance benchmarks succeeded")
 
     print("JVM_TRANSLATOR_SELFCHECK_PASS")
     return 0

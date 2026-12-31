@@ -29,7 +29,7 @@ Task = Callable[[], list[str] | None]
 EXCLUDED_MOD_FIXTURES = {"run_packs": "Binds an HTTP server and writes build/."}
 MOD_FIXTURES = """
 access_widener animals area_tools armor atomic_fields attachments campaign canopy
-check_table class_guard class_pack compare_terrain compat_120 compatibility compiled_calls compressed_stack
+check_table class_guard class_pack compare_terrain compat_120 compat_264 compatibility compiled_calls compressed_stack
 computer crafting crops crosshair_compat cursor decay display engine_arrays engine_download engine_enum
 engine_init engine_time entrypoints exhibit face_storage factories fancymenu_compat feature_checks
 field_slots food frame_capture gallery game_data game_input generated_blocks gson_output habitat
@@ -251,6 +251,7 @@ def checks(files: list[str], workers: int = DEFAULT_WORKERS, timeout: float = DE
             partial(node, "scripts/auth_redteam_selfcheck.mjs", "--strict", "--pass2"),
             partial(node, "scripts/modrinth_selfcheck.mjs", "--strict", "--offline"),
             partial(node, "scripts/modrinth_deps_selfcheck.mjs"),
+            partial(node, "scripts/test_target_version.mjs"),
             partial(node, "--test", "--test-reporter=tap", "scripts/jdk_parity/results.test.mjs"),
             partial(node, "--test", "--test-reporter=tap", "scripts/test_runtime_js_fixes.mjs"),
             partial(node, "--test", "--test-reporter=tap", "scripts/test_mesh_transport.mjs"),

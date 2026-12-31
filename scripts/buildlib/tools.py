@@ -9,6 +9,9 @@ from .io_utils import file_sha256
 
 
 def default_minecraft_dir():
+    override = os.environ.get("WEBCRAFT_MINECRAFT_DIR")
+    if override:
+        return os.path.abspath(os.path.expanduser(override))
     home = os.path.expanduser("~")
     if os.name == "nt":
         return os.path.join(os.environ.get("APPDATA", home), ".minecraft")

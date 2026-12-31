@@ -10,7 +10,7 @@ import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.backend.api.BackendRenderPipeline;
 import com.mojang.renderpearl.backend.opengl.GlApi;
-import com.mojang.renderpearl.backend.opengl.GlTexture;
+import com.mojang.renderpearl.backend.opengl.GlTextureAccess;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
@@ -900,7 +900,7 @@ public final class ShaderPacks {
 		if (color == null || depth == null) {
 			return;
 		}
-		if (!webgpu && (!(color instanceof GlTexture) || !(depth instanceof GlTexture))) {
+		if (!webgpu && (!GlTextureAccess.isGlTexture(color) || !GlTextureAccess.isGlTexture(depth))) {
 			return;
 		}
 		if (!uniformsUpdatedBeforeLevel) {
@@ -946,7 +946,7 @@ public final class ShaderPacks {
 		if (color == null || depth == null) {
 			return;
 		}
-		if (!WebGpuBackend.live() && (!(color instanceof GlTexture) || !(depth instanceof GlTexture))) {
+		if (!WebGpuBackend.live() && (!GlTextureAccess.isGlTexture(color) || !GlTextureAccess.isGlTexture(depth))) {
 			return;
 		}
 		int shadowInt;
@@ -1861,8 +1861,7 @@ public final class ShaderPacks {
 		sb.append("bm=").append(hashStringMap(biomes)).append('|');
 		boolean lowEnd = isLowEndGpu();
 		if (webgpu) {
-			GpuDevice device = RenderSystem.tryGetDevice();
-			int maxDb = device != null ? Math.min(8, Math.max(4, device.getDeviceInfo().limits().maxColorAttachments())) : 8;
+			int maxDb = Math.min(8, Math.max(4, com.mojang.renderpearl.api.pipeline.RenderPassLayout.MAX_COLOR_ATTACHMENTS));
 			sb.append("inst=").append(isWebGpuInstancedTerrain() ? 1 : 0)
 				.append(",co=").append(GlslTranslator.upfrontIntCoercion ? 1 : 0)
 				.append(",ho=").append(ShaderPackRuntime.derivativeHoist ? 1 : 0)

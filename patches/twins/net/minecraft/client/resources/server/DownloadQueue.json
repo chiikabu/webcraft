@@ -1,0 +1,641 @@
+[
+  {
+    "start": 132,
+    "delete": 176,
+    "insert": ""
+  },
+  {
+    "start": 380,
+    "delete": 28,
+    "insert": ""
+  },
+  {
+    "start": 435,
+    "delete": 26,
+    "insert": ""
+  },
+  {
+    "start": 535,
+    "delete": 27,
+    "insert": ""
+  },
+  {
+    "start": 675,
+    "delete": 4,
+    "insert": "client"
+  },
+  {
+    "start": 680,
+    "delete": 8,
+    "insert": "web.RelayStore"
+  },
+  {
+    "start": 711,
+    "delete": 4,
+    "insert": "client"
+  },
+  {
+    "start": 716,
+    "delete": 11,
+    "insert": "web.WebRelayAuth"
+  },
+  {
+    "start": 750,
+    "delete": 4,
+    "insert": "client"
+  },
+  {
+    "start": 755,
+    "delete": 8,
+    "insert": "web.WebRelayRpc;\nimport net.minecraft.client.web.WebSaves;\nimport net.minecraft.server.packs.PackType"
+  },
+  {
+    "start": 799,
+    "delete": 196,
+    "insert": ""
+  },
+  {
+    "start": 1050,
+    "delete": 5,
+    "insert": "teavm"
+  },
+  {
+    "start": 1056,
+    "delete": 6,
+    "insert": "jso.JSBody"
+  },
+  {
+    "start": 1064,
+    "delete": 0,
+    "insert": "import org.teavm.jso.JSFunctor;\nimport org.teavm.jso.JSObject;\nimport org.teavm.jso.typedarrays.Int8Array;\nimport org.teavm.runtime.fs.VirtualFileSystemProvider;\n"
+  },
+  {
+    "start": 1119,
+    "delete": 65,
+    "insert": "\t"
+  },
+  {
+    "start": 1229,
+    "delete": 4,
+    "insert": "\n\n\t"
+  },
+  {
+    "start": 1261,
+    "delete": 183,
+    "insert": "\n\n\t"
+  },
+  {
+    "start": 1506,
+    "delete": 7,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 1538,
+    "delete": 37,
+    "insert": "\n\t\ttrimCache"
+  },
+  {
+    "start": 1576,
+    "delete": 8,
+    "insert": ""
+  },
+  {
+    "start": 1586,
+    "delete": 20,
+    "insert": "\n\t}\n\n\tpublic"
+  },
+  {
+    "start": 1607,
+    "delete": 155,
+    "insert": "CompletableFuture<"
+  },
+  {
+    "start": 1787,
+    "delete": 0,
+    "insert": ">"
+  },
+  {
+    "start": 1788,
+    "delete": 11,
+    "insert": "downloadBatch"
+  },
+  {
+    "start": 1800,
+    "delete": 0,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 1895,
+    "delete": 0,
+    "insert": "\n\t"
+  },
+  {
+    "start": 1898,
+    "delete": 7,
+    "insert": "\n\t\tfinal "
+  },
+  {
+    "start": 1972,
+    "delete": 7,
+    "insert": [
+      "\n\t\tfinal",
+      {
+        "copy": 3745,
+        "length": 46
+      },
+      "done = new CompletableFuture<>();\n\t\tif (requests.isEmpty()) {\n\t\t\tdone.complete(result);\n\t\t\treturn done;\n\t\t}\n\n\t\tfinal String relay = RelayStore.httpBase(WebRelayAuth.relayUrl());\n\t\tfinal int[] remaining = { requests.size() };\n\t\t"
+    ]
+  },
+  {
+    "start": 1996,
+    "delete": 10,
+    "insert": ""
+  },
+  {
+    "start": 2024,
+    "delete": 13,
+    "insert": "\n\t\t\tfinal boolean[] fired = { false };\n\t\t\tString declaredHash = sha1(request.hash());\n\t\t\t"
+  },
+  {
+    "start": 2042,
+    "delete": 9,
+    "insert": "cached = cached(this.cacheDir, request.hash());\n\t\t\tif (cached != null) {\n\t\t\t\tfired[0] = true;\n\t\t\t\tSystem.out.println(\"[26.3-web] server pack cache hit \" + id + \" (declared \" + request.hash() + \")\");\n\t\t\t\tresult.downloaded().put(id, cached);\n\t\t\t\tsettle(remaining, done, result);\n\t\t\t\treturn;\n\t\t\t}\n\t\t\tString url = request.url().toString();\n\t\t\tif (relay == null || relay.isEmpty()) {\n\t\t\t\tSystem.out.println(\"[26.3-web] server pack direct download start \" + id + \" <- \" + url);\n\t\t\t\tdownloadDirect(id, url, declaredHash, config, result, remaining, done, fired);\n\t\t\t\treturn;\n\t\t\t}\n\t\t\tSystem.out.println(\"[26.3-web] server pack download start \" + id + \" <- \" + url);\n\t\t\tString body = \"{\\\"url\\\":\" + jsonString(url) + packHeadersJson() + \"}\";\n\t\t\tWebRelayRpc.post(\"/auth/pack\", body, (status, text) -> {\n\t\t\t\tif (fired[0]) {\n\t\t\t\t\treturn;\n\t\t\t\t}\n\t\t\t\tString hash = status == 200 ? field(text, \"hash\") : \"\";\n\t\t\t\tif (hash == null || hash.isEmpty()) {\n\t\t\t\t\tSystem.out.println(\"[26.3-web] server pack relay failed for \" + id + \" (status \" + status + \"), trying direct fetch\");\n\t\t\t\t\tdownloadDirect(id, url, declaredHash, config, result, remaining, done, fired);\n\t\t\t\t\treturn;\n\t\t\t\t}\n\t\t\t\tif (declaredHash != null && !declaredHash.equals(hash)) {\n\t\t\t\t\tfired[0] = true;\n\t\t\t\t\tSystem.out.println(\"[26.3-web] server pack hash mismatch for \" + id + \": declared \"\n\t\t\t\t\t\t+ declaredHash + \", received \" + hash);\n\t\t\t\t\tresult.failed().add(id);\n\t\t\t\t\tsettle(remaining, done, result);\n\t\t\t\t\treturn;\n\t\t\t\t}\n\t\t\t\tfinal Path target"
+  },
+  {
+    "start": 2076,
+    "delete": 2,
+    "insert": "hash + \""
+  },
+  {
+    "start": 2079,
+    "delete": 8,
+    "insert": "zip\");\n\t\t\t\tfinal String k = key(target);\n\t\t\t\ttry {\n\t\t\t\t\tif (VirtualFileSystemProvider.getInstance().getFile(k).isFile"
+  },
+  {
+    "start": 2090,
+    "delete": 18,
+    "insert": ""
+  },
+  {
+    "start": 2109,
+    "delete": 14,
+    "insert": "{\n\t\t\t\t\t\tfired[0]"
+  },
+  {
+    "start": 2126,
+    "delete": 4,
+    "insert": "true"
+  },
+  {
+    "start": 2131,
+    "delete": 17,
+    "insert": "\n\t\t\t\t\t\tSystem.out.println(\"[26.3-web]"
+  },
+  {
+    "start": 2149,
+    "delete": 31,
+    "insert": "server"
+  },
+  {
+    "start": 2181,
+    "delete": 1,
+    "insert": "pack"
+  },
+  {
+    "start": 2183,
+    "delete": 21,
+    "insert": "cache hit \" + id + \" "
+  },
+  {
+    "start": 2205,
+    "delete": 29,
+    "insert": "\""
+  },
+  {
+    "start": 2235,
+    "delete": 12,
+    "insert": "+"
+  },
+  {
+    "start": 2248,
+    "delete": 15,
+    "insert": "hash"
+  },
+  {
+    "start": 2264,
+    "delete": 20,
+    "insert": "+"
+  },
+  {
+    "start": 2285,
+    "delete": 75,
+    "insert": "\")\""
+  },
+  {
+    "start": 2362,
+    "delete": 16,
+    "insert": "\n\t\t\t\t\t\t"
+  },
+  {
+    "start": 2395,
+    "delete": 0,
+    "insert": "()"
+  },
+  {
+    "start": 2404,
+    "delete": 14,
+    "insert": "target"
+  },
+  {
+    "start": 2420,
+    "delete": 13,
+    "insert": "\n\t\t\t\t\t\tsettle(remaining, done, result);\n\t\t\t\t\t\treturn;\n\t\t\t\t\t}\n\t\t\t\t"
+  },
+  {
+    "start": 2442,
+    "delete": 9,
+    "insert": "Throwable"
+  },
+  {
+    "start": 2452,
+    "delete": 4,
+    "insert": "e"
+  },
+  {
+    "start": 2459,
+    "delete": 22,
+    "insert": "\n\t\t\t\t\tSystem"
+  },
+  {
+    "start": 2482,
+    "delete": 5,
+    "insert": "out.println"
+  },
+  {
+    "start": 2489,
+    "delete": 6,
+    "insert": "[26.3-web]"
+  },
+  {
+    "start": 2496,
+    "delete": 2,
+    "insert": "server"
+  },
+  {
+    "start": 2499,
+    "delete": 8,
+    "insert": "pack cache probe failed for \" + id + \": \" + e);\n\t\t\t\t}\n\t\t\t\tString dataBody = \"{\\\"hash\\\":\" + jsonString(hash) + \"}\";\n\t\t\t\tfetchPackData(relay, dataBody, config.maxSize(), (dataStatus, bytes) ->"
+  },
+  {
+    "start": 2509,
+    "delete": 0,
+    "insert": "\n\t\t\t\t\tif (fired[0]) {\n\t\t\t\t\t\treturn;\n\t\t\t\t\t"
+  },
+  {
+    "start": 2510,
+    "delete": 0,
+    "insert": "\n\t\t\t\t\tif (dataStatus != 200 || bytes == null || bytes.getLength() > config.maxSize()) {\n\t\t\t\t\t\tSystem.out.println("
+  },
+  {
+    "start": 2511,
+    "delete": 0,
+    "insert": "[26.3-web] server pack relay data failed for \" + id + \" (status \" + dataStatus + \")"
+  },
+  {
+    "start": 2513,
+    "delete": 8,
+    "insert": "trying direct fetch\");\n\t\t\t\t\t\tdownloadDirect(id, "
+  },
+  {
+    "start": 2526,
+    "delete": 4,
+    "insert": "declaredHash, config, result, remaining, done, fired"
+  },
+  {
+    "start": 2532,
+    "delete": 16,
+    "insert": "\n\t\t\t\t\t\treturn;\n\t\t\t\t\t}\n\t\t\t\t\tfired[0] = true;\n\t\t\t\t\ttry {\n\t\t\t\t\t\tbyte[] raw = bytes.copyToJavaArray();\n\t\t\t\t\t\tWebSaves.writeFile(k, raw);\n\t\t\t\t\t\ttrimCache();\n\t\t\t\t\t\tWebSaves.flush();\n\t\t\t\t\t\tSystem.out.println(\"[26.3-web] server pack downloaded \" + id + \" (\" + raw.length + \" bytes)\");\n\t\t\t\t\t\tresult.downloaded().put(id, target);\n\t\t\t\t\t} catch (Throwable e) {\n\t\t\t\t\t\tSystem.out.println(\"[26.3-web] server pack failed for \" + id + \": \" + e);\n\t\t\t\t\t\t"
+  },
+  {
+    "start": 2561,
+    "delete": 0,
+    "insert": "()"
+  },
+  {
+    "start": 2570,
+    "delete": 13,
+    "insert": "\n\t\t\t\t\t"
+  },
+  {
+    "start": 2584,
+    "delete": 17,
+    "insert": "\n\t\t\t\t\tsettle(remaining, done, result);\n\t\t\t\t});\n\t\t\t});\n\t\t});\n\t\treturn done;\n\t}\n\n\tpublic static String key(final Path path)"
+  },
+  {
+    "start": 2603,
+    "delete": 20,
+    "insert": "\n\t\treturn path"
+  },
+  {
+    "start": 2624,
+    "delete": 27,
+    "insert": "toAbsolutePath()"
+  },
+  {
+    "start": 2652,
+    "delete": 5,
+    "insert": "normalize"
+  },
+  {
+    "start": 2658,
+    "delete": 113,
+    "insert": ")"
+  },
+  {
+    "start": 2782,
+    "delete": 0,
+    "insert": ";\n\t}\n\n\t@Nullable\n\tstatic Path cached(final Path cacheDir"
+  },
+  {
+    "start": 2783,
+    "delete": 32,
+    "insert": " @Nullable final HashCode hash) {\n\t\tString sha1 = sha1(hash);\n\t\tif (sha1 == null) {\n\t\t\treturn null;\n\t\t}\n\t\tPath target = cacheDir"
+  },
+  {
+    "start": 2816,
+    "delete": 3,
+    "insert": "resolve(sha1 + \".zip\");\n\t\treturn VirtualFileSystemProvider.getInstance"
+  },
+  {
+    "start": 2821,
+    "delete": 34,
+    "insert": ""
+  },
+  {
+    "start": 2856,
+    "delete": 10,
+    "insert": "getFile"
+  },
+  {
+    "start": 2867,
+    "delete": 7,
+    "insert": "key(target))"
+  },
+  {
+    "start": 2875,
+    "delete": 0,
+    "insert": "isFile() ? target : null;\n\t}\n\n\t@Nullable\n\tprivate static String sha1(@Nullable final HashCode "
+  },
+  {
+    "start": 2880,
+    "delete": 64,
+    "insert": " {\n\t\treturn hash"
+  },
+  {
+    "start": 2953,
+    "delete": 0,
+    "insert": "&& hash.bits() == 160 "
+  },
+  {
+    "start": 2955,
+    "delete": 4,
+    "insert": "hash"
+  },
+  {
+    "start": 2960,
+    "delete": 11,
+    "insert": "toString"
+  },
+  {
+    "start": 2972,
+    "delete": 14,
+    "insert": ""
+  },
+  {
+    "start": 2990,
+    "delete": 11,
+    "insert": "null;\n\t}\n\n\tprivate void trimCache"
+  },
+  {
+    "start": 3002,
+    "delete": 98,
+    "insert": ""
+  },
+  {
+    "start": 3103,
+    "delete": 22,
+    "insert": "\n\t\tWebSaves"
+  },
+  {
+    "start": 3126,
+    "delete": 5,
+    "insert": "trimFiles"
+  },
+  {
+    "start": 3132,
+    "delete": 30,
+    "insert": "key(this.cacheDir)"
+  },
+  {
+    "start": 3164,
+    "delete": 17,
+    "insert": "MAX_KEPT_PACKS"
+  },
+  {
+    "start": 3183,
+    "delete": 13,
+    "insert": "\n\t"
+  },
+  {
+    "start": 3197,
+    "delete": 51,
+    "insert": "\n\n\t"
+  },
+  {
+    "start": 3256,
+    "delete": 14,
+    "insert": "static"
+  },
+  {
+    "start": 3271,
+    "delete": 28,
+    "insert": "void"
+  },
+  {
+    "start": 3300,
+    "delete": 11,
+    "insert": "settle"
+  },
+  {
+    "start": 3318,
+    "delete": 4,
+    "insert": "int[]"
+  },
+  {
+    "start": 3323,
+    "delete": 234,
+    "insert": "remaining"
+  },
+  {
+    "start": 3559,
+    "delete": 186,
+    "insert": "final"
+  },
+  {
+    "start": 3791,
+    "delete": 21,
+    "insert": "done,\n\t\t"
+  },
+  {
+    "start": 3832,
+    "delete": 11,
+    "insert": "BatchResult"
+  },
+  {
+    "start": 3844,
+    "delete": 67,
+    "insert": "result"
+  },
+  {
+    "start": 3914,
+    "delete": 13,
+    "insert": "\n\t\tif"
+  },
+  {
+    "start": 3928,
+    "delete": 17,
+    "insert": "(--remaining[0] == 0) {\n\t\t\tSystem"
+  },
+  {
+    "start": 3946,
+    "delete": 11,
+    "insert": "out.println"
+  },
+  {
+    "start": 3958,
+    "delete": 0,
+    "insert": "\"[26.3-web] server pack batch complete: \" + result.downloaded().size()\n\t\t\t\t+ \" downloaded, \" + result.failed().size"
+  },
+  {
+    "start": 3961,
+    "delete": 2,
+    "insert": "+"
+  },
+  {
+    "start": 3964,
+    "delete": 24,
+    "insert": "\""
+  },
+  {
+    "start": 3989,
+    "delete": 31,
+    "insert": "failed\""
+  },
+  {
+    "start": 4022,
+    "delete": 4,
+    "insert": "\n\t\t\tdone.complete(result);\n\t\t"
+  },
+  {
+    "start": 4027,
+    "delete": 5,
+    "insert": "\n\t}\n\n\tprivate static String packHeadersJson() {\n\t\ttry {\n\t\t\tnet.minecraft.client.User user = net.minecraft.client.Minecraft.getInstance().getUser();\n\t\t\tnet.minecraft.WorldVersion version = net.minecraft.SharedConstants.getCurrentVersion();\n\t\t\treturn \",\\\"username\\\":\" + jsonString(user.getName())\n\t\t\t\t+ \",\\\"uuid\\\":\" + jsonString(com.mojang.util.UndashedUuid.toString(user.getProfileId()))\n\t\t\t\t+ \",\\\"version\\\":\" + jsonString(version.name())\n\t\t\t\t+ \",\\\"versionId\\\":\" + jsonString(version.id())\n\t\t\t\t+ \",\\\"packFormat\\\":\" + jsonString(String.valueOf(version.packVersion(PackType.CLIENT_RESOURCES)));\n\t\t} catch (Throwable e) {\n\t\t\treturn \"\";\n\t\t}\n\t}\n\n\tprivate static String jsonString(final String s) {\n\t\tStringBuilder b = new StringBuilder(s.length() + 2).append('\"');\n\t\tfor (int i = 0; i < s.length(); i++) {\n\t\t\tchar c = s.charAt(i);\n\t\t\tif (c == '\"' || c == '\\\\') {\n\t\t\t\tb.append('\\\\');\n\t\t\t}\n\t\t\tb.append(c);\n\t\t}\n\t\treturn b.append('\"').toString();\n\t}\n\n\t"
+  },
+  {
+    "start": 4041,
+    "delete": 4,
+    "insert": "\n\t"
+  },
+  {
+    "start": 4085,
+    "delete": 11,
+    "insert": "\n\t}\n\n\t@JSFunctor\n\tprivate interface BytesHandler extends JSObject {\n\t\tvoid response(int status, Int8Array body);\n\t}\n\n\tprivate void downloadDirect(final UUID id, final String url, final @Nullable String declaredHash,\n\t\tfinal DownloadQueue"
+  },
+  {
+    "start": 4097,
+    "delete": 5,
+    "insert": "BatchConfig config, final DownloadQueue"
+  },
+  {
+    "start": 4103,
+    "delete": 5,
+    "insert": [
+      "BatchResult result,\n\t\tfinal int[] remaining, final",
+      {
+        "copy": 3745,
+        "length": 46
+      },
+      "done, final boolean[] fired) {\n\t\tgetDirectBinaryJs(url, config.maxSize(), (status, bytes) -> {\n\t\t\tif (fired[0]) {\n\t\t\t\treturn;\n\t\t\t}\n\t\t\tfired[0] = true;\n\t\t\ttry {\n\t\t\t\tif (status != 200 || bytes == null || bytes.getLength() == 0 || bytes.getLength() > config.maxSize()) {\n\t\t\t\t\tSystem.out.println(\"[26.3-web] server pack direct download failed for \" + id + \": HTTP \" + status);\n\t\t\t\t\tresult.failed().add(id);\n\t\t\t\t} else {\n\t\t\t\t\tbyte[] raw = bytes.copyToJavaArray"
+    ]
+  },
+  {
+    "start": 4111,
+    "delete": 11,
+    "insert": "\n\t\t\t\t\tString actualHash = config"
+  },
+  {
+    "start": 4123,
+    "delete": 8,
+    "insert": "hashFunction() != null\n\t\t\t\t\t\t? config"
+  },
+  {
+    "start": 4132,
+    "delete": 5,
+    "insert": "hashFunction().hashBytes(raw).toString()\n\t\t\t\t\t\t: com.google.common.hash.Hashing.sha1().hashBytes(raw).toString"
+  },
+  {
+    "start": 4140,
+    "delete": 4,
+    "insert": "\n\t\t\t\t\tif (declaredHash != null && !declaredHash.equalsIgnoreCase(actualHash)) {\n\t\t\t\t\t\tSystem.out.println(\"[26.3-web] server pack direct hash mismatch for \" + id + \": declared \"\n\t\t\t\t\t\t\t+ declaredHash + \", actual \" + actualHash);\n\t\t\t\t\t\tresult.failed().add(id);\n\t\t\t\t\t"
+  },
+  {
+    "start": 4145,
+    "delete": 5,
+    "insert": " else {\n\t\t\t\t\t\tPath target = this.cacheDir.resolve(actualHash + \".zip\");\n\t\t\t\t\t\tString k = key(target);\n\t\t\t\t\t\tWebSaves.writeFile(k, raw);\n\t\t\t\t\t\ttrimCache();\n\t\t\t\t\t\tWebSaves.flush();\n\t\t\t\t\t\tSystem.out.println(\"[26.3-web] server pack direct downloaded \" + id + \" (\" + raw.length + \" bytes)\");\n\t\t\t\t\t\tresult.downloaded().put(id, target);\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t} catch (Throwable e) {\n\t\t\t\tSystem.out.println(\"[26.3-web] server pack direct failed for \" + id + \": \" + e);\n\t\t\t\tresult.failed().add(id);\n\t\t\t}\n\t\t\tsettle(remaining, done, result);\n\t\t});\n\t}\n\n\t@JSBody(params = { \"url\", \"maxSize\", \"cb\" }, script = \"\"\"\n\t\tvar controller = new AbortController(), timer;\n\t\tvar touch = function() { clearTimeout(timer); timer = setTimeout(function() { controller.abort(); }, 40000); };\n\t\ttouch();\n\t\tfetch(url, {method:'GET', mode:'cors', credentials:'omit', signal:controller.signal})\n\t\t.then(function(response) {\n\t\t\tif (response.status !== 200) { controller.abort(); return [response.status, null]; }\n\t\t\tif (!response.body || typeof response.body.getReader !== 'function') {\n\t\t\t\treturn response.arrayBuffer().then(function(ab) {\n\t\t\t\t\tif (ab.byteLength > maxSize) return [413, null];\n\t\t\t\t\treturn [200, new Int8Array(ab)];\n\t\t\t\t});\n\t\t\t}\n\t\t\tvar reader = response.body.getReader(), parts = [], length = 0;\n\t\t\tfunction read() {\n\t\t\t\treturn reader.read().then(function(part) {\n\t\t\t\t\tif (part.done) {\n\t\t\t\t\t\tvar bytes = new Int8Array(length), offset = 0;\n\t\t\t\t\t\tfor (var i = 0; i < parts.length; i++) { bytes.set(parts[i], offset); offset += parts[i].length; }\n\t\t\t\t\t\treturn [200, bytes];\n\t\t\t\t\t}\n\t\t\t\t\tlength += part.value.length;\n\t\t\t\t\tif (length > maxSize) { controller.abort(); return [413, null]; }\n\t\t\t\t\tif (part.value.length) { parts.push(part.value); touch(); }\n\t\t\t\t\treturn read();\n\t\t\t\t});\n\t\t\t}\n\t\t\treturn read();\n\t\t})\n\t\t.catch(function() { return [0, null]; })\n\t\t.then(function(result) { clearTimeout(timer); cb(result[0], result[1]); });\n\t\t\"\"\")\n\tprivate static native void getDirectBinaryJs(String url, int maxSize, BytesHandler cb);\n\n\t@JSBody(params = { \"url\", \"body\", \"maxSize\", \"cb\" }, script = \"\"\"\n\t\tvar controller = new AbortController(), timer;\n\t\tvar touch = function() { clearTimeout(timer); timer = setTimeout(function() { controller.abort(); }, 40000); };\n\t\ttouch();\n\t\tvar net = globalThis[Symbol.for('net.minecraft.client.n')];\n\t\tvar req;\n\t\tif (net && typeof net.b === 'function') {\n\t\t\treq = net.b(url, body, maxSize, controller.signal, touch);\n\t\t} else {\n\t\t\treq = fetch(url, {method:'POST', headers:{'content-type':'application/json'}, credentials:'omit', referrerPolicy:'no-referrer', body:body, signal:controller.signal})\n\t\t\t.then(function(response) {\n\t\t\t\tif (response.status !== 200) { controller.abort(); return [response.status, null]; }\n\t\t\t\tvar reader = response.body.getReader(), parts = [], length = 0;\n\t\t\t\tfunction read() {\n\t\t\t\t\treturn reader.read().then(function(part) {\n\t\t\t\t\t\tif (part.done) {\n\t\t\t\t\t\t\tvar bytes = new Int8Array(length), offset = 0;\n\t\t\t\t\t\t\tfor (var i = 0; i < parts.length; i++) { bytes.set(parts[i], offset); offset += parts[i].length; }\n\t\t\t\t\t\t\treturn [200, bytes];\n\t\t\t\t\t\t}\n\t\t\t\t\t\tlength += part.value.length;\n\t\t\t\t\t\tif (length > maxSize) { controller.abort(); return [413, null]; }\n\t\t\t\t\t\tif (part.value.length) { parts.push(part.value); touch(); }\n\t\t\t\t\t\treturn read();\n\t\t\t\t\t});\n\t\t\t\t}\n\t\t\t\treturn read();\n\t\t\t});\n\t\t}\n\t\treq.catch(function() { return [0, null]; })\n\t\t.then(function(result) { clearTimeout(timer); cb(result[0], result[1]); });\n\t\t\"\"\")\n\tprivate static native void postBinaryJs(String url, String body, int maxSize, BytesHandler cb);\n\n\tprivate static void fetchPackData(final String relay, final String body, final int maxSize, final BytesHandler cb) {\n\t\tif (WebRelayRpc.usesWebRTC()) {\n\t\t\tWebRelayRpc.postBinary(\"/auth/pack-data\", body, cb::response);\n\t\t} else {\n\t\t\tpostBinaryJs(relay + \"/auth/pack-data\", body, maxSize, cb);\n\t\t}\n\t}\n\n\t@JSBody(params = { \"text\", \"name\" }, script = \"try {\"\n\t\t+ \"  var v = JSON.parse(text)[name];\"\n\t\t+ \"  if (v === undefined || v === null) { return ''; }\"\n\t\t+ \"  return typeof v === 'string' ? v : JSON.stringify(v);\"\n\t\t+ \"} catch (e) { return ''; }\")\n\tprivate static native String field(String text, String name);\n\n\t"
+  },
+  {
+    "start": 4258,
+    "delete": 0,
+    "insert": "HttpUtil."
+  },
+  {
+    "start": 4294,
+    "delete": 4,
+    "insert": "\n\t"
+  },
+  {
+    "start": 4299,
+    "delete": 5,
+    "insert": "\n\n\t"
+  },
+  {
+    "start": 4377,
+    "delete": 7,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 4406,
+    "delete": 10,
+    "insert": "\n\t\t\t"
+  },
+  {
+    "start": 4455,
+    "delete": 7,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 4463,
+    "delete": 4,
+    "insert": "\n\t"
+  },
+  {
+    "start": 4468,
+    "delete": 5,
+    "insert": "\n\n\t"
+  },
+  {
+    "start": 4538,
+    "delete": 1334,
+    "insert": "\n\t"
+  }
+]

@@ -91,7 +91,7 @@ import net.minecraft.world.item.ItemUtils;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.JukeboxPlayable;
 import net.minecraft.world.item.JukeboxSong;
-import net.minecraft.world.item.PlaceOnWaterBlockItem;
+import net.minecraft.world.item.PlaceOnFluidBlockItem;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.item.StandingAndWallBlockItem;
 import net.minecraft.world.item.component.Consumables;
@@ -123,7 +123,8 @@ import net.minecraft.world.level.block.RotatedPillarBlock;
 import net.minecraft.world.level.block.ShelfBlock;
 import net.minecraft.world.level.block.SignBlock;
 import net.minecraft.world.level.block.SlabBlock;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.StandingSignBlock;
 import net.minecraft.world.level.block.TintedParticleLeavesBlock;
@@ -686,7 +687,7 @@ public final class WebModDynamicRegistry {
 								if (bl != null) pair.bucketItemLoc = bl;
 							}
 							boolean isSrc = getBool(s.props, "isSource", !s.loc.getPath().startsWith("flowing_") && !s.loc.getPath().endsWith("_flowing"));
-							WebModFlowingFluid fluidObj = isSrc ? new WebModFlowingFluid.Source(pair) : new WebModFlowingFluid.Flowing(pair);
+							WebModFlowingFluid fluidObj = new WebModFlowingFluid(pair);
 							if (isSrc) {
 								pair.source = fluidObj;
 								pair.sourceLoc = s.loc;
@@ -818,6 +819,9 @@ public final class WebModDynamicRegistry {
 										? (hasChest ? EntityTypes.BAMBOO_CHEST_RAFT : EntityTypes.BAMBOO_RAFT)
 										: (hasChest ? EntityTypes.OAK_CHEST_BOAT : EntityTypes.OAK_BOAT));
 								applyDynamicItemDescription(ip, s.loc, s.props, false);
+								ip.component(
+									DataComponents.ENTITY_DATA,
+									net.minecraft.world.item.component.TypedEntityData.of(boatType, new net.minecraft.nbt.CompoundTag()));
 								item = new WebModBoatItem(s.idStr, boatType, ip);
 							} else if (targetBlock != null) {
 								Block wallBlock = resolvePairedWallBlock(s.loc, targetBlock, s.props);
@@ -835,7 +839,7 @@ public final class WebModDynamicRegistry {
 								} else if ("double_high".equals(itemKind) || targetBlock instanceof DoorBlock || targetBlock instanceof DoublePlantBlock) {
 									item = new DoubleHighBlockItem(targetBlock, ip);
 								} else if ("place_on_water".equals(itemKind)) {
-									item = new PlaceOnWaterBlockItem(targetBlock, ip);
+									item = new PlaceOnFluidBlockItem(targetBlock, ip);
 								} else {
 									item = new WebModBlockItem(s.idStr, targetBlock, null, ip);
 								}
@@ -1352,8 +1356,7 @@ public final class WebModDynamicRegistry {
 			if (BuiltInRegistries.FLUID.containsKey(cand)) {
 				Fluid f = BuiltInRegistries.FLUID.getValue(cand);
 				if (f instanceof FlowingFluid ff) {
-					Fluid src = ff.getSource();
-					return src instanceof FlowingFluid sff ? sff : ff;
+					return ff;
 				}
 			}
 		}
@@ -1363,8 +1366,7 @@ public final class WebModDynamicRegistry {
 				if (BuiltInRegistries.FLUID.containsKey(fl)) {
 					Fluid f = BuiltInRegistries.FLUID.getValue(fl);
 					if (f instanceof FlowingFluid ff) {
-						Fluid src = ff.getSource();
-						return src instanceof FlowingFluid sff ? sff : ff;
+						return ff;
 					}
 				}
 				String base = fluidBasePath(fl.getPath());
@@ -1385,8 +1387,7 @@ public final class WebModDynamicRegistry {
 			if (BuiltInRegistries.FLUID.containsKey(cand)) {
 				Fluid f = BuiltInRegistries.FLUID.getValue(cand);
 				if (f instanceof FlowingFluid ff) {
-					Fluid src = ff.getSource();
-					return src instanceof FlowingFluid sff ? sff : ff;
+					return ff;
 				}
 			}
 		}
@@ -1444,7 +1445,7 @@ public final class WebModDynamicRegistry {
 		if (path.contains("hellbark") || path.contains("crimson")) return BlockSetType.CRIMSON;
 		if (path.contains("cherry") || path.contains("jacaranda")) return BlockSetType.CHERRY;
 		if (path.contains("bamboo")) return BlockSetType.BAMBOO;
-		return BlockSetType.OAK;
+		return BlockSetType.DEFAULT_WOOD;
 	}
 
 	private static WoodType resolveWoodType(final String path, final @Nullable JsonObject props) {
@@ -1908,10 +1909,13 @@ public final class WebModDynamicRegistry {
 			bp.friction(getFloat(props, "friction", 0.6F));
 		}
 		String sound = getString(props, "soundType", "");
-		if (!sound.isEmpty()) {
-			bp.sound(resolveSoundType(sound));
+		ResourceKey<BlockSoundSet> soundSet = !sound.isEmpty()
+			? resolveSoundType(sound)
+			: inferFallbackSoundType(key.identifier().getPath(), blockKind);
+		if (soundSet == null) {
+			bp.noSound();
 		} else {
-			bp.sound(inferFallbackSoundType(key.identifier().getPath(), blockKind));
+			bp.sound(soundSet);
 		}
 		return bp;
 	}
@@ -1991,132 +1995,131 @@ public final class WebModDynamicRegistry {
 			|| path.contains("ore") || path.contains("marble") || path.contains("limestone");
 	}
 
-	private static SoundType inferFallbackSoundType(final String path, final String blockKind) {
-		if ("shelf".equals(blockKind)) return SoundType.SHELF;
-		if ("hanging_sign".equals(blockKind) || "wall_hanging_sign".equals(blockKind)) return SoundType.HANGING_SIGN;
+	private static @Nullable ResourceKey<BlockSoundSet> inferFallbackSoundType(final String path, final String blockKind) {
+		if ("shelf".equals(blockKind)) return BlockSoundSets.SHELF;
+		if ("hanging_sign".equals(blockKind) || "wall_hanging_sign".equals(blockKind)) return BlockSoundSets.HANGING_SIGN;
 		if ("leaves".equals(blockKind) || "bush".equals(blockKind) || "double_plant".equals(blockKind)
-				|| "sapling".equals(blockKind) || "vine".equals(blockKind)) return SoundType.GRASS;
+				|| "sapling".equals(blockKind) || "vine".equals(blockKind)) return BlockSoundSets.GRASS;
 		if ("pillar".equals(blockKind) || "sign".equals(blockKind) || "wall_sign".equals(blockKind)
-				|| "fence".equals(blockKind) || "fence_gate".equals(blockKind)) return SoundType.WOOD;
+				|| "fence".equals(blockKind) || "fence_gate".equals(blockKind)) return BlockSoundSets.WOOD;
 		if ("door".equals(blockKind) || "trapdoor".equals(blockKind)
 				|| "button".equals(blockKind) || "pressure_plate".equals(blockKind)) {
-			return isStoneLikePath(path) ? SoundType.STONE : SoundType.WOOD;
+			return isStoneLikePath(path) ? BlockSoundSets.STONE : BlockSoundSets.WOOD;
 		}
-		if ("glass".equals(blockKind) || "pane".equals(blockKind)) return SoundType.GLASS;
-		if ("falling".equals(blockKind)) return SoundType.SAND;
-		if ("carpet".equals(blockKind)) return path.contains("moss") ? SoundType.MOSS_CARPET : (path.contains("petal") ? SoundType.PINK_PETALS : (path.contains("litter") ? SoundType.LEAF_LITTER : SoundType.WOOL));
-		if ("web".equals(blockKind)) return SoundType.COBWEB;
-		if ("liquid".equals(blockKind)) return SoundType.EMPTY;
-		if (path.endsWith("_planks") || path.contains("wood") || path.contains("plank")) return SoundType.WOOD;
-		if (path.contains("sand") && !path.contains("sandstone")) return SoundType.SAND;
-		if (path.contains("dirt") || path.contains("gravel") || path.contains("loam")) return SoundType.GRAVEL;
-		if (path.contains("mud")) return SoundType.MUD;
-		if (path.contains("moss")) return SoundType.MOSS;
-		if (path.contains("grass") || path.contains("clover") || path.contains("foliage")) return SoundType.GRASS;
-		if (path.contains("cobweb")) return SoundType.COBWEB;
-		if (path.contains("wool") || path.contains("flesh")) return SoundType.WOOL;
-		if (path.contains("bone")) return SoundType.BONE_BLOCK;
-		if (path.contains("coral")) return SoundType.CORAL_BLOCK;
-		if (path.contains("amethyst") || path.contains("crystal")) return SoundType.AMETHYST;
-		if (("stair".equals(blockKind) || "slab".equals(blockKind)) && !isStoneLikePath(path)) return SoundType.WOOD;
-		return SoundType.STONE;
+		if ("glass".equals(blockKind) || "pane".equals(blockKind)) return BlockSoundSets.GLASS;
+		if ("falling".equals(blockKind)) return BlockSoundSets.SAND;
+		if ("carpet".equals(blockKind)) return path.contains("moss") ? BlockSoundSets.MOSS_CARPET : (path.contains("petal") ? BlockSoundSets.PINK_PETALS : (path.contains("litter") ? BlockSoundSets.LEAF_LITTER : BlockSoundSets.WOOL));
+		if ("web".equals(blockKind)) return BlockSoundSets.COBWEB;
+		if ("liquid".equals(blockKind)) return null;
+		if (path.endsWith("_planks") || path.contains("wood") || path.contains("plank")) return BlockSoundSets.WOOD;
+		if (path.contains("sand") && !path.contains("sandstone")) return BlockSoundSets.SAND;
+		if (path.contains("dirt") || path.contains("gravel") || path.contains("loam")) return BlockSoundSets.GRAVEL;
+		if (path.contains("mud")) return BlockSoundSets.MUD;
+		if (path.contains("moss")) return BlockSoundSets.MOSS;
+		if (path.contains("grass") || path.contains("clover") || path.contains("foliage")) return BlockSoundSets.GRASS;
+		if (path.contains("cobweb")) return BlockSoundSets.COBWEB;
+		if (path.contains("wool") || path.contains("flesh")) return BlockSoundSets.WOOL;
+		if (path.contains("bone")) return BlockSoundSets.BONE_BLOCK;
+		if (path.contains("coral")) return BlockSoundSets.CORAL_BLOCK;
+		if (path.contains("amethyst") || path.contains("crystal")) return BlockSoundSets.AMETHYST_BLOCK;
+		if (("stair".equals(blockKind) || "slab".equals(blockKind)) && !isStoneLikePath(path)) return BlockSoundSets.WOOD;
+		return BlockSoundSets.STONE;
 	}
 
-	private static SoundType resolveSoundType(final String name) {
+	private static @Nullable ResourceKey<BlockSoundSet> resolveSoundType(final String name) {
 		String k = name.trim().toLowerCase(Locale.ROOT);
 		return switch (k) {
-			case "wood", "planks" -> SoundType.WOOD;
-			case "cherry_wood" -> SoundType.CHERRY_WOOD;
-			case "cherry_leaves" -> SoundType.CHERRY_LEAVES;
-			case "cherry_sapling" -> SoundType.CHERRY_SAPLING;
-			case "cherry_wood_hanging_sign" -> SoundType.CHERRY_WOOD_HANGING_SIGN;
-			case "bamboo_wood" -> SoundType.BAMBOO_WOOD;
-			case "bamboo_wood_hanging_sign" -> SoundType.BAMBOO_WOOD_HANGING_SIGN;
-			case "nether_wood" -> SoundType.NETHER_WOOD;
-			case "nether_wood_hanging_sign" -> SoundType.NETHER_WOOD_HANGING_SIGN;
-			case "hanging_sign" -> SoundType.HANGING_SIGN;
-			case "shelf" -> SoundType.SHELF;
-			case "chiseled_bookshelf" -> SoundType.CHISELED_BOOKSHELF;
-			case "poplar_leaves" -> SoundType.POPLAR_LEAVES;
-			case "grass" -> SoundType.GRASS;
-			case "wet_grass" -> SoundType.WET_GRASS;
-			case "lily_pad" -> SoundType.LILY_PAD;
-			case "big_dripleaf" -> SoundType.BIG_DRIPLEAF;
-			case "small_dripleaf" -> SoundType.SMALL_DRIPLEAF;
-			case "pink_petals" -> SoundType.PINK_PETALS;
-			case "leaf_litter" -> SoundType.LEAF_LITTER;
-			case "moss" -> SoundType.MOSS;
-			case "moss_carpet" -> SoundType.MOSS_CARPET;
-			case "azalea" -> SoundType.AZALEA;
-			case "flowering_azalea" -> SoundType.FLOWERING_AZALEA;
-			case "azalea_leaves" -> SoundType.AZALEA_LEAVES;
-			case "sweet_berry_bush" -> SoundType.SWEET_BERRY_BUSH;
-			case "spore_blossom" -> SoundType.SPORE_BLOSSOM;
-			case "glow_lichen" -> SoundType.GLOW_LICHEN;
-			case "cave_vines" -> SoundType.CAVE_VINES;
-			case "weeping_vines" -> SoundType.WEEPING_VINES;
-			case "twisting_vines" -> SoundType.TWISTING_VINES;
-			case "roots" -> SoundType.ROOTS;
-			case "hanging_roots" -> SoundType.HANGING_ROOTS;
-			case "rooted_dirt" -> SoundType.ROOTED_DIRT;
-			case "fungus" -> SoundType.FUNGUS;
-			case "stem" -> SoundType.STEM;
-			case "nylium" -> SoundType.NYLIUM;
-			case "wart_block" -> SoundType.WART_BLOCK;
-			case "shroomlight" -> SoundType.SHROOMLIGHT;
-			case "netherrack" -> SoundType.NETHERRACK;
-			case "nether_bricks" -> SoundType.NETHER_BRICKS;
-			case "soul_sand" -> SoundType.SOUL_SAND;
-			case "soul_soil" -> SoundType.SOUL_SOIL;
-			case "basalt" -> SoundType.BASALT;
-			case "deepslate" -> SoundType.DEEPSLATE;
-			case "deepslate_bricks" -> SoundType.DEEPSLATE_BRICKS;
-			case "deepslate_tiles" -> SoundType.DEEPSLATE_TILES;
-			case "bone_block" -> SoundType.BONE_BLOCK;
-			case "coral_block" -> SoundType.CORAL_BLOCK;
-			case "amethyst" -> SoundType.AMETHYST;
-			case "amethyst_cluster" -> SoundType.AMETHYST_CLUSTER;
-			case "small_amethyst_bud" -> SoundType.SMALL_AMETHYST_BUD;
-			case "medium_amethyst_bud" -> SoundType.MEDIUM_AMETHYST_BUD;
-			case "large_amethyst_bud" -> SoundType.LARGE_AMETHYST_BUD;
-			case "calcite" -> SoundType.CALCITE;
-			case "tuff" -> SoundType.TUFF;
-			case "dripstone_block" -> SoundType.DRIPSTONE_BLOCK;
-			case "pointed_dripstone" -> SoundType.POINTED_DRIPSTONE;
-			case "mud" -> SoundType.MUD;
-			case "mud_bricks" -> SoundType.MUD_BRICKS;
-			case "packed_mud" -> SoundType.PACKED_MUD;
-			case "sculk" -> SoundType.SCULK;
-			case "copper" -> SoundType.COPPER;
-			case "chain" -> SoundType.CHAIN;
-			case "candle" -> SoundType.CANDLE;
-			case "cobweb" -> SoundType.COBWEB;
-			case "froglight" -> SoundType.FROGLIGHT;
-			case "frogspawn" -> SoundType.FROGSPAWN;
-			case "resin" -> SoundType.RESIN;
-			case "resin_bricks" -> SoundType.RESIN_BRICKS;
-			case "gravel", "dirt" -> SoundType.GRAVEL;
-			case "metal", "iron" -> SoundType.METAL;
-			case "glass" -> SoundType.GLASS;
-			case "wool", "cloth" -> SoundType.WOOL;
-			case "sand" -> SoundType.SAND;
-			case "suspicious_sand" -> SoundType.SUSPICIOUS_SAND;
-			case "suspicious_gravel" -> SoundType.SUSPICIOUS_GRAVEL;
-			case "snow" -> SoundType.SNOW;
-			case "powder_snow" -> SoundType.POWDER_SNOW;
-			case "ladder" -> SoundType.LADDER;
-			case "anvil" -> SoundType.ANVIL;
-			case "slime", "slime_block" -> SoundType.SLIME_BLOCK;
-			case "honey", "honey_block" -> SoundType.HONEY_BLOCK;
-			case "bamboo" -> SoundType.BAMBOO;
-			case "bamboo_sapling" -> SoundType.BAMBOO_SAPLING;
-			case "crop" -> SoundType.CROP;
-			case "vine" -> SoundType.VINE;
-			case "lantern" -> SoundType.LANTERN;
-			case "sponge" -> SoundType.SPONGE;
-			case "wet_sponge" -> SoundType.WET_SPONGE;
-			case "empty", "none" -> SoundType.EMPTY;
-			default -> SoundType.STONE;
+			case "wood", "planks" -> BlockSoundSets.WOOD;
+			case "cherry_wood" -> BlockSoundSets.CHERRY_WOOD;
+			case "cherry_leaves" -> BlockSoundSets.CHERRY_LEAVES;
+			case "cherry_sapling" -> BlockSoundSets.CHERRY_SAPLING;
+			case "cherry_wood_hanging_sign" -> BlockSoundSets.CHERRY_WOOD_HANGING_SIGN;
+			case "bamboo_wood" -> BlockSoundSets.BAMBOO_WOOD;
+			case "bamboo_wood_hanging_sign" -> BlockSoundSets.BAMBOO_WOOD_HANGING_SIGN;
+			case "nether_wood" -> BlockSoundSets.NETHER_WOOD;
+			case "nether_wood_hanging_sign" -> BlockSoundSets.NETHER_WOOD_HANGING_SIGN;
+			case "hanging_sign" -> BlockSoundSets.HANGING_SIGN;
+			case "shelf" -> BlockSoundSets.SHELF;
+			case "chiseled_bookshelf" -> BlockSoundSets.CHISELED_BOOKSHELF;
+			case "poplar_leaves" -> BlockSoundSets.POPLAR_LEAVES;
+			case "grass" -> BlockSoundSets.GRASS;
+			case "wet_grass" -> BlockSoundSets.WET_GRASS;
+			case "lily_pad" -> BlockSoundSets.LILY_PAD;
+			case "big_dripleaf" -> BlockSoundSets.BIG_DRIPLEAF;
+			case "small_dripleaf" -> BlockSoundSets.SMALL_DRIPLEAF;
+			case "pink_petals" -> BlockSoundSets.PINK_PETALS;
+			case "leaf_litter" -> BlockSoundSets.LEAF_LITTER;
+			case "moss" -> BlockSoundSets.MOSS;
+			case "moss_carpet" -> BlockSoundSets.MOSS_CARPET;
+			case "azalea" -> BlockSoundSets.AZALEA;
+			case "flowering_azalea" -> BlockSoundSets.FLOWERING_AZALEA;
+			case "azalea_leaves" -> BlockSoundSets.AZALEA_LEAVES;
+			case "sweet_berry_bush" -> BlockSoundSets.SWEET_BERRY_BUSH;
+			case "spore_blossom" -> BlockSoundSets.SPORE_BLOSSOM;
+			case "glow_lichen" -> BlockSoundSets.GLOW_LICHEN;
+			case "cave_vines" -> BlockSoundSets.CAVE_VINES;
+			case "weeping_vines", "twisting_vines" -> BlockSoundSets.WEEPING_VINES;
+			case "roots" -> BlockSoundSets.ROOTS;
+			case "hanging_roots" -> BlockSoundSets.HANGING_ROOTS;
+			case "rooted_dirt" -> BlockSoundSets.ROOTED_DIRT;
+			case "fungus" -> BlockSoundSets.FUNGUS;
+			case "stem" -> BlockSoundSets.STEM;
+			case "nylium" -> BlockSoundSets.NYLIUM;
+			case "wart_block" -> BlockSoundSets.WART_BLOCK;
+			case "shroomlight" -> BlockSoundSets.SHROOMLIGHT;
+			case "netherrack" -> BlockSoundSets.NETHERRACK;
+			case "nether_bricks" -> BlockSoundSets.NETHER_BRICKS;
+			case "soul_sand" -> BlockSoundSets.SOUL_SAND;
+			case "soul_soil" -> BlockSoundSets.SOUL_SOIL;
+			case "basalt" -> BlockSoundSets.BASALT;
+			case "deepslate" -> BlockSoundSets.DEEPSLATE;
+			case "deepslate_bricks" -> BlockSoundSets.DEEPSLATE_BRICKS;
+			case "deepslate_tiles" -> BlockSoundSets.DEEPSLATE_TILES;
+			case "bone_block" -> BlockSoundSets.BONE_BLOCK;
+			case "coral_block" -> BlockSoundSets.CORAL_BLOCK;
+			case "amethyst", "amethyst_block" -> BlockSoundSets.AMETHYST_BLOCK;
+			case "amethyst_cluster" -> BlockSoundSets.AMETHYST_CLUSTER;
+			case "small_amethyst_bud" -> BlockSoundSets.SMALL_AMETHYST_BUD;
+			case "medium_amethyst_bud" -> BlockSoundSets.MEDIUM_AMETHYST_BUD;
+			case "large_amethyst_bud" -> BlockSoundSets.LARGE_AMETHYST_BUD;
+			case "calcite" -> BlockSoundSets.CALCITE;
+			case "tuff" -> BlockSoundSets.TUFF;
+			case "dripstone_block" -> BlockSoundSets.DRIPSTONE_BLOCK;
+			case "pointed_dripstone" -> BlockSoundSets.POINTED_DRIPSTONE;
+			case "mud" -> BlockSoundSets.MUD;
+			case "mud_bricks" -> BlockSoundSets.MUD_BRICKS;
+			case "packed_mud" -> BlockSoundSets.PACKED_MUD;
+			case "sculk" -> BlockSoundSets.SCULK;
+			case "copper" -> BlockSoundSets.COPPER;
+			case "chain" -> BlockSoundSets.CHAIN;
+			case "candle" -> BlockSoundSets.CANDLE;
+			case "cobweb" -> BlockSoundSets.COBWEB;
+			case "froglight" -> BlockSoundSets.FROGLIGHT;
+			case "frogspawn" -> BlockSoundSets.FROGSPAWN;
+			case "resin" -> BlockSoundSets.RESIN;
+			case "resin_bricks" -> BlockSoundSets.RESIN_BRICKS;
+			case "gravel", "dirt" -> BlockSoundSets.GRAVEL;
+			case "metal", "iron" -> BlockSoundSets.METAL;
+			case "glass" -> BlockSoundSets.GLASS;
+			case "wool", "cloth" -> BlockSoundSets.WOOL;
+			case "sand" -> BlockSoundSets.SAND;
+			case "suspicious_sand" -> BlockSoundSets.SUSPICIOUS_SAND;
+			case "suspicious_gravel" -> BlockSoundSets.SUSPICIOUS_GRAVEL;
+			case "snow" -> BlockSoundSets.SNOW;
+			case "powder_snow" -> BlockSoundSets.POWDER_SNOW;
+			case "ladder" -> BlockSoundSets.LADDER;
+			case "anvil" -> BlockSoundSets.ANVIL;
+			case "slime", "slime_block" -> BlockSoundSets.SLIME_BLOCK;
+			case "honey", "honey_block" -> BlockSoundSets.HONEY_BLOCK;
+			case "bamboo" -> BlockSoundSets.BAMBOO;
+			case "bamboo_sapling" -> BlockSoundSets.BAMBOO_SAPLING;
+			case "crop" -> BlockSoundSets.CROP;
+			case "vine" -> BlockSoundSets.VINE;
+			case "lantern" -> BlockSoundSets.LANTERN;
+			case "sponge" -> BlockSoundSets.SPONGE;
+			case "wet_sponge" -> BlockSoundSets.WET_SPONGE;
+			case "empty", "none" -> null;
+			default -> BlockSoundSets.STONE;
 		};
 	}
 
@@ -3174,7 +3177,7 @@ public final class WebModDynamicRegistry {
 				final String modItemId,
 				final EntityType<? extends AbstractBoat> entityType,
 				final Properties properties) {
-			super(entityType, properties);
+			super(properties);
 			this.modItemId = modItemId;
 			this.boatEntityType = entityType;
 		}
@@ -3337,29 +3340,24 @@ public final class WebModDynamicRegistry {
 		}
 	}
 
-	private static abstract class WebModFlowingFluid extends FlowingFluid {
+	private static final class WebModFlowingFluid extends FlowingFluid {
 		final WebModFluidPair pair;
 
 		WebModFlowingFluid(final WebModFluidPair pair) {
+			super(Fluid.Properties.of()
+				.bucketItem(ResourceKey.create(Registries.ITEM,
+					pair.bucketItemLoc != null ? pair.bucketItemLoc : Identifier.withDefaultNamespace("air")))
+				.soundEvent(SoundEvents.BUCKET_FILL)
+				.explosionResistance(100.0F));
 			this.pair = pair;
 		}
 
 		@Override
-		public Fluid getFlowing() {
-			return pair.flowing != null ? pair.flowing : this;
-		}
-
-		@Override
-		public Fluid getSource() {
-			return pair.source != null ? pair.source : this;
-		}
-
-		@Override
-		public Item getBucket() {
+		public ResourceKey<Item> getBucket() {
 			if (pair.bucketItemLoc != null && BuiltInRegistries.ITEM.containsKey(pair.bucketItemLoc)) {
-				return BuiltInRegistries.ITEM.getValue(pair.bucketItemLoc);
+				return ResourceKey.create(Registries.ITEM, pair.bucketItemLoc);
 			}
-			return Items.AIR;
+			return super.getBucket();
 		}
 
 		@Override
@@ -3389,20 +3387,11 @@ public final class WebModDynamicRegistry {
 		}
 
 		@Override
-		protected float getExplosionResistance() {
-			return 100.0F;
-		}
-
-		@Override
-		protected boolean canBeReplacedWith(
+		public boolean canBeReplacedWith(
 				final FluidState state, final BlockGetter level, final BlockPos pos,
-				final Fluid fluid, final Direction direction) {
-			return direction == Direction.DOWN && !isSame(fluid);
-		}
-
-		@Override
-		public boolean isSame(final Fluid other) {
-			return other == getSource() || other == getFlowing();
+				final FluidState other, final Direction direction) {
+			Fluid otherType = other.getType();
+			return direction == Direction.DOWN && otherType != this && otherType != pair.source && otherType != pair.flowing;
 		}
 
 		@Override
@@ -3415,49 +3404,6 @@ public final class WebModDynamicRegistry {
 				return b.defaultBlockState();
 			}
 			return Blocks.AIR.defaultBlockState();
-		}
-
-		@Override
-		public Optional<SoundEvent> getPickupSound() {
-			return Optional.of(SoundEvents.BUCKET_FILL);
-		}
-
-		static final class Source extends WebModFlowingFluid {
-			Source(final WebModFluidPair pair) {
-				super(pair);
-			}
-
-			@Override
-			public int getAmount(final FluidState state) {
-				return 8;
-			}
-
-			@Override
-			public boolean isSource(final FluidState state) {
-				return true;
-			}
-		}
-
-		static final class Flowing extends WebModFlowingFluid {
-			Flowing(final WebModFluidPair pair) {
-				super(pair);
-			}
-
-			@Override
-			protected void createFluidStateDefinition(final StateDefinition.Builder<Fluid, FluidState> builder) {
-				super.createFluidStateDefinition(builder);
-				builder.add(LEVEL);
-			}
-
-			@Override
-			public int getAmount(final FluidState state) {
-				return state.getValue(LEVEL);
-			}
-
-			@Override
-			public boolean isSource(final FluidState state) {
-				return false;
-			}
 		}
 	}
 

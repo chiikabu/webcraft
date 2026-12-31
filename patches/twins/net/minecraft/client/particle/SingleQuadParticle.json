@@ -1,1 +1,1 @@
-[{"start":1839,"delete":0,"insert":"private static final Quaternionf WEB263_ROT_SCRATCH = new Quaternionf();\n\n   "},{"start":1995,"delete":15,"insert":"WEB263_ROT_SCRATCH.identity"}]
+[{"start":2157,"delete":0,"insert":"private static final Quaternionf WEB263_ROT_SCRATCH = new Quaternionf();\n\n   "},{"start":2313,"delete":15,"insert":"WEB263_ROT_SCRATCH.identity"}]

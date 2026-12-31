@@ -509,6 +509,8 @@ public class GlslGlintCheck {
         gl_methods = (classify_gl + "\n" + uses_texmat_gl).replace(
             "com.mojang.renderpearl.api.pipeline.RenderPipeline", "RenderPipeline"
         ).replace(
+            "com.mojang.blaze3d.pipeline.RenderPipeline", "RenderPipeline"
+        ).replace(
             "com.mojang.renderpearl.api.pipeline.ShaderType", "ShaderType"
         ).replace(
             "net.minecraft.resources.Identifier", "Identifier"
@@ -568,6 +570,8 @@ public class GlslGlintCheck {
         }
     }
     static final class GlStateManager {
+        static final GlStateManager INSTANCE = new GlStateManager();
+        static GlStateManager current() { return INSTANCE; }
         static boolean[] enabled = new boolean[8];
         static int[] cached = new int[]{-1, -1, -1, -1};
         static void _enableBlend(int i) { enabled[i] = true; }

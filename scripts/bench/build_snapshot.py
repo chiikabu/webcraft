@@ -12,8 +12,11 @@ import zipfile
 import zlib
 
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from buildlib import paths
+
 WEB = "target_teavm_263/build"
-CLIENT_JAR = "build/client-26.3-patched.jar"
+CLIENT_JAR = paths.CLIENT.as_posix()
 ARCHIVES = (
     CLIENT_JAR,
     "game263/build/libs/game263-reconstructed-flipped.jar",

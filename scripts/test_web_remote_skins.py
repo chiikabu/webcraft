@@ -180,6 +180,25 @@ public class DynamicTexture {
 	public DynamicTexture(Supplier<String> name, NativeImage image) { this.image = image; }
 }
 """,
+                "net/minecraft/client/renderer/texture/TextureResources.java": """
+package net.minecraft.client.renderer.texture;
+import com.mojang.blaze3d.platform.NativeImage;
+import java.util.function.Supplier;
+public class TextureResources {
+	public final NativeImage image;
+	private TextureResources(NativeImage image) { this.image = image; }
+	public static TextureResources from2dImage(Supplier<String> name, NativeImage image) {
+		return new TextureResources(image);
+	}
+}
+""",
+                "net/minecraft/client/renderer/texture/ExternalTextureProvider.java": """
+package net.minecraft.client.renderer.texture;
+public class ExternalTextureProvider {
+	public final TextureResources resources;
+	public ExternalTextureProvider(TextureResources resources) { this.resources = resources; }
+}
+""",
                 "net/minecraft/client/renderer/texture/TextureManager.java": """
 package net.minecraft.client.renderer.texture;
 import java.util.*;
@@ -190,6 +209,10 @@ public class TextureManager {
 	public int registerCount;
 	public void register(Identifier id, DynamicTexture tex) {
 		registered.put(id, tex);
+		registerCount++;
+	}
+	public void registerProvider(Identifier id, ExternalTextureProvider provider) {
+		registered.put(id, new DynamicTexture(() -> id.toString(), provider.resources.image));
 		registerCount++;
 	}
 	public void release(Identifier id) {

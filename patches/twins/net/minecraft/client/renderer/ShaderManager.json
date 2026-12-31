@@ -1,248 +1,302 @@
 [
   {
-    "start": 880,
+    "start": 448,
     "delete": 0,
     "insert": [
-      "import com.mojang.renderpearl.backend.opengl.GlApi",
       {
-        "copy": 436,
+        "copy": 346,
+        "length": 35
+      },
+      "RenderPipeline;\n"
+    ]
+  },
+  {
+    "start": 901,
+    "delete": 0,
+    "insert": [
+      {
+        "copy": 704,
+        "length": 43
+      },
+      "RenderPassLayout.Subpass",
+      {
+        "copy": 769,
+        "length": 32
+      },
+      "backend.opengl.GlApi",
+      {
+        "copy": 824,
         "length": 32
       },
       "backend.opengl.GlPipelineRecompiler;\n"
     ]
   },
   {
-    "start": 1000,
+    "start": 1047,
     "delete": 0,
-    "insert": "import java.util.Collections;\n"
+    "insert": "import java.util.HashSet;\n"
   },
   {
-    "start": 1026,
-    "delete": 0,
-    "insert": "import java.util.IdentityHashMap;\n"
-  },
-  {
-    "start": 1363,
-    "delete": 0,
-    "insert": "import net.minecraft.client.Minecraft;\n"
-  },
-  {
-    "start": 2016,
+    "start": 2202,
     "delete": 0,
     "insert": "import org.teavm.jso.JSBody;\nimport org.teavm.jso.browser.Window;\n"
   },
   {
-    "start": 2629,
+    "start": 2837,
     "delete": 0,
     "insert": "   private static final int LAZY_CHUNK_SIZE = 24;\n   private static final int LAZY_OVERLAY_POLL_MS = 16;\n   private static final int LAZY_CHUNK_DELAY_MS = 16;\n"
   },
   {
-    "start": 3025,
+    "start": 3233,
     "delete": 0,
     "insert": "   private int lazyGeneration;\n   private int lazyTimerId = -1;\n   private @Nullable LazyWarmup lazyWarmup;\n"
   },
   {
-    "start": 3299,
+    "start": 3507,
     "delete": 0,
-    "insert": "   }\n\n   @JSBody(script = \"try { return /[?&]noparallelshaders(?:[=&]|$)/.test(location.search); } catch (e) { return false; }\")\n   private static native boolean isParallelBatchDisabled();\n\n   @JSBody(script = \"try { return /[?&]nolazyshaders(?:[=&]|$)/.test(location.search); } catch (e) { return false; }\")\n   private static native boolean isLazyShadersDisabled();\n\n   private static boolean isTitleEssential(final RenderPipeline pipeline) {\n      String path = pipeline.getLocation().getPath();\n      return switch (path) {\n         case \"pipeline/gui\",\n            \"pipeline/gui_invert\",\n            \"pipeline/gui_text_highlight\",\n            \"pipeline/gui_textured\",\n            \"pipeline/gui_text\",\n            \"pipeline/gui_text_grayscale\",\n            \"pipeline/mojang_logo\",\n            \"pipeline/panorama\" -> true;\n         default -> false;\n      };\n   }\n\n   private static boolean isOverlayActive() {\n      Minecraft mc = Minecraft.getInstance();\n      return mc != null && mc.gui != null && mc.gui.overlay() != null;\n   }\n\n   private void cancelLazyWarmup() {\n      this.lazyGeneration++;\n      if (this.lazyTimerId >= 0) {\n         Window.clearTimeout(this.lazyTimerId);\n         this.lazyTimerId = -1;\n      }\n      LazyWarmup active = this.lazyWarmup;\n      this.lazyWarmup = null;\n      if (active != null && active.ownsParallelBatch) {\n         active.ownsParallelBatch = false;\n         GlPipelineRecompiler.endParallelBatch();\n      }\n"
+    "insert": "   }\n\n   @JSBody(script = \"try { return /[?&]noparallelshaders(?:[=&]|$)/.test(location.search); } catch (e) { return false; }\")\n   private static native boolean isParallelBatchDisabled();\n\n   @JSBody(script = \"try { return /[?&]nolazyshaders(?:[=&]|$)/.test(location.search); } catch (e) { return false; }\")\n   private static native boolean isLazyShadersDisabled();\n\n   private static boolean isTitleEssential(final Key key) {\n      String path = key.pipeline().getLocation().getPath();\n      return switch (path) {\n         case \"pipeline/gui\",\n            \"pipeline/gui_invert\",\n            \"pipeline/gui_text_highlight\",\n            \"pipeline/gui_textured\",\n            \"pipeline/gui_text\",\n            \"pipeline/gui_text_grayscale\",\n            \"pipeline/mojang_logo\",\n            \"pipeline/panorama\" -> true;\n         default -> false;\n      };\n   }\n\n   private static boolean isOverlayActive() {\n      Minecraft mc = Minecraft.getInstance();\n      return mc != null && mc.gui != null && mc.gui.overlay() != null;\n   }\n\n   private void cancelLazyWarmup() {\n      this.lazyGeneration++;\n      if (this.lazyTimerId >= 0) {\n         Window.clearTimeout(this.lazyTimerId);\n         this.lazyTimerId = -1;\n      }\n      LazyWarmup active = this.lazyWarmup;\n      this.lazyWarmup = null;\n      if (active != null && active.ownsParallelBatch) {\n         active.ownsParallelBatch = false;\n         GlPipelineRecompiler.endParallelBatch();\n      }\n"
   },
   {
-    "start": 3632,
+    "start": 3958,
     "delete": 0,
     "insert": [
       "      boolean useParallel = GlApi.ready() && !isParallelBatchDisabled();\n      boolean useLazy = !isLazyShadersDisabled();\n      this.cancelLazyWarmup();\n      if (useParallel) {\n         ",
       {
-        "copy": 3638,
+        "copy": 3964,
         "length": 101
       },
       "\n            .thenComposeAsync(\n               configs -> {\n                  this.cancelLazyWarmup();\n                  ",
       {
-        "copy": 3808,
-        "length": 77
+        "copy": 4134,
+        "length": 76
       },
       "\n                  ",
       {
-        "copy": 3901,
-        "length": 77
+        "copy": 4226,
+        "length": 85
       },
-      "\n                  List<RenderPipeline> eagerRequired;\n                  List<RenderPipeline> deferredRequired;\n                  List<RenderPipeline> eagerOptional;\n                  List<RenderPipeline> deferredOptional;\n                  if (useLazy) {\n                     eagerRequired = new ArrayList<>(20);\n                     deferredRequired = new ArrayList<>(requiredPipelines.size());\n                     for (int i = 0; i < ",
+      "\n                  ",
       {
-        "copy": 9378,
+        "copy": 4327,
+        "length": 94
+      },
+      "\n                  List<Key> eagerRequired;\n                  List<Key> deferredRequired;\n                  if (useLazy) {\n                     eagerRequired = new ArrayList<>(20);\n                     deferredRequired = new ArrayList<>(requiredPipelines.size());\n                     for (int i = 0; i < ",
+      {
+        "copy": 10360,
         "length": 32
       },
-      "\n                        RenderPipeline p = requiredPipelines.get(i);\n                        if (isTitleEssential(p)) {\n                           eagerRequired.add(p);\n                        } else {\n                           deferredRequired.add(p);\n                        }\n                     }\n                     eagerOptional = new ArrayList<>();\n                     deferredOptional = new ArrayList<>(optionalPipelines.size());\n                     for (int i = 0; i < optionalPipelines.size(); i++) {\n                        RenderPipeline p = optionalPipelines.get(i);\n                        if (isTitleEssential(p)) {\n                           eagerOptional.add(p);\n                        } else {\n                           deferredOptional.add(p);\n                        }\n                     }\n                  } else {\n                     eagerRequired = requiredPipelines;\n                     deferredRequired = List.of();\n                     eagerOptional = optionalPipelines;\n                     deferredOptional = List.of();\n                  }\n                  return preparePipelinesParallel(\n                     device, configs, eagerRequired, eagerOptional, deferredRequired, deferredOptional, taskExecutor, reloadExecutor\n                  );\n               },\n               reloadExecutor\n            )\n            .thenCompose(preparationBarrier::wait)\n            .thenAcceptAsync(batch -> this.finishAndApply(device, batch, reloadExecutor), reloadExecutor)\n            .whenCompleteAsync((ignored, err) -> {\n               if (err != null) {\n                  GlPipelineRecompiler.abortParallelBatch();\n               }\n            }, reloadExecutor);\n      }\n"
+      "\n                        Key k = requiredPipelines.get(i);\n                        if (isTitleEssential(k)) {\n                           eagerRequired.add(k);\n                        } else {\n                           deferredRequired.add(k);\n                        }\n                     }\n                  } else {\n                     eagerRequired = requiredPipelines;\n                     deferredRequired = List.of();\n                  }\n                  return preparePipelinesParallel(\n                     pipelineBuilder, configs, eagerRequired, deferredRequired, taskExecutor, reloadExecutor\n                  );\n               },\n               reloadExecutor\n            )\n            .thenCompose(preparationBarrier::wait)\n            .thenAcceptAsync(batch -> this.finishAndApply(pipelineBuilder, batch, reloadExecutor), reloadExecutor)\n            .whenCompleteAsync((ignored, err) -> {\n               if (err != null) {\n                  GlPipelineRecompiler.abortParallelBatch();\n               }\n            }, reloadExecutor);\n      }\n"
     ]
   },
   {
-    "start": 3793,
+    "start": 4119,
     "delete": 0,
     "insert": "               this.cancelLazyWarmup();\n"
   },
   {
-    "start": 3994,
+    "start": 4437,
     "delete": 0,
     "insert": [
-      "List<RenderPipeline> eagerRequired",
+      "List<Key> eagerRequired;\n               List<Key> deferredRequired;\n               if (useLazy) {\n                  eagerRequired = new ArrayList<>(20);\n                  deferredRequired = new ArrayList<>(requiredPipelines.size());\n                  for (int i = 0; i < ",
       {
-        "copy": 3884,
-        "length": 38
-      },
-      "deferredRequired;\n               List<RenderPipeline> eagerOptional;\n               List<RenderPipeline> deferredOptional;\n               if (useLazy) {\n                  eagerRequired = new ArrayList<>(20);\n                  deferredRequired = new ArrayList<>(requiredPipelines.size());\n                  for (int i = 0; i < ",
-      {
-        "copy": 9378,
+        "copy": 10360,
         "length": 32
       },
-      "\n                     RenderPipeline p = requiredPipelines.get(i);\n                     if (isTitleEssential(p)) {\n                        eagerRequired.add(p);\n                     } else {\n                        deferredRequired.add(p);\n                     }\n                  }\n                  eagerOptional = new ArrayList<>();\n                  deferredOptional = new ArrayList<>(optionalPipelines.size());\n                  for (int i = 0; i < optionalPipelines.size(); i++) {\n                     RenderPipeline p = optionalPipelines.get(i);\n                     if (isTitleEssential(p)) {\n                        eagerOptional.add(p);\n                     } else {\n                        deferredOptional.add(p);\n                     }\n                  }\n               } else {\n                  eagerRequired = requiredPipelines;\n                  deferredRequired = List.of();\n                  eagerOptional = optionalPipelines;\n                  deferredOptional = List.of();\n               }\n               "
+      "\n                     Key k = requiredPipelines.get(i);\n                     if (isTitleEssential(k)) {\n                        eagerRequired.add(k);\n                     } else {\n                        deferredRequired.add(k);\n                     }\n                  }\n               } else {\n                  eagerRequired = requiredPipelines;\n                  deferredRequired = List.of();\n               }\n               "
     ]
   },
   {
-    "start": 4035,
+    "start": 4487,
     "delete": 17,
     "insert": "eagerRequired"
   },
   {
-    "start": 4171,
-    "delete": 17,
-    "insert": "eagerOptional"
+    "start": 4682,
+    "delete": 18,
+    "insert": "\n                        eagerRequired"
   },
   {
-    "start": 4391,
-    "delete": 17,
-    "insert": "eagerRequired"
+    "start": 4701,
+    "delete": 1,
+    "insert": "\n                        "
   },
   {
-    "start": 4434,
-    "delete": 17,
-    "insert": "eagerOptional"
-  },
-  {
-    "start": 4613,
+    "start": 4757,
     "delete": 0,
-    "insert": ",\n                        deferredRequired,\n                        deferredOptional,\n                        false"
+    "insert": ",\n                        deferredRequired,\n                        false"
   },
   {
-    "start": 4832,
+    "start": 4985,
     "delete": 0,
     "insert": ", reloadExecutor"
   },
   {
-    "start": 4851,
+    "start": 5382,
     "delete": 0,
     "insert": [
-      "\n   }\n\n   private static CompletableFuture<ShaderManager.PendingBatch> preparePipelinesParallel(\n      final GpuDevice device,\n      final ShaderManager.Configs configs,\n      final List<RenderPipeline> requiredPipelines,\n      final List<RenderPipeline> optionalPipelines,\n      final List<RenderPipeline> deferredRequiredPipelines,\n      final List<RenderPipeline> deferredOptionalPipelines,\n      final Executor taskExecutor,\n      ",
+      "   ",
       {
-        "copy": 3479,
-        "length": 43
+        "copy": 5385,
+        "length": 39
       },
-      "GlPipelineRecompiler.beginParallelBatch();\n      int reqCount = requiredPipelines.size();\n      int optCount = optionalPipelines.size();\n      List<CompletableFuture<Pending>> allFutures = new ArrayList<>(reqCount + optCount);\n      for (int i = 0; i < reqCount; i++) {\n         allFutures.add(device.compilePipeline(requiredPipelines.get(i), configs, taskExecutor));\n      }\n      for (int i = 0; i < optCount; i++) {\n         allFutures.add(device.compilePipeline(optionalPipelines.get(i), configs, taskExecutor));\n      }\n      return Util.sequence(allFutures).handleAsync((allPendings, err) -> {\n         if (err != null) {\n            GlPipelineRecompiler.abortParallelBatch();\n            if (err instanceof RuntimeException re) {\n               throw re;\n            }\n            throw new RuntimeException(err);\n         }\n         GlPipelineRecompiler.submitParallelBatch();\n         List<Pending> requiredPendings = new ArrayList<>(allPendings.subList(0, reqCount));\n         List<Pending> optionalPendings = new ArrayList<>(allPendings.subList(reqCount, reqCount + optCount));\n         return new ShaderManager.PendingBatch(\n            configs, requiredPipelines, optionalPipelines, requiredPendings, optionalPendings, deferredRequiredPipelines, deferredOptionalPipelines\n         );\n      }, reloadExecutor);\n   }\n\n   private void finishAndApply(final GpuDevice device, final ShaderManager.PendingBatch batch, final Executor reloadExecutor) {\n      List<@Nullable CompiledRenderPipeline> compiledRequired = new ArrayList<>(batch.requiredPendings.size());\n      List<@Nullable CompiledRenderPipeline> compiledOptional = new ArrayList<>(batch.optionalPendings.size());\n      try {\n         for (int i = 0; i < batch.requiredPendings.size(); i++) {\n            compiledRequired.add(batch.requiredPendings.get(i).finishCompile());\n         }\n         for (int i = 0; i < batch.optionalPendings.size(); i++) {\n            compiledOptional.add(batch.optionalPendings.get(i).finishCompile());\n         }\n      } finally {\n         GlPipelineRecompiler.endParallelBatch();\n      }\n      this.apply(\n         device,\n         new ShaderManager.PendingResults(\n            batch.configs,\n            batch.requiredPipelines,\n            batch.optionalPipelines,\n            compiledRequired,\n            compiledOptional,\n            batch.deferredRequiredPipelines,\n            batch.deferredOptionalPipelines,\n            true\n         ),\n         reloadExecutor\n      );"
+      "ShaderManager.PendingBatch> preparePipelinesParallel",
+      {
+        "copy": 5480,
+        "length": 59
+      },
+      "ShaderManager.Configs configs,\n      final List<Key> requiredPipelines,\n      final List<Key> deferredRequiredPipelines",
+      {
+        "copy": 5597,
+        "length": 86
+      },
+      "GlPipelineRecompiler.beginParallelBatch();\n      int reqCount = requiredPipelines.size();\n      List<CompletableFuture<Pending>> allFutures = new ArrayList<>(reqCount);\n      for (int i = 0; i < reqCount; i++) {\n         Key k = requiredPipelines.get(i);\n         allFutures.add(pipelineBuilder.compilePipeline(k.pipeline(), k.subpass(), configs, taskExecutor));\n      }\n      return Util.sequence(allFutures).handleAsync((allPendings, err) -> {\n         if (err != null) {\n            GlPipelineRecompiler.abortParallelBatch();\n            if (err instanceof RuntimeException re) {\n               throw re;\n            }\n            throw new RuntimeException(err);\n         }\n         GlPipelineRecompiler.submitParallelBatch();\n         return new ShaderManager.PendingBatch(\n            configs, requiredPipelines, allPendings, deferredRequiredPipelines\n         );\n      }, reloadExecutor);\n   }\n\n   private void finishAndApply(final PipelineBuilder pipelineBuilder, final ShaderManager.PendingBatch batch, final Executor reloadExecutor) {\n      List<@Nullable CompiledRenderPipeline> compiledRequired = new ArrayList<>(batch.requiredPendings.size());\n      try {\n         for (int i = 0; i < batch.requiredPendings.size(); i++) {\n            compiledRequired.add(batch.requiredPendings.get(i).finishCompile());\n         }\n      } finally {\n         GlPipelineRecompiler.endParallelBatch();\n      }\n      this.apply(\n         pipelineBuilder,\n         new ShaderManager.PendingResults(\n            batch.configs,\n            batch.requiredPipelines,\n            compiledRequired,\n            batch.deferredRequiredPipelines,\n            true\n         ),\n         reloadExecutor\n      );\n"
     ]
   },
   {
-    "start": 9057,
+    "start": 10030,
     "delete": 0,
     "insert": ", final Executor reloadExecutor"
   },
   {
-    "start": 9060,
+    "start": 10033,
     "delete": 0,
     "insert": "\n      this.cancelLazyWarmup();"
   },
   {
-    "start": 9230,
+    "start": 10203,
     "delete": 13,
     "insert": "LazyPipelineCache"
   },
   {
-    "start": 9264,
+    "start": 10237,
     "delete": 13,
     "insert": "LazyPipelineCache"
   },
   {
-    "start": 11142,
+    "start": 11270,
     "delete": 0,
     "insert": [
-      "\n         int deferredCount = compilations.deferredRequiredPipelines.size() + compilations.deferredOptionalPipelines.size();\n         if (deferredCount > 0) {\n            List<RenderPipeline> deferredAll = new ArrayList<>(deferredCount);\n            deferredAll.addAll(compilations.deferredRequiredPipelines);\n            deferredAll.addAll(compilations.deferredOptionalPipelines);\n            Set<RenderPipeline> deferredOptSet = Collections.newSetFromMap(new IdentityHashMap<>());\n            deferredOptSet.addAll(compilations.deferredOptionalPipelines);\n            LazyWarmup warmup = new LazyWarmup(\n               this.lazyGeneration,\n               device,\n               pipelineCache,\n               compilations.configs,\n               deferredAll,\n               deferredOptSet,\n               compilations.useParallelBatch,\n               reloadExecutor\n            );\n            this.lazyWarmup = warmup;\n            LOGGER.info(\n               \"Shader Loader eager: {} pipelines compiled, {} deferred for TitleScreen warmup\",\n               compilations.requiredPipelines.size() + compilations.optionalPipelines.size(),\n               deferredCount\n            );\n            this.scheduleLazyWarmup(warmup, LAZY_OVERLAY_POLL_MS);\n         }\n      }\n   }\n\n   private void scheduleLazyWarmup(final LazyWarmup warmup, final int delayMs) {\n      if (this.lazyGeneration != warmup.generation || this.lazyWarmup != warmup) {\n         return;\n      }\n      final int gen = warmup.generation;\n      this.lazyTimerId = Window.setTimeout(() -> {\n         if (this.lazyGeneration != gen || this.lazyWarmup != warmup) {\n            return;\n         }\n         this.lazyTimerId = -1;\n         warmup.reloadExecutor.execute(() -> this.stepLazyWarmup(warmup));\n      }, delayMs);\n   }\n\n   private void stepLazyWarmup(final LazyWarmup warmup) {\n      if (this.lazyGeneration != warmup.generation || this.lazyWarmup != warmup) {\n         return;\n      }\n      if (warmup.inFlightPipelines == null && warmup.nextIndex == 0 && isOverlayActive()) {\n         this.scheduleLazyWarmup(warmup, LAZY_OVERLAY_POLL_MS);\n         return;\n      }\n      if (warmup.startNanos == 0L) {\n         warmup.startNanos = System.nanoTime();\n      }\n      if (warmup.inFlightPipelines != null) {\n         List<RenderPipeline> batchPipelines = warmup.inFlightPipelines;\n         List<Pending> batchPendings = warmup.inFlightPendings;\n         warmup.inFlightPipelines = null;\n         warmup.inFlightPendings = null;\n         try {\n            for (int i = 0; i < batchPipelines.size(); i++) {\n               RenderPipeline pipeline = batchPipelines.get(i);\n               if (warmup.cache.contains(pipeline)) {\n                  warmup.skippedCount++;\n                  continue;\n               }\n               CompiledRenderPipeline compiled = batchPendings.get(i).finishCompile();\n               if (compiled != null) {\n                  if (warmup.cache.contains(pipeline)) {\n                     compiled.close();\n                     warmup.skippedCount++;\n                  } else {\n                     warmup.cache.insert(pipeline, compiled);\n                     warmup.compiledCount++;\n                  }\n               } else if (warmup.optionalPipelines.contains(pipeline)) {\n                  LOGGER.warn(\"Failed to lazily load optional shader program: {}\", pipeline.getLocation());\n               } else {\n                  LOGGER.error(\"Failed to lazily load required shader program: {}\", pipeline.getLocation());\n               }\n            }\n         } finally {\n            if (warmup.ownsParallelBatch) {\n               warmup.ownsParallelBatch = false;\n               GlPipelineRecompiler.endParallelBatch();\n            }\n         }\n      }\n\n      List<RenderPipeline> chunkPipelines = new ArrayList<>(LAZY_CHUNK_SIZE);\n      while (warmup.nextIndex < warmup.pipelines.size() && chunkPipelines.size() < LAZY_CHUNK_SIZE) {\n         RenderPipeline pipeline = warmup.pipelines.get(warmup.nextIndex++);\n         if (warmup.cache.contains(pipeline)) {\n            warmup.skippedCount++;\n         } else {\n            chunkPipelines.add(pipeline);\n         }\n      }\n\n      if (chunkPipelines.isEmpty()) {\n         this.lazyWarmup = null;\n         long elapsedMs = (System.nanoTime() - warmup.startNanos) / 1_000_000L;\n         LOGGER.info(\"Lazy shader warmup complete: {} compiled, {} cached on demand in {} ms\", warmup.compiledCount, warmup.skippedCount, elapsedMs);\n         return;\n      }\n\n      if (warmup.useParallelBatch) {\n         List<Pending> chunkPendings = new ArrayList<>(chunkPipelines.size());\n         GlPipelineRecompiler.beginParallelBatch();\n         warmup.ownsParallelBatch = true;\n         try {\n            for (int i = 0; i < chunkPipelines.size(); i++) {\n               chunkPendings.add(warmup.device.compilePipeline(chunkPipelines.get(i), warmup.configs, Runnable::run).join());\n            }\n            GlPipelineRecompiler.submitParallelBatch();\n         } catch (Throwable t) {\n            warmup.ownsParallelBatch = false;\n            GlPipelineRecompiler.abortParallelBatch();\n            LOGGER.error(\"Lazy shader warmup batch failed\", t);\n            this.lazyWarmup = null;\n            return;\n         }\n         warmup.inFlightPipelines = chunkPipelines;\n         warmup.inFlightPendings = chunkPendings;\n         this.scheduleLazyWarmup(warmup, LAZY_CHUNK_DELAY_MS);\n         return;\n      }\n\n      for (int i = 0; i < chunkPipelines",
+      "\n         int deferredCount = compilations.deferredRequiredPipelines.size();\n         if (deferredCount > 0) {\n            LazyWarmup warmup = new LazyWarmup(\n               this.lazyGeneration,\n               pipelineBuilder,\n               pipelineCache,\n               compilations.configs,\n               compilations.deferredRequiredPipelines,\n               compilations.useParallelBatch,\n               reloadExecutor\n            );\n            this.lazyWarmup = warmup;\n            LOGGER.info(\n               \"Shader Loader eager: {} pipelines compiled, {} deferred for TitleScreen warmup\",\n               compilations.requiredPipelines.size(),\n               deferredCount\n            );\n            this.scheduleLazyWarmup(warmup, LAZY_OVERLAY_POLL_MS);\n         }\n      }\n   }\n\n   private void scheduleLazyWarmup(final LazyWarmup warmup, final int delayMs) {\n      if (this.lazyGeneration != warmup.generation || this.lazyWarmup != warmup) {\n         return;\n      }\n      final int gen = warmup.generation;\n      this.lazyTimerId = Window.setTimeout(() -> {\n         if (this.lazyGeneration != gen || this.lazyWarmup != warmup) {\n            return;\n         }\n         this.lazyTimerId = -1;\n         warmup.reloadExecutor.execute(() -> this.stepLazyWarmup(warmup));\n      }, delayMs);\n   }\n\n   private void stepLazyWarmup(final LazyWarmup warmup) {\n      if (this.lazyGeneration != warmup.generation || this.lazyWarmup != warmup) {\n         return;\n      }\n      if (warmup.inFlightPipelines == null && warmup.nextIndex == 0 && isOverlayActive()) {\n         this.scheduleLazyWarmup(warmup, LAZY_OVERLAY_POLL_MS);\n         return;\n      }\n      if (warmup.startNanos == 0L) {\n         warmup.startNanos = System.nanoTime();\n      }\n      if (warmup.inFlightPipelines != null) {\n         List<Key> batchPipelines = warmup.inFlightPipelines;\n         List<Pending> batchPendings = warmup.inFlightPendings;\n         warmup.inFlightPipelines = null;\n         warmup.inFlightPendings = null;\n         try {\n            for (int i = 0; i < batchPipelines.size(); i++) {\n               Key key = batchPipelines.get(i);\n               if (warmup.cache.contains(key)) {\n                  warmup.skippedCount++;\n                  continue;\n               }\n               CompiledRenderPipeline compiled = batchPendings.get(i).finishCompile();\n               if (compiled != null) {\n                  if (warmup.cache.contains(key)) {\n                     compiled.close();\n                     warmup.skippedCount++;\n                  } else {\n                     warmup.cache.insert(key, compiled);\n                     warmup.compiledCount++;\n                  }\n               } else {\n                  LOGGER.error(\"Failed to lazily load required shader program: {}\", key.pipeline().getLocation());\n               }\n            }\n         } finally {\n            if (warmup.ownsParallelBatch) {\n               warmup.ownsParallelBatch = false;\n               GlPipelineRecompiler.endParallelBatch();\n            }\n         }\n      }\n\n      List<Key> chunkPipelines = new ArrayList<>(LAZY_CHUNK_SIZE);\n      while (warmup.nextIndex < warmup.pipelines.size() && chunkPipelines.size() < LAZY_CHUNK_SIZE) {\n         Key key = warmup.pipelines.get(warmup.nextIndex++);\n         if (warmup.cache.contains(key)) {\n            warmup.skippedCount++;\n         } else {\n            chunkPipelines.add(key);\n         }\n      }\n\n      if (chunkPipelines.isEmpty()) {\n         this.lazyWarmup = null;\n         long elapsedMs = (System.nanoTime() - warmup.startNanos) / 1_000_000L;\n         LOGGER.info(\"Lazy shader warmup complete: {} compiled, {} cached on demand in {} ms\", warmup.compiledCount, warmup.skippedCount, elapsedMs);\n         return;\n      }\n\n      if (warmup.useParallelBatch) {\n         List<Pending> chunkPendings = new ArrayList<>(chunkPipelines.size());\n         GlPipelineRecompiler.beginParallelBatch();\n         warmup.ownsParallelBatch = true;\n         try {\n            for (int i = 0; i < chunkPipelines.size(); i++) {\n               Key k = chunkPipelines.get(i);\n               chunkPendings.add(warmup.pipelineBuilder.compilePipeline(k.pipeline(), k.subpass(), warmup.configs, Runnable::run).join());\n            }\n            GlPipelineRecompiler.submitParallelBatch();\n         } catch (Throwable t) {\n            warmup.ownsParallelBatch = false;\n            GlPipelineRecompiler.abortParallelBatch();\n            LOGGER.error(\"Lazy shader warmup batch failed\", t);\n            this.lazyWarmup = null;\n            return;\n         }\n         warmup.inFlightPipelines = chunkPipelines;\n         warmup.inFlightPendings = chunkPendings;\n         this.scheduleLazyWarmup(warmup, LAZY_CHUNK_DELAY_MS);\n         return;\n      }\n\n      for (int i = 0; i < chunkPipelines.size(); i++) {\n         Key key = chunkPipelines.get(i);\n         if (warmup.cache.contains(key)) {\n            warmup.skippedCount++;\n            continue;\n         }\n         ",
       {
-        "copy": 9395,
-        "length": 51
-      },
-      "chunkPipelines.get(i);\n         if (warmup.cache.contains(pipeline)) {\n            warmup.skippedCount++;\n            continue;\n         }\n         ",
-      {
-        "copy": 9494,
+        "copy": 10465,
         "length": 34
       },
-      "warmup.device.compilePipeline(pipeline, warmup.configs, Runnable::run).join().finishCompile(",
+      "warmup.pipelineBuilder.compilePipeline(key.pipeline(), key.subpass(), warmup.configs, Runnable::run).join().finishCompile(",
       {
-        "copy": 9572,
+        "copy": 10543,
         "length": 48
       },
-      "if (warmup.cache.contains(pipeline)) {\n               compiled.close();\n               warmup.skippedCount++;\n            } else {\n               warmup.cache.insert(pipeline, compiled);\n               warmup.compiledCount++;\n            }\n         } else if (warmup.optionalPipelines.contains(pipeline",
+      "if (warmup.cache.contains(key)) {\n               compiled.close();\n               warmup.skippedCount++;\n            } else {\n               warmup.cache.insert(key, compiled);\n               warmup.compiledCount++;\n            }\n         } else {\n            LOGGER.error(\"Failed to lazily load required shader program: {}\", key",
       {
-        "copy": 10707,
-        "length": 40
+        "copy": 10687,
+        "length": 46
       },
-      "lazily load optional shader program: {}\", pipeline.getLocation()",
+      "\n      if (warmup.nextIndex < warmup.pipelines.size()) {\n         this.scheduleLazyWarmup(warmup, LAZY_CHUNK_DELAY_MS",
       {
-        "copy": 14974,
-        "length": 33
+        "copy": 10991,
+        "length": 32
       },
-      "LOGGER.error(\"Failed to lazily load required shader program: {}\", pipeline.getLocation());\n         }\n      }\n      if (warmup.nextIndex < warmup.pipelines.size()) {\n         this.scheduleLazyWarmup(warmup, LAZY_CHUNK_DELAY_MS);\n      } else {\n         this.lazyWarmup = null;\n         long elapsedMs = (System.nanoTime() - warmup.startNanos) / 1_000_000L;\n         LOGGER.info(\"Lazy shader warmup complete: {} compiled, {} cached on demand in {} ms\", warmup.compiledCount, warmup.skippedCount, elapsedMs);\n"
+      "lazyWarmup = null;\n         long elapsedMs = (System.nanoTime() - warmup.startNanos) / 1_000_000L;\n         LOGGER.info(\"Lazy shader warmup complete: {} compiled, {} cached on demand in {} ms\", warmup.compiledCount, warmup.skippedCount, elapsedMs);\n"
     ]
   },
   {
-    "start": 12758,
+    "start": 12886,
     "delete": 0,
     "insert": "      this.cancelLazyWarmup();\n"
   },
   {
-    "start": 13923,
+    "start": 14062,
+    "delete": 6,
+    "insert": "static"
+  },
+  {
+    "start": 14069,
+    "delete": 14,
+    "insert": "final class LazyPipelineCache extends PipelineCache {\n      private final Set<Key> present = new HashSet<>"
+  },
+  {
+    "start": 14084,
     "delete": 0,
     "insert": [
-      "   private static final class LazyPipelineCache extends PipelineCache {\n      private final Set<RenderPipeline> present = Collections.newSetFromMap(new IdentityHashMap<>());\n\n      LazyPipelineCache(",
+      ");\n\n      LazyPipelineCache",
       {
-        "copy": 4958,
-        "length": 55
-      },
-      ") {\n         super(device, shaderSource);\n      }\n\n      @Override\n      public void insert(final RenderPipeline pipeline, final CompiledRenderPipeline compiled) {\n         this.present.add(pipeline);\n         super.insert(pipeline, compiled);\n      }\n\n      @Override\n      public CompiledRenderPipeline get(final RenderPipeline pipeline) {",
-      {
-        "copy": 9484,
-        "length": 44
-      },
-      "super.get(pipeline",
-      {
-        "copy": 9572,
-        "length": 48
-      },
-      "this.present.add(pipeline);\n         }\n         return compiled;\n      }\n\n      boolean contains(final RenderPipeline pipeline) {\n         return this.present.contains(pipeline",
-      {
-        "copy": 13778,
+        "copy": 9943,
         "length": 46
       },
-      "clear() {\n         this.present.clear();\n         super.clear();\n      }\n   }\n\n   private static final class LazyWarmup {\n      final int generation;\n      final GpuDevice device;\n      final LazyPipelineCache cache;\n      final ShaderManager.Configs configs;\n      final List<RenderPipeline> pipelines;\n      final Set<RenderPipeline> optionalPipelines;\n      final boolean useParallelBatch;\n      final Executor reloadExecutor;\n      int nextIndex;\n      @Nullable List<RenderPipeline> inFlightPipelines;\n      @Nullable List<Pending> inFlightPendings;\n      boolean ownsParallelBatch;\n      long startNanos;\n      int compiledCount;\n      int skippedCount;\n\n      LazyWarmup(\n         final int generation,\n         final GpuDevice device,\n         final LazyPipelineCache cache,\n         final ShaderManager.Configs configs,\n         final List<RenderPipeline> pipelines,\n         final Set<RenderPipeline> optionalPipelines,\n         final boolean useParallelBatch,\n         final Executor reloadExecutor\n      ) {\n         this.generation = generation;\n         this.device = device;\n         this.cache = cache;\n         this.configs = configs;\n         this.pipelines = pipelines;\n         this.optionalPipelines = optionalPipelines;\n         this.useParallelBatch = useParallelBatch;\n         this.reloadExecutor = reloadExecutor",
+      "ShaderSource shaderSource) {\n         super(pipelineBuilder, shaderSource);\n      }\n\n      @Override\n      public void insert(final Key key, final CompiledRenderPipeline compiled) {\n         this.present.add(key);\n         super.insert(key, compiled);\n      }\n\n      @Override\n      public CompiledRenderPipeline get(final RenderPipeline pipeline, final Subpass subpass) {",
       {
-        "copy": 13907,
-        "length": 34
+        "copy": 10455,
+        "length": 44
       },
-      "PendingBatch",
+      "super.get(pipeline, subpass",
       {
-        "copy": 13955,
-        "length": 142
+        "copy": 10543,
+        "length": 48
       },
-      "Pending> requiredPendings,\n      List<Pending> optionalPendings,\n      List<RenderPipeline> deferredRequiredPipelines,\n      List<RenderPipeline> deferredOptionalPipelines\n   ) {\n   }\n\n"
+      "this.present.add(new Key(pipeline, subpass));\n         }\n         return compiled",
+      {
+        "copy": 13770,
+        "length": 40
+      },
+      "CompiledRenderPipeline get(final Key key) {\n         CompiledRenderPipeline compiled = super.get(key);\n         if (compiled != null) {\n            this.present.add(key);\n         }\n         return compiled;\n      }\n\n      boolean contains(final Key key) {\n         return this.present.contains(key",
+      {
+        "copy": 13906,
+        "length": 46
+      },
+      "clear() {\n         this.present.clear();\n         super.clear();\n      }\n   }\n\n   private static final class LazyWarmup {\n      final int generation;\n      final PipelineBuilder pipelineBuilder;\n      final LazyPipelineCache cache;\n      final ShaderManager.Configs configs;\n      final List<Key> pipelines;\n      final boolean useParallelBatch;\n      final Executor reloadExecutor;\n      int nextIndex;\n      @Nullable List<Key> inFlightPipelines;\n      @Nullable List<Pending> inFlightPendings;\n      boolean ownsParallelBatch;\n      long startNanos;\n      int compiledCount;\n      int skippedCount;\n\n      LazyWarmup(\n         final int generation,\n         final PipelineBuilder pipelineBuilder,\n         final LazyPipelineCache cache,\n         final "
     ]
   },
   {
-    "start": 14228,
+    "start": 14114,
     "delete": 0,
-    "insert": ",\n      List<RenderPipeline> deferredRequiredPipelines,\n      List<RenderPipeline> deferredOptionalPipelines,\n      boolean useParallelBatch"
+    "insert": "\n         final"
   },
   {
-    "start": 14540,
+    "start": 14115,
+    "delete": 0,
+    "insert": [
+      "List<Key> pipelines,\n         final boolean useParallelBatch,\n         final Executor reloadExecutor\n      ) {\n         this.generation = generation;\n         this.pipelineBuilder = pipelineBuilder;\n         this.cache = cache",
+      {
+        "copy": 14719,
+        "length": 34
+      },
+      "\n         this.pipelines = pipelines;\n         this.useParallelBatch = useParallelBatch;\n         this.reloadExecutor = reloadExecutor",
+      {
+        "copy": 16337,
+        "length": 34
+      },
+      "PendingBatch(\n      ShaderManager.Configs configs,\n      "
+    ]
+  },
+  {
+    "start": 14143,
+    "delete": 0,
+    "insert": "\n      List<Pending>"
+  },
+  {
+    "start": 14144,
+    "delete": 0,
+    "insert": [
+      "requiredPendings,\n      List<Key> deferredRequiredPipelines\n   ) {",
+      {
+        "copy": 14044,
+        "length": 40
+      },
+      "\n      ShaderManager.Configs configs,\n      List<Key> requiredPipelines,\n      "
+    ]
+  },
+  {
+    "start": 14208,
+    "delete": 0,
+    "insert": ",\n      List<Key> deferredRequiredPipelines,\n      boolean useParallelBatch\n   "
+  },
+  {
+    "start": 14615,
     "delete": 0,
     "insert": "super();\n         "
   },
   {
-    "start": 14583,
+    "start": 14658,
     "delete": 18,
     "insert": ""
   }

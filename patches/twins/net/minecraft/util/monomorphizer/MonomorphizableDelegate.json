@@ -1,0 +1,67 @@
+[
+  {
+    "start": 43,
+    "delete": 44,
+    "insert": ""
+  },
+  {
+    "start": 124,
+    "delete": 7,
+    "insert": ""
+  },
+  {
+    "start": 133,
+    "delete": 298,
+    "insert": ""
+  },
+  {
+    "start": 520,
+    "delete": 119,
+    "insert": ""
+  },
+  {
+    "start": 669,
+    "delete": 71,
+    "insert": ""
+  },
+  {
+    "start": 830,
+    "delete": 180,
+    "insert": ""
+  },
+  {
+    "start": 1019,
+    "delete": 71,
+    "insert": "@SuppressWarnings"
+  },
+  {
+    "start": 1091,
+    "delete": 143,
+    "insert": ""
+  },
+  {
+    "start": 1235,
+    "delete": 14,
+    "insert": "unchecked"
+  },
+  {
+    "start": 1251,
+    "delete": 1796,
+    "insert": "\n"
+  },
+  {
+    "start": 3161,
+    "delete": 0,
+    "insert": "MethodHandles."
+  },
+  {
+    "start": 3184,
+    "delete": 71,
+    "insert": ""
+  },
+  {
+    "start": 3281,
+    "delete": 283,
+    "insert": ""
+  }
+]

@@ -1,0 +1,247 @@
+[
+  {
+    "start": 36,
+    "delete": 0,
+    "insert": "import com.google.common.primitives.Ints;\nimport com.google.common.primitives.Longs;\n"
+  },
+  {
+    "start": 48,
+    "delete": 8,
+    "insert": "io"
+  },
+  {
+    "start": 57,
+    "delete": 24,
+    "insert": "ByteArrayOutputStream;\nimport java.nio.charset.StandardCharsets"
+  },
+  {
+    "start": 128,
+    "delete": 25,
+    "insert": ""
+  },
+  {
+    "start": 164,
+    "delete": 58,
+    "insert": ""
+  },
+  {
+    "start": 697,
+    "delete": 0,
+    "insert": "SessionKeyExchange."
+  },
+  {
+    "start": 880,
+    "delete": 0,
+    "insert": "SessionKeyExchange."
+  },
+  {
+    "start": 1059,
+    "delete": 0,
+    "insert": "SessionKeyExchange."
+  },
+  {
+    "start": 1251,
+    "delete": 3,
+    "insert": "ByteArrayOutputStream"
+  },
+  {
+    "start": 1255,
+    "delete": 18,
+    "insert": "buf"
+  },
+  {
+    "start": 1276,
+    "delete": 15,
+    "insert": "new ByteArrayOutputStream"
+  },
+  {
+    "start": 1292,
+    "delete": 12,
+    "insert": ""
+  },
+  {
+    "start": 1306,
+    "delete": 60,
+    "insert": "\n      byte[] keyA = "
+  },
+  {
+    "start": 1405,
+    "delete": 1,
+    "insert": ""
+  },
+  {
+    "start": 1407,
+    "delete": 22,
+    "insert": "\n      "
+  },
+  {
+    "start": 1433,
+    "delete": 26,
+    "insert": "[] keyB = "
+  },
+  {
+    "start": 1498,
+    "delete": 0,
+    "insert": ";\n      buf.write(keyA, 0, keyA.length"
+  },
+  {
+    "start": 1500,
+    "delete": 10,
+    "insert": "\n      buf.write(43);\n      buf.write(keyB, 0, keyB.length);\n      "
+  },
+  {
+    "start": 1530,
+    "delete": 3,
+    "insert": "SessionKeyExchange"
+  },
+  {
+    "start": 1534,
+    "delete": 7,
+    "insert": "hmacSha256(this.authSignature.getEncoded"
+  },
+  {
+    "start": 1543,
+    "delete": 0,
+    "insert": ", buf.toByteArray())"
+  },
+  {
+    "start": 1544,
+    "delete": 10,
+    "insert": "\n      "
+  },
+  {
+    "start": 1619,
+    "delete": 97,
+    "insert": ""
+  },
+  {
+    "start": 1773,
+    "delete": 3,
+    "insert": "ByteArrayOutputStream"
+  },
+  {
+    "start": 1777,
+    "delete": 18,
+    "insert": "buf"
+  },
+  {
+    "start": 1798,
+    "delete": 15,
+    "insert": "new ByteArrayOutputStream"
+  },
+  {
+    "start": 1814,
+    "delete": 12,
+    "insert": ""
+  },
+  {
+    "start": 1828,
+    "delete": 13,
+    "insert": "\n      writeBytes(buf, Ints"
+  },
+  {
+    "start": 1842,
+    "delete": 4,
+    "insert": "toByteArray(this.sessionCommonInfo.protocolVersion()));\n      buf.write(43);\n      writeBytes(buf, Longs.toByteArray(this.sessionCommonInfo.salt()));\n      buf.write(43);\n      buf.write(this.sessionCommonInfo.authenticationRequested() ? 1 : 2);\n      buf.write(43);\n      writePeer(buf, this.peerInfoA);\n      buf.write(43);\n      writePeer(buf, this.peerInfoB);\n      return SessionKeyExchange.hmacSha256"
+  },
+  {
+    "start": 1870,
+    "delete": 0,
+    "insert": ".getEncoded(), buf.toByteArray()"
+  },
+  {
+    "start": 1872,
+    "delete": 14,
+    "insert": "\n   }\n\n   private static void writePeer(final ByteArrayOutputStream buf, final PublicPeerInfo peer) {\n      writeBytes(buf, peer"
+  },
+  {
+    "start": 1887,
+    "delete": 17,
+    "insert": "name()"
+  },
+  {
+    "start": 1905,
+    "delete": 11,
+    "insert": "getBytes"
+  },
+  {
+    "start": 1917,
+    "delete": 3,
+    "insert": "StandardCharsets.UTF_8)"
+  },
+  {
+    "start": 1922,
+    "delete": 13,
+    "insert": "\n      buf"
+  },
+  {
+    "start": 1936,
+    "delete": 6,
+    "insert": "write"
+  },
+  {
+    "start": 1943,
+    "delete": 6,
+    "insert": ""
+  },
+  {
+    "start": 1953,
+    "delete": 14,
+    "insert": "\n      writeBytes(buf, peer"
+  },
+  {
+    "start": 1968,
+    "delete": 9,
+    "insert": "publicKey()"
+  },
+  {
+    "start": 1978,
+    "delete": 11,
+    "insert": "getEncoded"
+  },
+  {
+    "start": 1990,
+    "delete": 3,
+    "insert": ")"
+  },
+  {
+    "start": 1995,
+    "delete": 20,
+    "insert": "\n   }\n\n   private static void writeBytes"
+  },
+  {
+    "start": 2016,
+    "delete": 1,
+    "insert": "final ByteArrayOutputStream buf, final "
+  },
+  {
+    "start": 2021,
+    "delete": 63,
+    "insert": "[]"
+  },
+  {
+    "start": 2085,
+    "delete": 59,
+    "insert": "bytes"
+  },
+  {
+    "start": 2147,
+    "delete": 15,
+    "insert": "\n      buf.write(bytes,"
+  },
+  {
+    "start": 2163,
+    "delete": 3,
+    "insert": "0,"
+  },
+  {
+    "start": 2167,
+    "delete": 34,
+    "insert": "bytes.length"
+  },
+  {
+    "start": 2203,
+    "delete": 8,
+    "insert": ""
+  }
+]

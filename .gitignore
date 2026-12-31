@@ -1,6 +1,7 @@
 # Build output
 /build/
 /site/
+/site-*/
 /dist/
 build/
 .gradle/
@@ -142,6 +143,7 @@ relays.local.json
 /port263/java/net/minecraft/client/sounds/SoundEngine.java
 /port263/java/net/minecraft/client/sounds/SoundManager.java
 /port263/java/net/minecraft/client/telemetry/events/WorldUnloadEvent.java
+/port263/java/net/minecraft/commands/CommandBox.java
 /port263/java/net/minecraft/commands/Commands.java
 /port263/java/net/minecraft/core/MappedRegistry.java
 /port263/java/net/minecraft/locale/Language.java
@@ -238,7 +240,8 @@ relays.local.json
 /target_teavm_263/src/main/java/com/mojang/realmsclient/RealmsMainScreen.java
 /target_teavm_263/src/main/java/com/mojang/realmsclient/client/RealmsClient.java
 /target_teavm_263/src/main/java/com/mojang/realmsclient/gui/RealmsDataFetcher.java
-/target_teavm_263/src/main/java/com/mojang/renderpearl/api/pipeline/ShaderSource.java
+/target_teavm_263/src/main/java/com/mojang/blaze3d/pipeline/GlslCompiler.java
+/target_teavm_263/src/main/java/com/mojang/blaze3d/pipeline/ShaderSource.java
 /target_teavm_263/src/main/java/com/mojang/renderpearl/backend/opengl/GlBackend.java
 /target_teavm_263/src/main/java/com/mojang/renderpearl/backend/opengl/GlCommandEncoder.java
 /target_teavm_263/src/main/java/com/mojang/renderpearl/backend/opengl/GlDebug.java
@@ -246,7 +249,7 @@ relays.local.json
 /target_teavm_263/src/main/java/com/mojang/renderpearl/backend/opengl/VertexArray.java
 /target_teavm_263/src/main/java/com/mojang/renderpearl/backend/vulkan/VulkanBackend.java
 /target_teavm_263/src/main/java/com/mojang/renderpearl/backend/vulkan/VulkanFeatureSets.java
-/target_teavm_263/src/main/java/com/mojang/renderpearl/frontend/shaders/GlslCompiler.java
+/target_teavm_263/src/main/java/com/mojang/renderpearl/frontend/shaders/PipelineValidator.java
 /target_teavm_263/src/main/java/com/mojang/renderpearl/frontend/shaders/SPIRVModule.java
 /target_teavm_263/src/main/java/com/mojang/renderpearl/frontend/shaders/SpvUtil.java
 /target_teavm_263/src/main/java/net/minecraft/client/PeriodicNotificationManager.java
@@ -288,12 +291,16 @@ relays.local.json
 /target_teavm_263/src/main/java/net/minecraft/server/network/EventLoopGroupHolder.java
 /target_teavm_263/src/main/java/net/minecraft/server/network/PlayerChunkSender.java
 /target_teavm_263/src/main/java/net/minecraft/server/network/PlayerSafetyServiceTextFilter.java
-/target_teavm_263/src/main/java/net/minecraft/server/packs/DownloadQueue.java
+/target_teavm_263/src/main/java/net/minecraft/client/resources/server/DownloadQueue.java
 /target_teavm_263/src/main/java/net/minecraft/server/packs/FilePackResources.java
 /target_teavm_263/src/main/java/net/minecraft/server/packs/VanillaPackResources.java
 /target_teavm_263/src/main/java/net/minecraft/server/packs/VanillaPackResourcesBuilder.java
 /target_teavm_263/src/main/java/net/minecraft/server/packs/repository/FolderRepositorySource.java
-/target_teavm_263/src/main/java/net/minecraft/util/Crypt.java
+/target_teavm_263/src/main/java/net/minecraft/util/crypto/SessionKeyExchange.java
+/target_teavm_263/src/main/java/net/minecraft/util/crypto/SessionKeys.java
+/target_teavm_263/src/main/java/net/minecraft/util/crypto/SigningCryptoUtils.java
+/target_teavm_263/src/main/java/net/minecraft/util/crypto/StreamCryptoUtils.java
+/target_teavm_263/src/main/java/net/minecraft/util/monomorphizer/MonomorphizableDelegate.java
 /target_teavm_263/src/main/java/net/minecraft/util/NativeModuleLister.java
 /target_teavm_263/src/main/java/net/minecraft/util/Signer.java
 /target_teavm_263/src/main/java/net/minecraft/util/datafix/DataFixers.java
@@ -311,7 +318,7 @@ relays.local.json
 /target_teavm_263/src/main/java/net/minecraft/client/gui/font/providers/UnihexProvider.java
 /port263/java/net/minecraft/client/resources/model/ModelManager.java
 /target_teavm_263/src/main/java/net/minecraft/client/renderer/ShaderManager.java
-/target_teavm_263/src/main/java/net/minecraft/client/renderer/texture/CubeMapTexture.java
+/target_teavm_263/src/main/java/net/minecraft/client/renderer/texture/CubemapTextureProvider.java
 /target_teavm_263/src/main/java/net/minecraft/client/resources/model/sprite/AtlasManager.java
 /target_teavm_263/src/main/java/net/minecraft/server/level/WorldGenRegion.java
 /target_teavm_263/src/main/java/net/minecraft/world/level/biome/Climate.java
@@ -350,7 +357,6 @@ relays.local.json
 /port263/java/net/minecraft/world/level/block/RedstoneTorchBlock.java
 /port263/java/net/minecraft/world/level/levelgen/NoiseChunk.java
 /port263/java/net/minecraft/world/level/levelgen/densityfunction/op/ClampFunction.java
-/port263/java/net/minecraft/world/level/levelgen/densityfunction/op/InterpolatedFunction.java
 /port263/java/net/minecraft/world/level/levelgen/densityfunction/op/UnaryFunction.java
 /port263/java/com/mojang/renderpearl/backend/opengl/FrameBufferCache.java
 /port263/java/net/minecraft/client/renderer/CloudRenderer.java

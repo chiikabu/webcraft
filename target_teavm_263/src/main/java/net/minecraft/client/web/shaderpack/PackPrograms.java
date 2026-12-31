@@ -206,7 +206,7 @@ public final class PackPrograms {
 
 	public static Map<String, String> standardMacros(final String dimensionId) {
 		Map<String, String> m = new LinkedHashMap<>();
-		m.put("MC_VERSION", "260300");
+		m.put("MC_VERSION", "260401");
 		m.put("MC_GL_VERSION", "330");
 		m.put("MC_GLSL_VERSION", "330");
 		m.put("IS_IRIS", "");

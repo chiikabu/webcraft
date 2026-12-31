@@ -127,8 +127,8 @@ public final class WebMods {
 	/** localStorage hint read by index.html to preload JVM mod translator/bridge only when Java mods are enabled. */
 	public static final String LS_HAS_JAVA_MODS = "minecraft.webmods.hasJavaMods";
 
-	private static final int FALLBACK_RESOURCE_FORMAT = 97;
-	private static final int FALLBACK_DATA_FORMAT = 121;
+	private static final int FALLBACK_RESOURCE_FORMAT = 104;
+	static final int FALLBACK_DATA_FORMAT = 129;
 	private static final long TICK_INTERVAL_NANOS = 50_000_000L; // 20 Hz fallback tick pulse
 
 	private static boolean installed;
@@ -516,6 +516,7 @@ public final class WebMods {
 		bootedProfile = readBootedProfile();
 		installFileInput((name, data) -> acceptLocal(name, data.copyToJavaArray()), WebMods::beginBatch, WebMods::endBatch);
 		installRuntimeBridge(
+			SharedConstants.getCurrentVersion().name(),
 			WebMods::toast,
 			WebMods::chatLocal,
 			WebMods::sendChatOrCommand,
@@ -1647,7 +1648,7 @@ public final class WebMods {
 			boolean emittedTooltip = ModsScreen.replayNativeDrawCommands(
 				graphics, mc.font, cmdCount, mc.level != null);
 			if (emittedTooltip) {
-				graphics.extractDeferredElements(mouseX, mouseY, pt);
+				graphics.extractDeferredElements();
 			}
 		}
 	}
@@ -2601,7 +2602,7 @@ public final class WebMods {
 	private static void playUiClickSound() {
 		Minecraft mc = Minecraft.getInstance();
 		if (mc != null && mc.getSoundManager() != null) {
-			mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+			mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK));
 		}
 	}
 
@@ -6290,8 +6291,9 @@ public final class WebMods {
 					boolean needRp = needsResourcePackRefresh(mod);
 					boolean needDp = needsDataPackRefresh(mod);
 					if (needRp || needDp) {
+						boolean hadRp = mod.extractedResourcePack != null;
 						extractModPacksInternal(mod, bytes, false);
-						if (mod.extractedResourcePack != null && needRp) {
+						if (needRp && (hadRp || mod.extractedResourcePack != null)) {
 							resourcePacksChanged = true;
 							dataPacksRefreshed = true;
 						}
@@ -6322,8 +6324,9 @@ public final class WebMods {
 							boolean needRp = needsResourcePackRefresh(mod);
 							boolean needDp = needsDataPackRefresh(mod);
 							if (needRp || needDp) {
+								boolean hadRp = mod.extractedResourcePack != null;
 								extractModPacksInternal(mod, bytes, false);
-								if (mod.extractedResourcePack != null && needRp) {
+								if (needRp && (hadRp || mod.extractedResourcePack != null)) {
 									resourcePacksChanged = true;
 									dataPacksRefreshed = true;
 								}
@@ -6994,6 +6997,9 @@ public final class WebMods {
 				} catch (Throwable e) {
 					System.out.println("[webmods] failed to write resource pack " + rpName + ": " + e);
 				}
+			} else if (!fromMod && mod.extractedResourcePack != null && needsResourcePackRefresh(mod)) {
+				// Overlay-only mods can have no assets for the new pack format.
+				discardStaleResourcePack(mod, activateNow);
 			}
 		}
 
@@ -7196,7 +7202,18 @@ public final class WebMods {
 		}
 	}
 
+	private static void discardStaleResourcePack(final InstalledMod mod, final boolean activateNow) {
+		String name = mod.extractedResourcePack;
+		new File(RESOURCEPACKS_DIR + "/" + name).delete();
+		mod.extractedResourcePack = null;
+		removeResourcePackFromRepo("file/" + name, activateNow);
+	}
+
 	private static void removeResourcePackFromRepo(final String packId) {
+		removeResourcePackFromRepo(packId, true);
+	}
+
+	private static void removeResourcePackFromRepo(final String packId, final boolean allowImmediateReload) {
 		if (batchDepth > 0) {
 			batchAddedPacks.remove(packId);
 			batchRemovedPacks.add(packId);
@@ -7212,7 +7229,11 @@ public final class WebMods {
 		repo.reload();
 		if (wasSelected) {
 			repo.setSelected(selected);
-			mc.options.updateResourcePacks(repo);
+			if (allowImmediateReload) {
+				mc.options.updateResourcePacks(repo);
+			} else {
+				syncOptionsResourcePacksWithoutReload(mc, repo);
+			}
 		}
 	}
 
@@ -7854,11 +7875,18 @@ public final class WebMods {
 		double mouseX = 0.0;
 		double mouseY = 0.0;
 		int mouseButtons = 0;
-		if (mc != null && mc.mouseHandler != null) {
-			mouseX = mc.mouseHandler.xpos();
-			mouseY = mc.mouseHandler.ypos();
-			mouseButtons = (mc.mouseHandler.isLeftPressed() ? 1 : 0) | (mc.mouseHandler.isRightPressed() ? 2 : 0)
-				| (mc.mouseHandler.isMiddlePressed() ? 4 : 0);
+		if (mc != null && mc.mouseHandler != null && mc.getWindow() != null) {
+			com.mojang.blaze3d.platform.Window mouseWin = mc.getWindow();
+			double scaleX = mouseWin.getGuiScaledWidth() > 0
+				? ((double) mouseWin.getScreenWidth() / (double) mouseWin.getGuiScaledWidth()) : 1.0;
+			double scaleY = mouseWin.getGuiScaledHeight() > 0
+				? ((double) mouseWin.getScreenHeight() / (double) mouseWin.getGuiScaledHeight()) : 1.0;
+			mouseX = mc.mouseHandler.getScaledXPos(mouseWin) * scaleX;
+			mouseY = mc.mouseHandler.getScaledYPos(mouseWin) * scaleY;
+			int sdlMask = org.lwjgl.sdl.SDLMouse.SDL_GetMouseState(null, null);
+			mouseButtons = ((sdlMask & org.lwjgl.sdl.SDLMouse.SDL_BUTTON_LMASK) != 0 ? 1 : 0)
+				| ((sdlMask & org.lwjgl.sdl.SDLMouse.SDL_BUTTON_RMASK) != 0 ? 2 : 0)
+				| ((sdlMask & org.lwjgl.sdl.SDLMouse.SDL_BUTTON_MMASK) != 0 ? 4 : 0);
 		}
 		if (hasPlayer) {
 			selectedHotbarSlot = p.getInventory() != null ? p.getInventory().getSelectedSlot() : 0;
@@ -8215,7 +8243,7 @@ public final class WebMods {
 	private static native void clickPicker();
 
 	@JSBody(params = {
-			"fnToast", "fnChat", "fnSendChat", "fnActionBar", "fnReloadRes", "fnOpenScreen",
+			"minecraftVersion", "fnToast", "fnChat", "fnSendChat", "fnActionBar", "fnReloadRes", "fnOpenScreen",
 			"fnSyncLiveState", "fnListJson", "fnStatus", "fnProfileJson", "fnSelectProfile",
 			"fnAddText", "fnSetEnabled", "fnRemove", "fnExtractPack", "fnReloadAll", "fnOnListenersChanged"},
 		script = ""
@@ -8583,7 +8611,7 @@ public final class WebMods {
 		+ "var api = {"
 		+ "  version: '1.0.0',"
 		+ "  apiVersion: 1,"
-		+ "  minecraftVersion: '26.3',"
+		+ "  minecraftVersion: minecraftVersion,"
 		+ "  _modListEpoch: 0,"
 		+ "  _liveState: liveState,"
 		+ "  _livePlayer: livePlayer,"
@@ -8626,6 +8654,7 @@ public final class WebMods {
 		+ "window.__eaglerModsInternal = internal;"
 		+ "window.EaglerMods = api;")
 	private static native void installRuntimeBridge(
+			String minecraftVersion,
 			TwoStringAction fnToast,
 			OneStringAction fnChat,
 			OneStringAction fnSendChat,

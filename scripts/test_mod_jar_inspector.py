@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 import shutil
@@ -145,6 +146,49 @@ public final class ModJarInspectorTest {
         if (!cond) {
             throw new AssertionError(msg);
         }
+    }
+
+    private static void testCurrentPackFormatsAndCacheRevisions() throws Exception {
+        String lang = "assets/example/lang/en_us.json";
+        String function = "data/example/function/test.mcfunction";
+        byte[] archive = makeZip(Map.of(
+            "pack.mcmeta", utf8("""
+                {"pack":{"description":"Old formats","min_format":97,"max_format":97},
+                 "mcweb_ap_rev":19,"mcweb_dp_rev":19,
+                 "overlays":{"entries":[
+                   {"directory":"rp","min_format":[104,0],"max_format":[104,0]},
+                   {"directory":"dp","min_format":[129,0],"max_format":[129,0]},
+                   {"directory":"later_rp","min_format":[104,1],"max_format":[104,2]},
+                   {"directory":"later_dp","min_format":[129,1],"max_format":[129,2]}]}}
+                """),
+            lang, utf8("{}"), function, utf8("# base"),
+            "rp/" + lang, utf8("{\"test\":\"target\"}"), "dp/" + function, utf8("# target"),
+            "later_rp/" + lang, utf8("{}"), "later_dp/" + function, utf8("# future")));
+        check(!ModJarInspector.hasCurrentResourcePackRevision(archive), "Accepted revision 19 assets");
+        check(!ModJarInspector.hasCurrentDataPackRevision(archive), "Accepted revision 19 data");
+        var info = ModJarInspector.inspect("example.jar", archive);
+        byte[] resources = ModJarInspector.buildResourcePackZip(archive, info, 104, 0, false);
+        byte[] data = ModJarInspector.buildDataPackZip(archive, info, 129, 0, false);
+        check(ModJarInspector.hasCurrentResourcePackRevision(resources), "Missing current asset revision");
+        check(ModJarInspector.hasCurrentDataPackRevision(data), "Missing current data revision");
+        var rp = readZip(resources);
+        var dp = readZip(data);
+        check(str(rp, lang).contains("target"), "Expected [104,0] resource overlay");
+        check(str(dp, function).equals("# target"), "Expected [129,0] data overlay");
+        check(str(rp, "pack.mcmeta").contains("\"min_format\":[104,0]"), "Wrong resource format");
+        check(str(dp, "pack.mcmeta").contains("\"min_format\":[129,0]"), "Wrong data format");
+        byte[] oldOnly = makeZip(Map.of("old/" + lang, utf8("{}"), "pack.mcmeta", utf8("""
+            {"pack":{"description":"Old assets","pack_format":97},
+             "overlays":{"entries":[{"directory":"old","min_format":[97,1],"max_format":[97,1]}]}}
+            """)));
+        var oldInfo = ModJarInspector.inspect("old.jar", oldOnly);
+        check(oldInfo.hasAssets(), "Missing overlay-only assets");
+        check(ModJarInspector.buildResourcePackZip(oldOnly, oldInfo, 97, 1, false) != null, "Expected 26.3 assets");
+        check(ModJarInspector.buildResourcePackZip(oldOnly, oldInfo, 104, 0, false) == null, "Old assets leaked");
+        String tags = str(readZip(WebModConventionalTags.buildZip(0)), "pack.mcmeta");
+        check(tags.contains("\"min_format\":129") && !tags.contains("26.3"), tags);
+        check(str(readZip(WebModConventionalTags.buildZip(121)), "pack.mcmeta").contains("\"min_format\":121"),
+            "Explicit older data formats must still work");
     }
 
     private static void testIntegerPreservationAndLoaderOverlayStripping() throws Exception {
@@ -598,6 +642,7 @@ public final class ModJarInspectorTest {
     }
 
     public static void main(final String[] args) throws Exception {
+        testCurrentPackFormatsAndCacheRevisions();
         testIntegerPreservationAndLoaderOverlayStripping();
         testLegacyLootTableUpgrade();
         testLootProvidersAndPredicateBounds();
@@ -613,6 +658,70 @@ public final class ModJarInspectorTest {
 
 
 class ModJarInspectorTests(unittest.TestCase):
+    def test_modrinth_target_selection(self):
+        _, java = _find_jdk_tools()
+        if not java:
+            self.skipTest("JDK 17+ required")
+        src = WEB_MODS.with_name("ModrinthClient.java").read_text(encoding="utf-8")
+        screen = WEB_MODS.with_name("ModrinthProjectScreen.java").read_text(encoding="utf-8")
+        target = json.loads((ROOT / "port_version.json").read_text(encoding="utf-8"))["version"]
+        # Run the production classifiers and both selectors without Minecraft, TeaVM or network access.
+        versions = src[src.index("public static final String TARGET_MC_VERSION"):src.index("public static boolean isAvailable()")]
+        modpack = src[src.index("private static ProjectVersion pickBestModpackVersion("):src.index("/** Inspect a Modrinth")]
+        project = screen[screen.index("private static ModrinthClient.@Nullable ProjectVersion pickPreferredVersion("):
+                         screen.index("private void updateDepPreview()")].replace("@Nullable ", "")
+        flag = src[src.index("boolean supportsTarget = o.has("):src.index("hits.add(new ProjectHit(")]
+        harness = """
+import java.util.*;
+class ModrinthClient {
+    record SharedConstants(String name) {
+        static SharedConstants getCurrentVersion() { return new SharedConstants(System.getProperty("target")); }
+    }
+    record Hit(Boolean flag) {
+        boolean has(String key) { return key.equals("supports263") && flag != null; }
+    }
+    static boolean boolOf(Hit hit, String key) { return hit.has(key) && hit.flag(); }
+    static boolean hit(Boolean wire, String latestGv, String... versions) {
+        Hit o = new Hit(wire);
+        List<String> vers = List.of(versions);
+""" + flag + """
+        return supportsTarget;
+    }
+    static ProjectVersion version(String channel, String... versions) {
+        return new ProjectVersion("", "", "", channel, "", 0, List.of(versions), List.of(), "url", "", 0, "", "", 0, List.of());
+    }
+    public static void main(String[] args) {
+        var old = version("release", "1.21.1", "26.3");
+        var family = version("release", "26.4");
+        var exact = version("beta", "26.4", "26.4.1");
+        assert TARGET_MC_LABEL.equals("MC 26.4");
+        assert hit(true, "26.5", "26.5") : "The wire flag covers omitted versions";
+        assert hit(null, "26.5", "26.4-rc-1", "26.5") && !hit(null, "26.3", "26.3");
+        assert hit(null, "26.4.1") : "Only latestGameVersion provided";
+        assert old.isOutdatedMcVersion() && !version("release").isOutdatedMcVersion();
+        assert !version("release", "26.40").supportsTarget();
+        for (String mc : List.of("26.4", "26.4.1", "26.4.2", "26.4-rc-1")) {
+            assert version("release", mc).supportsTarget() : mc;
+        }
+        var history = new ArrayList<>(Collections.nCopies(1100, old));
+        assert pickBestModpackVersion(history) == old && pickPreferredVersion(history) == old;
+        history.add(family);
+        assert pickBestModpackVersion(history) == family && pickPreferredVersion(history) == family;
+        history.add(exact);
+        assert pickBestModpackVersion(history) == exact && pickPreferredVersion(history) == exact;
+        var release = version("release", "26.4.1");
+        history.add(release);
+        assert pickBestModpackVersion(history) == release;
+        var manyBetas = new ArrayList<>(Collections.nCopies(110, exact));
+        manyBetas.add(release);
+        assert pickBestModpackVersion(manyBetas) == exact : "Retain recency within the same MC tier";
+    }
+""" + versions + modpack + project + "}"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ModrinthClient.java"
+            path.write_text(harness, encoding="utf-8")
+            subprocess.run([java, "-ea", f"-Dtarget={target}", str(path)], check=True)
+
     def test_webmods_next_boot_uses_saved_selection(self):
         _, java = _find_jdk_tools()
         if not java:
@@ -681,8 +790,12 @@ class BootHint {
         sync_opts = extract_method("private static void syncOptionsResourcePacksWithoutReload(")
         # Strip net.minecraft.client. qualifiers inside stub harness if any
         harness = f"""
+import java.io.File;
 import java.util.*;
 class StartupPackSyncTest {{
+    static final String RESOURCEPACKS_DIR = ".";
+    static int batchDepth;
+    static final Set<String> batchAddedPacks = new HashSet<>(), batchRemovedPacks = new HashSet<>();
     static final class PackCompatibility {{
         final boolean compat;
         PackCompatibility(boolean c) {{ this.compat = c; }}
@@ -752,7 +865,7 @@ class StartupPackSyncTest {{
     }}
     static final class InstalledMod {{
         final boolean enabled;
-        final String extractedResourcePack;
+        String extractedResourcePack;
         final boolean enginePack;
         InstalledMod(boolean enabled, String rp, boolean enginePack) {{
             this.enabled = enabled;
@@ -766,7 +879,9 @@ class StartupPackSyncTest {{
     static void scheduleCoalescedDynamicModelReload() {{ scheduleCalls++; }}
 {sync_method}
 {sync_opts}
-    public static void main(String[] args) {{
+{extract_method('private static void discardStaleResourcePack(')}
+{extract_method('private static void removeResourcePackFromRepo(final String packId,')}
+    public static void main(String[] args) throws Exception {{
         Minecraft mc = Minecraft.INST;
         // 1. Vanilla boot: 0 mods -> no PackRepository reload, no scheduled reload.
         assert !syncExtractedResourcePacksInRepo(false, false);
@@ -816,13 +931,23 @@ class StartupPackSyncTest {{
         assert postBoot : "post-boot sync should report reload triggered";
         assert mc.options.updateCalls == 1 : "post-boot should call updateResourcePacks once";
         assert scheduleCalls == 1 : "post-boot must not double-reload when updateResourcePacks already reloaded";
+
+        // An old overlay-only pack must not be reselected, or trigger a second reload during boot.
+        InstalledMod stale = mods.get("vc.jar");
+        var cached = java.nio.file.Files.createFile(java.nio.file.Path.of(stale.extractedResourcePack));
+        discardStaleResourcePack(stale, false);
+        assert !java.nio.file.Files.exists(cached) && stale.extractedResourcePack == null;
+        assert mc.repo.selected.equals(List.of("vanilla")) && mc.options.resourcePacks.equals(mc.repo.selected);
+        assert mc.options.updateCalls == 1 : "retiring a stale pack during startup forced an immediate reload";
+        assert syncExtractedResourcePacksInRepo(true, false) && scheduleCalls == 2;
+        assert mc.repo.selected.equals(List.of("vanilla")) : "retired overlay reselected";
     }}
 }}
 """
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "StartupPackSyncTest.java"
             path.write_text(harness, encoding="utf-8")
-            subprocess.run([java, "-ea", str(path)], check=True)
+            subprocess.run([java, "-ea", str(path)], cwd=tmp, check=True)
         # Also verify WebMods wires startup activation + deferred tick hook cleanly.
         self.assertIn("syncExtractedResourcePacksInRepo(\n\t\t\t\tresourcePacksChanged, reloadResourcesIfChanged)", src)
         self.assertIn("|| deferredResourcePackReloadNeeded) ? WebMods::onClientTick : null;", src)
@@ -830,10 +955,15 @@ class StartupPackSyncTest {{
     def test_revision_and_webmods_minor_wiring(self):
         mji = MOD_JAR_INSPECTOR.read_text(encoding="utf-8")
         wm = WEB_MODS.read_text(encoding="utf-8")
-        self.assertIn("DATA_PACK_REVISION = 19;", mji)
-        self.assertIn("ASSET_PACK_REVISION = 19;", mji)
+        self.assertIn("DATA_PACK_REVISION = 20;", mji)
+        self.assertIn("ASSET_PACK_REVISION = 20;", mji)
+        self.assertIn("FALLBACK_RESOURCE_FORMAT = 104;", wm)
+        self.assertIn("FALLBACK_DATA_FORMAT = 129;", wm)
+        self.assertIn("int dataMinor = currentPackMinor(PackType.SERVER_DATA, 0);", wm)
+        self.assertIn("buildDataPackZip(bytes, mod.info, dataMajor, dataMinor, sanitizeUnbaked)", wm)
         self.assertIn("int resourceMinor = currentPackMinor(PackType.CLIENT_RESOURCES, 0);", wm)
         self.assertIn("buildResourcePackZip(bytes, mod.info, resourceMajor, resourceMinor, sanitizeAssets)", wm)
+        self.assertIn("discardStaleResourcePack(mod, activateNow);", wm)
 
     def test_mod_jar_inspector_live_jvm(self):
         javac, java = _find_jdk_tools()
@@ -846,6 +976,12 @@ class StartupPackSyncTest {{
             pkg.mkdir(parents=True)
             out.mkdir(parents=True)
             shutil.copy2(MOD_JAR_INSPECTOR, pkg / "ModJarInspector.java")
+            shutil.copy2(WEB_MODS.with_name("WebModConventionalTags.java"), pkg)
+            fallback = next(line for line in WEB_MODS.read_text(encoding="utf-8").splitlines()
+                            if "static final int FALLBACK_DATA_FORMAT" in line)
+            (pkg / "WebMods.java").write_text(
+                "package net.minecraft.client.web.mods; class WebMods {" + fallback + "}", encoding="utf-8"
+            )
             (pkg / "WebModDynamicRegistry.java").write_text(
                 WEB_MOD_DYNAMIC_REGISTRY_STUB, encoding="utf-8"
             )
@@ -857,6 +993,8 @@ class StartupPackSyncTest {{
                     "-d",
                     str(out),
                     str(pkg / "WebModDynamicRegistry.java"),
+                    str(pkg / "WebMods.java"),
+                    str(pkg / "WebModConventionalTags.java"),
                     str(pkg / "ModJarInspector.java"),
                     str(pkg / "ModJarInspectorTest.java"),
                 ],

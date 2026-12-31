@@ -18,10 +18,31 @@ public class TKeyFactory {
 	}
 
 	public TPublicKey generatePublic(org.teavm.classlib.java.security.spec.TKeySpec keySpec) throws java.security.GeneralSecurityException {
-		throw new java.security.GeneralSecurityException("RSA key parsing unavailable in browser");
+		if (keySpec instanceof org.teavm.classlib.java.security.spec.TEncodedKeySpec encoded) {
+			try {
+				if ("XDH".equalsIgnoreCase(algorithm) || "X25519".equalsIgnoreCase(algorithm)) {
+					return (TPublicKey) (Object) net.minecraft.util.crypto.SessionKeyExchange.parseX509PublicKey(encoded.getEncoded());
+				}
+				if ("RSA".equalsIgnoreCase(algorithm)) {
+					return (TPublicKey) (Object) net.minecraft.util.crypto.SigningCryptoUtils.byteToPublicKey(encoded.getEncoded());
+				}
+			} catch (Exception e) {
+				throw new java.security.GeneralSecurityException(e);
+			}
+		}
+		throw new java.security.GeneralSecurityException(algorithm + " key parsing unavailable in browser");
 	}
 
 	public TPrivateKey generatePrivate(org.teavm.classlib.java.security.spec.TKeySpec keySpec) throws java.security.GeneralSecurityException {
-		throw new java.security.GeneralSecurityException("RSA key parsing unavailable in browser");
+		if (keySpec instanceof org.teavm.classlib.java.security.spec.TEncodedKeySpec encoded) {
+			try {
+				if ("RSA".equalsIgnoreCase(algorithm)) {
+					return (TPrivateKey) (Object) net.minecraft.util.crypto.SigningCryptoUtils.byteToPrivateKey(encoded.getEncoded());
+				}
+			} catch (Exception e) {
+				throw new java.security.GeneralSecurityException(e);
+			}
+		}
+		throw new java.security.GeneralSecurityException(algorithm + " key parsing unavailable in browser");
 	}
 }

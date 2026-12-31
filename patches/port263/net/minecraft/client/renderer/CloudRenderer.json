@@ -1,209 +1,192 @@
 [
   {
-    "start": 3095,
+    "start": 2873,
     "delete": 0,
-    "insert": "   private static final boolean WEB263_LAZY = \"true\".equals(System.getProperty(\"web263.lazyModels\"));\n   private @Nullable ResourceManager web263DeferredManager;\n"
+    "insert": "private static final boolean WEB263_LAZY = \"true\".equals(System.getProperty(\"web263.lazyModels\"));\n   private @Nullable ResourceManager web263DeferredManager;\n   "
   },
   {
-    "start": 3140,
+    "start": 2914,
     "delete": 0,
-    "insert": "   private byte @Nullable [] web263FaceScratch;\n"
+    "insert": "\n   private byte @Nullable [] web263FaceScratch;\n\n   public void web263EnsureLoaded() {\n      ResourceManager manager = this.web263DeferredManager;\n      if (manager != null) {\n         this.web263DeferredManager = null;\n         this.texture = this.web263LoadTexture(manager).orElse(null);\n         this.needsRebuild = true;\n      }\n   }\n\n   public void web263Cancel() {\n      this.web263DeferredManager = null;\n   }"
   },
   {
-    "start": 3144,
+    "start": 3037,
     "delete": 0,
     "insert": [
-      "public void web263EnsureLoaded() {\n      ResourceManager manager = this.web263DeferredManager;\n      if (manager != null) {\n         this.web263DeferredManager = null;\n         this.texture = this.web263LoadTexture(manager).orElse(null);\n   ",
+      "      if (WEB263_LAZY && this.texture == null && this.web263DeferredManager == null) {\n         this.web263DeferredManager = manager",
       {
-        "copy": 5125,
-        "length": 35
-      },
-      "   }\n   }\n\n   public void web263Cancel() {\n      this.web263DeferredManager = null;\n   }\n\n   "
-    ]
-  },
-  {
-    "start": 3261,
-    "delete": 0,
-    "insert": [
-      "\n      if (WEB263_LAZY && this.texture == null && this.web263DeferredManager == null) {\n         this.web263DeferredManager = manager",
-      {
-        "copy": 4636,
+        "copy": 4411,
         "length": 43
       },
       "\n      this.web263DeferredManager = null;\n      return this.web263LoadTexture(manager);\n   }\n\n   private",
       {
-        "copy": 4962,
+        "copy": 4737,
         "length": 37
       },
-      "web263LoadTextu",
-      {
-        "copy": 3195,
-        "length": 32
-      },
-      ") {"
+      "web263LoadTexture(final ResourceManager manager) {\n"
     ]
   },
   {
-    "start": 5077,
+    "start": 4852,
     "delete": 0,
     "insert": "      if (this.web263DeferredManager != null) {\n         return;\n      }\n"
   },
   {
-    "start": 6193,
+    "start": 5968,
     "delete": 0,
     "insert": "      if (this.web263DeferredManager != null) {\n         this.web263EnsureLoaded();\n      }\n"
   },
   {
-    "start": 8413,
+    "start": 8188,
     "delete": 0,
     "insert": [
       "byte[] scratch = this.web263FaceScratch;\n            if (scratch == null || scratch.length < utbSize) {\n               scratch = new byte[utbSize];\n               this.web263FaceScratch = scratch;\n            }\n            int bytesWritten = this.web263BuildMeshBytes(relativeCameraPos, scratch",
       {
-        "copy": 8573,
+        "copy": 8348,
         "length": 42
       },
       "\n            this.quadCount = bytesWritten / 3;\n            if (bytesWritten > 0) {\n               "
     ]
   },
   {
-    "start": 8431,
+    "start": 8206,
     "delete": 14,
     "insert": "\n               int uploadBytes = Math.min(utbSize, (bytesWritten + 3) & ~3);\n               "
   },
   {
-    "start": 8493,
+    "start": 8268,
     "delete": 0,
     "insert": "slice(0L, uploadBytes)."
   },
   {
-    "start": 8512,
+    "start": 8287,
     "delete": 136,
     "insert": "\n                  "
   },
   {
-    "start": 8660,
+    "start": 8435,
     "delete": 8,
     "insert": "put"
   },
   {
-    "start": 8669,
+    "start": 8444,
     "delete": 0,
     "insert": "scratch, 0, bytesWritten"
   },
   {
-    "start": 8670,
+    "start": 8445,
     "delete": 4,
     "insert": ""
   },
   {
-    "start": 8675,
+    "start": 8450,
     "delete": 0,
     "insert": "\n               }"
   },
   {
-    "start": 15396,
+    "start": 14212,
     "delete": 0,
     "insert": [
       "   private int web263BuildMeshBytes",
       {
-        "copy": 11555,
+        "copy": 10371,
         "length": 71
       },
       "byte[] out",
       {
-        "copy": 11647,
+        "copy": 10463,
         "length": 147
       },
       "== null) {\n         return 0;\n      }\n      ",
       {
-        "copy": 11814,
+        "copy": 10630,
         "length": 34
       },
       "\n      ",
       {
-        "copy": 11858,
+        "copy": 10674,
         "length": 38
       },
       "\n      ",
       {
-        "copy": 11906,
+        "copy": 10722,
         "length": 40
       },
       "\n      int radiusSq = radiusCells * radiusCells;\n      int pos = 0;\n\n      ",
       {
-        "copy": 11957,
+        "copy": 10773,
         "length": 53
       },
       "\n         ",
       {
-        "copy": 12023,
+        "copy": 10839,
         "length": 73
       },
       "\n            ",
       {
-        "copy": 12112,
+        "copy": 10928,
         "length": 51
       },
       "\n            if (relativeCellZ >= 0\n               && relativeCellZ <= radiusCells\n               ",
       {
-        "copy": 12270,
+        "copy": 11086,
         "length": 68
       },
       "radiusSq) {\n               if (relativeCellZ != 0) {\n                  pos = web263TryBuildCellBytes(\n                     relativePos, out, pos",
       {
-        "copy": 12498,
+        "copy": 11314,
         "length": 102
       },
       "\n                  );\n               }\n\n               pos = web263TryBuildCellBytes(\n                  relativePos, out, pos",
       {
-        "copy": 12727,
+        "copy": 11543,
         "length": 101
       },
       "\n               );",
       {
-        "copy": 12866,
+        "copy": 11682,
         "length": 33
       },
       "\n      return pos;\n   }\n\n   private static int web263EncodeFaceBytes(final byte[] out, final int pos, final int x, final int z, final int dirDataValue, final int flags) {\n      int dirAndFlags = dirDataValue | flags | (x & 1) << 7 | (z & 1) << 6;\n      out[pos] = (byte)(x >> 1);\n      out[pos + 1] = (byte)(z >> 1);\n      out[pos + 2] = (byte)dirAndFlags;\n      return pos + 3;\n   }\n\n   private static int web263TryBuildCellBytes",
       {
-        "copy": 12934,
+        "copy": 11750,
         "length": 71
       },
       "byte[] out,\n      int pos",
       {
-        "copy": 13026,
+        "copy": 11842,
         "length": 477
       },
       "!extrude) {\n            return web263EncodeFaceBytes(out, pos",
       {
-        "copy": 13572,
+        "copy": 12388,
         "length": 32
       },
       "0, 32);\n         }\n         ",
       {
-        "copy": 14400,
+        "copy": 13216,
         "length": 66
       },
       "\n            pos = web263EncodeFaceBytes(out, pos, relativeCellX, relativeCellZ, 1, 0);\n         }\n         ",
       {
-        "copy": 14543,
+        "copy": 13359,
         "length": 66
       },
       "\n            pos = web263EncodeFaceBytes(out, pos, relativeCellX, relativeCellZ, 0, 0);\n         }\n         if (isNorthEmpty(cellData) && relativeCellZ > 0) {\n            pos = web263EncodeFaceBytes(out, pos, relativeCellX, relativeCellZ, 2, 0);\n         }\n         if (isSouthEmpty(cellData) && relativeCellZ < 0) {\n            pos = web263EncodeFaceBytes(out, pos, relativeCellX, relativeCellZ, 3, 0);\n         }\n         if (isWestEmpty(cellData) && relativeCellX > 0) {\n            pos = web263EncodeFaceBytes(out, pos, relativeCellX, relativeCellZ, 4, 0);\n         }\n         if (isEastEmpty(cellData) && relativeCellX < 0) {\n            pos = web263EncodeFaceBytes(out, pos, relativeCellX, relativeCellZ, 5, 0);\n         }\n         if (Math.abs(relativeCellX) <= 1 && Math.abs(relativeCellZ) <= 1) {\n            ",
       {
-        "copy": 15260,
+        "copy": 14076,
         "length": 48
       },
       "\n               pos = web263EncodeFaceBytes(out, pos, relativeCellX, relativeCellZ, direction.get3DDataValue(), 16);\n            }\n         }\n      }\n      return pos;\n   }\n\n"
     ]
   },
   {
-    "start": 15565,
+    "start": 14381,
     "delete": 0,
     "insert": "      this.web263DeferredManager = null;\n"
   },
   {
-    "start": 15654,
+    "start": 14470,
     "delete": 0,
     "insert": "      this.web263FaceScratch = null;\n"
   }

@@ -1,498 +1,416 @@
 [
   {
-    "start": 1826,
+    "start": 1890,
     "delete": 0,
     "insert": "   private static final Sensor<?>[] WEB263_EMPTY_SENSORS = new Sensor<?>[0];\n   private static final BehaviorControl<?>[] WEB263_EMPTY_BEHAVIORS = new BehaviorControl<?>[0];\n"
   },
   {
-    "start": 2679,
+    "start": 2729,
     "delete": 0,
     "insert": "   @SuppressWarnings(\"unchecked\")\n   private Sensor<? super E>[] web263Sensors = (Sensor<? super E>[])WEB263_EMPTY_SENSORS;\n   private BehaviorControl<? super E> @Nullable [] web263ActiveBehaviors;\n   private int @Nullable [] web263ActiveEntryIndices;\n   private BehaviorControl<? super E> @Nullable [] web263AllBehaviors;\n   private final ObjectArrayList<MemorySlot<?>> web263ExpiringSlots = new ObjectArrayList<>();\n"
   },
   {
-    "start": 4398,
+    "start": 4448,
     "delete": 0,
     "insert": "      }\n\n      if (!this.sensors.isEmpty()) {\n         @SuppressWarnings(\"unchecked\")\n         Sensor<? super E>[] sensorArr = this.sensors.values().toArray(new Sensor[0]);\n         this.web263Sensors = sensorArr;\n"
   },
   {
-    "start": 6628,
+    "start": 6678,
     "delete": 0,
     "insert": "      this.web263ExpiringSlots.clear();\n"
   },
   {
-    "start": 8075,
+    "start": 8125,
     "delete": 0,
     "insert": [
       "            if (slot.canExpire()) {\n               boolean present = false;\n               for (int i = 0, n = this.web263ExpiringSlots.size(); i < n; i++) {\n                  if (this.web263ExpiringSlots.get(i) == slot) {\n                     present = true;\n                     break",
       {
-        "copy": 16210,
+        "copy": 16256,
         "length": 38
       },
       "\n               if (!present) {\n                  this.web263ExpiringSlots.add(slot);\n               }\n            }\n"
     ]
   },
   {
-    "start": 9205,
+    "start": 9255,
     "delete": 0,
     "insert": "@SuppressWarnings(\"unchecked\")\n   "
   },
   {
-    "start": 9348,
+    "start": 9398,
     "delete": 0,
     "insert": "((MemorySlot<U>)"
   },
   {
-    "start": 9352,
+    "start": 9402,
     "delete": 0,
     "insert": ")"
   },
   {
-    "start": 10235,
+    "start": 10285,
     "delete": 0,
     "insert": "      this.web263ActiveBehaviors = null;\n"
   },
   {
-    "start": 10366,
+    "start": 10416,
     "delete": 0,
     "insert": [
-      "   @SuppressWarnings(\"unchecked\")\n   private BehaviorControl<? super E>[] web263GetAllBehaviors() {\n",
+      "   @SuppressWarnings(\"unchecked\")\n   private BehaviorControl<? super E>[] web263GetAllBehaviors() {\n      BehaviorControl<? super E>[] cached = this.web263AllBehaviors;\n      if (cached != null) {\n         return cached;\n      }\n      if (this.availableBehaviorsByPriority.isEmpty()) {\n         cached = (BehaviorControl<? super E>[])WEB263_EMPTY_BEHAVIORS;\n      } else {\n         ObjectArrayList<BehaviorControl<? super E>> flat = new ObjectArrayList<>();\n         ",
       {
-        "copy": 14010,
-        "length": 32
-      },
-      "[] cached = this.web263AllBehaviors;\n      if (cached != null) {\n         return cached;\n      }\n      if (",
-      {
-        "copy": 17405,
-        "length": 43
-      },
-      ") {\n         cached = (BehaviorControl<? super E>[])WEB263_EMPTY_BEHAVIORS;\n      } else {\n         ObjectArray",
-      {
-        "copy": 10411,
-        "length": 33
-      },
-      "flat = new ObjectArrayList<>();\n         ",
-      {
-        "copy": 10559,
+        "copy": 10609,
         "length": 122
       },
       "\n            ",
       {
-        "copy": 10691,
+        "copy": 10741,
         "length": 83
       },
       "\n               ",
       {
-        "copy": 10787,
+        "copy": 10837,
         "length": 55
       },
       "\n                  flat",
       {
-        "copy": 10939,
+        "copy": 10989,
         "length": 57
       },
-      "\n         cached = flat.isEmpty() ? (BehaviorControl<? super E>[])WEB263_EMPTY_BEHAVIORS : flat.toArray(new BehaviorControl[0]);\n      }\n      this.web263AllBehaviors = cached;\n      return cached;\n   }\n\n   @SuppressWarnings(\"unchecked\")\n   private BehaviorControl<? super E>[] web263GetActiveBehaviors() {\n",
+      "\n         cached = flat.isEmpty() ? (BehaviorControl<? super E>[])WEB263_EMPTY_BEHAVIORS : flat.toArray(new BehaviorControl[0]);\n      }\n      this.web263AllBehaviors = cached;\n      return cached;\n   }\n\n   @SuppressWarnings(\"unchecked\")\n   private BehaviorControl<? super E>[] web263GetActiveBehaviors() {\n      BehaviorControl<? super E>[] cached = this.web263ActiveBehaviors;\n      if (cached != null) {\n         return cached;\n      }\n      int[] entryIndices;\n      if (this.availableBehaviorsByPriority.isEmpty() || this.activeActivities.isEmpty()) {\n         cached = (BehaviorControl<? super E>[])WEB263_EMPTY_BEHAVIORS;\n         entryIndices = new int[0];\n      } else {\n         ObjectArrayList<BehaviorControl<? super E>> flat = new ObjectArrayList<>();\n         it.unimi.dsi.fastutil.ints.IntArrayList entryIdxList = new it.unimi.dsi.fastutil.ints.IntArrayList();\n         int entryIdx = 0;\n         ",
       {
-        "copy": 14010,
-        "length": 32
-      },
-      "[] cached = this.web263ActiveBehaviors;\n      if (cached != null) {\n         return cached;\n      }\n      int[] entryIndices;\n      if (",
-      {
-        "copy": 17405,
-        "length": 43
-      },
-      " || this.activeActivities.isEmpty()) {\n         cached = (BehaviorControl<? super E>[])WEB263_EMPTY_BEHAVIORS;\n         entryIndices = new int[0];\n      } else {\n         ObjectArray",
-      {
-        "copy": 10411,
-        "length": 33
-      },
-      "flat = new ObjectArrayList<>();\n         it.unimi.dsi.fastutil.ints.IntArrayList entryIdxList = new it.unimi.dsi.fastutil.ints.IntArrayList();\n         int entryIdx = 0;\n         ",
-      {
-        "copy": 15624,
+        "copy": 15670,
         "length": 122
       },
       "\n            ",
       {
-        "copy": 15756,
+        "copy": 15802,
         "length": 114
       },
       "\n               ",
       {
-        "copy": 15947,
+        "copy": 15993,
         "length": 35
       },
       "behavioursForActivity.getKey())) {\n                  ",
       {
-        "copy": 16010,
+        "copy": 16056,
         "length": 78
       },
-      "\n                     flat.add(behavior",
+      "\n                     flat.add(behavior);\n                     entryIdxList.add(entryIdx",
       {
-        "copy": 16209,
-        "length": 3
+        "copy": 16255,
+        "length": 39
       },
-      "                     entryIdxList.add(entryIdx);\n",
-      {
-        "copy": 16212,
-        "length": 37
-      },
-      "               entryIdx++;\n",
-      {
-        "copy": 16249,
-        "length": 24
-      },
-      "\n         if (flat.isEmpty()) {\n            cached = (BehaviorControl<? super E>[])WEB263_EMPTY_BEHAVIORS;\n            entryIndices = new int[0]",
-      {
-        "copy": 8014,
-        "length": 32
-      },
-      "cached = flat.toArray(new BehaviorControl[0]);\n            entryIndices = entryIdxList.toIntArray();\n         }\n      }\n      this.web263ActiveBehaviors = cached;\n      this.web263ActiveEntryIndices = entryIndices;\n      return cached;\n   }\n\n"
+      "\n               entryIdx++;\n            }\n         }\n         if (flat.isEmpty()) {\n            cached = (BehaviorControl<? super E>[])WEB263_EMPTY_BEHAVIORS;\n            entryIndices = new int[0];\n         } else {\n            cached = flat.toArray(new BehaviorControl[0]);\n            entryIndices = entryIdxList.toIntArray();\n         }\n      }\n      this.web263ActiveBehaviors = cached;\n      this.web263ActiveEntryIndices = entryIndices;\n      return cached;\n   }\n\n"
     ]
   },
   {
-    "start": 10552,
+    "start": 10602,
     "delete": 30,
     "insert": "      "
   },
   {
-    "start": 10608,
+    "start": 10658,
     "delete": 2,
     "insert": "[]"
   },
   {
-    "start": 10611,
+    "start": 10661,
     "delete": 22,
     "insert": "all"
   },
   {
-    "start": 10634,
+    "start": 10684,
     "delete": 1,
     "insert": "="
   },
   {
-    "start": 10641,
+    "start": 10691,
     "delete": 35,
     "insert": "web263GetAllBehaviors"
   },
   {
-    "start": 10678,
+    "start": 10728,
     "delete": 0,
     "insert": ";\n      for (int i = 0, n = all.length; i < n; i++"
   },
   {
-    "start": 10691,
+    "start": 10741,
     "delete": 101,
     "insert": ""
   },
   {
-    "start": 10828,
+    "start": 10878,
     "delete": 1,
     "insert": "="
   },
   {
-    "start": 10830,
+    "start": 10880,
     "delete": 28,
     "insert": "all[i];\n         "
   },
   {
-    "start": 10903,
+    "start": 10953,
     "delete": 19,
     "insert": "\n            "
   },
   {
-    "start": 10954,
+    "start": 11004,
     "delete": 31,
     "insert": ""
   },
   {
-    "start": 11947,
+    "start": 11997,
     "delete": 0,
     "insert": "         this.web263ActiveBehaviors = null;\n"
   },
   {
-    "start": 14469,
+    "start": 14515,
     "delete": 0,
     "insert": "      this.web263ActiveBehaviors = null;\n      this.web263AllBehaviors = null;\n"
   },
   {
-    "start": 14584,
+    "start": 14630,
     "delete": 0,
     "insert": "      this.web263ActiveBehaviors = null;\n      this.web263AllBehaviors = null;\n"
   },
   {
-    "start": 15023,
+    "start": 15069,
     "delete": 5,
     "insert": ""
   },
   {
-    "start": 15045,
+    "start": 15091,
     "delete": 0,
     "insert": "[]"
   },
   {
-    "start": 15046,
+    "start": 15092,
     "delete": 6,
     "insert": "sensors"
   },
   {
-    "start": 15053,
+    "start": 15099,
     "delete": 1,
     "insert": "="
   },
   {
-    "start": 15060,
+    "start": 15106,
     "delete": 0,
     "insert": "web263Sensors;\n      for (int i = 0, n = "
   },
   {
-    "start": 15068,
+    "start": 15114,
     "delete": 8,
     "insert": "length; i < n; i++"
   },
   {
-    "start": 15089,
+    "start": 15135,
     "delete": 6,
     "insert": "sensors[i]"
   },
   {
-    "start": 15178,
+    "start": 15224,
     "delete": 0,
     "insert": "ObjectArrayList<MemorySlot<?>> expiring = "
   },
   {
-    "start": 15183,
+    "start": 15229,
     "delete": 8,
     "insert": "web263ExpiringSlots;\n      int n = expiring"
   },
   {
-    "start": 15192,
+    "start": 15238,
     "delete": 6,
     "insert": "size"
   },
   {
-    "start": 15200,
+    "start": 15246,
     "delete": 0,
     "insert": ";\n      if (n == 0) {\n         return;\n      }\n      for (int i = n - 1; i >= 0; i--) {\n         MemorySlot<?> slot = expiring"
   },
   {
-    "start": 15201,
+    "start": 15247,
     "delete": 7,
     "insert": "get"
   },
   {
-    "start": 15209,
+    "start": 15255,
     "delete": 16,
     "insert": "i"
   },
   {
-    "start": 15227,
+    "start": 15273,
     "delete": 0,
     "insert": [
       "\n         if (!slot.hasValue() || !slot.canExpire()) {\n            int last = expiring.size() - 1;\n            if (i != last) {\n               expiring.set(i, expiring.get(last));\n            }\n            expiring.remove(last",
       {
-        "copy": 8013,
+        "copy": 8063,
         "length": 38
       },
       "tick();\n            if (!slot.hasValue() || !slot.canExpire()) {\n               int last = expiring.size() - 1;\n               if (i != last) {\n                  expiring.set(i, expiring.get(last));\n               }\n               expiring.remove(last);\n            }\n         }\n      }"
     ]
   },
   {
-    "start": 15349,
+    "start": 15395,
     "delete": 0,
     "insert": "      BehaviorControl<? super E>[] all = this.web263GetAllBehaviors();"
   },
   {
-    "start": 15361,
+    "start": 15407,
     "delete": 0,
     "insert": "int i = 0, n = all.length; i < n; i++) {\n         "
   },
   {
-    "start": 15397,
+    "start": 15443,
     "delete": 1,
     "insert": "="
   },
   {
-    "start": 15399,
+    "start": 15445,
     "delete": 4,
     "insert": "all[i];\n         if (behavior"
   },
   {
-    "start": 15404,
+    "start": 15450,
     "delete": 19,
     "insert": "getStatus"
   },
   {
-    "start": 15425,
+    "start": 15471,
     "delete": 0,
     "insert": " == Status.RUNNING"
   },
   {
-    "start": 15428,
+    "start": 15474,
     "delete": 10,
     "insert": "\n            "
   },
   {
-    "start": 15478,
+    "start": 15524,
     "delete": 0,
     "insert": "\n         }"
   },
   {
-    "start": 15617,
-    "delete": 30,
-    "insert": "      "
-  },
-  {
-    "start": 15673,
-    "delete": 2,
-    "insert": "[]"
-  },
-  {
-    "start": 15676,
-    "delete": 22,
-    "insert": "active"
-  },
-  {
-    "start": 15699,
-    "delete": 1,
-    "insert": "="
-  },
-  {
-    "start": 15706,
-    "delete": 35,
-    "insert": "web263GetActiveBehaviors"
-  },
-  {
-    "start": 15743,
-    "delete": 0,
-    "insert": ";\n      int[] activeEntryIndices = this.web263ActiveEntryIndices;\n      for (int i = 0, n = active.length; i < n; i++"
-  },
-  {
-    "start": 15756,
-    "delete": 259,
-    "insert": ""
-  },
-  {
-    "start": 16051,
-    "delete": 1,
-    "insert": "="
-  },
-  {
-    "start": 16053,
-    "delete": 54,
-    "insert": "active[i];\n         "
-  },
-  {
-    "start": 16152,
-    "delete": 22,
-    "insert": "\n            "
-  },
-  {
-    "start": 16211,
-    "delete": 51,
-    "insert": ""
-  },
-  {
-    "start": 16263,
+    "start": 15663,
     "delete": 0,
     "insert": [
-      "            if (this.web263ActiveBehaviors != active) {\n               this.web263ContinueStartAfterMutation(level, body, time, activeEntryIndices[i], behavior);\n               return;",
+      "      BehaviorControl<? super E>[] active = this.web263GetActiveBehaviors();\n      int[] activeEntryIndices = this.web263ActiveEntryIndices;\n      for (int i = 0, n = active.length; i < n; i++",
       {
-        "copy": 12448,
-        "length": 43
+        "copy": 14053,
+        "length": 51
       },
-      "private void web263ContinueStartAfterMutation(\n      final ServerLevel level,\n      final E body,\n      final long time,\n      final int triggerEntryIdx,\n      final BehaviorControl<? super E> triggerBehavior\n   ) {\n      int entryIdx = 0;\n      ",
+      "active[i];\n         ",
       {
-        "copy": 15624,
-        "length": 246
-      },
-      "\n            if (entryIdx < triggerEntryIdx) {\n               entryIdx++;\n               continue;\n            }\n            if (entryIdx == triggerEntryIdx) {\n               boolean pastTrigger = false;\n               ",
-      {
-        "copy": 16010,
-        "length": 78
-      },
-      "\n                  if (!pastTrigger) {\n                     if (behavior == triggerBehavior) {\n                        pastTrigger = true;\n   ",
-      {
-        "copy": 16212,
-        "length": 35
-      },
-      "      continue",
-      {
-        "copy": 16210,
-        "length": 37
-      },
-      "   ",
-      {
-        "copy": 16107,
+        "copy": 16153,
         "length": 45
       },
-      "\n                     ",
+      "\n            ",
       {
-        "copy": 16174,
-        "length": 88
-      },
-      " else ",
-      {
-        "copy": 15947,
-        "length": 35
-      },
-      "behavioursForActivity.getKey())) {\n               ",
-      {
-        "copy": 16420,
-        "length": 41
-      },
-      {
-        "copy": 16051,
+        "copy": 16220,
         "length": 37
       },
-      "\n                  ",
+      "\n            if (this.web263ActiveBehaviors != active) {\n               this.web263ContinueStartAfterMutation(level, body, time, activeEntryIndices[i], behavior);\n               return;",
       {
-        "copy": 16107,
-        "length": 45
+        "copy": 16294,
+        "length": 56
       },
-      "\n                     ",
-      {
-        "copy": 16174,
-        "length": 98
-      },
-      "   entryIdx++;\n"
+      "web263ContinueStartAfterMutation(\n      final ServerLevel level,\n      final E body,\n      final long time,\n      final int triggerEntryIdx,\n      final BehaviorControl<? super E> triggerBehavior\n   ) {\n      int entryIdx = 0;"
     ]
   },
   {
-    "start": 16413,
+    "start": 15929,
+    "delete": 8,
+    "insert": "if"
+  },
+  {
+    "start": 15938,
+    "delete": 8,
+    "insert": "(entryIdx < triggerEntryIdx) {\n               entryIdx++;\n               continue;\n            }\n            if (entryIdx == triggerEntryIdx) {\n               boolean pastTrigger"
+  },
+  {
+    "start": 15949,
+    "delete": 0,
+    "insert": [
+      "false;",
+      {
+        "copy": 16040,
+        "length": 59
+      }
+    ]
+  },
+  {
+    "start": 15971,
+    "delete": 6,
+    "insert": "getValue"
+  },
+  {
+    "start": 15979,
+    "delete": 0,
+    "insert": ") {\n                  if (!pastTrigger) {\n                     if (behavior == triggerBehavior) {\n                        pastTrigger = true"
+  },
+  {
+    "start": 15980,
+    "delete": 0,
+    "insert": [
+      "\n                     }\n                     continue;\n                  }",
+      {
+        "copy": 16134,
+        "length": 160
+      }
+    ]
+  },
+  {
+    "start": 15993,
+    "delete": 0,
+    "insert": "} else "
+  },
+  {
+    "start": 16028,
+    "delete": 8,
+    "insert": "behavioursForActivity.getKey()"
+  },
+  {
+    "start": 16309,
+    "delete": 0,
+    "insert": "            entryIdx++;\n"
+  },
+  {
+    "start": 16459,
     "delete": 0,
     "insert": "      BehaviorControl<? super E>[] all = this.web263GetAllBehaviors();"
   },
   {
-    "start": 16425,
+    "start": 16471,
     "delete": 0,
     "insert": "int i = 0, n = all.length; i < n; i++) {\n         "
   },
   {
-    "start": 16461,
+    "start": 16507,
     "delete": 1,
     "insert": "="
   },
   {
-    "start": 16463,
+    "start": 16509,
     "delete": 4,
     "insert": "all[i];\n         if (behavior"
   },
   {
-    "start": 16468,
+    "start": 16514,
     "delete": 19,
     "insert": "getStatus"
   },
   {
-    "start": 16489,
+    "start": 16535,
     "delete": 0,
     "insert": " == Status.RUNNING"
   },
   {
-    "start": 16492,
+    "start": 16538,
     "delete": 10,
     "insert": "\n            "
   },
   {
-    "start": 16546,
+    "start": 16592,
     "delete": 0,
     "insert": "\n         }"
   }

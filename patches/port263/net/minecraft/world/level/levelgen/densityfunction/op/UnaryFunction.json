@@ -405,62 +405,62 @@
     "insert": "= v * v"
   },
   {
-    "start": 9812,
+    "start": 9813,
     "delete": 0,
     "insert": "         float[] out = SamplerContext.web263RawValues(outputBuffer);"
   },
   {
-    "start": 9836,
+    "start": 9837,
     "delete": 1,
     "insert": ","
   },
   {
-    "start": 9838,
+    "start": 9839,
     "delete": 1,
     "insert": "n"
   },
   {
-    "start": 9840,
+    "start": 9841,
     "delete": 1,
     "insert": "="
   },
   {
-    "start": 9864,
+    "start": 9865,
     "delete": 0,
     "insert": " < n; i"
   },
   {
-    "start": 9882,
+    "start": 9883,
     "delete": 12,
     "insert": "float c = out[i];\n            if (c < -1"
   },
   {
-    "start": 9895,
+    "start": 9896,
     "delete": 3,
     "insert": "0F) {\n               c = -1.0F;\n            } else if "
   },
   {
-    "start": 9899,
+    "start": 9900,
     "delete": 0,
     "insert": "c > 1.0F) {\n               c = 1.0F;\n            }\n            out["
   },
   {
-    "start": 9900,
+    "start": 9901,
     "delete": 1,
     "insert": "]"
   },
   {
-    "start": 9902,
+    "start": 9903,
     "delete": 5,
     "insert": "= c / 2.0F - "
   },
   {
-    "start": 9908,
+    "start": 9909,
     "delete": 12,
     "insert": "c * c * c) / 24"
   },
   {
-    "start": 9921,
+    "start": 9922,
     "delete": 8,
     "insert": "0F"
   }

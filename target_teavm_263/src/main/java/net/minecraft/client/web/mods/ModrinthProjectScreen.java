@@ -17,7 +17,7 @@ import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
@@ -27,7 +27,7 @@ import net.minecraft.util.CommonColors;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Authentic Minecraft 26.3 Modrinth project details &amp; version picker screen built on vanilla
+ * Authentic Minecraft Modrinth project details &amp; version picker screen built on vanilla
  * {@link HeaderAndFooterLayout} and {@link ObjectSelectionList}.
  */
 public class ModrinthProjectScreen extends Screen {
@@ -247,7 +247,7 @@ public class ModrinthProjectScreen extends Screen {
 		ViewMode prev = this.viewMode;
 		if (event.button() == 1) {
 			for (GuiEventListener child : this.children()) {
-				if (child instanceof CycleButton<?> cb && cb.visible && cb.active && cb.isMouseOver(event.x(), event.y())) {
+				if (child instanceof CycleButton<?> cb && cb.isVisible() && cb.active && cb.isMouseOver(event.x(), event.y())) {
 					if (this.minecraft != null) {
 						cb.playDownSound(this.minecraft.getSoundManager());
 					}
@@ -348,12 +348,13 @@ public class ModrinthProjectScreen extends Screen {
 		if (list == null || list.isEmpty()) {
 			return null;
 		}
+		ModrinthClient.ProjectVersion best = null;
 		for (ModrinthClient.ProjectVersion v : list) {
-			if (v != null && v.supports263()) {
-				return v;
+			if (v != null && (best == null || v.compatibility.compareTo(best.compatibility) < 0)) {
+				best = v;
 			}
 		}
-		return list.get(0);
+		return best;
 	}
 
 	private void updateDepPreview() {
@@ -547,7 +548,7 @@ public class ModrinthProjectScreen extends Screen {
 
 	private void playClickSound() {
 		if (this.minecraft != null) {
-			this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+			this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK));
 		}
 	}
 
@@ -569,8 +570,10 @@ public class ModrinthProjectScreen extends Screen {
 	}
 
 	@Override
-	public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-		super.extractRenderState(graphics, mouseX, mouseY, a);
+	public void extractRenderState(final GuiGraphicsExtractor graphics) {
+		int mouseX = graphics.mouseX();
+		int mouseY = graphics.mouseY();
+		super.extractRenderState(graphics);
 
 		int panelW = Math.min(Math.max(200, this.width - 36), 380);
 		int panelL = (this.width - panelW) / 2;
@@ -585,7 +588,7 @@ public class ModrinthProjectScreen extends Screen {
 		Identifier tex = ModrinthClient.getOrRequestThumbnail(iconUrl, null);
 		if (tex != null) {
 			graphics.blit(
-				RenderPipelines.GUI_TEXTURED, tex,
+				GuiPipeline.TEXTURED, tex,
 				thumbX, thumbY,
 				0.0F, 0.0F,
 				thumbSize, thumbSize,
@@ -925,7 +928,9 @@ public class ModrinthProjectScreen extends Screen {
 			}
 
 			@Override
-			public void extractContent(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final boolean hovered, final float a) {
+			public void extractContent(final GuiGraphicsExtractor graphics, final boolean hovered) {
+				int mouseX = graphics.mouseX();
+				int mouseY = graphics.mouseY();
 				if (!this.text.isEmpty()) {
 					graphics.text(ModrinthProjectScreen.this.font,
 						ModrinthProjectScreen.this.fitText(this.text, this.getContentWidth() - 8),
@@ -983,7 +988,9 @@ public class ModrinthProjectScreen extends Screen {
 			}
 
 			@Override
-			public void extractContent(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final boolean hovered, final float a) {
+			public void extractContent(final GuiGraphicsExtractor graphics, final boolean hovered) {
+				int mouseX = graphics.mouseX();
+				int mouseY = graphics.mouseY();
 				if (!this.text.isEmpty()) {
 					graphics.text(ModrinthProjectScreen.this.font, this.text, this.getContentX() + 4, this.getContentY() + 1, this.color);
 				}
@@ -1015,19 +1022,16 @@ public class ModrinthProjectScreen extends Screen {
 				this.setSelected(null);
 				return;
 			}
+			ModrinthClient.ProjectVersion preferred = pickPreferredVersion(list);
 			Entry pick = null;
-			Entry best263 = null;
 			for (ModrinthClient.ProjectVersion v : list) {
 				Entry e = new Entry(v, null);
 				this.addEntry(e);
-				if (keepId != null && keepId.equals(v.id)) {
+				if ((keepId != null && keepId.equals(v.id)) || (pick == null && v == preferred)) {
 					pick = e;
 				}
-				if (best263 == null && v.supports263()) {
-					best263 = e;
-				}
 			}
-			this.setSelected(pick != null ? pick : (best263 != null ? best263 : this.children().get(0)));
+			this.setSelected(pick);
 		}
 
 		@Override
@@ -1059,7 +1063,9 @@ public class ModrinthProjectScreen extends Screen {
 			}
 
 			@Override
-			public void extractContent(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final boolean hovered, final float a) {
+			public void extractContent(final GuiGraphicsExtractor graphics, final boolean hovered) {
+				int mouseX = graphics.mouseX();
+				int mouseY = graphics.mouseY();
 				int x = this.getContentX();
 				int y = this.getContentY();
 				int w = this.getContentWidth();
@@ -1085,9 +1091,9 @@ public class ModrinthProjectScreen extends Screen {
 				String rightInfo = buildRightMeta(this.version);
 				int rightW = ModrinthProjectScreen.this.font.width(rightInfo);
 				int rightX = x + w - rightW - 4;
-				boolean is263 = this.version.supports263();
+				boolean isCurrent = this.version.supportsTarget();
 				boolean isOutdated = this.version.isOutdatedMcVersion();
-				int rightColor = is263 ? COLOR_AQUA : (isOutdated ? COLOR_AMBER : COLOR_MUTED);
+				int rightColor = isCurrent ? COLOR_AQUA : (isOutdated ? COLOR_AMBER : COLOR_MUTED);
 				graphics.text(ModrinthProjectScreen.this.font, rightInfo, rightX, y + 3, rightColor);
 
 				int labelX = x + chW + 10;
@@ -1166,15 +1172,6 @@ public class ModrinthProjectScreen extends Screen {
 				sb.append(v.datePublished.substring(0, 10));
 			}
 			return sb.toString();
-		}
-
-		private boolean has263(final List<String> gameVersions) {
-			for (String gv : gameVersions) {
-				if (gv != null && ("26.3".equals(gv) || gv.startsWith("26.3.") || gv.startsWith("26.3-"))) {
-					return true;
-				}
-			}
-			return false;
 		}
 	}
 }

@@ -27,6 +27,10 @@ public final class WebContainerAccess {
 	}
 
 	public static Slot hoveredSlot(AbstractContainerScreen<?> screen) {
-		return screen != null ? screen.hoveredSlot : null;
+		if (screen == null) {
+			return null;
+		}
+		net.minecraft.client.gui.components.inventory.SlotWidget widget = screen.getHoveredSlot();
+		return widget != null ? widget.slot() : null;
 	}
 }

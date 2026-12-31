@@ -60,6 +60,7 @@ from xml.parsers import expat
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "scripts"))
 
+from buildlib.paths import VERSION  # noqa: E402
 import asset_pack as ap  # noqa: E402
 import make_offline as moff  # noqa: E402
 import minecraft_xz as mxz  # noqa: E402
@@ -1644,7 +1645,7 @@ def main() -> int:
     else:
         dist = REPO / "dist"
         paths = sorted(
-            p for p in list(dist.glob("minecraft-26.3-offline-*.html")) + list(dist.glob("minecraft-26.3-offline-*.xhtml"))
+            p for p in list(dist.glob(f"minecraft-{VERSION}-offline-*.html")) + list(dist.glob(f"minecraft-{VERSION}-offline-*.xhtml"))
             if p.is_file()
         )
     if not paths:

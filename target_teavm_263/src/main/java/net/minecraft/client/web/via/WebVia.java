@@ -124,6 +124,10 @@ public final class WebVia implements ViaPlatform<Object>, ViaInjector, ViaPlatfo
 		return SharedConstants.getCurrentVersion().protocolVersion();
 	}
 
+	public static String clientVersionName() {
+		return SharedConstants.getCurrentVersion().name();
+	}
+
 	public static void ensureInitialized() {
 		if (initialized || initFailed) {
 			return;
@@ -243,6 +247,8 @@ public final class WebVia implements ViaPlatform<Object>, ViaInjector, ViaPlatfo
 			return -1;
 		}
 		String s = rawVers.trim().toLowerCase(Locale.ROOT);
+		if (s.contains("26.4.1")) return 779;
+		if (s.contains("26.4")) return 778;
 		if (s.contains("26.3")) return 777;
 		if (s.contains("26.2")) return 776;
 		if (s.contains("26.1")) return 775;
@@ -370,7 +376,10 @@ public final class WebVia implements ViaPlatform<Object>, ViaInjector, ViaPlatfo
 					return probeConn.isConnected();
 				}
 			};
-			probeConn.initiateServerboundStatusConnection(host, port, listener);
+			probeConn.initiateServerboundStatusConnection(
+				new net.minecraft.network.ServerConnectionDetails(host, port, net.minecraft.network.QueryProperties.EMPTY),
+				listener
+			);
 			probeConn.send(ServerboundStatusRequestPacket.INSTANCE);
 		} catch (Throwable ignored) {
 			finishAndConnect.run();
@@ -401,15 +410,22 @@ public final class WebVia implements ViaPlatform<Object>, ViaInjector, ViaPlatfo
 	}
 
 	/**
-	 * Attaches ViaVersion pipeline directly in {@link State#LOGIN} after an EaglercraftX WebSocket
-	 * negotiates an older Minecraft protocol via {@code 0x02}/{@code 0x03}.
+	 * Configure the channel for EaglercraftX login, superseding any cached protocol hint.
 	 */
 	public static boolean attachToEaglerChannel(final @Nullable Channel channel, final int serverProtocol) {
-		if (channel == null || serverProtocol <= 0 || serverProtocol >= clientProtocol()) {
+		if (channel == null || !isSupportedProtocol(serverProtocol)) {
 			return false;
 		}
-		if (!isSupportedProtocol(serverProtocol)) {
-			return false;
+		if (serverProtocol == clientProtocol()) {
+			// A retry reuses the channel; native packets must bypass both translation directions.
+			if (channel.pipeline().get(DECODER_NAME) != null) {
+				channel.pipeline().remove(DECODER_NAME);
+			}
+			if (channel.pipeline().get(ENCODER_NAME) != null) {
+				channel.pipeline().remove(ENCODER_NAME);
+			}
+			channel.attr(ATTR_TARGET_PROTOCOL).remove();
+			return true;
 		}
 		ProtocolVersion target = ProtocolVersion.getProtocol(serverProtocol);
 		return attachHandlers(channel, target, true);
@@ -511,6 +527,9 @@ public final class WebVia implements ViaPlatform<Object>, ViaInjector, ViaPlatfo
 			UUID sessionId = UUID.randomUUID();
 			writeLong(out, sessionId.getMostSignificantBits());
 			writeLong(out, sessionId.getLeastSignificantBits());
+			if (serverProtocol >= 778) {
+				out.write(0); // 26.4+ LOGIN_FINISHED: no additional options to apply
+			}
 		}
 		return out.toByteArray();
 	}
@@ -556,7 +575,7 @@ public final class WebVia implements ViaPlatform<Object>, ViaInjector, ViaPlatfo
 
 	@Override
 	public String getPlatformVersion() {
-		return "26.3";
+		return clientVersionName();
 	}
 
 	@Override

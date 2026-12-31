@@ -19,7 +19,7 @@ import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.web.mods.ModrinthClient;
 import net.minecraft.client.web.mods.WebMods;
@@ -32,7 +32,7 @@ import net.minecraft.util.CommonColors;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Authentic Minecraft 26.3 Modrinth Resource Packs browser screen built on vanilla
+ * Authentic Minecraft Modrinth Resource Packs browser screen built on vanilla
  * {@link HeaderAndFooterLayout} and {@link ObjectSelectionList}, mirroring the Modrinth
  * browse experience in {@code ModsScreen} and {@code ShaderPackScreen}.
  */
@@ -73,7 +73,7 @@ public class ModrinthResourcePackScreen extends Screen {
 
 	private enum VersionFilter {
 		ANY("All MC", "any"),
-		MC_263("MC 26.3", "26.3"),
+		MC_TARGET(ModrinthClient.TARGET_MC_LABEL, ModrinthClient.TARGET_MC_VERSION),
 		MC_26X("MC 26.x", "26.x");
 
 		final String label;
@@ -321,7 +321,7 @@ public class ModrinthResourcePackScreen extends Screen {
 	public boolean mouseClicked(final MouseButtonEvent event, final boolean doubleClick) {
 		if (event.button() == 1) {
 			for (GuiEventListener child : this.children()) {
-				if (child instanceof CycleButton<?> cb && cb.visible && cb.active && cb.isMouseOver(event.x(), event.y())) {
+				if (child instanceof CycleButton<?> cb && cb.isVisible() && cb.active && cb.isMouseOver(event.x(), event.y())) {
 					if (this.minecraft != null) {
 						cb.playDownSound(this.minecraft.getSoundManager());
 					}
@@ -364,8 +364,10 @@ public class ModrinthResourcePackScreen extends Screen {
 	}
 
 	@Override
-	public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-		super.extractRenderState(graphics, mouseX, mouseY, a);
+	public void extractRenderState(final GuiGraphicsExtractor graphics) {
+		int mouseX = graphics.mouseX();
+		int mouseY = graphics.mouseY();
+		super.extractRenderState(graphics);
 
 		int panelW = this.toolbarWidth();
 		graphics.centeredText(this.font, fitText(TITLE.getString(), panelW), this.width / 2, 8, COLOR_WHITE);
@@ -408,7 +410,7 @@ public class ModrinthResourcePackScreen extends Screen {
 
 	private void playClickSound() {
 		if (this.minecraft != null) {
-			this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+			this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK));
 		}
 	}
 
@@ -573,35 +575,6 @@ public class ModrinthResourcePackScreen extends Screen {
 				}
 				this.updateModrinthButtons();
 			});
-	}
-
-	private static boolean isCurrentMcVersion(final @Nullable String ver) {
-		if (ver == null || ver.isEmpty()) {
-			return false;
-		}
-		return "26.3".equals(ver) || ver.startsWith("26.3.") || ver.startsWith("26.3-");
-	}
-
-	private static boolean isOutdatedForCurrentMc(final ModrinthClient.@Nullable ProjectHit hit) {
-		if (hit == null || hit.gameVersions == null || hit.gameVersions.isEmpty()) {
-			return false;
-		}
-		if (hit.supports263()) {
-			return false;
-		}
-		for (String v : hit.gameVersions) {
-			if (isCurrentMcVersion(v)) {
-				return false;
-			}
-		}
-		return true;
-	}
-
-	private static String latestSupportedMc(final ModrinthClient.@Nullable ProjectHit hit) {
-		if (hit == null) {
-			return "";
-		}
-		return hit.latestMcVersion();
 	}
 
 	private static String categorySummary(final ModrinthClient.ProjectHit hit) {
@@ -818,7 +791,9 @@ public class ModrinthResourcePackScreen extends Screen {
 			}
 
 			@Override
-			public void extractContent(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final boolean hovered, final float a) {
+			public void extractContent(final GuiGraphicsExtractor graphics, final boolean hovered) {
+				int mouseX = graphics.mouseX();
+				int mouseY = graphics.mouseY();
 				int x = this.getContentX();
 				int y = this.getContentY();
 				int w = this.getContentWidth();
@@ -846,7 +821,7 @@ public class ModrinthResourcePackScreen extends Screen {
 				Identifier tex = ModrinthClient.getOrRequestThumbnail(this.hit.iconUrl, null);
 				if (tex != null) {
 					graphics.blit(
-						RenderPipelines.GUI_TEXTURED, tex,
+						GuiPipeline.TEXTURED, tex,
 						thumbX, thumbY,
 						0.0F, 0.0F,
 						32, 32,
@@ -904,9 +879,8 @@ public class ModrinthResourcePackScreen extends Screen {
 				graphics.text(ModrinthResourcePackScreen.this.font, ModrinthResourcePackScreen.this.fitText(desc, textW), tx, y + 15, COLOR_TEXT_GRAY);
 
 				String cats = categorySummary(this.hit);
-				if (isOutdatedForCurrentMc(this.hit)) {
-					String latest = latestSupportedMc(this.hit);
-					String mcNote = latest.isEmpty() ? "Older MC" : ("MC " + latest);
+				if (this.hit.isOutdatedMcVersion()) {
+					String mcNote = "MC " + this.hit.latestMcVersion();
 					int mcW = ModrinthResourcePackScreen.this.font.width(mcNote);
 					graphics.text(ModrinthResourcePackScreen.this.font, mcNote, tx, y + 27, COLOR_AMBER);
 					int remW = textW - mcW - 6;

@@ -46,29 +46,28 @@ public final class Web263TargetProbe {
       try {
          GpuBuffer buffer = RenderSystem.getDevice()
             .createBuffer(() -> "web263 readback", GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST, (long)width * height * stride);
-         RenderSystem.getDevice().createCommandEncoder().copyTextureToBuffer(texture, buffer, 0L, () -> {
-            try (GpuBufferSlice.MappedView read = buffer.map(true, false)) {
-               int nonBlack = 0;
-               int first = 0;
-               for (int i = 0; i < width * height; i++) {
-                  int argb = read.data().getInt(i * stride);
-                  if ((argb & 0x00FFFFFF) != 0) {
-                     if (nonBlack == 0) {
-                        first = argb;
-                     }
-                     nonBlack++;
+         RenderSystem.getDevice().createCommandEncoder().copyTextureToBuffer(texture, buffer, 0L, 0);
+         try (GpuBufferSlice.MappedView read = buffer.map(true, false)) {
+            int nonBlack = 0;
+            int first = 0;
+            for (int i = 0; i < width * height; i++) {
+               int argb = read.data().getInt(i * stride);
+               if ((argb & 0x00FFFFFF) != 0) {
+                  if (nonBlack == 0) {
+                     first = argb;
                   }
+                  nonBlack++;
                }
-
-               report(isPip, width + "x" + height + " nonblack=" + nonBlack + "/" + width * height
-                  + " first=" + Integer.toHexString(first));
-            } catch (Throwable t) {
-               report(isPip, "ERROR in callback " + t.getClass().getSimpleName() + ": " + t.getMessage());
-            } finally {
-               buffer.close();
-               readbackRan = true;
             }
-         }, 0);
+
+            report(isPip, width + "x" + height + " nonblack=" + nonBlack + "/" + width * height
+               + " first=" + Integer.toHexString(first));
+         } catch (Throwable t) {
+            report(isPip, "ERROR in callback " + t.getClass().getSimpleName() + ": " + t.getMessage());
+         } finally {
+            buffer.close();
+            readbackRan = true;
+         }
       } catch (Throwable t) {
          report(isPip, "ERROR " + t.getClass().getSimpleName() + ": " + t.getMessage());
       }

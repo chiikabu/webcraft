@@ -1,6 +1,6 @@
 """Discord #144. Run directly after TeaVM bootstrap with JDK17_HOME, JDK25_HOME and Node 24.
 
-TEAVM_MAVEN can point to a read-only build/teavm/maven from another checkout.
+TEAVM_MAVEN can point to a read-only build/<version>/teavm/maven from another checkout.
 """
 import json
 import os
@@ -12,9 +12,14 @@ import unittest
 import zipfile
 
 
+if __package__:
+    from .buildlib import paths
+else:
+    from buildlib import paths
+
 ROOT = Path(__file__).resolve().parents[1]
 TARGET = ROOT / "target_teavm_263"
-MAVEN = Path(os.environ.get("TEAVM_MAVEN", ROOT / "build/teavm/maven")).resolve()
+MAVEN = Path(os.environ.get("TEAVM_MAVEN", ROOT / paths.MAVEN)).resolve()
 VERSION = json.loads((ROOT / "patches/manifest.json").read_text(encoding="utf-8"))["compiler"]["version"]
 VALUES = ("Double.NaN", "Double.NEGATIVE_INFINITY", "-1.0", "-0.0", "0.0", "1.0", "Double.POSITIVE_INFINITY")
 OPS = ("<", "<=", ">", ">=", "==", "!=")

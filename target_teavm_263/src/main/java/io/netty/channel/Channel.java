@@ -7,6 +7,26 @@ import io.netty.util.AttributeMap;
 import java.net.SocketAddress;
 
 public interface Channel extends AttributeMap {
+	default ChannelId id() {
+		final String text = Integer.toHexString(System.identityHashCode(this));
+		return new ChannelId() {
+			@Override
+			public String asShortText() {
+				return text;
+			}
+
+			@Override
+			public String asLongText() {
+				return text;
+			}
+
+			@Override
+			public int compareTo(ChannelId other) {
+				return text.compareTo(other.asLongText());
+			}
+		};
+	}
+
 	SocketAddress remoteAddress();
 
 	SocketAddress localAddress();

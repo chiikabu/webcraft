@@ -214,11 +214,12 @@ public final class WebGenLane implements Web263GenOffload.Handler {
 		final WorldGenRegion region,
 		final ChunkAccess chunk
 	) {
-		if (disabled || (stage != ChunkStatus.BIOMES && stage != ChunkStatus.TERRAIN)) {
+		// BIOMES needs the neighboring noise chunks and runs on the server between these stages.
+		if (disabled || (stage != ChunkStatus.NOISE_BIOMES && stage != ChunkStatus.TERRAIN)) {
 			return null;
 		}
 		ServerLevel level = context.level();
-		if (!(chunk instanceof ProtoChunk) || chunk.getBelowZeroRetrogen() != null || chunk.isUpgrading()
+		if (!(chunk instanceof ProtoChunk) || chunk.isUpgrading()
 			|| Blender.of(region) != Blender.empty()
 			|| !(context.generator() instanceof NoiseBasedChunkGenerator)
 			|| dimensionsDeclined.contains(level.dimension())) {
@@ -242,24 +243,20 @@ public final class WebGenLane implements Web263GenOffload.Handler {
 		}
 		idleSinceMillis = 0L;
 		int id = nextId++;
-		FriendlyByteBuf buf = WebGenCodec.buf(stage == ChunkStatus.BIOMES ? 128 : 4096);
+		FriendlyByteBuf buf = WebGenCodec.buf(stage == ChunkStatus.NOISE_BIOMES ? 128 : 4096);
 		buf.writeByte(WebGenCodec.JOB);
 		buf.writeInt(id);
 		buf.writeUtf(level.dimension().identifier().toString());
 		ChunkPos pos = chunk.getPos();
 		buf.writeInt(pos.x());
 		buf.writeInt(pos.z());
-		if (stage == ChunkStatus.BIOMES) {
-			buf.writeByte(WebGenCodec.KIND_BIOMES);
+		if (stage == ChunkStatus.NOISE_BIOMES) {
+			buf.writeByte(WebGenCodec.KIND_NOISE_BIOMES);
 		} else {
 			buf.writeByte(WebGenCodec.KIND_TERRAIN);
 			Beardifier beardifier = Beardifier.forStructuresInChunk(level.structureManager().forWorldGenRegion(region), pos);
 			WebGenCodec.writeBeardifier(buf, beardifier);
-			for (int dz = -1; dz <= 1; dz++) {
-				for (int dx = -1; dx <= 1; dx++) {
-					WebGenCodec.writeBiomes(buf, region.getChunk(pos.x() + dx, pos.z() + dz));
-				}
-			}
+			WebGenCodec.writeBiomes(buf, chunk);
 		}
 		Int8Array job = WebGenCodec.toInt8AndRelease(buf);
 		Pending p = new Pending(id, stage, context, step, cache, chunk, worker);
@@ -440,7 +437,8 @@ public final class WebGenLane implements Web263GenOffload.Handler {
 		if (owner != null) {
 			owner.inflight--;
 		}
-		Pending p = pending.remove(id);
+		// Keep the job available to disable() for inline recovery if its result cannot be decoded.
+		Pending p = pending.get(id);
 		if (p == null) {
 			return;
 		}
@@ -457,15 +455,17 @@ public final class WebGenLane implements Web263GenOffload.Handler {
 			} else {
 				System.out.println("[26.3-server] gen worker declined job " + id + " (" + reason + "); running inline");
 			}
+			pending.remove(id);
 			fallbacks++;
 			runInline(p);
 			return;
 		}
-		if (p.stage == ChunkStatus.BIOMES) {
-			WebGenCodec.readBiomes(buf, p.chunk);
+		if (p.stage == ChunkStatus.NOISE_BIOMES) {
+			WebGenCodec.readNoiseBiomes(buf, (ProtoChunk) p.chunk, p.context.level().palettedContainerFactory());
 		} else {
 			WebGenCodec.readTerrain(buf, p.chunk);
 		}
+		pending.remove(id);
 		completed++;
 		p.future.complete(p.chunk);
 	}
@@ -474,8 +474,8 @@ public final class WebGenLane implements Web263GenOffload.Handler {
 		Web263GenOffload.Handler saved = Web263GenOffload.handler;
 		Web263GenOffload.handler = null;
 		try {
-			CompletableFuture<ChunkAccess> inline = p.stage == ChunkStatus.BIOMES
-				? ChunkStatusTasks.generateBiomes(p.context, p.step, p.cache, p.chunk)
+			CompletableFuture<ChunkAccess> inline = p.stage == ChunkStatus.NOISE_BIOMES
+				? ChunkStatusTasks.generateNoiseBiomes(p.context, p.step, p.cache, p.chunk)
 				: ChunkStatusTasks.buildTerrain(p.context, p.step, p.cache, p.chunk);
 			inline.whenComplete((c, t) -> {
 				if (t != null) {

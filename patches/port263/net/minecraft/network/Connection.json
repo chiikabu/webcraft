@@ -1,123 +1,112 @@
 [
   {
-    "start": 761,
+    "start": 755,
     "delete": 0,
     "insert": "import io.netty.channel.local.LocalAddress;\n"
   },
   {
-    "start": 4494,
+    "start": 4689,
     "delete": 0,
     "insert": [
-      "   private static volatile @Nullable RemoteConnector remoteConnector;\n\n   @FunctionalInterface\n   public interface RemoteConnector {\n      ChannelFuture connect(\n         InetSocketAddress address,",
+      "   private static volatile @Nullable RemoteConnector remoteConnector;\n\n   @FunctionalInterface\n   public interface RemoteConnector {\n      ChannelFuture connect(\n         InetSocketAddress address, EventLoopGroupHolder eventLoopGroupHolder, Connection connection, ChannelInitializer<Channel> initializer\n      );\n   }\n\n   public interface ViaHooks {\n      @Nullable ChannelFuture probeThenConnect(\n         InetSocketAddress address,",
       {
-        "copy": 17621,
-        "length": 44
-      },
-      "Connection connection, ChannelInitializer<Channel> initializer\n      );\n   }\n\n   public interface ViaHooks {\n      @Nullable ChannelFuture probeThenConnect(\n         InetSocketAddress address,",
-      {
-        "copy": 17621,
+        "copy": 18403,
         "length": 44
       },
       "java.util.function.Supplier<ChannelFuture> connectAction\n      );\n\n      void attachIfOlderServer(Channel channel, String hostName, int port);\n\n      void rememberServerProtocol(String rawAddress, int protocol);\n\n      boolean isProtocolSupported(int protocol);\n   }\n\n   private static volatile @Nullable ViaHooks viaHooks;\n\n   public static void setRemoteConnector(@Nullable RemoteConnector connector) {\n      remoteConnector = connector;\n   }\n\n   public static void setViaHooks(@Nullable ViaHooks hooks) {\n      viaHooks = hooks;\n   }\n\n   public static void rememberViaServerProtocol(final String rawAddress, final int protocol) {\n      ViaHooks hooks = viaHooks;\n      if (hooks != null) {\n         hooks.rememberServerProtocol(rawAddress, protocol",
       {
-        "copy": 21153,
+        "copy": 21935,
         "length": 34
       },
       "boolean isViaProtocolSupported(final int protocol) {\n      ViaHooks hooks = viaHooks;\n      return hooks != null && hooks.isProtocolSupported(protocol);\n   }\n"
     ]
   },
   {
-    "start": 5306,
+    "start": 5573,
     "delete": 0,
     "insert": [
       "         ",
       {
-        "copy": 5765,
+        "copy": 6032,
         "length": 46
       },
       "\n         LOGGER.warn(\"Local connection exception: side={}, protocol={}, listener={}, cause={}\",\n            this.getReceiving(), listener == null ? \"unknown\" : listener.protocol(),\n            listener == null ? \"none\" : listener.getClass().getName(), cause.toString());\n"
     ]
   },
   {
-    "start": 5750,
+    "start": 6017,
     "delete": 62,
     "insert": ""
   },
   {
-    "start": 13074,
+    "start": 13449,
     "delete": 0,
     "insert": [
-      "            if (intent != ClientIntent.STATUS && !this.isLocalTransport()) {\n               ViaHooks hooks = viaHooks;\n               if (hooks != null) {\n                  hooks.attachIfOlderServer(this.channel, hostName, port",
+      "               if (intent != ClientIntent.STATUS && !this.isLocalTransport()) {\n                  ViaHooks hooks = viaHooks;\n                  if (hooks",
       {
-        "copy": 6814,
-        "length": 34
-      }
+        "copy": 6945,
+        "length": 33
+      },
+      "hooks.attachIfOlderServer(this.channel",
+      {
+        "copy": 13584,
+        "length": 49
+      },
+      ");\n                  }\n               }\n"
     ]
   },
   {
-    "start": 17374,
+    "start": 18156,
     "delete": 0,
     "insert": "   public boolean isLocalTransport() {\n      return this.isMemoryConnection() || this.address instanceof LocalAddress;\n   }\n\n"
   },
   {
-    "start": 18203,
+    "start": 18985,
     "delete": 6,
     "insert": "ChannelInitializer<Channel>"
   },
   {
-    "start": 18210,
+    "start": 18992,
     "delete": 3,
     "insert": "initializer"
   },
   {
-    "start": 18214,
+    "start": 18996,
     "delete": 65,
     "insert": "= "
   },
   {
-    "start": 18853,
+    "start": 19635,
     "delete": 0,
-    "insert": ";\n      java.util.function.Supplier<ChannelFuture> connectAction = () -> {\n         RemoteConnector connector = remoteConnector;\n         if (connector != null"
+    "insert": ";\n      java.util.function.Supplier<ChannelFuture> connectAction = ("
   },
   {
-    "start": 18854,
-    "delete": 91,
+    "start": 19636,
+    "delete": 0,
     "insert": [
-      " {\n            return connector.",
+      " -> {\n         RemoteConnector connector = remoteConnector;\n         if (connector != null) {\n            return connector.",
       {
-        "copy": 17925,
+        "copy": 18707,
         "length": 49
       },
       ", initializer);\n         }\n\n         ",
       {
-        "copy": 18203,
+        "copy": 18985,
         "length": 76
       },
-      "initializer)\n            ",
-      {
-        "copy": 18854,
-        "length": 93
-      },
+      "initializer)\n            "
+    ]
+  },
+  {
+    "start": 19729,
+    "delete": 0,
+    "insert": [
       "\n      };\n      ViaHooks hooks = viaHooks;\n      if (hooks",
       {
-        "copy": 14626,
+        "copy": 15124,
         "length": 35
       },
-      "probed = hooks.probeThenC",
-      {
-        "copy": 17926,
-        "length": 45
-      },
-      "Action);\n         if (probed != null) {\n            return probed;\n         }\n      }\n\n      ",
-      {
-        "copy": 18203,
-        "length": 7
-      },
-      "connectAction.get",
-      {
-        "copy": 18223,
-        "length": 1
-      }
+      "probed = hooks.probeThenConnect(address, eventLoopGroupHolder, connectAction);\n         if (probed != null) {\n            return probed;\n         }\n      }\n\n      return connectAction.get();"
     ]
   }
 ]

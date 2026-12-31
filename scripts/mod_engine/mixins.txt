@@ -102,6 +102,10 @@ mixin com/mojang/blaze3d/vertex/PoseStack rotate(Lorg/joml/Quaternionfc;)V
 mixin com/mojang/blaze3d/vertex/PoseStack rotateDegrees
 mixin com/mojang/blaze3d/vertex/PoseStack scale
 mixin com/mojang/blaze3d/vertex/PoseStack translate(FFF)V
+mixin com/mojang/blaze3d/vertex/SectionBufferBuilder <init>
+mixin com/mojang/blaze3d/vertex/SectionBufferBuilder addQuad(Lnet/minecraft/client/resources/model/geometry/BakedQuad;FFFIIJ)V
+mixin com/mojang/blaze3d/vertex/SectionBufferBuilder build
+mixin com/mojang/blaze3d/vertex/SectionBufferBuilder getOrRegisterBakedQuad
 mixin com/mojang/blaze3d/vertex/SheetedDecalTextureGenerator <init>
 mixin com/mojang/blaze3d/vertex/VertexConsumer addVertex(Lorg/joml/Matrix4fc;FFF)Lcom/mojang/blaze3d/vertex/VertexConsumer;
 mixin com/mojang/blaze3d/vertex/VertexConsumer setNormal(Lcom/mojang/blaze3d/vertex/PoseStack$Pose;FFF)Lcom/mojang/blaze3d/vertex/VertexConsumer;
@@ -109,6 +113,10 @@ mixin com/mojang/blaze3d/vertex/VertexSorting <clinit>
 mixin com/mojang/blaze3d/vertex/VertexSorting byDistance(FFF)Lcom/mojang/blaze3d/vertex/VertexSorting;
 mixin com/mojang/blaze3d/vertex/VertexSorting byDistance(Lcom/mojang/blaze3d/vertex/VertexSorting$DistanceFunction;)Lcom/mojang/blaze3d/vertex/VertexSorting;
 mixin com/mojang/brigadier/CommandDispatcher getCompletionSuggestions(Lcom/mojang/brigadier/ParseResults;I)Ljava/util/concurrent/CompletableFuture;
+mixin com/mojang/brigadier/builder/ArgumentBuilder <init>
+mixin com/mojang/brigadier/builder/ArgumentBuilder requires
+mixin com/mojang/brigadier/builder/RequiredArgumentBuilder <init>
+mixin com/mojang/brigadier/builder/RequiredArgumentBuilder suggests
 mixin com/mojang/brigadier/context/ContextChain runExecutable
 mixin com/mojang/brigadier/suggestion/SuggestionsBuilder *
 mixin com/mojang/math/Transformation <init>*
@@ -2520,9 +2528,11 @@ mixin net/minecraft/commands/Commands <init>
 mixin net/minecraft/commands/Commands argument
 mixin net/minecraft/commands/Commands fillUsableCommands
 mixin net/minecraft/commands/Commands finishParsing
+mixin net/minecraft/commands/Commands literal
 mixin net/minecraft/commands/Commands performCommand
 mixin net/minecraft/commands/Commands performCommand(Lcom/mojang/brigadier/ParseResults;Ljava/lang/String;)V
 mixin net/minecraft/commands/Commands performPrefixedCommand
+mixin net/minecraft/commands/Commands registerVanillaCommands
 mixin net/minecraft/commands/Commands sendCommands
 mixin net/minecraft/commands/arguments/blocks/BlockInput place
 mixin net/minecraft/commands/arguments/item/ItemInput createItemStack

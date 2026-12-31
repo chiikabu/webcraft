@@ -1,16 +1,16 @@
 [
   {
-    "start": 3425,
+    "start": 3445,
     "delete": 6,
     "insert": "OptionInstance<?>[] base ="
   },
   {
-    "start": 3707,
+    "start": 3727,
     "delete": 0,
     "insert": "         options.particleDistance(),\n"
   },
   {
-    "start": 4082,
+    "start": 4134,
     "delete": 0,
     "insert": "      if (!Options.web263LodRenderDistanceEnabled) {\n         return base;\n      }\n      OptionInstance<?>[] out = new OptionInstance<?>[base.length + 1];\n      out[0] = base[0];\n      out[1] = base[1];\n      out[2] = options.lodDistantApprox();\n      System.arraycopy(base, 2, out, 3, base.length - 2);\n      return out;\n"
   }

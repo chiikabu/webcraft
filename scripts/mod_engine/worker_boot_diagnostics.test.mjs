@@ -307,6 +307,26 @@ test("embeddedBootstrapFor distinguishes compile vs instantiation errors and han
         return {ctx, posted: () => posted.map(decodeBootMessage)};
     }
 
+    // The translator reads the target once, as soon as the embedded runtime executes.
+    {
+        const {params, script} = extractJsBody("public static native JSObject spawnWithEmbeddedAssets(");
+        const {ctx, posted} = runEmbedded({Module: class {}, compile: async () => ({})});
+        const target = {version: "26.4.1", assetIndex: "36"};
+        const spawn = vm.runInNewContext("(function(" + params.join(",") + "){" + script + "})", {
+            Blob, URL: {createObjectURL: () => "blob:test"},
+            Worker: class { postMessage(data) { ctx.self.onmessage({data: structuredClone(data)}); } },
+            __minecraftWebTargetVersion: target,
+            __minecraftWorkerAssetsRaw: new Uint8Array(0), __minecraftWorkerAssetsIndex: {},
+            __minecraftWorkerServerWasm: new Uint8Array(8),
+            __minecraftWorkerServerRuntime: `self.runtimeTarget = self.__minecraftWebTargetVersion;
+                self.TeaVM = {wasmGC: {load: async () => ({exports: {main() {}}})}};`,
+        });
+        spawn(bootSource);
+        await flushMicrotasks();
+        assert.deepEqual(ctx.runtimeTarget, target);
+        assert.ok(posted().some(m => m.text === "starting server main"));
+    }
+
     // CompileError during WebAssembly.compile
     {
         const {ctx, posted} = runEmbedded({

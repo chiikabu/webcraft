@@ -1,4 +1,4 @@
-"""Regression tests for WebVia ViaVersion 1.12.2 -> 1.13 block-connection initialization."""
+"""Regression tests for WebVia wire compatibility and ViaVersion block connections."""
 
 from __future__ import annotations
 
@@ -10,13 +10,15 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-WEB_VIA = ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web/via/WebVia.java"
+JAVA = ROOT / "target_teavm_263/src/main/java"
+WEB_VIA = JAVA / "net/minecraft/client/web/via/WebVia.java"
+EAGLER = JAVA / "io/netty/channel/websocket/EaglerWsSession.java"
 VIA_ASSETS = ROOT / "target_teavm_263/build/viaversion-assets"
 
 
 def _find_viaversion_runtime_jars() -> list[Path]:
     jars: list[Path] = []
-    gradle_cache = Path.home() / ".gradle/caches/modules-2/files-2.1"
+    gradle_cache = Path(os.getenv("GRADLE_USER_HOME", Path.home() / ".gradle")) / "caches/modules-2/files-2.1"
     if gradle_cache.is_dir():
         for group_artifact in (
             "com.viaversion/viaversion-common",
@@ -70,6 +72,40 @@ class WebViaTests(unittest.TestCase):
         self.assertIn('"reduce-blockstorage-memory", Boolean.TRUE', src)
         self.assertIn("ConnectionData.blockConnectionProvider != null", src)
 
+    def test_version_detection_and_login_frames(self) -> None:
+        java = _find_java_bin()
+        if not java:
+            self.skipTest("JDK not present")
+
+        # Run the actual codecs and Eagler dispatch without Minecraft, TeaVM or a server.
+        def method(src: str, signature: str) -> str:
+            start = src.index(signature)
+            return src[start:src.index("\n\t}", start) + 3].replace("@Nullable ", "")
+
+        via = WEB_VIA.read_text(encoding="utf-8")
+        eagler = EAGLER.read_text(encoding="utf-8")
+        methods = "\n".join(method(via, signature) for signature in (
+            "public static int pickBestSupportedProtocol(",
+            "public static boolean attachToEaglerChannel(",
+            "public static int parseVersionProtocolFromName(",
+            "public static byte[] encodeLoginSuccessForServerProtocol(",
+            "private static void writeVarInt(",
+            "private static void writeVarIntString(",
+            "private static void writeLong(",
+        ))
+        dispatch = "\n".join(method(eagler, signature) for signature in (
+            "private void deliverLoginFinished()",
+            "private void handleEaglerVersionMismatch(",
+            "private static int readU16(",
+        ))
+        probe = WIRE_PROBE_JAVA.replace("/* codecs */", methods).replace("/* dispatch */", dispatch)
+        with tempfile.TemporaryDirectory() as tmp:
+            harness = Path(tmp) / "net/minecraft/client/web/via/WebVia.java"
+            harness.parent.mkdir(parents=True)
+            harness.write_text(probe, encoding="utf-8")
+            proc = subprocess.run([java, "-ea", str(harness)], capture_output=True, text=True, timeout=30)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+
     def test_live_113_respawn_and_block_connections(self) -> None:
         java = _find_java_bin()
         jars = _find_viaversion_runtime_jars()
@@ -98,6 +134,115 @@ class WebViaTests(unittest.TestCase):
                     f"WebVia 1.13 probe failed (exit {proc.returncode}):\n"
                     f"STDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
                 )
+
+
+WIRE_PROBE_JAVA = r"""
+package net.minecraft.client.web.via;
+
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.HexFormat;
+import java.util.Locale;
+import java.util.UUID;
+
+public class WebVia {
+    static final String DECODER_NAME = "via-decoder", ENCODER_NAME = "via-encoder";
+    static final String ATTR_TARGET_PROTOCOL = "target";
+    static int clientProtocol() { return 779; }
+    static boolean isSupportedProtocol(int protocol) { return protocol >= 47 && protocol <= clientProtocol(); }
+    record ProtocolVersion(int id) {
+        static ProtocolVersion getProtocol(int id) { return new ProtocolVersion(id); }
+    }
+    static boolean attachHandlers(Channel ch, ProtocolVersion target, boolean login) {
+        assert login && target.id() < clientProtocol();
+        ch.target = target;
+        ch.decoder = ch.encoder = true;
+        return true;
+    }
+    /* codecs */
+
+    static final UUID PROFILE = UUID.fromString("00112233-4455-6677-8899-aabbccddeeff");
+    final long acceptedUuidMsb = PROFILE.getMostSignificantBits();
+    final long acceptedUuidLsb = PROFILE.getLeastSignificantBits();
+    final String acceptedUsername = "A\u00e9";
+    int mcProtocol;
+    static final int MODE_EAGLER = 1, ST_EAGLER_WAIT_VER = 2;
+    static final java.util.Map<String, Integer> URI_MODE_CACHE = new java.util.HashMap<>();
+    static final java.util.Map<String, Integer> URI_PROTO_CACHE = new java.util.HashMap<>();
+    static int remembered;
+    static void rememberServerProtocol(String uri, int version) { remembered = version; }
+    final String uri = "wss://example.invalid";
+    int mode, state, opens, disconnects;
+    boolean retriedProtocol;
+    static class WebSocket { void close() {} }
+    WebSocket socket = new WebSocket();
+    void openSocket(boolean v1) { assert !v1 && socket == null; opens++; }
+    void deliverLoginDisconnect(String message) { disconnects++; }
+    final Channel channel = new Channel();
+    static class Channel {
+        boolean decoder, encoder;
+        ProtocolVersion target;
+        byte[] frame;
+        Channel pipeline() { return this; }
+        Channel attr(String key) { assert ATTR_TARGET_PROTOCOL.equals(key); return this; }
+        void remove() { target = null; }
+        Object get(String key) { return (DECODER_NAME.equals(key) ? decoder : encoder) ? this : null; }
+        void remove(String key) {
+            assert get(key) != null;
+            if (DECODER_NAME.equals(key)) decoder = false; else encoder = false;
+        }
+        void onPacketFrame(byte[] frame) { this.frame = frame; }
+    }
+    /* dispatch */
+
+    public static void main(String[] args) {
+        assert parseVersionProtocolFromName("Proxy 26.3 - 26.4.1") == 779 : "26.4.1";
+        assert parseVersionProtocolFromName("Proxy 26.3 - 26.4") == 778 : "26.4";
+        assert parseVersionProtocolFromName("26.3") == 777;
+        assert parseVersionProtocolFromName("26.2") == 776;
+        assert parseVersionProtocolFromName("26.1.2") == 775;
+        assert parseVersionProtocolFromName("1.21.11") == 774;
+        assert parseVersionProtocolFromName("1.8") == 47;
+        assert parseVersionProtocolFromName(null) == -1;
+        WebVia session = new WebVia();
+        Channel ch = session.channel;
+        assert attachToEaglerChannel(ch, 777);
+        assert !attachToEaglerChannel(ch, 780) && ch.decoder && ch.encoder && ch.target.id() == 777;
+        session.mcProtocol = 777;
+        byte[] mismatch = {3, 0, 1, 0, 3, 0, 3, 3, 9, 3, 11, 3, 10}; // v3; 777, 779, 778
+        session.handleEaglerVersionMismatch(mismatch);
+        assert session.mcProtocol == 779 && session.opens == 1 && session.disconnects == 0 : "retry native after cached 26.3";
+        assert URI_PROTO_CACHE.get(session.uri) == 779 && remembered == 779;
+        assert !ch.decoder && !ch.encoder && ch.target == null : "stale Via handlers";
+        session.handleEaglerVersionMismatch(mismatch);
+        assert session.opens == 1 && session.disconnects == 1 : "bounded retry";
+        assert attachToEaglerChannel(ch, 779) : "native without prior Via handlers";
+        for (int protocol : new int[]{779, 778, 777, 776, 775, 768, 767, 766, 765, 759, 758, 578, 47}) {
+            session.mcProtocol = protocol;
+            session.channel.decoder = protocol < clientProtocol();
+            session.channel.frame = null;
+            session.deliverLoginFinished();
+            checkFrame(protocol, session.channel.frame);
+        }
+        // No decoder: the client must receive its own format, even for a cached older protocol.
+        session.channel.decoder = false;
+        session.deliverLoginFinished();
+        checkFrame(779, session.channel.frame);
+    }
+
+    static void checkFrame(int protocol, byte[] frame) {
+        String uuid = protocol <= 578 ? "24" + HexFormat.of().formatHex(PROFILE.toString().getBytes(StandardCharsets.US_ASCII))
+                                     : "00112233445566778899aabbccddeeff";
+        String expected = "02" + uuid + "0341c3a9"; // packet ID, UUID, UTF-8 name
+        if (protocol >= 759) expected += "00"; // no properties
+        if (protocol == 766 || protocol == 767) expected += "00"; // strict error handling
+        if (protocol >= 776) expected += "[0-9a-f]{32}"; // session UUID
+        if (protocol >= 778) expected += "00"; // 26.4+ options
+        String actual = HexFormat.of().formatHex(frame);
+        assert actual.matches(expected) : protocol + ": " + actual + " expected " + expected;
+    }
+}
+"""
 
 
 LIVE_PROBE_JAVA = r"""
@@ -141,7 +286,7 @@ public final class WebVia113Probe implements ViaPlatform<Object>, ViaInjector, V
     private final ViaAPI<Object> api = new ViaAPIBase<>() {
         @Override
         public ProtocolVersion getPlayerProtocolVersion(Object player) {
-            return ProtocolVersion.v1_21_11;
+            return ProtocolVersion.v26_4_1;
         }
         @Override
         public void sendRawPacket(Object player, io.netty.buffer.ByteBuf packet) {}
@@ -162,6 +307,12 @@ public final class WebVia113Probe implements ViaPlatform<Object>, ViaInjector, V
         manager.onServerLoaded();
         initialized = true;
 
+        var protocols = manager.getProtocolManager();
+        var to264 = protocols.getProtocolPath(ProtocolVersion.v26_4_1, ProtocolVersion.v26_4);
+        var to263 = protocols.getProtocolPath(ProtocolVersion.v26_4_1, ProtocolVersion.v26_3);
+        if (to264 == null || to264.size() != 1 || to263 == null || to263.size() != 2) {
+            throw new AssertionError("Missing ViaVersion path from 26.4.1 to 26.4 or 26.3");
+        }
         ProtocolVersion lowest = Via.getAPI().getServerVersion().lowestSupportedProtocolVersion();
         if (!lowest.olderThanOrEqualTo(ProtocolVersion.v1_12_2)) {
             throw new AssertionError("Expected lowest supported protocol <= 1.12.2, got " + lowest);
@@ -221,7 +372,7 @@ public final class WebVia113Probe implements ViaPlatform<Object>, ViaInjector, V
     @Override public boolean isProxy() { return true; }
     @Override public Logger getLogger() { return LOGGER; }
     @Override public String getPlatformName() { return "minecraft-web-test"; }
-    @Override public String getPlatformVersion() { return "26.3"; }
+    @Override public String getPlatformVersion() { return "26.4.1"; }
     @Override public ViaAPI<Object> getApi() { return api; }
     @Override public ViaVersionConfig getConf() { return config; }
     @Override public File getDataFolder() { return new File("."); }
@@ -232,10 +383,10 @@ public final class WebVia113Probe implements ViaPlatform<Object>, ViaInjector, V
     @Override public PlatformTask<?> runRepeatingSync(Runnable r, long p) { return NOOP; }
     @Override public void inject() {}
     @Override public void uninject() {}
-    @Override public ProtocolVersion getServerProtocolVersion() { return ProtocolVersion.v1_21_11; }
+    @Override public ProtocolVersion getServerProtocolVersion() { return ProtocolVersion.v26_4_1; }
     @Override
     public SortedSet<ProtocolVersion> getServerProtocolVersions() {
-        ProtocolVersion client = ProtocolVersion.v1_21_11;
+        ProtocolVersion client = ProtocolVersion.v26_4_1;
         SortedSet<ProtocolVersion> versions = new TreeSet<>();
         for (ProtocolVersion v : ProtocolVersion.getProtocols()) {
             if (v.isKnown()

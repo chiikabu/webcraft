@@ -1,0 +1,174 @@
+[
+  {
+    "start": 178,
+    "delete": 88,
+    "insert": ""
+  },
+  {
+    "start": 321,
+    "delete": 3,
+    "insert": "\t"
+  },
+  {
+    "start": 383,
+    "delete": 5,
+    "insert": "\n\n\t"
+  },
+  {
+    "start": 457,
+    "delete": 5,
+    "insert": "\n\n\t"
+  },
+  {
+    "start": 471,
+    "delete": 4,
+    "insert": "\n\t"
+  },
+  {
+    "start": 488,
+    "delete": 5,
+    "insert": "\n\n\t"
+  },
+  {
+    "start": 576,
+    "delete": 7,
+    "insert": [
+      "\n\t\tprivate static final",
+      {
+        "copy": 596,
+        "length": 34
+      },
+      "NONE =",
+      {
+        "copy": 897,
+        "length": 38
+      },
+      "0L);\n\n\t\t"
+    ]
+  },
+  {
+    "start": 680,
+    "delete": 30,
+    "insert": "\n\t\t\tlong"
+  },
+  {
+    "start": 711,
+    "delete": 6,
+    "insert": "token"
+  },
+  {
+    "start": 720,
+    "delete": 20,
+    "insert": "com"
+  },
+  {
+    "start": 741,
+    "delete": 6,
+    "insert": "mojang.renderpearl.frontend.shaders.RuntimeModShader.registerInclude"
+  },
+  {
+    "start": 748,
+    "delete": 0,
+    "insert": "source"
+  },
+  {
+    "start": 750,
+    "delete": 62,
+    "insert": "\n\t\t\treturn"
+  },
+  {
+    "start": 813,
+    "delete": 59,
+    "insert": "token"
+  },
+  {
+    "start": 873,
+    "delete": 24,
+    "insert": "== 0L ? NONE :"
+  },
+  {
+    "start": 935,
+    "delete": 16,
+    "insert": "token"
+  },
+  {
+    "start": 953,
+    "delete": 7,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 961,
+    "delete": 8,
+    "insert": "\n\n\t\t"
+  },
+  {
+    "start": 1051,
+    "delete": 201,
+    "insert": "\n\t\t\t"
+  },
+  {
+    "start": 1259,
+    "delete": 54,
+    "insert": "NONE"
+  },
+  {
+    "start": 1314,
+    "delete": 7,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 1322,
+    "delete": 8,
+    "insert": "\n\n\t\t"
+  },
+  {
+    "start": 1339,
+    "delete": 7,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 1367,
+    "delete": 20,
+    "insert": "\n\t\t\tcom"
+  },
+  {
+    "start": 1388,
+    "delete": 19,
+    "insert": "mojang"
+  },
+  {
+    "start": 1408,
+    "delete": 18,
+    "insert": "renderpearl"
+  },
+  {
+    "start": 1427,
+    "delete": 39,
+    "insert": "frontend"
+  },
+  {
+    "start": 1467,
+    "delete": 34,
+    "insert": "shaders"
+  },
+  {
+    "start": 1502,
+    "delete": 19,
+    "insert": "RuntimeModShader"
+  },
+  {
+    "start": 1522,
+    "delete": 98,
+    "insert": "releaseInclude"
+  },
+  {
+    "start": 1644,
+    "delete": 7,
+    "insert": "\n\t\t"
+  },
+  {
+    "start": 1652,
+    "delete": 4,
+    "insert": "\n\t"
+  }
+]

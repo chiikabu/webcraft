@@ -1,0 +1,32 @@
+[
+  {
+    "start": 1924,
+    "delete": 0,
+    "insert": "} else if (requirement == DEFAULT_ARGUMENT_PREDICATE || (requirement != null && requirement.getClass() == DEFAULT_ARGUMENT_PREDICATE.getClass())) {\n            return true;\n         "
+  },
+  {
+    "start": 1945,
+    "delete": 5,
+    "insert": "return"
+  },
+  {
+    "start": 1951,
+    "delete": 116,
+    "insert": "true"
+  },
+  {
+    "start": 2400,
+    "delete": 0,
+    "insert": " || (original != null && original.getClass() == DEFAULT_ARGUMENT_PREDICATE.getClass())"
+  },
+  {
+    "start": 2488,
+    "delete": 85,
+    "insert": "return"
+  },
+  {
+    "start": 2597,
+    "delete": 9,
+    "insert": ".ALWAYS_PASS.cast("
+  }
+]

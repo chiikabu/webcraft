@@ -1,603 +1,562 @@
 [
   {
+    "start": 979,
+    "delete": 35,
+    "insert": ""
+  },
+  {
     "start": 1087,
     "delete": 73,
     "insert": ""
   },
   {
-    "start": 1290,
+    "start": 1197,
+    "delete": 0,
+    "insert": "public "
+  },
+  {
+    "start": 1282,
     "delete": 0,
     "insert": [
-      "   private static final java.util.function.Supplier<String> WEB263_GL_TRANSIENT_LABEL =",
+      "\n   private static final java.util.function.Supplier<String> WEB263_GL_TRANSIENT_LABEL =",
       {
-        "copy": 3487,
+        "copy": 3605,
         "length": 32
       },
-      ";\n"
+      ";"
     ]
   },
   {
-    "start": 3248,
-    "delete": 0,
-    "insert": "         super.rotate();\n"
+    "start": 3315,
+    "delete": 6,
+    "insert": "         super.rotate();\n      "
   },
   {
-    "start": 3257,
+    "start": 3322,
     "delete": 0,
-    "insert": "      private final Web263RemainingComparator web263RemainingComparator = new Web263RemainingComparator();\n\n"
+    "insert": "\n\n      private final Web263RemainingComparator web263RemainingComparator = new Web263RemainingComparator();"
   },
   {
-    "start": 3488,
+    "start": 3606,
     "delete": 31,
     "insert": "WEB263_GL_TRANSIENT_LABEL"
   },
   {
-    "start": 3752,
+    "start": 3870,
     "delete": 0,
     "insert": "         allocation.clearCachedWrappers();\n"
   },
   {
-    "start": 3843,
+    "start": 3961,
     "delete": 0,
     "insert": [
       "      ",
       {
-        "copy": 3254,
+        "copy": 3321,
         "length": 35
       },
       "TransientGpuBuffer acquireTransientBuffer",
       {
-        "copy": 3691,
+        "copy": 3809,
         "length": 47
       },
-      "block",
+      "block, final @Usage int usage) {\n         long submitIdx = this.encoder.currentSubmitIndex(",
       {
-        "copy": 7566,
-        "length": 37
+        "copy": 4295,
+        "length": 49
       },
-      "long submitIdx = ",
+      "cached = block.findCachedWrapper(usage, submitIdx);\n         if (cached != null) {\n            return cached;\n         }\n         GlTransientMemory.TransientGpuBuffer created",
       {
-        "copy": 21218,
-        "length": 44
+        "copy": 4359,
+        "length": 70
       },
-      {
-        "copy": 4189,
-        "length": 37
-      },
-      "cached = block.findCachedWrapper(usage, submitIdx);\n         if (cached != null) {\n            return cached;\n         }",
-      {
-        "copy": 13962,
-        "length": 47
-      },
-      "created",
-      {
-        "copy": 14018,
-        "length": 44
-      },
-      "\n            block.glBuffer.handle(), usage, block.glBuffer.size()\n         );\n         block.storeCachedWrapper(created);\n         return created;\n"
+      "block.glBuffer.handle(), usage, block.glBuffer.size()\n         );\n         block.storeCachedWrapper(created);\n         return created;\n"
     ]
   },
   {
-    "start": 4244,
-    "delete": 21,
-    "insert": "this"
-  },
-  {
-    "start": 4266,
-    "delete": 12,
-    "insert": "acquireTransient"
-  },
-  {
-    "start": 4285,
-    "delete": 13,
+    "start": 4362,
+    "delete": 54,
     "insert": ""
   },
   {
-    "start": 4316,
+    "start": 4421,
+    "delete": 8,
+    "insert": "acquireTransientBuffer("
+  },
+  {
+    "start": 4447,
     "delete": 20,
     "insert": ""
   },
   {
-    "start": 4343,
+    "start": 4474,
     "delete": 48,
     "insert": ""
   },
   {
-    "start": 4732,
+    "start": 4924,
     "delete": 0,
-    "insert": "{\n               hostBuffer.clear();\n               "
+    "insert": "hostBuffer.clear();\n               "
   },
   {
-    "start": 4740,
-    "delete": 16,
-    "insert": ""
-  },
-  {
-    "start": 4771,
+    "start": 4932,
     "delete": 19,
     "insert": ""
   },
   {
-    "start": 4815,
-    "delete": 18,
-    "insert": ""
-  },
-  {
-    "start": 4849,
-    "delete": 63,
-    "insert": " "
-  },
-  {
-    "start": 4922,
+    "start": 4966,
     "delete": 22,
     "insert": ""
   },
   {
-    "start": 4946,
-    "delete": 4,
-    "insert": "usage"
+    "start": 5013,
+    "delete": 22,
+    "insert": " "
   },
   {
-    "start": 4951,
-    "delete": 60,
-    "insert": ";\n            }"
+    "start": 5050,
+    "delete": 66,
+    "insert": " "
   },
   {
-    "start": 5425,
-    "delete": 21,
-    "insert": "this"
-  },
-  {
-    "start": 5447,
-    "delete": 12,
-    "insert": "acquireTransient"
-  },
-  {
-    "start": 5466,
-    "delete": 13,
+    "start": 5126,
+    "delete": 22,
     "insert": ""
   },
   {
-    "start": 5497,
+    "start": 5150,
+    "delete": 46,
+    "insert": ""
+  },
+  {
+    "start": 5201,
+    "delete": 19,
+    "insert": ""
+  },
+  {
+    "start": 5650,
+    "delete": 54,
+    "insert": ""
+  },
+  {
+    "start": 5709,
+    "delete": 8,
+    "insert": "acquireTransientBuffer("
+  },
+  {
+    "start": 5735,
     "delete": 20,
     "insert": ""
   },
   {
-    "start": 5524,
+    "start": 5762,
     "delete": 48,
     "insert": ""
   },
   {
-    "start": 6471,
+    "start": 6747,
     "delete": 0,
     "insert": [
       "int count = data.size();\n         if (count == 1) {\n            ByteBuffer only = data.get(0);\n            int rem = only.remaining();\n            long totalSize = Mth.roundToward((long)rem, alignment);\n            ",
       {
-        "copy": 6676,
-        "length": 75
+        "copy": 6952,
+        "length": 73
       },
-      "\n            if (rem > 0) {\n               this.dsa.bufferSubData(",
+      ", minimumAllocation, elementSize);\n            if (rem > 0) {\n               this.dsa.bufferSubData(",
       {
-        "copy": 6858,
+        "copy": 7124,
         "length": 41
       },
-      ", bufferSlice.offset(), only, usage);\n            }\n   ",
-      {
-        "copy": 7410,
-        "length": 35
-      },
-      "   }\n\n         "
+      ", bufferSlice.offset(), only, usage);\n            }\n            return bufferSlice;\n         }\n\n         "
     ]
   },
   {
-    "start": 6492,
-    "delete": 1,
-    "insert": ""
+    "start": 6767,
+    "delete": 11,
+    "insert": "\n         "
   },
   {
-    "start": 6522,
+    "start": 6798,
     "delete": 11,
     "insert": "count"
   },
   {
-    "start": 6666,
+    "start": 6942,
     "delete": 24,
     "insert": "         if"
   },
   {
-    "start": 6691,
-    "delete": 10,
-    "insert": "(totalSiz"
+    "start": 6967,
+    "delete": 11,
+    "insert": "(totalSize"
   },
   {
-    "start": 6704,
+    "start": 6980,
     "delete": 0,
     "insert": "= 0L) {\n            return"
   },
   {
-    "start": 6722,
+    "start": 6998,
     "delete": 9,
     "insert": "0L"
   },
   {
-    "start": 6751,
-    "delete": 558,
+    "start": 7025,
+    "delete": 97,
     "insert": ""
   },
   {
-    "start": 7331,
+    "start": 7124,
+    "delete": 94,
+    "insert": "minimumAllocation"
+  },
+  {
+    "start": 7220,
+    "delete": 353,
+    "insert": "elementSize"
+  },
+  {
+    "start": 7597,
     "delete": 5,
     "insert": "try (MappedView mapped = this"
   },
   {
-    "start": 7337,
+    "start": 7603,
     "delete": 13,
     "insert": "allocateStaging"
   },
   {
-    "start": 7352,
-    "delete": 5,
+    "start": 7617,
+    "delete": 6,
     "insert": [
-      "otalSize",
       {
-        "copy": 19335,
-        "length": 35
+        "copy": 17387,
+        "length": 81
       },
-      "long ptr",
+      "ptr",
       {
-        "copy": 17074,
+        "copy": 17477,
         "length": 70
       },
-      "\n            for (int i = 0; i < count; i++) {\n   ",
+      "\n            for (int i = 0; i < count; i++) {\n               ByteBuffer buffer = data.get(i);\n               int rem = buffer.remaining();\n               if (rem > 0) {\n                  ",
       {
-        "copy": 7069,
-        "length": 57
-      },
-      "   int rem ",
-      {
-        "copy": 17370,
-        "length": 37
-      },
-      "if (rem > 0) {\n                  ",
-      {
-        "copy": 17206,
+        "copy": 17609,
         "length": 50
       },
-      "ptr + offset, rem",
+      "ptr + offset, rem);\n               }\n               offset += rem",
       {
-        "copy": 20021,
-        "length": 32
-      },
-      "   offset += rem",
-      {
-        "copy": 17390,
+        "copy": 17793,
         "length": 61
       },
       "\n            }\n            return mapped.slice("
     ]
   },
   {
-    "start": 7369,
-    "delete": 69,
+    "start": 7635,
+    "delete": 59,
     "insert": "}"
   },
   {
-    "start": 7815,
+    "start": 8109,
     "delete": 0,
     "insert": "int count = data.size();\n         "
   },
   {
-    "start": 7893,
+    "start": 8187,
     "delete": 0,
     "insert": "count"
   },
   {
-    "start": 7926,
+    "start": 8220,
     "delete": 0,
-    "insert": [
-      "count);\n         if (count == 0) {\n   ",
-      {
-        "copy": 10033,
-        "length": 39
-      },
-      "   }\n         if (count == 1) {\n            ByteBuffer only = "
-    ]
+    "insert": "count);\n         if (count == 0) {\n            return uploadedBuffers;\n         }\n         if (count == 1) {\n            ByteBuffer only = "
   },
   {
-    "start": 7931,
+    "start": 8225,
     "delete": 4,
     "insert": [
-      "get(0);\n   ",
+      "get(0);\n            GpuBufferSlice slice = this.allocateGpu(only",
       {
-        "copy": 4394,
-        "length": 32
-      },
-      "this.allocateGpu(only",
-      {
-        "copy": 8719,
+        "copy": 9013,
         "length": 32
       },
       "\n            if (only.remaining() > 0) {\n               this.dsa.bufferSubData(((GlBuffer)slice.buffer"
     ]
   },
   {
-    "start": 7938,
+    "start": 8232,
     "delete": 0,
-    "insert": [
-      ".handle(), slice.offset(), only, usage);\n            }\n",
-      {
-        "copy": 8758,
-        "length": 32
-      },
-      "0, slice);\n            return uploadedBuffers"
-    ]
+    "insert": ".handle(), slice.offset(), only, usage);\n            }\n            uploadedBuffers.set(0, slice);\n            return uploadedBuffers"
   },
   {
-    "start": 7949,
+    "start": 8243,
     "delete": 0,
     "insert": "}\n\n         "
   },
   {
-    "start": 7982,
+    "start": 8276,
     "delete": 0,
     "insert": "new "
   },
   {
-    "start": 7994,
+    "start": 8288,
     "delete": 7,
     "insert": ""
   },
   {
-    "start": 8002,
+    "start": 8296,
     "delete": 31,
     "insert": "count"
   },
   {
-    "start": 8035,
+    "start": 8339,
     "delete": 0,
-    "insert": "\n         for (int i = 0; i < count; i++) {\n            sortedDataIndices.add(i);\n         }"
+    "insert": "for (int i = 0; i < count; i++) {\n            sortedDataIndices.add(i);\n         }\n         this.web263RemainingComparator.data = data;\n         try {\n            "
   },
   {
-    "start": 8045,
-    "delete": 0,
-    "insert": "this.web263RemainingComparator.data = data;\n         try {\n            "
-  },
-  {
-    "start": 8068,
+    "start": 8362,
     "delete": 13,
     "insert": "this"
   },
   {
-    "start": 8082,
+    "start": 8376,
     "delete": 47,
     "insert": "web263RemainingComparator"
   },
   {
-    "start": 8131,
-    "delete": 60,
-    "insert": "\n         } finally {\n            this.web263RemainingComparator.data = null;\n         }"
+    "start": 8435,
+    "delete": 3,
+    "insert": "}"
   },
   {
-    "start": 8835,
+    "start": 8439,
+    "delete": 6,
+    "insert": "finally {\n            this.web263RemainingComparator.data"
+  },
+  {
+    "start": 8448,
+    "delete": 36,
+    "insert": "null"
+  },
+  {
+    "start": 8485,
+    "delete": 0,
+    "insert": "\n         }"
+  },
+  {
+    "start": 9129,
+    "delete": 5,
+    "insert": "if (currentBuffer"
+  },
+  {
+    "start": 9135,
     "delete": 12,
-    "insert": "if (currentBuff"
-  },
-  {
-    "start": 8850,
-    "delete": 13,
     "insert": "remaining"
   },
   {
-    "start": 8864,
+    "start": 9148,
     "delete": 7,
     "insert": ")"
   },
   {
-    "start": 8872,
+    "start": 9156,
     "delete": 0,
     "insert": "> 0) {\n                     this.dsa.bufferSubData("
   },
   {
-    "start": 8913,
+    "start": 9197,
     "delete": 62,
     "insert": ""
   },
   {
-    "start": 8999,
+    "start": 9283,
     "delete": 20,
     "insert": "currentBuffer"
   },
   {
-    "start": 9021,
+    "start": 9305,
     "delete": 2,
     "insert": "usage"
   },
   {
-    "start": 9044,
+    "start": 9328,
     "delete": 131,
     "insert": "}"
   },
   {
-    "start": 9625,
-    "delete": 12,
-    "insert": "if (currentBuff"
+    "start": 9909,
+    "delete": 5,
+    "insert": "if (currentBuffer"
   },
   {
-    "start": 9640,
-    "delete": 13,
+    "start": 9915,
+    "delete": 12,
     "insert": "remaining"
   },
   {
-    "start": 9654,
+    "start": 9928,
     "delete": 7,
     "insert": ")"
   },
   {
-    "start": 9662,
+    "start": 9936,
     "delete": 0,
     "insert": "> 0) {\n                  this.dsa.bufferSubData("
   },
   {
-    "start": 9703,
+    "start": 9977,
     "delete": 59,
     "insert": ""
   },
   {
-    "start": 9786,
+    "start": 10060,
     "delete": 20,
     "insert": "currentBuffer"
   },
   {
-    "start": 9808,
+    "start": 10082,
     "delete": 2,
     "insert": "usage"
   },
   {
-    "start": 9828,
+    "start": 10102,
     "delete": 128,
     "insert": "}"
   },
   {
-    "start": 9983,
-    "delete": 50,
+    "start": 10257,
+    "delete": 40,
     "insert": ""
   },
   {
-    "start": 10089,
+    "start": 10353,
     "delete": 6,
     "insert": "static final class"
   },
   {
-    "start": 10108,
+    "start": 10372,
     "delete": 0,
     "insert": [
-      " implements Block {\n         final GlBuffer glBuffer;\n         final long hostBuffer;\n   ",
+      " implements Block {\n         final GlBuffer glBuffer;\n         final long hostBuffer;\n         private final GlTransientMemory.@Nullable TransientGpuBuffer[] cachedWrappers",
       {
-        "copy": 10684,
-        "length": 38
-      },
-      "@Nullable TransientGpuBuffer[] cachedWrappers",
-      {
-        "copy": 4241,
+        "copy": 4359,
         "length": 43
       },
       "[4];\n         private int nextCacheSlot;\n\n         GlAllocation"
     ]
   },
   {
-    "start": 10109,
+    "start": 10373,
     "delete": 0,
     "insert": "final "
   },
   {
-    "start": 10127,
+    "start": 10391,
     "delete": 0,
     "insert": " final"
   },
   {
-    "start": 10145,
+    "start": 10409,
     "delete": 10,
     "insert": "{\n            this.glBuffer"
   },
   {
-    "start": 10156,
+    "start": 10420,
     "delete": 5,
     "insert": "= glBuffer;\n            this.hostBuffer = hostBuffer;\n         }\n\n         GlTransientMemory.@Nullable TransientGpuBuffer findCachedWrapper(final int usage, final long submitIndex)"
   },
   {
-    "start": 10164,
-    "delete": 0,
-    "insert": [
-      "            for (int i = 0; i < this.cachedWrappers.length; i++) {\n      ",
-      {
-        "copy": 4180,
-        "length": 46
-      },
-      "w = this.cachedWrappers[i];\n               if (w != null && w.usage() == usage && !w.closed && w.bufferSubmitIndex == submitIndex) {\n                  return w",
-      {
-        "copy": 20022,
-        "length": 42
-      },
-      "   return null;\n         }\n\n         void storeCachedWrapper(final",
-      {
-        "copy": 4188,
-        "length": 38
-      },
-      "wrapper) {\n            this.cachedWrappers[this.nextCacheSlot] = wrapper;\n            this.nextCacheSlot = (this.nextCacheSlot + 1) & 3;\n         }\n\n         void clearCachedWrappers() {\n            for (int i = 0; i < this.cachedWrappers.length; i++) {\n               this.cachedWrappers[i] = null;\n            }\n         }\n\n"
-    ]
+    "start": 10427,
+    "delete": 1,
+    "insert": "\n            for (int i = 0; i < this.cachedWrappers.length; i++) {\n               GlTransientMemory.TransientGpuBuffer w = this.cachedWrappers[i];\n               if (w != null && w.usage() == usage && !w.closed && w.bufferSubmitIndex == submitIndex) {\n                  return w;\n               }\n            }\n            return null;\n         }\n\n         void storeCachedWrapper(final GlTransientMemory.TransientGpuBuffer wrapper) {\n            this.cachedWrappers[this.nextCacheSlot] = wrapper;\n            this.nextCacheSlot = (this.nextCacheSlot + 1) & 3;\n         }\n\n         void clearCachedWrappers() {\n            for (int i = 0; i < this.cachedWrappers.length; i++) {\n               this.cachedWrappers[i] = null;\n            }\n         }\n\n"
   },
   {
-    "start": 10259,
+    "start": 10523,
     "delete": 0,
     "insert": "      }\n   }\n\n   private static final class Web263RemainingComparator implements IntComparator {\n      @Nullable List<ByteBuffer> data;\n\n      @Override\n      public int compare(final int a, final int b) {\n         return Integer.compare(this.data.get(a).remaining(), this.data.get(b).remaining());\n"
   },
   {
-    "start": 10826,
+    "start": 11090,
     "delete": 0,
     "insert": "      private final Web263RemainingComparator web263RemainingComparator = new Web263RemainingComparator();\n"
   },
   {
-    "start": 11673,
+    "start": 11937,
     "delete": 5,
     "insert": "GlApi"
   },
   {
-    "start": 12886,
+    "start": 13132,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 13178,
     "delete": 16,
     "insert": "GlApi"
   },
   {
-    "start": 13013,
+    "start": 13305,
     "delete": 5,
     "insert": "GlApi"
   },
   {
-    "start": 18235,
+    "start": 13417,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 13558,
+    "delete": 31,
+    "insert": "WEB263_GL_TRANSIENT_LABEL"
+  },
+  {
+    "start": 18638,
     "delete": 0,
     "insert": "int count = data.size();\n         "
   },
   {
-    "start": 18313,
+    "start": 18716,
     "delete": 0,
     "insert": "count"
   },
   {
-    "start": 18346,
+    "start": 18749,
     "delete": 11,
     "insert": "count"
   },
   {
-    "start": 18524,
+    "start": 18927,
     "delete": 0,
     "insert": "new "
   },
   {
-    "start": 18536,
+    "start": 18939,
     "delete": 7,
     "insert": ""
   },
   {
-    "start": 18544,
+    "start": 18947,
     "delete": 31,
     "insert": "count"
   },
   {
-    "start": 18587,
+    "start": 18990,
     "delete": 0,
     "insert": "for (int i = 0; i < count; i++) {\n            sortedDataIndices.add(i);\n         }\n         this.web263RemainingComparator.data = data;\n         try {\n            "
   },
   {
-    "start": 18610,
+    "start": 19013,
     "delete": 13,
     "insert": "this"
   },
   {
-    "start": 18624,
+    "start": 19027,
     "delete": 47,
     "insert": "web263RemainingComparator"
   },
   {
-    "start": 18673,
+    "start": 19076,
     "delete": 0,
     "insert": "\n         } finally {\n            this.web263RemainingComparator.data = null;\n         }"
   }

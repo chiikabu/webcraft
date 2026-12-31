@@ -29,7 +29,7 @@ import minecraft_xz as mx
 import ogvp_v7
 import serve_minecraft_web as server
 import webgpu_stage_wgsl as wgsl
-from buildlib import artifacts, engine_cache, io_utils, tools
+from buildlib import artifacts, engine_cache, io_utils, sources as source_cache, tools
 
 
 class Workspace(unittest.TestCase):
@@ -47,6 +47,26 @@ class Workspace(unittest.TestCase):
 
 
 class Helpers(Workspace):
+    def test_retired_cleanup_uses_active_topology_roots(self):
+        patches = self.root / "patches"
+        patches.mkdir()
+        raw = {"p/A": "p/A\n"}
+        edits = [{"start": 0, "delete": 0, "insert": "+"}]
+        io_utils.write_stamp(patches / "a.json", edits)
+        output = {"path": "legacy/java/p/A.java", "edits": "a.json",
+                  "sha256": io_utils.text_sha256("+p/A\n")}
+        manifest = {"classes": {"p/A": {"raw": io_utils.text_sha256(raw["p/A"]),
+                                           "outputs": [output]}}}
+        io_utils.write_stamp(patches / "manifest.json", manifest)
+        stamp = self.root / "sources.json"
+        source_cache.apply_patches(manifest, raw, self.root, patches, stamp,
+                                   managed_roots={"legacy/java"})
+        legacy = self.root / output["path"]
+        self.assertTrue(legacy.exists())
+        source_cache.apply_patches({"classes": {}}, raw, self.root, patches, stamp,
+                                   managed_roots={"legacy/java"})
+        self.assertFalse(legacy.exists())
+
     def test_inline_js_minifier_discards_stale_cache_without_strict(self):
         source = '"use strict";\n(function () { return 1; }());\n'
         key = ("js", io_utils.text_sha256(source))
@@ -212,6 +232,19 @@ class Helpers(Workspace):
             self.assertEqual(tools.tool_fingerprint(java, "-version")["version"], "25")
             self.assertEqual(run.call_args.args[0], [java, "-version"])
 
+    def test_standalone_jar_uses_launcher_metadata(self):
+        jar = self.write("other/client.jar")
+        args = SimpleNamespace(jar=jar, assets=self.root / "assets", version_json=None)
+        profile = self.write("versions/26.4.1/26.4.1.json", b'{"id":"26.4.1"}')
+        self.assertEqual(stage_site.launcher_metadata(args), ({"id": "26.4.1"}, profile))
+        sibling = self.write("other/client.json", b'{}')
+        self.assertEqual(stage_site.launcher_metadata(args), ({}, sibling))
+        args.version_json = profile
+        self.assertEqual(stage_site.launcher_metadata(args)[1], profile)
+        args.version_json = self.root / "missing.json"
+        with self.assertRaisesRegex(stage_site.StageError, "version JSON not found"):
+            stage_site.launcher_metadata(args)
+
     def test_staging_inputs(self):
         # Staging's full asset packer normally imports numpy and Pillow.
         with patch.dict(sys.modules, {"asset_pack": Mock()}):
@@ -244,7 +277,7 @@ class Reconstruction(Workspace):
         self.lib = self.write("libraries/a.jar", b"first")
         self.write("libraries/b.jar", b"second")
         self.manifest = {
-            "minecraft": {"sha1": build.sha(jar, "sha1"), "size": jar.stat().st_size, "version": "test"},
+            "minecraft": {"sha1": build.sha(jar, "sha1"), "size": jar.stat().st_size, "version": "26.4.1"},
             "decompiler": {"url": "unused/vine.jar", "sha256": io_utils.bytes_sha256(b"vine")},
             "classes": {}, "libraries": ["a.jar", "b.jar"], "jar_sources": 4,
         }
@@ -252,7 +285,13 @@ class Reconstruction(Workspace):
         for name in ("p/B", "p/A", "p/D", "p/C"):
             self.family(name, isolated=name in ("p/C", "p/D"))
         self.save()
-        self.inputs = build.Inputs(SimpleNamespace(minecraft_dir=self.root, jar=jar, jdk17=None, jdk25="fake"))
+        self.inputs = build.Inputs(SimpleNamespace(minecraft_dir=self.root, jar=jar, jdk17=None,
+                                                   jdk25="fake", topology=None))
+        # Keep the fixture's cache layout compact while retaining the real
+        # 26.4 topology checks above.
+        self.inputs.build_root = self.build
+        self.inputs.patched_jar = str(self.build / "client-26.4.1-patched.jar")
+        self.inputs.maven = str(self.build / "teavm/maven")
         self.stack.enter_context(patch.object(build, "java", return_value="java"))
         self.tool = self.stack.enter_context(patch.object(tools, "tool_fingerprint", return_value="25"))
         self.calls = []
@@ -260,7 +299,9 @@ class Reconstruction(Workspace):
         self.barrier = None
         self.fail_on = None
         self.raw = self.build / "raw"
-        self.out = self.root / "port263/java/p"
+        self.root.joinpath("port264/java").mkdir(parents=True)
+        self.root.joinpath("target_teavm_264/src/main/java").mkdir(parents=True)
+        self.out = self.root / "port264/java/p"
         self.stamp = self.build / "sources.json"
 
     def save(self):
@@ -273,7 +314,7 @@ class Reconstruction(Workspace):
         self.texts[name] = raw
         edits = name + ".json"
         io_utils.write_stamp(self.patches / edits, [{"start": 0, "delete": 0, "insert": "+"}])
-        output = {"path": "port263/java/" + name + ".java", "edits": edits, "sha256": io_utils.text_sha256("+" + raw)}
+        output = {"path": "port264/java/" + name + ".java", "edits": edits, "sha256": io_utils.text_sha256("+" + raw)}
         self.manifest["classes"][name] = {"isolated": isolated, "raw": io_utils.text_sha256(raw), "outputs": [output]}
 
     def invoke(self, cmd, stdout, stderr):
@@ -347,6 +388,21 @@ class Reconstruction(Workspace):
         self.assertEqual((self.out / "C.java").read_bytes(), b"-p/C\n")
         self.tool.return_value["sha256"] = "new-jdk"
         self.assertEqual(len(self.reconstruct()), 3)
+
+    def test_upgrade_retires_only_unchanged_sources_from_unversioned_build(self):
+        self.reconstruct()
+        old_stamp = self.stamp.read_bytes()
+        (self.out / "D.java").write_bytes(b"local edits")
+        for family in ("p/C", "p/D"):
+            del self.manifest["classes"][family]
+        self.save()
+        self.inputs.build_root = self.build / "26.4.1"
+        self.write("build/26.4.1/tools/vine.jar", b"vine")
+        self.reconstruct()
+        self.assertFalse((self.out / "C.java").exists())
+        self.assertEqual((self.out / "D.java").read_bytes(), b"local edits")
+        self.assertEqual(self.stamp.read_bytes(), old_stamp)
+        self.assertEqual(len(io_utils.read_stamp(self.inputs.build_root / "sources.json")["outputs"]), 2)
 
     def test_retire_only_unchanged_generated_outputs(self):
         self.reconstruct()
@@ -483,6 +539,17 @@ class Packaging(Workspace):
         self.stack.enter_context(patch.object(offline, "OFFLINE_CACHE", self.cache))
         self.stack.enter_context(patch.object(offline, "SRC", str(self.root)))
 
+    def test_offline_ota_rejects_other_minecraft_target_before_signing(self):
+        self.write("version.json", b'{"id":"26.4.1"}')
+        self.write("webcraft-version.json", b'{"version":"26.3.3","minecraftVersion":"26.3"}')
+        with patch.object(sys, "argv", ["offline", "--ota-out", str(self.root / "ota")]), \
+                patch.object(offline.ota_sign, "load_signing_key") as key, \
+                redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as failure:
+            offline.main()
+        self.assertEqual(failure.exception.code, 2)
+        self.assertIn("--ota-out requires a release feed for Minecraft 26.4.1", err.getvalue())
+        key.assert_not_called()
+
     def test_reuse_rejects_relay_changes_before_loading(self):
         for option in ("--reuse-archive", "--reuse-archive-from"):
             for flags in (["--no-relays"], ["--relays", "private"], ["--relay-file", "private"]):
@@ -512,7 +579,8 @@ class Packaging(Workspace):
                 self.assertEqual(stage_site.inject_class_guard(source), source)
 
     def test_relay_and_class_guard_injection_precede_minification_and_obey_cache_flag(self):
-        self.write("index.html", b'id="boot" __minecraftInstallWebStore ' + stage_site.ENGINE_PARTS_MARK.encode())
+        self.write("index.html", b'id="boot" __minecraftInstallWebStore ' + stage_site.ENGINE_PARTS_MARK.encode()
+                   + b' ' + stage_site.TARGET_VERSION_MARK.encode())
         self.write("minecraft-web-net.js")
         translator = "minecraft-web-jvm-translator.js"
         self.write(translator, b"translator")
@@ -605,7 +673,7 @@ class Packaging(Workspace):
     def test_fast_compact_language_offsets_cache_and_decoder(self):
         self.write("wasm-gc/classes263.wasm", MODULE)
         self.write("wasm-gc/classes263.wasm-runtime.js", b"function callInFiber(){}")
-        self.write("version.json", b'{"id":"26.3"}')
+        self.write("version.json", b'{"id":"26.4.1"}')
         self.write("sounds.json", b'{"step":{"subtitle":"walk","sounds":["a"]}}')
         self.write("sounds_index.json", b"{}")
         self.write("objects.bin.gz", gzip.compress(b"\0"))
@@ -636,7 +704,10 @@ class Packaging(Workspace):
         self.assertEqual(pack.call_args.kwargs["deflate_level"], 3)
         result = render.call_args.args[2]
         self.assertEqual(json.loads(result["meta"]["files"]["sounds.json"]), {"step": {"subtitle": "walk", "sounds": []}})
-        self.assertEqual(mx.unpack_container(result["rest_packed"])["assets"], b'{"x":"hello"}padding')
+        rest = mx.unpack_container(result["rest_packed"])
+        meta = json.loads(rest["meta"])
+        self.assertEqual((meta["version"], meta["assetIndex"]), ("26.4.1", "36"))
+        self.assertEqual(rest["assets"], b'{"x":"hello"}padding')
         decoded = offline.offline_lang.unpack_langs_d01(offline.offline_lang.unpack_langs_container(result["langs_packed"]))
         self.assertEqual(decoded, {"fr_fr": json.loads(french)})
 
@@ -759,7 +830,7 @@ class Packaging(Workspace):
         self.write("wasm-gc/classes263.wasm", MODULE)
         self.write("wasm-gc/minecraft_web_wgsl.wasm", MODULE)
         self.write("wasm-gc/classes263.wasm-runtime.js", b"function callInFiber(){}")
-        self.write("version.json", b'{"id":"26.3"}')
+        self.write("version.json", b'{"id":"26.4.1"}')
         self.write("webcraft-version.json", b'{"releaseDate":"2026-12-20"}')
         self.write("sounds.json", b'{"test":{"subtitle":"name"}}')
         self.write("objects.bin.gz", gzip.compress(b"\0"))
@@ -796,7 +867,9 @@ class Packaging(Workspace):
         rest = mx.unpack_container(cold["rest_packed"])
         self.assertEqual(offline.wsc05.unpack_wsc05(rest["wgsl_wsc05"]), MODULE)
         self.assertEqual(mx.container(rest, 9, True, 128, "xz", True)[0], cold["rest_packed"])
-        self.assertEqual(offline.ap.unpack_meta_v2(rest["meta"])["wsc"], "v5")
+        meta = offline.ap.unpack_meta_v2(rest["meta"])
+        self.assertEqual((meta["version"], meta["assetIndex"]), ("26.4.1", "36"))
+        self.assertEqual(meta["wsc"], "v5")
         self.assertTrue(cold["ppmd_packed"].startswith(mx.PPMD7_PACK_MAGIC))
         with patch.object(offline.wsc05, "pack_wsc05_parts", side_effect=AssertionError), \
                 patch.object(offline.ap, "pack_assets_v2", side_effect=AssertionError), \
@@ -962,7 +1035,7 @@ class Packaging(Workspace):
         import mc_class_pack
 
         jar = self.root / "client.jar"
-        args = SimpleNamespace(jar=jar, version_json=None)
+        args = SimpleNamespace(jar=jar, version_json=None, assets=self.root / "assets")
         out = self.root / "output"
         out.mkdir()
         with patch.object(stage_site, "STAGE_CACHE", self.cache), \
@@ -1201,7 +1274,53 @@ class CommandLine(Workspace):
                 patch.object(build, "Inputs", return_value=SimpleNamespace()), \
                 patch.object(build, "find_naga", return_value=None), patch.dict(build.STEPS, link=step):
             build.main()
-        return step.call_args.args[0]
+        options = step.call_args.args[0]
+        options.topology = build.BuildTopology("26.4.1")
+        options.build_root = self.build
+        options.site_dir = self.root / "site-26.4.1"
+        options.require_topology = lambda _step: None
+        return options
+
+    def test_custom_launcher_is_shared_by_build_and_bootstrapped_checks(self):
+        args = SimpleNamespace(minecraft_dir=None, jar=None, jdk17=None, jdk25=None, topology=None)
+        with patch.dict(os.environ, WEBCRAFT_MINECRAFT_DIR=str(self.root)):
+            self.assertEqual(Path(tools.default_minecraft_dir()), self.root)
+            self.assertEqual(Path(build.Inputs(args).minecraft_dir), self.root)
+            args.minecraft_dir = self.root / "explicit"
+            self.assertEqual(Path(build.Inputs(args).minecraft_dir), args.minecraft_dir)
+
+    def test_preflight_and_staging_require_the_26_4_1_asset_index(self):
+        inputs = build.Inputs(SimpleNamespace(minecraft_dir=self.root, jar=None, jdk17=None, jdk25=None, topology=None))
+        inputs.check_jar = Mock()
+        inputs.libraries = Mock(return_value=inputs.manifest["libraries"])
+        self.write("assets/indexes/34.json", b'{}')
+        args = SimpleNamespace(assets=self.root / "assets", asset_index=None)
+        with self.assertRaisesRegex(SystemExit, "36.json"):
+            build.step_preflight(inputs)
+        with self.assertRaisesRegex(stage_site.StageError, "36.json"):
+            stage_site.find_asset_index(args, None)
+        expected = self.write("assets/indexes/36.json", b'{}')
+        build.step_preflight(inputs)
+        self.assertEqual(stage_site.find_asset_index(args, None), expected)
+        with self.assertRaisesRegex(stage_site.StageError, "needs asset index 36"):
+            stage_site.find_asset_index(args, {"assetIndex": {"id": "34"}})
+
+    def test_port_uses_versioned_outputs_and_existing_gradle_modules(self):
+        inputs = build.Inputs(SimpleNamespace(minecraft_dir=self.root, jar=None, jdk17=None, jdk25=None, topology=None))
+        self.assertEqual(inputs.manifest["minecraft"]["version"], "26.4.1")
+        self.assertEqual(inputs.port_version["asset_index_id"], "36")
+        self.assertEqual(inputs.topology.minecraft_line, "26.4")
+        self.assertEqual(inputs.topology.game_project, "game263")
+        self.assertEqual(inputs.topology.classes_name, "classes263")
+        self.assertEqual(inputs.topology.baked_name, Path(stage_site.BAKE_ASSET).name)
+        self.assertEqual(Path(inputs.maven), ROOT / "build/26.4.1/teavm/maven")
+        self.assertEqual(Path(inputs.patched_jar), ROOT / "build/26.4.1/client-26.4.1-patched.jar")
+        self.assertEqual(inputs.site_dir, str(ROOT / "site-26.4.1"))
+        self.assertEqual(inputs.site_dir, offline.SRC)
+        self.assertEqual(inputs.site_dir, server.WEB)
+        self.assertEqual(Path(offline.ap.DEFAULT_UGLIFY), stage_site.UGLIFY_BIN)
+        self.assertTrue(stage_site.UGLIFY_BIN.is_relative_to(inputs.build_root))
+        inputs.require_topology("sources")
 
     def test_defaults_and_fast(self):
         default = self.options()
@@ -1238,7 +1357,7 @@ class CommandLine(Workspace):
         options.patched_jar = str(self.write("client.jar"))
         with patch.object(build, "run") as run, patch.object(build.engine_cache, "process_engine"):
             build.step_link(options)
-        self.assertIn("-Pweb263.wasmFull=true", run.call_args.args[0])
+        self.assertIn("-Pweb264.wasmFull=true", run.call_args.args[0])
 
     def test_link_preserves_java_tool_options(self):
         options = self.options()
@@ -1253,16 +1372,27 @@ class CommandLine(Workspace):
                          "-XX:ActiveProcessorCount=4 -Xss32m")
 
     def test_package_orders_stage_and_extreme_html_without_gradle(self):
-        info = {"version": "26.3.1", "schemaVersion": 1, "minecraftVersion": "26.3",
-                "releases": [{"version": "26.3.1"}]}
+        info = {"version": "26.4.1", "schemaVersion": 1, "minecraftVersion": "26.4.1",
+                "releases": [{"version": "26.4.1"}]}
         feed = self.write("webcraft-version.json", io_utils.json_bytes(info))
+        patches = self.root / "patches"
+        patches.mkdir()
+        io_utils.write_stamp(patches / "manifest.json", {
+            "minecraft": {"version": "26.4.1", "sha1": "", "size": 0},
+            "classes": {}, "libraries": [],
+        })
+        self.write("port_version.json", io_utils.json_bytes({"version": "26.4.1"}))
+        (self.root / "port264/java").mkdir(parents=True)
+        (self.root / "target_teavm_264/src/main/java").mkdir(parents=True)
         commands = []
         def stage(inputs):
             self.assertTrue(inputs.no_relays)
             commands.append("stage")
-            self.write("site/webcraft-version.json", feed.read_bytes())
+            self.write("site-26.4.1/webcraft-version.json", feed.read_bytes())
 
-        with patch.object(build, "ROOT", str(self.root)), patch.object(build, "step_site", stage), \
+        with patch.object(build, "ROOT", str(self.root)), patch.object(build, "PATCHES", str(patches)), \
+                patch.object(build, "PORT_VERSION", str(self.root / "port_version.json")), \
+                patch.object(build, "step_site", stage), \
                 patch.object(server, "compression_plan", return_value=(Mock(), [])) as compression, \
                 patch.object(build.engine_cache, "process_engine", side_effect=lambda *a, **kw: commands.append("engine")), \
                 patch.object(build, "run", side_effect=commands.append), \
@@ -1280,7 +1410,7 @@ class CommandLine(Workspace):
             compression.return_value = (None, None)
             with self.assertRaisesRegex(SystemExit, "Brotli"):
                 build.main()
-            info["releases"][0]["version"] = "26.3.2"
+            info["releases"][0]["version"] = "26.4.2"
             feed.write_bytes(io_utils.json_bytes(info))
             with self.assertRaisesRegex(SystemExit, "release feed"):
                 build.main()
@@ -1298,7 +1428,7 @@ class CommandLine(Workspace):
             **recipe, "jar_sha256": build.sha(maven_marker)
         }) + b"\n")
         inputs = SimpleNamespace(manifest={"compiler": recipe}, maven=str(stamp.parent / "maven"),
-                                 force=False, need=lambda _: "java")
+                                 build_root=self.build, force=False, need=lambda _: "java")
         with patch.object(build, "BUILD", self.build), patch.object(build, "PATCHES", patch_file.parent), \
                 patch.object(build, "run") as run:
             build.step_compiler(inputs)
@@ -1319,7 +1449,7 @@ class CommandLine(Workspace):
             **recipe, "jar_sha256": build.sha(maven_marker)
         }) + b"\n")
         inputs = SimpleNamespace(manifest={"compiler": {**recipe, "commit": "changed"}},
-                                 maven=str(stamp.parent / "maven"), force=False,
+                                 maven=str(stamp.parent / "maven"), build_root=self.build, force=False,
                                  need=lambda _: "java")
         with patch.object(build, "BUILD", self.build), patch.object(build, "PATCHES", patch_file.parent), \
                 patch.object(build, "run") as run:
@@ -1333,7 +1463,7 @@ class CommandLine(Workspace):
         maven_marker = self.write("build/teavm/maven/org/teavm/teavm-core/test/teavm-core-test.jar", b"jar")
         self.write("build/teavm/source/.git/config", b"gitdir")
         inputs = SimpleNamespace(manifest={"compiler": recipe}, maven=str(self.build / "teavm" / "maven"),
-                                 force=True, need=lambda _: "java")
+                                 build_root=self.build, force=True, need=lambda _: "java")
         with patch.object(build, "BUILD", self.build), patch.object(build, "PATCHES", patch_file.parent), \
                 patch.object(subprocess, "check_output", return_value="abc\n"), \
                 patch.object(build, "run") as run:
@@ -1357,14 +1487,14 @@ class CommandLine(Workspace):
         self.assertEqual(staged.parent, self.root)
         self.assertNotEqual(staged, self.root / "site")
         for name in ("index.html", "assets.bin.gz", "assets_index.json.gz", "objects.bin.gz",
-                     "wasm-gc/classes263.wasm", "wasm-gc/classes263.wasm-runtime.js"):
+                     "wasm-gc/classes264.wasm", "wasm-gc/classes264.wasm-runtime.js"):
             (staged / name).parent.mkdir(exist_ok=True)
             (staged / name).write_bytes(b"new")
         (staged / "shard_meta.json").write_bytes(b'{"bakedSha256":"same"}')
 
     def test_site_preserved_on_staging_and_rename_failures(self):
         options = self.site_options()
-        old = self.write("site/index.html", b"working")
+        old = self.write("site-26.4.1/index.html", b"working")
         replace = os.replace
         with patch.object(build, "ROOT", str(self.root)), patch.object(build, "java", return_value="java"), \
                 patch.object(build, "build_wgsl_translator", return_value=None), patch.object(build, "run") as run:
@@ -1389,16 +1519,17 @@ class CommandLine(Workspace):
 
     def test_fast_site_arguments(self):
         options = self.site_options()
-        self.write("site/shard_meta.json", b'{"bakedSha256":"same"}')
-        warm = self.write("site/shader-warm.json", b"warm")
+        self.write("site-26.4.1/shard_meta.json", b'{"bakedSha256":"same"}')
+        warm = self.write("site-26.4.1/shader-warm.json", b"warm")
         with patch.object(build, "ROOT", str(self.root)), patch.object(build, "java", return_value="java"), \
                 patch.object(build, "build_wgsl_translator", return_value=None) as translator, \
                 patch.object(build, "run", side_effect=self.stage) as run, patch.object(build, "find_naga", return_value=None):
             build.step_site(options)
         self.assertEqual(warm.read_bytes(), b"warm")
-        self.assertEqual((self.root / "site/index.html").read_bytes(), b"new")
+        self.assertEqual((self.root / "site-26.4.1/index.html").read_bytes(), b"new")
         self.assertEqual(list(self.root.iterdir()), [warm.parent])
-        translator.assert_called_once_with(force=True, wasm_opt=False, optional=True)
+        translator.assert_called_once_with(force=True, wasm_opt=False, optional=True,
+                                           build_root=options.build_root)
         args = run.call_args.args[0]
         self.assertEqual(args[args.index("--brotli-quality") + 1], "4")
         self.assertIn("--no-cache", args)

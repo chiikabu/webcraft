@@ -2,12 +2,12 @@
 
 package shaderbake263;
 
+import com.mojang.blaze3d.pipeline.PipelineBuilder;
+import com.mojang.blaze3d.pipeline.PipelineCache;
 import com.mojang.renderpearl.api.device.DeviceInfo;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.pipeline.ShaderType;
-import com.mojang.renderpearl.backend.api.SpvModule;
+import com.mojang.renderpearl.api.pipeline.SpvModule;
 import com.mojang.renderpearl.backend.opengl.GlPipelineRecompiler;
-import com.mojang.renderpearl.frontend.shaders.PipelineBuilder;
 import com.mojang.renderpearl.frontend.shaders.SPIRVModule;
 import com.mojang.renderpearl.frontend.shaders.SpvUtil;
 import java.io.ByteArrayOutputStream;
@@ -36,7 +36,7 @@ import org.lwjgl.system.MemoryUtil;
 
 public final class ShaderBake263 {
 	public static final int MAGIC = 0x4D435342;
-	public static final int VERSION = 2;
+	public static final int VERSION = 3;
 	static final int MAX_DECORATION = 47;
 
 	private ShaderBake263() {
@@ -59,16 +59,16 @@ public final class ShaderBake263 {
 		DeviceInfo info = Env.browserDeviceInfo();
 		Env.installFakeDevice(info);
 		ShaderManager.Configs configs = Env.loadConfigs(clientJar);
-		Map<String, RenderPipeline> pipelines = Env.allPipelines(configs);
+		Map<String, PipelineCache.Key> pipelines = Env.allPipelines(configs);
 		var source = AdditionalPipelines.add(captures.toArray(String[]::new), configs, pipelines);
 
 		PipelineBuilder builder = Env.newPipelineBuilder(info);
-		RecordingGlslCompiler recorder = new RecordingGlslCompiler(info.isZZeroToOne(), info.features().shaderDrawParameters());
+		RecordingGlslCompiler recorder = new RecordingGlslCompiler();
 		Field compilerField = PipelineBuilder.class.getDeclaredField("compiler");
 		compilerField.setAccessible(true);
 		compilerField.set(builder, recorder);
 		boolean drawParams = info.features().shaderDrawParameters();
-		GlPipelineRecompiler recompiler = new GlPipelineRecompiler(null, drawParams);
+		GlPipelineRecompiler recompiler = new GlPipelineRecompiler(null, null, drawParams, false);
 
 		Map<Long, byte[]> spvByHash = new HashMap<>();
 		Map<String, Long> spvTable = new TreeMap<>();
@@ -78,7 +78,7 @@ public final class ShaderBake263 {
 		List<String> failed = new ArrayList<>();
 		int ok = 0;
 
-		for (Map.Entry<String, RenderPipeline> entry : pipelines.entrySet()) {
+		for (Map.Entry<String, PipelineCache.Key> entry : pipelines.entrySet()) {
 			recorder.calls.clear();
 			List<PipelineRunner.StageResult> stages;
 			try {
@@ -100,7 +100,7 @@ public final class ShaderBake263 {
 				}
 				String mk = moduleKey(origHash, call.type());
 				if (!reflTable.containsKey(mk)) {
-					ReflectionData rd = reflect(call.spv(), call.type());
+					ReflectionData rd = reflect(call.key(), call.spv(), call.type());
 					reflData.put(mk, rd);
 					reflTable.put(mk, rd.serialized);
 				}
@@ -278,10 +278,10 @@ public final class ShaderBake263 {
 		return h;
 	}
 
-	private static ReflectionData reflect(byte[] spvBytes, ShaderType type) throws Exception {
+	private static ReflectionData reflect(String name, byte[] spvBytes, ShaderType type) throws Exception {
 		ByteBuffer buf = MemoryUtil.memAlloc(spvBytes.length);
 		buf.put(0, spvBytes);
-		SPIRVModule module = new SPIRVModule(buf, type);
+		SPIRVModule module = new SPIRVModule(name, buf, type, "main");
 		try {
 			SpvModule.Reflection r = module.reflect();
 			IntBuffer words = module.spv().duplicate().order(ByteOrder.LITTLE_ENDIAN).asIntBuffer();
@@ -329,6 +329,7 @@ public final class ShaderBake263 {
 				out.writeInt(ds.size());
 				for (SpvModule.Reflection.Descriptor d : ds) {
 					if (d.resourceType() != rt) throw new IllegalStateException("resourceType mismatch");
+					out.writeInt(d.inputAttachmentIndex());
 					writeStr(out, d.name());
 					writeType(out, d.type());
 					int set = d.descriptorSetIndex();

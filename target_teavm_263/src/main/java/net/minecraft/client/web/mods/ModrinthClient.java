@@ -21,8 +21,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.client.web.WebPacks;
 import net.minecraft.client.web.WebSaves;
 import net.minecraft.client.web.shaderpack.ShaderPacks;
@@ -35,7 +37,7 @@ import org.teavm.jso.typedarrays.Int8Array;
 
 /**
  * Java bridge to {@code window.MinecraftWebModrinth} (Modrinth v2 API &amp; CDN tunneled end-to-end
- * over WISP Relays via TLS 1.3 + HTTP/1.1 keep-alive). Manages thumbnail {@link DynamicTexture}
+ * over WISP Relays via TLS 1.3 + HTTP/1.1 keep-alive). Manages thumbnail {@link TextureResources}
  * caching, search/project/version queries, and 1-click installation into {@link WebMods},
  * {@link ShaderPacks}, and {@link WebPacks}.
  */
@@ -46,6 +48,7 @@ public final class ModrinthClient {
 	private static final String LS_INSTALLED_META = "minecraft_web:modrinth.meta";
 	private static final String RESOURCEPACKS_DIR = "/resourcepacks";
 
+	private static final Map<Identifier, TextureResources> THUMB_RESOURCES = new HashMap<>();
 	private static final Map<String, Identifier> THUMB_TEXTURES = new LinkedHashMap<>(64, 0.75F, true) {
 		@Override
 		protected boolean removeEldestEntry(final Map.Entry<String, Identifier> eldest) {
@@ -56,6 +59,13 @@ public final class ModrinthClient {
 					if (mc != null && mc.getTextureManager() != null) {
 						try {
 							mc.getTextureManager().release(evicted);
+						} catch (Throwable ignored) {
+						}
+					}
+					TextureResources res = THUMB_RESOURCES.remove(evicted);
+					if (res != null) {
+						try {
+							res.close();
 						} catch (Throwable ignored) {
 						}
 					}
@@ -167,7 +177,7 @@ public final class ModrinthClient {
 		public final long follows;
 		public final String latestVersion;
 		public final String latestGameVersion;
-		public final boolean supports263;
+		public final boolean supportsTarget;
 		public final String clientSide;
 		public final String serverSide;
 		public final List<String> categories;
@@ -178,11 +188,11 @@ public final class ModrinthClient {
 				final String id, final String slug, final String title, final String description,
 				final String author, final String projectType, final String iconUrl,
 				final long downloads, final long follows, final String latestVersion,
-				final String latestGameVersion, final boolean supports263,
+				final String latestGameVersion, final boolean supportsTarget,
 				final String clientSide, final String serverSide,
 				final List<String> categories, final List<String> gameVersions) {
 			this(id, slug, title, description, author, projectType, iconUrl, downloads, follows,
-				latestVersion, latestGameVersion, supports263, clientSide, serverSide,
+				latestVersion, latestGameVersion, supportsTarget, clientSide, serverSide,
 				categories, Collections.emptyList(), gameVersions);
 		}
 
@@ -190,7 +200,7 @@ public final class ModrinthClient {
 				final String id, final String slug, final String title, final String description,
 				final String author, final String projectType, final String iconUrl,
 				final long downloads, final long follows, final String latestVersion,
-				final String latestGameVersion, final boolean supports263,
+				final String latestGameVersion, final boolean supportsTarget,
 				final String clientSide, final String serverSide,
 				final List<String> categories, final List<String> loaders, final List<String> gameVersions) {
 			this.id = id;
@@ -204,7 +214,7 @@ public final class ModrinthClient {
 			this.follows = follows;
 			this.latestVersion = latestVersion;
 			this.latestGameVersion = latestGameVersion != null ? latestGameVersion : "";
-			this.supports263 = supports263;
+			this.supportsTarget = supportsTarget;
 			this.clientSide = clientSide;
 			this.serverSide = serverSide;
 			this.categories = categories;
@@ -253,8 +263,8 @@ public final class ModrinthClient {
 			return capitalize(this.loaders.get(0));
 		}
 
-		public boolean supports263() {
-			return this.supports263;
+		public boolean supportsTarget() {
+			return this.supportsTarget;
 		}
 
 		public String latestMcVersion() {
@@ -265,7 +275,7 @@ public final class ModrinthClient {
 		}
 
 		public boolean isOutdatedMcVersion() {
-			return !this.supports263 && !latestMcVersion().isEmpty();
+			return !this.supportsTarget && !latestMcVersion().isEmpty();
 		}
 
 		public String outdatedWarningBadge() {
@@ -541,6 +551,35 @@ public final class ModrinthClient {
 		}
 	}
 
+	public static final String TARGET_MC_VERSION = SharedConstants.getCurrentVersion().name();
+	private static final String TARGET_MC_FAMILY = mcFamily(TARGET_MC_VERSION);
+	public static final String TARGET_MC_LABEL = "MC " + TARGET_MC_FAMILY;
+
+	private static String mcFamily(final String version) {
+		String release = version.split("-", 2)[0];
+		int patch = release.indexOf('.', release.indexOf('.') + 1);
+		return patch < 0 ? release : release.substring(0, patch);
+	}
+
+	/** Preference order for downloads; older releases remain selectable. */
+	enum McCompatibility {
+		EXACT, FAMILY, OTHER;
+
+		static McCompatibility of(final List<String> versions) {
+			McCompatibility match = OTHER;
+			for (String version : versions) {
+				if (TARGET_MC_VERSION.equals(version)) {
+					return EXACT;
+				}
+				if (version != null && (TARGET_MC_FAMILY.equals(version)
+						|| version.startsWith(TARGET_MC_FAMILY + ".") || version.startsWith(TARGET_MC_FAMILY + "-"))) {
+					match = FAMILY;
+				}
+			}
+			return match;
+		}
+	}
+
 	public static final class ProjectVersion {
 		public final String id;
 		public final String name;
@@ -557,6 +596,7 @@ public final class ModrinthClient {
 		public final String sha512;
 		public final int requiredDepCount;
 		public final List<String> requiredDepIds;
+		final McCompatibility compatibility;
 
 		ProjectVersion(
 				final String id, final String name, final String versionNumber, final String versionType,
@@ -579,6 +619,7 @@ public final class ModrinthClient {
 			this.sha512 = sha512 == null ? "" : sha512;
 			this.requiredDepCount = requiredDepCount;
 			this.requiredDepIds = requiredDepIds;
+			this.compatibility = McCompatibility.of(gameVersions);
 		}
 
 		public String formattedSize() {
@@ -622,17 +663,12 @@ public final class ModrinthClient {
 			return this.gameVersions.get(0) + ".." + this.gameVersions.get(this.gameVersions.size() - 1);
 		}
 
-		public boolean supports263() {
-			for (String gv : this.gameVersions) {
-				if (is263Family(gv)) {
-					return true;
-				}
-			}
-			return false;
+		public boolean supportsTarget() {
+			return this.compatibility != McCompatibility.OTHER;
 		}
 
 		public boolean isOutdatedMcVersion() {
-			return !this.gameVersions.isEmpty() && !this.supports263();
+			return !this.gameVersions.isEmpty() && !this.supportsTarget();
 		}
 	}
 
@@ -659,10 +695,6 @@ public final class ModrinthClient {
 		if (jsAvailable()) {
 			jsClearSearchCache();
 		}
-	}
-
-	private static boolean is263Family(final String gv) {
-		return gv != null && ("26.3".equals(gv) || gv.startsWith("26.3.") || gv.startsWith("26.3-"));
 	}
 
 	private static void ensureInstalledMapLoaded() {
@@ -1276,8 +1308,19 @@ public final class ModrinthClient {
 				String hex = Integer.toHexString(iconUrl.hashCode()) + "_" + Integer.toHexString(iconUrl.length());
 				Identifier tex = Identifier.fromNamespaceAndPath("minecraft_web", "modrinth/thumb/" + hex);
 				Minecraft mc = Minecraft.getInstance();
-				if (mc != null) {
-					mc.getTextureManager().register(tex, new DynamicTexture(() -> "modrinth_thumb_" + hex, image));
+				if (mc != null && mc.getTextureManager() != null) {
+					TextureResources resources;
+					try (NativeImage img = image) {
+						resources = TextureResources.from2dImage(() -> "modrinth_thumb_" + hex, img);
+					}
+					TextureResources prev = THUMB_RESOURCES.put(tex, resources);
+					mc.getTextureManager().registerProvider(tex, new ExternalTextureProvider(resources));
+					if (prev != null && prev != resources) {
+						try {
+							prev.close();
+						} catch (Throwable ignored) {
+						}
+					}
 					THUMB_TEXTURES.put(iconUrl, tex);
 					if (onLoaded != null) {
 						onLoaded.run();
@@ -1575,11 +1618,12 @@ public final class ModrinthClient {
 			if (v == null || v.fileUrl.isEmpty()) {
 				continue;
 			}
-			int mcScore = v.supports263() ? 0 : 1000;
 			int chScore = "release".equalsIgnoreCase(v.versionType) ? 0
 				: ("beta".equalsIgnoreCase(v.versionType) ? 100 : 200);
-			int score = mcScore + chScore + i;
-			if (score < bestScore) {
+			// Compare separately so a long release history cannot outweigh MC compatibility.
+			int score = chScore + i;
+			if (best == null || v.compatibility.compareTo(best.compatibility) < 0
+					|| (v.compatibility == best.compatibility && score < bestScore)) {
 				bestScore = score;
 				best = v;
 			}
@@ -2622,7 +2666,9 @@ public final class ModrinthClient {
 				if (latestGv.isEmpty() && !vers.isEmpty()) {
 					latestGv = vers.get(vers.size() - 1);
 				}
-				boolean has263 = o.has("supports263") ? boolOf(o, "supports263") : vers.contains("26.3");
+				// The legacy wire flag covers the full list; the bridge sends only the last six versions.
+				boolean supportsTarget = o.has("supports263") ? boolOf(o, "supports263")
+					: McCompatibility.of(vers.isEmpty() ? List.of(latestGv) : vers) != McCompatibility.OTHER;
 				hits.add(new ProjectHit(
 					strOf(o, "id"),
 					strOf(o, "slug"),
@@ -2635,7 +2681,7 @@ public final class ModrinthClient {
 					longOf(o, "follows"),
 					strOf(o, "latestVersion"),
 					latestGv,
-					has263,
+					supportsTarget,
 					strOf(o, "clientSide"),
 					strOf(o, "serverSide"),
 					cats,

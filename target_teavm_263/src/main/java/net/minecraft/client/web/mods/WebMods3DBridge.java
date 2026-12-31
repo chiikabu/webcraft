@@ -1,5 +1,6 @@
 package net.minecraft.client.web.mods;
 
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
@@ -14,7 +15,7 @@ import com.mojang.renderpearl.api.pipeline.CompareOp;
 import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.RenderPassLayout;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.Optional;
@@ -23,7 +24,9 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.client.renderer.Projection;
+import net.minecraft.client.renderer.RenderPassLayouts;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.renderer.texture.TextureHandle;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.teavm.jso.JSBody;
@@ -564,7 +567,7 @@ final class WebMods3DBridge {
 		return true;
 	}
 
-	private static CompiledRenderPipeline getCompiledTexPipeline(final int key) {
+	private static CompiledRenderPipeline getCompiledTexPipeline(final int key, final RenderPassLayout.Subpass subpass) {
 		int slot = key & 0xF;
 		if (texPipelines == null) {
 			texPipelines = new RenderPipeline[16];
@@ -593,7 +596,7 @@ final class WebMods3DBridge {
 				.build();
 			texPipelines[slot] = pipe;
 		}
-		return RenderSystem.getCompiledPipelineNullable(pipe);
+		return RenderSystem.getCompiledPipelineNullable(pipe, subpass);
 	}
 
 	private static boolean recordBatch(final int pipelineKey, final int firstVert, final int vertCount) {
@@ -680,7 +683,7 @@ final class WebMods3DBridge {
 		return true;
 	}
 
-	private static CompiledRenderPipeline getCompiledPipeline(final int key) {
+	private static CompiledRenderPipeline getCompiledPipeline(final int key, final RenderPassLayout.Subpass subpass) {
 		if (key < 0 || key >= PIPELINE_SLOTS) {
 			return null;
 		}
@@ -711,7 +714,7 @@ final class WebMods3DBridge {
 				.build();
 			pipelines[key] = pipe;
 		}
-		return RenderSystem.getCompiledPipelineNullable(pipe);
+		return RenderSystem.getCompiledPipelineNullable(pipe, subpass);
 	}
 
 	private static void flush(final CameraRenderState cameraState, final RenderTarget mainTarget) {
@@ -759,10 +762,12 @@ final class WebMods3DBridge {
 
 			try (RenderPass renderPass = encoder.createRenderPass(
 					() -> "WebMods 3D Overlay",
+					RenderPassLayouts.COLOR_DEPTH,
 					mainTarget.getColorTextureView(),
 					Optional.empty(),
 					mainTarget.getDepthTextureView(),
 					OptionalDouble.empty())) {
+				RenderPassLayout.Subpass subpass = renderPass.activeSubpass();
 				RenderSystem.bindDefaultUniforms(renderPass);
 				renderPass.setUniform("DynamicTransforms", dynamicTransforms);
 				if (hasUntex) {
@@ -775,7 +780,7 @@ final class WebMods3DBridge {
 							continue;
 						}
 						if (key != boundKey) {
-							CompiledRenderPipeline compiled = getCompiledPipeline(key);
+							CompiledRenderPipeline compiled = getCompiledPipeline(key, subpass);
 							if (compiled == null) {
 								continue;
 							}
@@ -800,7 +805,7 @@ final class WebMods3DBridge {
 						if (h > 0) {
 							WebModsDynamicTextures.Entry e = WebModsDynamicTextures.get(h);
 							if (e != null && e.texture != null) {
-								view = e.texture.getTextureView();
+								view = e.texture.textureView();
 								samp = RenderSystem.getSamplerCache().getClampToEdge(
 									e.linear
 										? com.mojang.renderpearl.api.textures.FilterMode.LINEAR
@@ -809,10 +814,10 @@ final class WebMods3DBridge {
 						} else if (mc != null && mc.getTextureManager() != null && texBatchIds[i] != null) {
 							net.minecraft.resources.Identifier loc = net.minecraft.resources.Identifier.tryParse(texBatchIds[i]);
 							if (loc != null) {
-								net.minecraft.client.renderer.texture.AbstractTexture at = mc.getTextureManager().getTexture(loc);
+								TextureHandle at = mc.getTextureManager().getTexture(loc);
 								if (at != null) {
-									view = at.getTextureView();
-									samp = at.getSampler();
+									view = at.textureView();
+									samp = at.sampler();
 									if (samp == null) {
 										samp = RenderSystem.getSamplerCache().getClampToEdge(
 											com.mojang.renderpearl.api.textures.FilterMode.NEAREST);
@@ -825,7 +830,7 @@ final class WebMods3DBridge {
 						}
 						int key = texBatchPipelineKeys[i];
 						if (key != boundTexKey) {
-							CompiledRenderPipeline compiled = getCompiledTexPipeline(key);
+							CompiledRenderPipeline compiled = getCompiledTexPipeline(key, subpass);
 							if (compiled == null) {
 								continue;
 							}

@@ -553,7 +553,7 @@ public class ShaderOptionsScreen extends OptionsSubScreen {
 			}
 
 			@Override
-			public void extractContent(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final boolean hovered, final float a) {
+			public void extractContent(final GuiGraphicsExtractor graphics, final boolean hovered) {
 				if (this.emptyMessage != null) {
 					graphics.centeredText(
 						ShaderOptionsScreen.this.font,
@@ -567,7 +567,7 @@ public class ShaderOptionsScreen extends OptionsSubScreen {
 				for (AbstractWidget w : this.cells) {
 					if (w != null) {
 						w.setPosition(x, this.getContentY());
-						w.extractRenderState(graphics, mouseX, mouseY, a);
+						w.extractRenderState(graphics);
 					}
 					x += this.cellWidth + this.spacing;
 				}

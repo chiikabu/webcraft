@@ -20,26 +20,58 @@ import com.mojang.authlib.properties.Property;
 import com.mojang.authlib.services.response.FriendData;
 import com.mojang.authlib.services.response.NameAndId;
 import com.mojang.authlib.services.response.PresenceResponse;
+import com.mojang.authlib.services.signaling.MinecraftServicesSignalingService;
 
 public class MinecraftServicesDiscoveryService extends HttpDiscoveryService {
+	private final String clientVersion;
+
 	private MinecraftServicesDiscoveryService(Proxy proxy) {
+		this(proxy, "26.4.1");
+	}
+
+	private MinecraftServicesDiscoveryService(Proxy proxy, String clientVersion) {
 		super(proxy);
+		this.clientVersion = clientVersion;
 	}
 
 	public static MinecraftServicesDiscoveryService create(Proxy proxy) {
 		return new MinecraftServicesDiscoveryService(proxy);
 	}
 
+	public static MinecraftServicesDiscoveryService create(Proxy proxy, String clientVersion) {
+		return new MinecraftServicesDiscoveryService(proxy, clientVersion);
+	}
+
 	public static MinecraftServicesDiscoveryService create(Proxy proxy, boolean servicesKeySetEnabled) {
 		return new MinecraftServicesDiscoveryService(proxy);
+	}
+
+	public static MinecraftServicesDiscoveryService create(Proxy proxy, boolean servicesKeySetEnabled, String clientVersion) {
+		return new MinecraftServicesDiscoveryService(proxy, clientVersion);
 	}
 
 	public static MinecraftServicesDiscoveryService create(Proxy proxy, boolean servicesKeySetEnabled, Environment environment) {
 		return new MinecraftServicesDiscoveryService(proxy);
 	}
 
+	public static MinecraftServicesDiscoveryService create(Proxy proxy, boolean servicesKeySetEnabled, Environment environment, String clientVersion) {
+		return new MinecraftServicesDiscoveryService(proxy, clientVersion);
+	}
+
 	public static MinecraftServicesDiscoveryService createOffline(Proxy proxy) {
 		return new MinecraftServicesDiscoveryService(proxy);
+	}
+
+	public static MinecraftServicesDiscoveryService createOffline(Proxy proxy, String clientVersion) {
+		return new MinecraftServicesDiscoveryService(proxy, clientVersion);
+	}
+
+	public String getClientVersion() {
+		return this.clientVersion;
+	}
+
+	public MinecraftServicesSignalingService createSignalingService(String accessToken) {
+		return new MinecraftServicesSignalingService(accessToken, Proxy.NO_PROXY, this);
 	}
 
 	@Override

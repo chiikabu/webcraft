@@ -97,6 +97,33 @@ assert.equal(api.compareVersions("26.3.3-rc.1", "26.3.3"), -1);
                     other=ota_sign.DEFAULT_OTA_PUBKEY_B64)
         subprocess.run(["node", "-e", script], input=json.dumps(args).encode(), check=True)
 
+    def test_offline_target_is_independent_of_the_webcraft_release(self):
+        script = r"""
+const {bootstrap, target} = JSON.parse(require("fs").readFileSync(0, "utf8"));
+const assert = require("node:assert/strict"), vm = require("node:vm");
+const window = {}, document = {getElementById: () => null, querySelector: selector =>
+    selector === 'meta[name="minecraft-version"]' ? {content: '26.4.1'} : null};
+vm.runInNewContext(bootstrap, {window, document, TextEncoder, atob});
+const select = window.__webcraftOtaStore.variantData;
+const hash = '0'.repeat(64), chunks = {};
+for (const id of ['p-boot', 'p-wasm', 'p-rest']) {
+    chunks[id] = {size:0, sha256:hash, path:`chunks/${hash}.bin`, enc:id==='p-boot'?'raw-deflate':'bin'};
+}
+const release = {schemaVersion:1, minecraftVersion:'26.4.1', version:'26.4.2', variants:{silent:{cacheKey:'new', chunks}}};
+assert.equal(select(release, 'silent', '26.4.1').cacheKey, 'new');
+for (const wrong of ['26.3', '26.4', '26.4.2']) {
+    assert.throws(() => select({...release, minecraftVersion:wrong}, 'silent', '26.4.1'), /incompatible/);
+}
+vm.runInNewContext(target, {window, meta:{version:'26.4.1', assetIndex:'36'}});
+assert.equal(window.__minecraftWebTargetVersion.version, '26.4.1');
+assert.equal(window.__minecraftWebTargetVersion.assetIndex, '36');
+"""
+        main = make_offline.BOOT_MAIN
+        start = main.index("window.__minecraftWebTargetVersion =")
+        self.assertLess(start, main.index("var hasSavedJavaMods"))
+        fixture = dict(bootstrap=make_offline.P_BOOT_BOOTSTRAP, target=main[start:main.index(";", start) + 1])
+        subprocess.run(["node", "-e", script], input=json.dumps(fixture).encode(), check=True)
+
     def test_cold_and_warm_unpack(self):
         loader = Path(make_offline.__file__).with_name("minecraft_xz_loader.js").read_text(encoding="utf-8")
         fixture = dict(loader=make_offline._strip_site_only_loader(loader), shell=make_offline.BOOT_SHELL)
@@ -165,6 +192,7 @@ start(false).then(() => start(true)).finally(() => clearTimeout(timer));
                     patch.object(make_offline, "_deflate_raw_best", lambda data: make_offline.zlib.compress(data)[2:-4]):
                 doc = make_offline.render("html", parts, archive, name, html_encoding="b64", ota_variants=variants,
                                           version_info=VERSION, ota_pubkey=b64(key), ota_manifest_url=url)
+            self.assertIn('<meta name="minecraft-version" content="26.3"', doc)
             tags = dict(re.findall(r'<meta name="(webcraft-[^"]+)" content="([^"]+)"', doc))
             self.assertEqual(html.unescape(tags["webcraft-ota-url"]), url)
             self.assertEqual(tags["webcraft-ota-pubkey"], b64(key))

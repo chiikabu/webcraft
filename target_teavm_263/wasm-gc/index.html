@@ -6,7 +6,7 @@
 	<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
 	<title>webcraft</title>
 	<meta name="theme-color" content="#ef323d" />
-	<meta name="description" content="webcraft — Minecraft: Java Edition 26.3 in your browser." />
+	<meta name="description" content="webcraft — Minecraft: Java Edition 26.4.1 in your browser." />
 	<meta name="author" content="chiikabu (github.com/chiikabu)" />
 	<meta name="webcraft-version" content="26.3.1" />
 	<meta name="webcraft-experiments" content="" />
@@ -24,6 +24,7 @@
 				q.set(m[2] === "play" ? "server" : "world", decodeURIComponent(m[3]));
 				history.replaceState(null, "", m[1] + "?" + q.toString() + location.hash);
 			}
+			window.__minecraftWebTargetVersion = /*TARGET_VERSION*/null/*TARGET_VERSION_END*/;
 			window.__minecraftAssetUrls = /*ASSET_URLS*/null/*ASSET_URLS_END*/;
 			window.__minecraftAssetUrl = function (path) {
 				var map = window.__minecraftAssetUrls;
@@ -1515,7 +1516,7 @@
 						window.__eaglerModServerWasm = null;
 						window.__eaglerModServerRuntime = null;
 						window.__eaglerBootedModProfile = "vanilla";
-						var notice = "Mod profile '" + requestedProfile + "' failed to boot \u2014 falling back to Vanilla 26.3...";
+						var notice = "Mod profile '" + requestedProfile + "' failed to boot \u2014 falling back to Vanilla...";
 						if (shell && typeof shell.bootRecovery === "function") {
 							shell.bootRecovery(requestedProfile, notice);
 						} else {

@@ -1,10 +1,10 @@
 # Webcraft build architecture
 
-Run commands from the repository root. `python build.py all` runs **sources → jar → compiler → link → site**. Run `scripts/make_offline.py` separately to pack the result. Named steps assume their inputs already exist.
+Run commands from the repository root. `python build.py all` runs **preflight → sources → jar → compiler → link → site**. Run `scripts/make_offline.py` separately to pack the result. Named steps assume their inputs already exist.
 
 ## First build
 
-Start Minecraft 26.3 once in the official launcher for the client JAR, libraries and assets. Use `--minecraft-dir` to change that location or `--jar` to override just the client.
+Start Minecraft 26.4.1 once in the official launcher for the client JAR, libraries and assets. Use `--minecraft-dir` to change that location or `--jar` to override just the client. Run `python3 build.py preflight` to check the launcher inputs. `--metadata-only` checks the repository configuration without the game. The `263` module and runtime filenames are shared; generated client artifacts live under `build/26.4.1/` and `site-26.4.1/`.
 
 Use Git, Python 3.12 with NumPy and Pillow, Node 24 and the Gradle wrapper. JDK 17 hosts Gradle and TeaVM. JDK 25 compiles the game and web target. Adjust the JDK directories below.
 
@@ -16,7 +16,7 @@ $env:JDK25_HOME = "$HOME\Tools\jdk-25"
 $env:JAVA_HOME = $env:JDK17_HOME
 python -m pip install -r scripts/requirements-ci.txt
 python build.py all --fast
-python scripts/serve_minecraft_web.py --web site
+python scripts/serve_minecraft_web.py --web site-26.4.1
 ```
 
 **POSIX bash**
@@ -26,7 +26,7 @@ export JDK17_HOME="$HOME/Tools/jdk-17" JDK25_HOME="$HOME/Tools/jdk-25"
 export JAVA_HOME="$JDK17_HOME"
 python3 -m pip install -r scripts/requirements-ci.txt
 python3 build.py all --fast
-python3 scripts/serve_minecraft_web.py --web site
+python3 scripts/serve_minecraft_web.py --web site-26.4.1
 ```
 
 Open `http://127.0.0.1:8262/`. Use `python3` for Python commands on POSIX.
@@ -37,11 +37,11 @@ Open `http://127.0.0.1:8262/`. Use `python3` for Python commands on POSIX.
 
 | Change | Commands in order |
 | --- | --- |
-| Page JS, CSS or HTML in `target_teavm_263/wasm-gc/` | `python build.py site --fast` reuses `build/engine/`. Warm staging can take seconds and skips the link. |
+| Page JS, CSS or HTML in `target_teavm_263/wasm-gc/` | `python build.py site --fast` reuses `build/26.4.1/engine/`. Warm staging can take seconds and skips the link. |
 | Platform Java in `target_teavm_263/src/main/java/` | Check `:target_teavm_263:compileJava` below, then `python build.py link --fast` and `python build.py site --fast`. Compose generated twins into patches first. |
 | Mojang edits in `patches/` | `python build.py sources` → `python build.py jar` → `python build.py link` → `python build.py site`. Warm builds rerun only affected decompiler groups and edits. |
 | `patches/compiler.patch` | Update its manifest checksum, run `python build.py compiler`, then link and stage. |
-| Offline packer | `python scripts/make_offline.py --web site` writes to `dist/`. Install Zig for decoder builds. |
+| Offline packer | `python scripts/make_offline.py --web site-26.4.1` writes to `dist/`. Install Zig for decoder builds. |
 
 `--fast` keeps mandatory Wasm splitting, skips Binaryen and defaults Brotli quality to 4 instead of 11. `--no-wasm-opt` skips only Binaryen. For release measurements, omit both flags and check that `wasm-opt` succeeded.
 
@@ -55,12 +55,12 @@ python build.py package --mod-engine build/mod-engine
 
 Omit `--mod-engine` for a vanilla site. This command takes the existing TeaVM outputs as inputs. It does not run Gradle or detect edits to Java sources. After a Java, patch, compiler, weaving or bridge signature change, rebuild the affected links and packs first. Keep the linked modules, engine table and symbol maps. Install Zig, Binaryen, Node and Python Brotli on the packaging host.
 
-`package` checks the release feed against its newest entry, verifies or rebuilds the vanilla split and Binaryen speed output, checks the requested mod engine, then stages once at Brotli 11. It requires successful `-O3` optimization and uses no built-in relays. It packs both HTML variants into `dist/` with `--profile extreme --xz-preset 9`. It never edits the feed or publishes a release.
+`package` is for release builds only: the feed's `minecraftVersion` must match the exact port target. For an unpublished port use `build.py site` and `scripts/make_offline.py` instead. `package` checks the release feed against its newest entry, verifies or rebuilds the vanilla split and Binaryen speed output, checks the requested mod engine, then stages once at Brotli 11. It requires successful `-O3` optimization and uses no built-in relays. It packs both HTML variants into `dist/` with `--profile extreme --xz-preset 9`. It never edits the feed or publishes a release.
 
-For an already staged site, use `python scripts/make_offline.py --web site --formats html --profile extreme --no-relays`. Keep `SOURCE_DATE_EPOCH` fixed for exact comparisons. Otherwise the archive records midnight on the staged Webcraft release date, falling back to the Unix epoch for old sites without a feed.
+For an already staged site, use `python scripts/make_offline.py --web site-26.4.1 --formats html --profile extreme --no-relays`. Keep `SOURCE_DATE_EPOCH` fixed for exact comparisons. Otherwise the archive records midnight on the staged Webcraft release date, falling back to the Unix epoch for old sites without a feed.
 
 * `build/ogvp_v7/` holds the native tools and the verified metadata, audio and deduplication summary. Each build checks the loose objects and hashes the ordered corpus. Only a complete native SHA-256 round trip populates the cache.
-* `build/offline-cache/` holds the verified Wasm container, asset and LIMG data, language stream, individual PPMd7 members, variant XZ streams and transport encodings. `build/stage-cache/` covers hosted compression and the shared XZ loader. Each new record binds the inputs, tools, options and output bytes to a SHA-256 digest. Invalid records are rebuilt. Use `make_offline.py --no-cache` to bypass the archive records.
+* `build/26.4.1/offline-cache/` holds the verified Wasm container, asset and LIMG data, language stream, individual PPMd7 members, variant XZ streams and transport encodings. `build/26.4.1/stage-cache/` covers hosted compression and the shared XZ loader. Each new record binds the inputs, tools, options and output bytes to a SHA-256 digest. Invalid records are rebuilt. Use `make_offline.py --no-cache` to bypass the archive records.
 * The archive total starts before the transform and audio passes. The separate stream timers overlap. Compare elapsed wall time for the whole command. A JS-only change to the translator usually changes the two `js_all` members and their transport encodings. Both solid XZ streams can stay unchanged.
 
 **New vanilla class twin.** Register the JSON edits and output hashes in `patches/manifest.json` with `"isolated": true` on the family. Ignore the generated Java file in `.gitignore`. Add `package/Name.class` and `package/Name$*.class` to `gradle/game263/flipped-jar-excludes.txt` so the game JAR cannot shadow the twin. Run `python scripts/verify_patches_composition.py`, then follow the Mojang edits row.
@@ -71,17 +71,17 @@ Run `sources`, `jar` and `compiler` once first. Direct Gradle calls need the loc
 
 ```powershell
 .\gradlew.bat --no-daemon `
-  "-Dmaven.repo.local=$PWD/build/teavm/maven" `
+  "-Dmaven.repo.local=$PWD/build/26.4.1/teavm/maven" `
   "-Porg.gradle.java.installations.paths=$env:JDK17_HOME,$env:JDK25_HOME" `
-  "-Pgame263.reconstructedJar=$PWD/build/client-26.3-patched.jar" `
+  "-Pgame263.reconstructedJar=$PWD/build/26.4.1/client-26.4.1-patched.jar" `
   :target_teavm_263:compileJava
 ```
 
 ```bash
 ./gradlew --no-daemon \
-  "-Dmaven.repo.local=$PWD/build/teavm/maven" \
+  "-Dmaven.repo.local=$PWD/build/26.4.1/teavm/maven" \
   "-Porg.gradle.java.installations.paths=$JDK17_HOME,$JDK25_HOME" \
-  "-Pgame263.reconstructedJar=$PWD/build/client-26.3-patched.jar" \
+  "-Pgame263.reconstructedJar=$PWD/build/26.4.1/client-26.4.1-patched.jar" \
   :target_teavm_263:compileJava
 ```
 
@@ -93,13 +93,13 @@ With builds stopped, the generated outputs below can be removed and recreated by
 
 | Step | Inputs, outputs and recovery |
 | --- | --- |
-| `sources` | `scripts/buildlib/sources.py` caches Vineflower output by family group in `build/raw/` with tool and source hashes. The shared group runs alone, then isolated families run with `--source-workers 2` by default. Each JVM gets up to 4 GiB. Use `python build.py sources --source-workers 1` to limit memory. |
-| Patch replay within `sources` | `scripts/source_edits.py` applies JSON edits to produce `port263/java/` and web twins. `build/sources.json` tracks patcher, raw, edit and output hashes. Delete this stamp to replay edits from verified raw sources. Replay overwrites modified generated files. |
-| `jar` | JDK 25 compiles `port263/java/` into `build/patched-classes/`. Assembly strips signatures and appends sorted replacements to produce `build/client-26.3-patched.jar`. Its `.stamp` checks sources, compiler, libraries, flags, assembly and output SHA-256. Remove the stamp to recompile. |
-| `compiler` | Applies `patches/compiler.patch` to the pinned TeaVM commit and runs `publishToMavenLocal` into `build/teavm/maven`. `settings.gradle.kts` resolves the plugin via `mavenLocal()`. Removing `build/teavm/built.txt` forces a fresh fetch and replaces all of `build/teavm/`. |
-| `link` | `:target_teavm_263:buildWasmGC` writes to `target_teavm_263/javascript-wasm-gc/wasm-gc/`. `scripts/buildlib/engine_cache.py` runs `port263/split_huge_wasm.py` (7,000,000-byte function limit), then optionally `scripts/optimize_engine.py`. It publishes `classes263.wasm`, runtime JS and any symbol map to `build/engine/`. |
-| Engine reuse | `build/engine-cache/` stores split and optimized modules separately by input and script hashes. Optimization also keys on mode and tool identities. Cache hits verify output hashes and function sizes. A failed optimization falls back to the split module and retries next link. |
-| `site` | `scripts/stage_site.py` recreates `site/` from page templates, engine, launcher assets, ViaVersion data and release metadata. `build/stage-cache/` holds shader, minification and compression results. |
+| `sources` | `scripts/buildlib/sources.py` caches Vineflower output by family group in `build/26.4.1/raw/` with tool and source hashes. The shared group runs alone, then isolated families run with `--source-workers 2` by default. Each JVM gets up to 4 GiB. Use `python build.py sources --source-workers 1` to limit memory. |
+| Patch replay within `sources` | `scripts/source_edits.py` applies JSON edits to produce `port263/java/` and web twins. `build/26.4.1/sources.json` tracks patcher, raw, edit and output hashes. Delete this stamp to replay edits from verified raw sources. Replay overwrites modified generated files. |
+| `jar` | JDK 25 compiles `port263/java/` in a temporary directory under `build/26.4.1/`. Assembly strips signatures and appends sorted replacements to produce `build/26.4.1/client-26.4.1-patched.jar`. Its `.stamp` checks sources, compiler, libraries, flags, assembly and output SHA-256. Remove the stamp to recompile. |
+| `compiler` | Applies `patches/compiler.patch` to the pinned TeaVM commit and runs `publishToMavenLocal` into `build/26.4.1/teavm/maven`. `settings.gradle.kts` resolves the plugin via `mavenLocal()`. Removing `build/26.4.1/teavm/built.txt` forces a fresh fetch and replaces all of `build/26.4.1/teavm/`. |
+| `link` | `:target_teavm_263:buildWasmGC` writes to `target_teavm_263/javascript-wasm-gc/wasm-gc/`. `scripts/buildlib/engine_cache.py` runs `port263/split_huge_wasm.py` (7,000,000-byte function limit), then optionally `scripts/optimize_engine.py`. It publishes `classes263.wasm`, runtime JS and any symbol map to `build/26.4.1/engine/`. |
+| Engine reuse | `build/26.4.1/engine-cache/` stores split and optimized modules separately by input and script hashes. Optimization also keys on mode and tool identities. Cache hits verify output hashes and function sizes. A failed optimization falls back to the split module and retries next link. |
+| `site` | `scripts/stage_site.py` recreates `site-26.4.1/` from page templates, engine, launcher assets, ViaVersion data and release metadata. `build/26.4.1/stage-cache/` holds shader, minification and compression results. |
 
 `--force` bypasses Python reuse for sources, JAR assembly, engine processing and the WGSL stamp. Staging receives `--no-cache`. Compiler bootstrap and Gradle have independent checks. For stale Gradle output, add `--rerun-tasks --no-build-cache` to the affected wrapper invocation.
 
@@ -142,7 +142,7 @@ python3 scripts/jvm_translator_selfcheck.py
 python3 scripts/wasm_simd/simd_kernels_selfcheck.py
 python3 build.py link
 python3 build.py site
-python3 scripts/make_offline.py --web site
+python3 scripts/make_offline.py --web site-26.4.1
 ```
 
 If Windows Clang lacks `wasm32`, pass `--clang` a Zig or Wasm Clang executable. If Zig 0.16 emits a stack access in `simd_cull_aabb_frustum_fog`, try this PowerShell command with your Zig path.

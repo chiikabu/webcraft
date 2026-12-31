@@ -51,18 +51,9 @@ public final class WebMeshWorker implements Web263MeshOffload.Bridge {
 	}
 
 	public static void install(final boolean disabled) {
-		if (disabled) {
-			System.out.println("[26.3-web] mesh worker: off (?nomeshworker)");
-			return;
-		}
-		if (!present()) {
-			System.out.println("[26.3-web] mesh worker: page script missing, sections mesh on the main thread");
-			return;
-		}
-		WebMeshWorker worker = new WebMeshWorker();
-		instance = worker;
-		Web263MeshOffload.bridge = worker;
-		System.out.println("[26.3-web] mesh worker: bridge installed");
+		// 26.4.1 packs terrain faces into TerrainVertexBuffer (SectionBufferBuilder);
+		// keep main-thread SectionCompiler active until the off-thread worker emits the 26.4.1 layout.
+		System.out.println("[26.4-web] mesh worker: disabled for 26.4.1 packed-face terrain; sections mesh on the main thread");
 	}
 
 	@JSBody(script = "return !!(globalThis.__twitMesh && globalThis.__teavmMemory);")

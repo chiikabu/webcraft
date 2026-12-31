@@ -1449,7 +1449,7 @@ public final class WebLodEngine {
 			if (mc != null && mc.gameRenderer != null) {
 				Camera cam = mc.gameRenderer.mainCamera();
 				if (cam != null) {
-					fogType = cam.getFluidInCamera();
+					fogType = cam.getFogType();
 				}
 			}
 		} catch (Throwable ignored) {
@@ -1860,9 +1860,9 @@ public final class WebLodEngine {
 		boolean hasSeed = false;
 		long seedFingerprint = 0L;
 		try {
-			BiomeManager bm = level.getBiomeManager();
-			if (bm != null) {
-				seedFingerprint = bm.web263BiomeZoomSeed();
+			Minecraft mc = Minecraft.getInstance();
+			if (mc != null && mc.getSingleplayerServer() != null && mc.getSingleplayerServer().overworld() != null) {
+				seedFingerprint = BiomeManager.obfuscateSeed(mc.getSingleplayerServer().overworld().getSeed());
 				hasSeed = true;
 			}
 		} catch (Throwable ignored) {
@@ -2311,7 +2311,7 @@ public final class WebLodEngine {
 						boolean isFluid = fs != null && !fs.isEmpty();
 						if (isFluid) {
 							Fluid ft = fs.getType();
-							if (ft == Fluids.WATER || ft == Fluids.FLOWING_WATER) {
+							if (ft == Fluids.WATER) {
 								boolean isSrc = fs.isSource();
 								if (skippingFallingWater) {
 									if (!isSrc) {
@@ -2345,7 +2345,7 @@ public final class WebLodEngine {
 								y--;
 								continue;
 							}
-							if (ft == Fluids.LAVA || ft == Fluids.FLOWING_LAVA) {
+							if (ft == Fluids.LAVA) {
 								foundSolidY = y;
 								foundSolidState = st;
 								foundLava = true;
@@ -2624,7 +2624,7 @@ public final class WebLodEngine {
 								FluidState cfs = cst.getFluidState();
 								if (cfs != null && !cfs.isEmpty()) {
 									Fluid cft = cfs.getType();
-									if (cft == Fluids.WATER || cft == Fluids.FLOWING_WATER) {
+									if (cft == Fluids.WATER) {
 										boolean isSrc = cfs.isSource();
 										if (skippingUnderFallingWater) {
 											if (!isSrc) {
@@ -2656,7 +2656,7 @@ public final class WebLodEngine {
 										cy--;
 										continue;
 									}
-									if (cft == Fluids.LAVA || cft == Fluids.FLOWING_LAVA) {
+									if (cft == Fluids.LAVA) {
 										subY = cy;
 										subState = cst;
 										subLava = true;
@@ -2872,9 +2872,9 @@ public final class WebLodEngine {
 		}
 		int wRgb = DEFAULT_WATER_RGB;
 		try {
-			// Read directly from this chunk's own noise biome grid (zero cross-chunk BiomeManager
-			// lookups, eliminating unloaded-neighbor PLAINS #3F76E4 streaks & BlockTintCache poisoning).
-			Holder<Biome> bh = chunk.getNoiseBiome(lx >> 2, wy >> 2, lz >> 2);
+			// Read directly from this chunk's own biome grid (zero cross-chunk lookups,
+			// eliminating unloaded-neighbor PLAINS #3F76E4 streaks & BlockTintCache poisoning).
+			Holder<Biome> bh = chunk.getBiome(lx, wy, lz);
 			if (bh != null && bh.isBound()) {
 				Biome b = bh.value();
 				if (b != null) {

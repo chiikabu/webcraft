@@ -1,9 +1,10 @@
-"""Offline archive fixtures and a JDK 25 integration test against the bootstrapped 26.3 client."""
+"""Offline archive fixtures and a JDK 25 integration test against the bootstrapped 26.4.1 client."""
 
 import base64
 import gzip
 import hashlib
 import io
+import json
 import os
 from pathlib import Path
 import re
@@ -16,10 +17,15 @@ import zipfile
 import zlib
 
 
+if __package__:
+    from .buildlib import paths, tools
+else:
+    from buildlib import paths, tools
+
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web"
 PACKAGE = "net.minecraft.client.web"
-JAR = "build/client-26.3-patched.jar"
+JAR = paths.CLIENT
 CLASSES = "target_teavm_263/build/classes/java/main"
 V1, V2 = b"EAGPKG!!", b"EAGPKG$$"
 R4, R5 = b"Rar!\x1a\x07\x00", b"Rar!\x1a\x07\x01\x00"
@@ -168,7 +174,10 @@ def chunk(broken=False, detailed=False):
         meta[37] = 1
     section = tag(1, "Y", b"\4") + array("Blocks", ids[:5] if broken else ids)
     section += array("Data", meta) + array("Add", add) + array("SkyLight", bytes(2048)) + b"\0"
-    fields = number("xPos", -1) + number("zPos", 32) + array("Biomes", bytes([4] * 128 + [2] * 128))
+    biomes = bytearray([4] * 128 + [2] * 128)
+    if detailed:
+        biomes[15] = 7  # A single river column must survive next to the forest.
+    fields = number("xPos", -1) + number("zPos", 32) + array("Biomes", biomes)
     if detailed:
         upper = bytearray(4096)
         upper[:7] = bytes([18] * 7)
@@ -235,7 +244,7 @@ def region():
 
 
 def fixtures(folder):
-    modern = level(5023)
+    modern = level(5141)
     files = {b"level.dat": modern}
     entries = {"expected": modern, "expectedChunk": chunk(), "v1": epk1(modern), "v1bad": epk1(modern, True),
                "v1gz": V1 + gzip.compress(b"<FILE>" + utf(b"level.dat") + pack(">I", len(modern)) + modern + b"</FILE><END>"),
@@ -251,7 +260,8 @@ def fixtures(folder):
                "ppmd": rar4(b"\x80", method=0x33), "size4": rar4(b"", size=33554433),
                "size5": rar5(b"", size=33554433), "zip": zipped(files), "zipbad": zipped(files)[:-5],
                "zipbomb": zipped({b"data": bytes(33554433)}), "zippath": zipped({b"../level.dat": modern}),
-               "modernOld": epk2({b"level.dat": level(3000)}), "badlevel": epk2({b"level.dat": b"\x1f\x8b"}),
+               "modernOld": epk2({b"level.dat": level(3000)}), "previous": epk2({b"level.dat": level(5023)}),
+               "badlevel": epk2({b"level.dat": b"\x1f\x8b"}),
                "badchunk": epk2({b"level.dat": level(), b"level0/bad.dat": gzip.compress(chunk(True))}),
                "badregion": zipped({b"level.dat": level(1343), b"region/r.-1.1.mca": region()[:-1]}),
                "mca": zipped({b"Old/level.dat": level(1343), b"Old/region/r.-1.1.mca": region()}),
@@ -489,7 +499,7 @@ class WorldCheck {
     }
     static CompoundTag saved(String name) throws IOException {
         var file = nbt(WebSaves.saved.get("/saves/Old/data/minecraft/" + name + ".dat"));
-        check(file.getIntOr("DataVersion",0)==5023,name);
+        check(file.getIntOr("DataVersion",0)==SharedConstants.WORLD_VERSION,name);
         return file.getCompoundOrEmpty("data");
     }
     static CompoundTag readChunk(String folder) throws IOException {
@@ -505,7 +515,7 @@ class WorldCheck {
     }
     static void verifyEntities(HolderLookup.Provider provider, DynamicOps<Tag> ops) throws Exception {
         var chunk = readChunk("overworld/entities");
-        check(chunk.getIntOr("DataVersion",0)==5023,"entity version");
+        check(chunk.getIntOr("DataVersion",0)==SharedConstants.WORLD_VERSION,"entity version");
         check(ChunkPos.CODEC.parse(ops,chunk.get("Position")).getOrThrow().equals(new ChunkPos(-1,32)),"entity position");
         Map<String, CompoundTag> entities = new HashMap<>();
         for (Tag t : chunk.getListOrEmpty("Entities")) {
@@ -543,9 +553,13 @@ class WorldCheck {
         check(ItemStackWithSlot.CODEC.parse(ops,cart.get(0)).getOrThrow().slot()==5,"minecart items");
     }
     static void verifyContents(HolderLookup.Provider provider, DynamicOps<Tag> ops, PalettedContainerFactory factory) throws Exception {
-        var parsed = SerializableChunkData.parse(LevelHeightAccessor.create(-64,384),factory,readChunk("overworld/region"));
+        var chunk = readChunk("overworld/region");
+        check(chunk.getStringOr("status", "").equals("minecraft:full"),"converted chunk status");
+        var parsed = SerializableChunkData.parse(LevelHeightAccessor.create(-64,384),factory,chunk);
         var lower = parsed.sectionData().stream().filter(s->s.y()==4).findFirst().orElseThrow().chunkSection();
         var upper = parsed.sectionData().stream().filter(s->s.y()==5).findFirst().orElseThrow().chunkSection();
+        check(lower.getBiome(14,0,0).is(Biomes.FOREST),"adjacent column");
+        check(lower.getBiome(15,0,0).is(Biomes.RIVER) && lower.getBiome(15,15,0).is(Biomes.RIVER),"vertical column");
         for(int i=1;i<=3;i++) check(lower.getBlockState(i,15,0).getValue(BlockStateProperties.DISTANCE)==i,"same-section leaves");
         for(int i=0;i<=6;i++) check(upper.getBlockState(i,0,0).getValue(BlockStateProperties.DISTANCE)==i+1,"cross-section leaves "+i);
         check(lower.getBlockState(15,15,0).getValue(BlockStateProperties.DISTANCE)==7,"isolated leaves");
@@ -639,9 +653,9 @@ class WorldCheck {
             check(error==null,n+" "+error);
             byte[] level = WebSaves.saved.get("/saves/Modern/level.dat");
             check(Arrays.equals(level,load("expected")),n);
-            check(WebEpkPack.readLevel(level).getIntOr("DataVersion",0)==5023,n);
+            check(WebEpkPack.readLevel(level).getIntOr("DataVersion",0)==SharedConstants.WORLD_VERSION,n);
         }
-        for(String n: List.of("badlevel","nbtbomb","modernOld","badregion","badchunk","encrypted4","encrypted5","crc","count","zipbad")) {
+        for(String n: List.of("badlevel","nbtbomb","modernOld","previous","badregion","badchunk","encrypted4","encrypted5","crc","count","zipbad")) {
             WebSaves.saved.clear();
             String error = WebWorlds.importArchive("bad.zip",load(n));
             check(error!=null && !error.isBlank() && WebSaves.saved.isEmpty(),n);
@@ -651,7 +665,8 @@ class WorldCheck {
             String error = WebWorlds.importArchive("mislabeled.zip",load(n));
             check(error==null,n+" "+error);
             var level = WebEpkPack.readLevel(WebSaves.saved.get("/saves/Old/level.dat"));
-            check(level.getIntOr("DataVersion",0)==SharedConstants.WORLD_VERSION && SharedConstants.WORLD_VERSION==5023,n);
+            check(level.getIntOr("DataVersion",0)==SharedConstants.WORLD_VERSION && SharedConstants.WORLD_VERSION==5141,n);
+            check(level.getCompoundOrEmpty("Version").getStringOr("Name", "").equals("26.4.1"),n);
             var dyn = new Dynamic<Tag>(ops,level);
             var settings = LevelSettings.parse(dyn,WorldDataConfiguration.DEFAULT);
             var world = PrimaryLevelData.parse(dyn,settings,PrimaryLevelData.SpecialWorldProperty.NONE,Lifecycle.stable());
@@ -681,7 +696,7 @@ class WorldCheck {
                 boolean main = dimension.equals("overworld");
                 if (!main && !n.equals("eagler") && !n.equals("loose")) continue;
                 var chunk = readChunk(dimension+"/region");
-                check(chunk.getIntOr("DataVersion",0)==5023 && chunk.getIntOr("yPos",1)==(main?-4:0),"chunk version");
+                check(chunk.getIntOr("DataVersion",0)==SharedConstants.WORLD_VERSION && chunk.getIntOr("yPos",1)==(main?-4:0),"chunk version");
                 var parsed = SerializableChunkData.parse(LevelHeightAccessor.create(main?-64:0,main?384:256),factory,chunk);
                 check(parsed.chunkPos().equals(new ChunkPos(-1,32)) && !parsed.lightCorrect() && parsed.chunkStatus()==ChunkStatus.FULL,"status");
                 var section = parsed.sectionData().stream().filter(s->s.y()==4).findFirst().orElseThrow().chunkSection();
@@ -692,8 +707,11 @@ class WorldCheck {
                 check(section.getBlockState(15,15,15).is(Blocks.OBSIDIAN),"packed final index");
                 check(section.getBlockState(3,0,0).toString().contains("axis=x"),"log axis");
                 check(section.getBlockState(5,0,0).toString().contains("half=top"),"stairs");
-                check(section.getNoiseBiome(0,0,0).is(main?Biomes.FOREST:dimension.equals("the_end")?Biomes.THE_END:Biomes.NETHER_WASTES),"biome");
-                if(main) check(section.getNoiseBiome(3,3,3).is(Biomes.DESERT),"biome packing");
+                check(section.getBiome(0,0,0).is(main?Biomes.FOREST:dimension.equals("the_end")?Biomes.THE_END:Biomes.NETHER_WASTES),"biome");
+                if(main) {
+                    check(section.getBiome(3,3,7).is(Biomes.FOREST) && section.getBiome(3,3,8).is(Biomes.DESERT),"biome boundary");
+                    check(section.getBiome(15,15,15).is(Biomes.DESERT),"biome packing");
+                }
             }
         }
     }
@@ -713,14 +731,20 @@ def java_bin(min_version):
 
 
 def client_classpath():
-    roots = [ROOT, Path.home() / "Desktop/eagler 26.3/.minecraft-web-deploy"]
+    roots = [ROOT]
     if "WEBCRAFT_BUILD_ROOT" in os.environ:
         roots.insert(0, Path(os.environ["WEBCRAFT_BUILD_ROOT"]))
     for base in roots:
         if not ((base / JAR).is_file() and (base / CLASSES).is_dir()):
             continue
-        libraries = [base / CLASSES, base / JAR, base / "build/mclib-full/*"]
-        libraries.extend(p for p in (base / "build/teavm/maven").rglob("teavm-jso*.jar")
+        libraries = [base / CLASSES, base / JAR]
+        if (base / "build/mclib-full").is_dir():
+            libraries.append(base / "build/mclib-full/*")
+        else:
+            manifest = json.loads((ROOT / "patches/manifest.json").read_text(encoding="utf-8"))
+            game_libs = Path(tools.default_minecraft_dir()) / "libraries"
+            libraries.extend(game_libs / rel for rel in manifest["libraries"])
+        libraries.extend(p for p in (base / paths.MAVEN).rglob("teavm-jso*.jar")
                          if not p.name.endswith(("-sources.jar", "-javadoc.jar")))
         gradle = Path(os.getenv("GRADLE_USER_HOME", Path.home() / ".gradle")) / "caches/modules-2/files-2.1"
         for dep in ("org.jspecify/jspecify", "com.google.guava/failureaccess"):
@@ -784,7 +808,7 @@ class JavaTests(unittest.TestCase):
     def test_archive_readers(self):
         self.run_check(False)
 
-    def test_26_3_world_import(self):
+    def test_26_4_1_world_import(self):
         self.run_check(True)
 
 

@@ -1,128 +1,124 @@
 [
   {
-    "start": 444,
+    "start": 584,
     "delete": 0,
-    "insert": "import com.mojang.renderpearl.util.TextureViewAndSampler;\n"
+    "insert": [
+      {
+        "copy": 535,
+        "length": 35
+      },
+      "TextureViewAndSampler;\n"
+    ]
   },
   {
-    "start": 1753,
+    "start": 965,
+    "delete": 31,
+    "insert": ""
+  },
+  {
+    "start": 1959,
     "delete": 6,
     "insert": ""
   },
   {
-    "start": 2161,
+    "start": 2568,
     "delete": 0,
     "insert": [
       "   }\n\n   void web263Reset(",
       {
-        "copy": 1865,
-        "length": 38
+        "copy": 1960,
+        "length": 39
       },
-      "int scissorX, final int scissorY, final int scissorWidth, final int scissorHeight) {\n      this.pipeline = null;\n      java.util.Arrays.fill(this.vertexBuffers, null);\n",
+      ", final int scissorX, final int scissorY, final int scissorWidth, final int scissorHeight) {\n      this.pipeline = null;\n      java.util.Arrays.fill(this.vertexBuffers, null);\n      this.vertexBufferDirty = true;\n      this.indexBuffer = null;\n      this.indexType = IndexType.INT;\n      this.indexBufferDirty = false;\n      this.defaultScissorState.enable(scissorX, scissorY, scissorWidth, scissorHeight);",
       {
-        "copy": 3189,
-        "length": 43
-      },
-      "this.indexBuffer = null;\n      this.indexType = IndexType.INT",
-      {
-        "copy": 5325,
-        "length": 32
-      },
-      "false",
-      {
-        "copy": 2051,
-        "length": 32
-      },
-      ".enable(scissorX, scissorY, scissorWidth, scissorHeight);",
-      {
-        "copy": 4022,
+        "copy": 4671,
         "length": 96
       },
-      "\n      this.uniforms.clear();\n      this.dirtyUniforms.clear(",
-      {
-        "copy": 3466,
-        "length": 32
-      },
-      "false;\n      this.pushConstants = null",
-      {
-        "copy": 3729,
-        "length": 34
-      },
-      "fals",
-      {
-        "copy": 1994,
-        "length": 62
-      },
-      "}\n\n   void web263ClearRefs() {\n      this.pipeline = null;\n      java.util.Arrays.fill(this.vertexBuffers, null);\n      this.indexBuffer = null;\n      this.uniforms.clear();\n      this.dirtyUniforms.clear();\n      this.pushConstants = null;\n"
+      "\n      this.uniforms.clear();\n      this.dirtyUniforms.clear();\n      this.anyUniformDirty = false;\n      this.pushConstants = null;\n      this.pushConstantsDirty = false;\n      this.renderPassLayout = renderPassLayout;\n      this.currentSubpass = 0;\n   }\n\n   void web263ClearRefs() {\n      this.pipeline = null;\n      java.util.Arrays.fill(this.vertexBuffers, null);\n      this.indexBuffer = null;\n      this.uniforms.clear();\n      this.dirtyUniforms.clear();\n      this.pushConstants = null;\n   }\n\n   private static boolean sameUniformValue(final @Nullable Object a, final @Nullable Object b) {\n      if (a == b) {\n         return true;\n      }\n      if (a instanceof GpuBufferSlice sa && b instanceof GpuBufferSlice sb) {\n         return sa.buffer() == sb.buffer() && sa.offset() == sb.offset() && sa.length() == sb.length();\n      }\n      if (a instanceof TextureViewAndSampler ta && b instanceof TextureViewAndSampler tb) {\n         return ta.view() == tb.view() && ta.sampler() == tb.sampler();\n      }\n      return false;\n"
     ]
   },
   {
-    "start": 2167,
-    "delete": 0,
-    "insert": "   private static boolean sameUniformValue(final @Nullable Object a, final @Nullable Object b) {\n      if (a == b) {\n         return true;\n      }\n      if (a instanceof GpuBufferSlice sa && b instanceof GpuBufferSlice sb) {\n         return sa.buffer() == sb.buffer() && sa.offset() == sb.offset() && sa.length() == sb.length();\n      }\n      if (a instanceof TextureViewAndSampler ta && b instanceof TextureViewAndSampler tb) {\n         return ta.view() == tb.view() && ta.sampler() == tb.sampler();\n      }\n      return false;\n   }\n\n"
+    "start": 3138,
+    "delete": 11,
+    "insert": ""
   },
   {
-    "start": 2693,
+    "start": 3170,
     "delete": 33,
     "insert": "glRenderPipeline"
   },
   {
-    "start": 2742,
+    "start": 3206,
+    "delete": 34,
+    "insert": "\n         return"
+  },
+  {
+    "start": 3241,
+    "delete": 32,
+    "insert": "\n      } else {\n         int uniformSlots = "
+  },
+  {
+    "start": 3323,
     "delete": 0,
-    "insert": "return;\n         }\n         "
+    "insert": ";\n         this.uniforms.clear("
   },
   {
-    "start": 2764,
+    "start": 3325,
+    "delete": 13,
+    "insert": "\n         this.uniforms.size(uniformSlots);\n         "
+  },
+  {
+    "start": 3365,
     "delete": 13,
     "insert": "\n         "
   },
   {
-    "start": 2839,
-    "delete": 13,
-    "insert": "\n         "
+    "start": 3402,
+    "delete": 50,
+    "insert": "uniformSlots"
   },
   {
-    "start": 2879,
-    "delete": 13,
-    "insert": "\n         "
-  },
-  {
-    "start": 2959,
+    "start": 3454,
     "delete": 14,
     "insert": "\n\n         "
   },
   {
-    "start": 3026,
+    "start": 3521,
     "delete": 16,
     "insert": "\n            "
   },
   {
-    "start": 3074,
+    "start": 3569,
     "delete": 56,
     "insert": ""
   },
   {
-    "start": 3143,
+    "start": 3638,
     "delete": 0,
     "insert": "         this.anyUniformDirty = true;\n"
   },
   {
-    "start": 3387,
+    "start": 3882,
     "delete": 0,
     "insert": "      if (sameUniformValue(this.uniforms.get(index), value)) {\n         return;\n      }\n"
   },
   {
-    "start": 3880,
+    "start": 4379,
+    "delete": 5,
+    "insert": "GlApi"
+  },
+  {
+    "start": 4529,
     "delete": 0,
     "insert": "      if (this.scissorState.enabled()\n         && this.scissorState.x() == x\n         && this.scissorState.y() == y\n         && this.scissorState.width() == width\n         && this.scissorState.height() == height) {\n         return;\n      }\n"
   },
   {
-    "start": 4023,
+    "start": 4672,
     "delete": 0,
     "insert": "      if (this.scissorState.enabled() == this.defaultScissorState.enabled()\n         && (!this.scissorState.enabled()\n            || (this.scissorState.x() == this.defaultScissorState.x()\n               && this.scissorState.y() == this.defaultScissorState.y()\n               && this.scissorState.width() == this.defaultScissorState.width()\n               && this.scissorState.height() == this.defaultScissorState.height()))) {\n         return;\n      }\n"
   },
   {
-    "start": 5255,
+    "start": 5904,
     "delete": 0,
     "insert": "      if (this.indexBuffer == indexBuffer && this.indexType == indexType) {\n         return;\n      }\n"
   }

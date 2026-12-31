@@ -7,16 +7,17 @@ import it.unimi.dsi.fastutil.shorts.ShortArrayList;
 import it.unimi.dsi.fastutil.shorts.ShortList;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.NoiseBiomeChunk;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunkSection;
-import net.minecraft.world.level.chunk.PalettedContainer;
+import net.minecraft.world.level.chunk.PalettedContainerFactory;
+import net.minecraft.world.level.chunk.ProtoChunk;
 import net.minecraft.world.level.levelgen.Beardifier;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
@@ -25,13 +26,13 @@ import net.minecraft.world.level.levelgen.structure.pools.JigsawJunction;
 import net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool;
 
 final class WebGenCodec {
-	static final int PROTOCOL = 3;
+	static final int PROTOCOL = 4;
 	static final byte INIT = 1;
 	static final byte JOB = 2;
 	static final byte READY = 3;
 	static final byte RESULT = 4;
 
-	static final byte KIND_BIOMES = 1;
+	static final byte KIND_NOISE_BIOMES = 1;
 	static final byte KIND_TERRAIN = 2;
 
 	private static final TerrainAdjustment[] TERRAIN_ADJUSTMENTS = TerrainAdjustment.values();
@@ -157,19 +158,27 @@ final class WebGenCodec {
 		}
 	}
 
-	static void readBiomeContainers(
-		final FriendlyByteBuf buf,
-		final PalettedContainer<Holder<Biome>>[] dst,
-		final int offset,
-		final int expectedSections
-	) {
+	// Noise palettes are 4x4x4, distinct from the 16x16x16 section biomes used by terrain.
+	static void writeNoiseBiomes(final FriendlyByteBuf buf, final ProtoChunk chunk) {
+		NoiseBiomeChunk noise = chunk.getNoiseBiomeChunk();
+		buf.writeVarInt(chunk.getSectionsCount());
+		for (int y = chunk.getMinSectionY(); y <= chunk.getMaxSectionY(); y++) {
+			noise.getSection(y).write(buf);
+		}
+	}
+
+	static void readNoiseBiomes(final FriendlyByteBuf buf, final ProtoChunk chunk, final PalettedContainerFactory factory) {
 		int n = buf.readVarInt();
-		if (n != expectedSections) {
-			throw new IllegalStateException("section count " + n + " != " + expectedSections);
+		if (n != chunk.getSectionsCount()) {
+			throw new IllegalStateException("noise section count " + n + " != " + chunk.getSectionsCount());
 		}
+		NoiseBiomeChunk.Builder builder = new NoiseBiomeChunk.Builder(chunk, chunk.getPos());
 		for (int i = 0; i < n; i++) {
-			dst[offset + i].read(buf);
+			var palette = factory.createForNoiseBiomes();
+			palette.read(buf);
+			builder.addSection(chunk.getSectionYFromSectionIndex(i), palette);
 		}
+		chunk.setNoiseBiomeChunk(builder.build(factory));
 	}
 
 	static void writeTerrain(final FriendlyByteBuf buf, final ChunkAccess chunk) {
@@ -236,10 +245,5 @@ final class WebGenCodec {
 
 	static Registry<Biome> biomes(final net.minecraft.core.RegistryAccess access) {
 		return access.lookupOrThrow(Registries.BIOME);
-	}
-
-	@SuppressWarnings("unchecked")
-	static PalettedContainer<Holder<Biome>> mutableBiomes(final LevelChunkSection s) {
-		return (PalettedContainer<Holder<Biome>>) s.getBiomes();
 	}
 }

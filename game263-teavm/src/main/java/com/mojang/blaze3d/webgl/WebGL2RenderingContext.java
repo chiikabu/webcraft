@@ -27,6 +27,11 @@ public interface WebGL2RenderingContext extends JSObject {
 	void clear(int mask);
 	void clearColor(float r, float g, float b, float a);
 	void clearDepth(float depth);
+	void clearStencil(int s);
+	void stencilMask(int mask);
+	void stencilMaskSeparate(int face, int mask);
+	void stencilFuncSeparate(int face, int func, int ref, int mask);
+	void stencilOpSeparate(int face, int sfail, int dpfail, int dppass);
 	void clearBufferfv(int buffer, int drawbuffer, float[] value);
 	void clearBufferiv(int buffer, int drawbuffer, int[] value);
 	void clearBufferuiv(int buffer, int drawbuffer, int[] value);

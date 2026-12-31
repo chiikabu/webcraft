@@ -1,734 +1,312 @@
 [
   {
-    "start": 226,
+    "start": 187,
     "delete": 0,
     "insert": "import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;\n"
   },
   {
-    "start": 3643,
+    "start": 593,
+    "delete": 0,
+    "insert": "import net.minecraft.core.SectionPos;\n"
+  },
+  {
+    "start": 1266,
+    "delete": 0,
+    "insert": [
+      {
+        "copy": 1156,
+        "length": 39
+      },
+      "BiomeResolver;\n"
+    ]
+  },
+  {
+    "start": 3065,
     "delete": 0,
     "insert": "   private static final int WEB263_CARVER_BIOME_CACHE_LIMIT = 2048;\n"
   },
   {
-    "start": 3767,
+    "start": 3189,
     "delete": 0,
-    "insert": "   private final Object web263CarverCacheLock = new Object();\n   private volatile @Nullable RandomState web263CarverCacheState;\n   private volatile @Nullable BiomeResolver web263CarverResolver;\n   private @Nullable Long2ObjectOpenHashMap<BiomeGenerationSettings> web263CarverBiomeCache;\n"
+    "insert": "   private final Object web263CarverCacheLock = new Object();\n   private volatile @Nullable RandomState web263CarverCacheState;\n   private volatile @Nullable NoiseBiomeResolver web263CarverResolver;\n   private @Nullable Long2ObjectOpenHashMap<BiomeGenerationSettings> web263CarverBiomeCache;\n"
   },
   {
-    "start": 5762,
+    "start": 5225,
     "delete": 0,
     "insert": [
-      "   }\n\n   public NoiseChunk web263CreateNoiseChunk(final ChunkAccess chunk, final Beardifier beardifier, final RandomState randomState) {\n      NoiseSettings noiseSettings = this.settings.value().noiseSettings().clampToHeightAccessor(chunk.getHeightAccessorForGeneration",
+      "   }\n\n   public NoiseChunk web263CreateNoiseChunk",
       {
-        "copy": 5331,
-        "length": 111
+        "copy": 4999,
+        "length": 32
       },
-      "Blender.empty()",
+      "Beardifier beardifier, final RandomState randomState",
       {
-        "copy": 5449,
-        "length": 37
+        "copy": 11288,
+        "length": 147
       },
-      "\n"
+      {
+        "copy": 12215,
+        "length": 75
+      },
+      "fields = ContextMap.builder().set(Beardifier.CONTEXT_KEY, beardifier).build();\n      return",
+      {
+        "copy": 12433,
+        "length": 44
+      },
+      "fields);\n"
     ]
   },
   {
-    "start": 9681,
+    "start": 8111,
     "delete": 0,
     "insert": [
-      "BlockState state;\n                  if (density > 0.0F",
+      "   private NoiseBiomeResolver getOrCreateUncachedCarverResolver(",
       {
-        "copy": 20372,
-        "length": 33
+        "copy": 8224,
+        "length": 60
       },
-      "defaultState;\n                  } else {\n                     "
+      "Long2ObjectOpenHashMap<BiomeGenerationSettings> externalCache\n   ) {\n      if (this.web263CarverCacheState == randomState && this.web263CarverResolver != null) {\n         return this.web263CarverResolver;\n      }\n      synchronized (this.web263CarverCacheLock) {\n         if (this.web263CarverCacheState != randomState || this.web263CarverResolver == null) {\n            NoiseBiomeResolver resolver = this.biomeSource.createUncachedResolver(randomState);\n            if (this.web263CarverBiomeCache != null) {\n               this.web263CarverBiomeCache.clear();\n            }\n            if (externalCache != null) {\n               externalCache.clear();\n            }\n            this.web263CarverResolver = resolver;\n            this.web263CarverCacheState = randomState;\n         }\n         return this.web263CarverResolver",
+      {
+        "copy": 10576,
+        "length": 51
+      },
+      "getCachedCarverBiomeSettings(\n      ",
+      {
+        "copy": 10663,
+        "length": 43
+      },
+      {
+        "copy": 11097,
+        "length": 51
+      },
+      "int chunkX,\n      final int chunkZ,\n      final @Nullable Long2ObjectOpenHashMap<BiomeGenerationSettings> externalCache\n   ) {\n      long key = ChunkPos.pack(chunkX, chunkZ);\n      if (externalCache != null) {\n         BiomeGenerationSettings cached = externalCache.get(key);\n         if (cached != null) {\n            return cached;\n         }\n         BiomeGenerationSettings computed = this.getBiomeGenerationSettingsForCarver(noiseBiomeResolver, chunkX, chunkZ);\n         if (externalCache.size() >= WEB263_CARVER_BIOME_CACHE_LIMIT) {\n            externalCache.clear();\n         }\n         externalCache.put(key, computed);\n         return computed;\n      }\n\n      BiomeGenerationSettings cached;\n      synchronized (this.web263CarverCacheLock) {\n         if (this.web263CarverCacheState != randomState) {\n            if (this.web263CarverBiomeCache != null) {\n               this.web263CarverBiomeCache.clear();\n            }\n            this.web263CarverCacheState = randomState;\n         }\n         cached = this.web263CarverBiomeCache != null ? this.web263CarverBiomeCache.get(key) : null;\n      }\n      if (cached != null) {\n         return cached;\n      }\n\n      BiomeGenerationSettings computed = this.getBiomeGenerationSettingsForCarver(noiseBiomeResolver, chunkX, chunkZ);\n      synchronized (this.web263CarverCacheLock) {\n         if (this.web263CarverCacheState == randomState) {\n            Long2ObjectOpenHashMap<BiomeGenerationSettings> cache = this.web263CarverBiomeCache;\n            if (cache == null) {\n               cache = new Long2ObjectOpenHashMap<>(256);\n               this.web263CarverBiomeCache = cache;\n            } else if (cache.size() >= WEB263_CARVER_BIOME_CACHE_LIMIT) {\n               cache.clear();\n            }\n            cache.put(key, computed);\n         }\n      }\n      return computed;\n   }\n\n"
     ]
   },
   {
-    "start": 9762,
-    "delete": 30,
-    "insert": "\n                     "
-  },
-  {
-    "start": 9845,
-    "delete": 0,
-    "insert": "\n                  }"
-  },
-  {
-    "start": 10836,
-    "delete": 0,
-    "insert": [
-      "   private BiomeResolver getOrCreateUncachedCarverResolver(\n      final RandomState randomState,\n      final @Nullable Long2ObjectOpenHashMap<BiomeGenerationSettings> externalCache\n   ) {\n      if (this.web263CarverCacheState == randomState && this.web263CarverResolver != null) {\n         return this.web263CarverResolver;\n      }\n      synchronized (this.web263CarverCacheLock) {\n         if (this.web263CarverCacheState != randomState || this.web263CarverResolver == null) {\n            BiomeResolver resolver = this.biomeSource.createUncachedResolver(randomState);\n            if (this.web263CarverBiomeCache != null) {\n               this.web263CarverBiomeCache.clear();\n            }\n            if (externalCache != null) {\n               externalCache.clear();\n            }\n            this.web263CarverResolver = resolver;\n            this.web263CarverCacheState = randomState;\n         }\n         return this.web263CarverResolver;\n      }\n   }\n\n   private BiomeGenerationSettings getCachedCarverBiomeSettings(\n      final BiomeResolver biomeResolver",
-      {
-        "copy": 8159,
-        "length": 55
-      },
-      "chunkX,\n      final int chunkZ,\n      final @Nullable Long2ObjectOpenHashMap<BiomeGenerationSettings> externalCache\n   ) {\n      long key = ChunkPos.pack(chunkX, chunkZ);\n      if (externalCache != null) {\n         BiomeGenerationSettings cached = externalCache.get(key);\n         if (cached != null) {\n            return cached;\n         }\n         BiomeGenerationSettings computed",
-      {
-        "copy": 12489,
-        "length": 59
-      },
-      "chunkX, chunkZ);\n         if (externalCache.size() >= WEB263_CARVER_BIOME_CACHE_LIMIT) {\n            externalCache.clear();\n         }\n         externalCache.put(key, computed);\n         return computed;\n      }\n\n      BiomeGenerationSettings cached;\n      synchronized (this.web263CarverCacheLock) {\n         if (this.web263CarverCacheState != randomState) {\n            if (this.web263CarverBiomeCache != null) {\n               this.web263CarverBiomeCache.clear();\n            }\n            this.web263CarverCacheState = randomState;\n         }\n         cached = this.web263CarverBiomeCache != null ? this.web263CarverBiomeCache.get(key) : null;\n      }\n      if (cached != null) {\n         return cached;\n      }\n\n      BiomeGenerationSettings computed = this.getBiomeGenerationSettingsForCarver(biomeResolver, chunkX, chunkZ);\n      synchronized (this.web263CarverCacheLock) {\n         if (this.web263CarverCacheState == randomState) {\n            Long2ObjectOpenHashMap<BiomeGenerationSettings> cache = this.web263CarverBiomeCache;\n            if (cache == null) {\n               cache = new Long2ObjectOpenHashMap<>(256);\n               this.web263CarverBiomeCache = cache;\n            } else if (cache.size() >= WEB263_CARVER_BIOME_CACHE_LIMIT) {\n               cache.clear();\n            }\n            cache.put(key, computed);\n         }\n      }\n      return computed;\n   }\n\n"
-    ]
-  },
-  {
-    "start": 11133,
+    "start": 8458,
     "delete": 0,
     "insert": ",\n      final @Nullable Long2ObjectOpenHashMap<BiomeGenerationSettings> carverBiomeCache"
   },
   {
-    "start": 11284,
-    "delete": 0,
-    "insert": " carverBiomeRegion != null\n            ?"
-  },
-  {
-    "start": 11336,
-    "delete": 0,
-    "insert": ")\n            : this.getOrCreateUncachedCarverResolver(randomState, carverBiomeCache"
-  },
-  {
-    "start": 11461,
+    "start": 8676,
     "delete": 24,
     "insert": ""
   },
   {
-    "start": 11515,
+    "start": 8730,
     "delete": 0,
     "insert": "\n         int centerX = pos.x();\n         int centerZ = pos.z();"
   },
   {
-    "start": 11867,
+    "start": 9052,
     "delete": 0,
     "insert": "         long worldSeed = randomState.seed();\n"
   },
   {
-    "start": 11924,
+    "start": 9109,
     "delete": 0,
     "insert": "int sourceX = centerX + dx;\n            "
   },
   {
-    "start": 11974,
+    "start": 9159,
     "delete": 8,
     "insert": "int"
   },
   {
-    "start": 11983,
+    "start": 9168,
     "delete": 9,
     "insert": "sourceZ"
   },
   {
-    "start": 11995,
+    "start": 9180,
     "delete": 34,
     "insert": "centerZ"
   },
   {
-    "start": 12034,
+    "start": 9219,
     "delete": 1,
     "insert": ""
   },
   {
-    "start": 12232,
+    "start": 9417,
     "delete": 13,
     "insert": "sourceX"
   },
   {
-    "start": 12247,
+    "start": 9432,
     "delete": 13,
     "insert": "sourceZ"
   },
   {
-    "start": 12405,
+    "start": 9528,
+    "delete": 0,
+    "insert": "\n                     "
+  },
+  {
+    "start": 9595,
     "delete": 9,
     "insert": "sourceX, sourceZ"
   },
   {
-    "start": 12497,
+    "start": 9605,
+    "delete": 0,
+    "insert": "\n                  "
+  },
+  {
+    "start": 9687,
     "delete": 35,
     "insert": "getCachedCarverBiomeSettings"
   },
   {
-    "start": 12548,
+    "start": 9743,
     "delete": 9,
     "insert": "randomState, sourceX, sourceZ, carverBiomeCache"
   },
   {
-    "start": 12677,
+    "start": 9872,
     "delete": 0,
     "insert": "               ChunkPos sourcePos = null;\n"
   },
   {
-    "start": 12880,
+    "start": 10075,
     "delete": 18,
     "insert": "worldSeed"
   },
   {
-    "start": 12908,
+    "start": 10103,
     "delete": 13,
     "insert": "sourceX"
   },
   {
-    "start": 12923,
+    "start": 10118,
     "delete": 13,
     "insert": "sourceZ"
   },
   {
-    "start": 13013,
+    "start": 10208,
     "delete": 0,
     "insert": "if (sourcePos == null) {\n                        sourcePos = new ChunkPos(sourceX, sourceZ);\n                     }\n                     "
   },
   {
-    "start": 13043,
+    "start": 10252,
     "delete": 14,
     "insert": "pos"
   },
   {
-    "start": 13569,
-    "delete": 0,
-    "insert": [
-      "   @FunctionalInterface\n   public interface Web263TopMaterialFactory {\n      java.util.function.BiFunction<BlockPos, Boolean, @Nullable BlockState> create(\n         ",
-      {
-        "copy": 2839,
-        "length": 44
-      },
-      "MaterialSystem system,\n         MaterialRule ruleSource,\n         RandomState randomState,",
-      {
-        "copy": 10559,
-        "length": 40
-      },
-      ",\n         ",
-      {
-        "copy": 13831,
-        "length": 46
-      },
-      "\n         ChunkAccess chunk,\n        ",
-      {
-        "copy": 2455,
-        "length": 69
-      },
-      " densitySamplers\n      );\n   }\n\n   public static @Nullable Web263TopMaterialFactory web263TopMaterialFactory;\n\n"
-    ]
-  },
-  {
-    "start": 13890,
-    "delete": 0,
-    "insert": "CarvingMask."
-  },
-  {
-    "start": 14122,
-    "delete": 0,
-    "insert": "      @SuppressWarnings(\"unchecked\")\n      java.util.function.BiFunction<BlockPos, Boolean, @Nullable BlockState>[] topEvalBox = new java.util.function.BiFunction[1];\n"
-  },
-  {
-    "start": 15423,
-    "delete": 459,
-    "insert": "boolean underFluid ="
-  },
-  {
-    "start": 15915,
-    "delete": 0,
-    "insert": [
-      {
-        "copy": 16091,
-        "length": 32
-      },
-      "BlockState topMat",
-      {
-        "copy": 16091,
-        "length": 32
-      },
-      "Web263TopMaterialFactory factory = web263TopMaterialFactory",
-      {
-        "copy": 16091,
-        "length": 32
-      },
-      "if (factory != null) {"
-    ]
-  },
-  {
-    "start": 15949,
-    "delete": 0,
-    "insert": [
-      "java.util.function.BiFunction<BlockPos, Boolean, @Nullable BlockState> eval = topEvalBox[0]",
-      {
-        "copy": 16091,
-        "length": 35
-      },
-      "if (eval == null"
-    ]
-  },
-  {
-    "start": 15950,
-    "delete": 59,
-    "insert": ""
-  },
-  {
-    "start": 16048,
-    "delete": 0,
-    "insert": [
-      "eval = factory.create",
-      {
-        "copy": 15496,
-        "length": 38
-      },
-      "   randomState.surfaceSystem(), materialRule, randomState, context, biomeGetter, chunk, noiseChunk.cachingSamplers",
-      {
-        "copy": 15448,
-        "length": 36
-      },
-      "   ",
-      {
-        "copy": 16090,
-        "length": 39
-      },
-      "topEvalBox[0] = eval",
-      {
-        "copy": 16091,
-        "length": 35
-      },
-      {
-        "copy": 16293,
-        "length": 35
-      },
-      "topMat = eval.apply(helperPos, underFluid",
-      {
-        "copy": 16090,
-        "length": 33
-      },
-      "} else",
-      {
-        "copy": 16009,
-        "length": 36
-      },
-      "topMat =",
-      {
-        "copy": 15422,
-        "length": 62
-      },
-      {
-        "copy": 15481,
-        "length": 53
-      },
-      {
-        "copy": 15531,
-        "length": 53
-      },
-      {
-        "copy": 15581,
-        "length": 52
-      },
-      {
-        "copy": 15630,
-        "length": 48
-      },
-      {
-        "copy": 15675,
-        "length": 52
-      },
-      {
-        "copy": 15724,
-        "length": 46
-      },
-      {
-        "copy": 15767,
-        "length": 69
-      },
-      {
-        "copy": 15833,
-        "length": 50
-      },
-      "   underFluid",
-      {
-        "copy": 15497,
-        "length": 37
-      },
-      {
-        "copy": 15449,
-        "length": 35
-      },
-      "   .orElse(nul",
-      {
-        "copy": 16089,
-        "length": 34
-      },
-      {
-        "copy": 16293,
-        "length": 32
-      },
-      "if (topMat != null) {",
-      {
-        "copy": 15450,
-        "length": 34
-      }
-    ]
-  },
-  {
-    "start": 16085,
-    "delete": 5,
-    "insert": ""
-  },
-  {
-    "start": 16126,
-    "delete": 3,
-    "insert": ""
-  },
-  {
-    "start": 16140,
-    "delete": 5,
-    "insert": ""
-  },
-  {
-    "start": 16211,
-    "delete": 3,
-    "insert": ""
-  },
-  {
-    "start": 16256,
-    "delete": 38,
-    "insert": ""
-  },
-  {
-    "start": 16329,
-    "delete": 2,
-    "insert": "\n                              }"
-  },
-  {
-    "start": 16599,
+    "start": 10714,
     "delete": 8,
     "insert": "int"
   },
   {
-    "start": 16608,
+    "start": 10723,
     "delete": 9,
     "insert": "chunkX, final int chunkZ"
   },
   {
-    "start": 16659,
+    "start": 10774,
     "delete": 9,
     "insert": "SectionPos"
   },
   {
-    "start": 16669,
+    "start": 10784,
     "delete": 12,
     "insert": "sectionToBlockCoord"
   },
   {
-    "start": 16682,
+    "start": 10797,
     "delete": 0,
     "insert": "chunkX"
   },
   {
-    "start": 16724,
+    "start": 10839,
     "delete": 9,
     "insert": "SectionPos"
   },
   {
-    "start": 16734,
+    "start": 10849,
     "delete": 12,
     "insert": "sectionToBlockCoord"
   },
   {
-    "start": 16747,
+    "start": 10862,
     "delete": 0,
     "insert": "chunkZ"
   },
   {
-    "start": 16844,
+    "start": 10964,
     "delete": 0,
     "insert": [
       "\n   }\n\n   public void web263BuildTerrain",
       {
-        "copy": 5070,
-        "length": 32
+        "copy": 8163,
+        "length": 45
       },
-      "\n      final Beardifier beardifier",
+      "Beardifier beardifier",
       {
-        "copy": 8159,
+        "copy": 8223,
         "length": 51
       },
-      "BiomeManager biomeManager,\n      final Set<Holder<Biome>> possibleBiomes\n   ) {\n      this.web263BuildTerrain(chunk, beardifier, randomState, biomeManager, possibleBiomes, null);\n   }\n\n   public void web263BuildTerrain(\n      final ChunkAccess chunk,\n      final Beardifier beardifier",
+      "BiomeResolver biomeResolver",
       {
-        "copy": 10280,
-        "length": 137
+        "copy": 11237,
+        "length": 47
       },
-      "@Nullable Long2ObjectOpenHashMap<BiomeGenerationSettings> carverBiomeCache",
+      "\n   ) {\n      this.web263BuildTerrain(chunk, beardifier, randomState, biomeResolver, possibleBiomes, null);\n   }\n\n   public void web263BuildTerrain(\n      final ChunkAccess chunk,\n      final Beardifier beardifier,\n      final RandomState randomState,\n      final BiomeResolver biomeResolver,\n      final Set<Holder<Biome>> possibleBiomes,\n      final @Nullable Long2ObjectOpenHashMap<BiomeGenerationSettings> carverBiomeCache",
       {
-        "copy": 17203,
+        "copy": 11284,
         "length": 151
       },
       "if (",
       {
-        "copy": 17361,
+        "copy": 11442,
         "length": 79
       },
-      ") {",
+      ") {\n         ",
       {
-        "copy": 17560,
-        "length": 39
+        "copy": 12215,
+        "length": 57
       },
-      "new NoiseChunk(\n               randomState, beardifier, this.settings.value(), this.globalFluidPicker.get(), Blender.empty(), chunkVolume(chunk, noiseSettings)\n            ",
+      "\n         ContextMap fields = ContextMap.builder().set(Beardifier.CONTEXT_KEY, beardifier).build();\n         ",
       {
-        "copy": 17681,
-        "length": 569
+        "copy": 12405,
+        "length": 72
       },
+      "fields)) {\n            ",
       {
-        "copy": 18289,
-        "length": 287
+        "copy": 12636,
+        "length": 45
       },
-      "\n            ",
+      "getOrCreateUncachedCarverResolver(randomState, carverBiomeCache);\n            CarvingMask ",
       {
-        "copy": 18656,
-        "length": 107
+        "copy": 12853,
+        "length": 62
       },
-      "this.generateCarvers(chunk, Blender.empty()",
+      "Blender.empty(), randomState, null",
       {
-        "copy": 18882,
-        "length": 41
+        "copy": 12954,
+        "length": 91
       },
-      "null, materialRule, carverBiomeCache);\n         }\n      }"
+      ", carverBiomeCache\n            );\n            ",
+      {
+        "copy": 13082,
+        "length": 61
+      },
+      "\n               ",
+      {
+        "copy": 13156,
+        "length": 120
+      },
+      "biomeResolver, possibleBiomes\n            );",
+      {
+        "copy": 13367,
+        "length": 81
+      },
+      "\n      }"
     ]
   },
   {
-    "start": 17911,
-    "delete": 52,
-    "insert": "LevelChunkSection[] sections = new LevelChunkSection[topSectionIndex - bottomSectionIndex + 1];\n            int sectionCount = 0;"
-  },
-  {
-    "start": 18196,
-    "delete": 22,
-    "insert": "sections[sectionCount++] = section;"
-  },
-  {
-    "start": 18377,
-    "delete": 42,
-    "insert": "for (int i = 0; i < sectionCount; i++)"
-  },
-  {
-    "start": 18440,
-    "delete": 18,
-    "insert": "sections[i].release();"
-  },
-  {
-    "start": 18954,
+    "start": 13045,
     "delete": 0,
     "insert": ", null"
-  },
-  {
-    "start": 19559,
-    "delete": 0,
-    "insert": "NoiseGeneratorSettings generatorSettings = this.settings.value();\n      BlockState defaultBlock = generatorSettings.defaultBlock();\n      boolean debugAquifers = SharedConstants.DEBUG_AQUIFERS;\n      int airAboveY = SharedConstants.DEBUG_DISABLE_FLUID_GENERATION ? Integer.MIN_VALUE : Math.max(generatorSettings.seaLevel(), -54);\n      Aquifer.FluidPicker fluidPicker = this.globalFluidPicker.get();\n      Aquifer.NoiseBasedAquifer nba = aquifer instanceof Aquifer.NoiseBasedAquifer a ? a : null;\n      int skipSamplingAboveY = nba != null ? nba.web263SkipSamplingAboveY() : Integer.MIN_VALUE;\n      int minSectionY = chunk.getMinSectionY();\n      int sizeX = volume.sizeX();\n      int sizeY = volume.sizeY();\n      int sizeZ = volume.sizeZ();\n      int minBlockY = volume.minBlockY();\n      int stepBlockY = volume.stepBlockY();\n      int topBlockY = minBlockY + (sizeY - 1) * stepBlockY;\n      "
-  },
-  {
-    "start": 19613,
-    "delete": 21,
-    "insert": "generatorSettings"
-  },
-  {
-    "start": 19760,
-    "delete": 0,
-    "insert": "Aquifer.NoiseBasedAquifer simdAquifer = Aquifer.SimdHooks.voronoiHook != null\n               && nba != null\n               && volume.stepBlockX() == 1\n               && stepBlockY == 1\n               && volume.stepBlockZ() == 1\n               && sizeZ > 0\n            ? nba\n            : null;\n         int zStripEnd = -1;\n\n         try {\n            "
-  },
-  {
-    "start": 19780,
-    "delete": 7,
-    "insert": ""
-  },
-  {
-    "start": 19792,
-    "delete": 2,
-    "insert": ""
-  },
-  {
-    "start": 19802,
-    "delete": 13,
-    "insert": "\n               if (simdAquifer != null && z > zStripEnd) {\n                  int zAnchor = Aquifer.NoiseBasedAquifer.web263GridZ(volume.blockZ(z) + -5);\n                  int end = z;\n                  while (end + 1 < sizeZ && Aquifer.NoiseBasedAquifer.web263GridZ(volume.blockZ(end + 1) + -5) == zAnchor) {\n                     end++;\n                  }\n                  zStripEnd = end;\n                  simdAquifer.web263PrepareStripVoronoi(densityBuffer, volume, z, zStripEnd);\n               }\n               "
-  },
-  {
-    "start": 19845,
-    "delete": 14,
-    "insert": "\n\n               "
-  },
-  {
-    "start": 19879,
-    "delete": 7,
-    "insert": ""
-  },
-  {
-    "start": 19891,
-    "delete": 2,
-    "insert": ""
-  },
-  {
-    "start": 19901,
-    "delete": 16,
-    "insert": "\n                  "
-  },
-  {
-    "start": 19947,
-    "delete": 17,
-    "insert": "\n                  int colBase = volume.indexUnchecked(x, 0, z);\n                  int cachedSectionY = Integer.MIN_VALUE;\n                  LevelChunkSection cachedSection = null;\n                  boolean oceanFloorDone = false;\n                  boolean worldSurfaceDone = false;\n\n                  "
-  },
-  {
-    "start": 19977,
-    "delete": 7,
-    "insert": ""
-  },
-  {
-    "start": 19989,
-    "delete": 2,
-    "insert": ""
-  },
-  {
-    "start": 19995,
-    "delete": 0,
-    "insert": ", blockY = topBlockY"
-  },
-  {
-    "start": 20008,
-    "delete": 0,
-    "insert": ", blockY -= stepBlockY"
-  },
-  {
-    "start": 20011,
-    "delete": 163,
-    "insert": "\n                     "
-  },
-  {
-    "start": 20208,
-    "delete": 6,
-    "insert": "colBase + y);\n                     BlockState state;\n                     boolean scheduleFluid;\n                     if (density > 0"
-  },
-  {
-    "start": 20215,
-    "delete": 14,
-    "insert": "0F) {\n                        state = defaultBlock;\n                        scheduleFluid = false;\n                     } else if "
-  },
-  {
-    "start": 20230,
-    "delete": 1,
-    "insert": "nba == null || blockY > skipSamplingAboveY) {\n                        if (blockY >= airAboveY) {\n                           if (!debugAquifers) {\n                              continue;\n                           }\n                           state = AIR;\n                        } else {\n                           state = fluidPicker.computeFluid(blockX"
-  },
-  {
-    "start": 20233,
-    "delete": 1,
-    "insert": "blockY"
-  },
-  {
-    "start": 20236,
-    "delete": 1,
-    "insert": "blockZ"
-  },
-  {
-    "start": 20238,
-    "delete": 0,
-    "insert": ".at(blockY"
-  },
-  {
-    "start": 20240,
-    "delete": 29,
-    "insert": "\n                        }\n                        scheduleFluid"
-  },
-  {
-    "start": 20270,
-    "delete": 0,
-    "insert": "= false;\n                     } else {\n                        "
-  },
-  {
-    "start": 20336,
-    "delete": 19,
-    "insert": "\n                        "
-  },
-  {
-    "start": 20375,
-    "delete": 22,
-    "insert": "\n                           "
-  },
-  {
-    "start": 20405,
-    "delete": 4,
-    "insert": "defaultBlock;\n                           scheduleFluid = false;\n                        } else {\n                           scheduleFluid = aquifer"
-  },
-  {
-    "start": 20410,
-    "delete": 29,
-    "insert": "shouldScheduleFluidUpdate"
-  },
-  {
-    "start": 20442,
-    "delete": 19,
-    "insert": "\n                        "
-  },
-  {
-    "start": 20462,
-    "delete": 20,
-    "insert": "\n                     }\n\n                     if (debugAquifers) {\n                        "
-  },
-  {
-    "start": 20567,
-    "delete": 19,
-    "insert": "\n                     }\n                     "
-  },
-  {
-    "start": 20605,
-    "delete": 29,
-    "insert": "\n                        int sectionY = blockY >> 4;\n                        if (sectionY != cachedSectionY) {\n                           cachedSectionY = sectionY;\n                           cachedSection = chunk.getSection(sectionY - minSectionY);\n                        }\n                        cachedSection"
-  },
-  {
-    "start": 20652,
-    "delete": 27,
-    "insert": ""
-  },
-  {
-    "start": 20685,
-    "delete": 1,
-    "insert": " & 15"
-  },
-  {
-    "start": 20705,
-    "delete": 22,
-    "insert": "\n                        if (!oceanFloorDone && "
-  },
-  {
-    "start": 20765,
-    "delete": 0,
-    "insert": ") {\n                           oceanFloorDone = true"
-  },
-  {
-    "start": 20766,
-    "delete": 22,
-    "insert": "\n                        }\n                        if (!worldSurfaceDone && "
-  },
-  {
-    "start": 20828,
-    "delete": 0,
-    "insert": ") {\n                           worldSurfaceDone = true"
-  },
-  {
-    "start": 20829,
-    "delete": 22,
-    "insert": "\n                        }\n                        "
-  },
-  {
-    "start": 20855,
-    "delete": 35,
-    "insert": "scheduleFluid"
-  },
-  {
-    "start": 20929,
-    "delete": 25,
-    "insert": "\n                           "
-  },
-  {
-    "start": 20991,
-    "delete": 25,
-    "insert": "\n                           "
-  },
-  {
-    "start": 21057,
-    "delete": 0,
-    "insert": "\n                        }"
-  },
-  {
-    "start": 21118,
-    "delete": 0,
-    "insert": "            }\n         } finally {\n            if (simdAquifer != null) {\n               simdAquifer.web263ClearStripVoronoi();\n"
   }
 ]

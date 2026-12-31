@@ -67,13 +67,13 @@ class InputChecks(unittest.TestCase):
     def test_exclusions(self):
         lines = EXCLUDES.read_text(encoding="utf-8").splitlines()
         patterns = [line for line in lines if line.strip() and not line.lstrip().startswith("#")]
-        self.assertEqual(len(patterns), 224)
+        self.assertEqual(len(patterns), 234)
         self.assertEqual(len(set(patterns)), len(patterns))
         for pattern in patterns:
             self.assertRegex(pattern, r"^(?:\w+/)+\w+(?:\*|(?:\*|\$\*)?\.class)$")
         # Original Gradle exclude arguments, in order, joined with LF (no final newline).
         self.assertEqual(hashlib.sha256("\n".join(patterns).encode()).hexdigest(),
-                         "3636981b14f1e746a5dd1b3ea63387aca310418a6a8c01cd5b95d6c425fa27b4")
+                         "0a74209ef33531f692c327478f360b2aa67f83bef2631924dcba1e9976ccb9a9")
 
     def test_class_headers(self):
         data = simple_class("example/Sample")

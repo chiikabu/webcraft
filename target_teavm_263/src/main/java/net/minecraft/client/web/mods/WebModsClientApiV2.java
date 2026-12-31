@@ -1,5 +1,6 @@
 package net.minecraft.client.web.mods;
 
+import com.mojang.brigadier.CommandDispatcher;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -18,9 +19,10 @@ import net.minecraft.client.gui.screens.options.OptionsScreen;
 import net.minecraft.client.gui.screens.options.VideoSettingsScreen;
 import net.minecraft.client.gui.screens.options.controls.ControlsScreen;
 import net.minecraft.client.multiplayer.ClientPacketListener;
-import net.minecraft.client.multiplayer.ClientSuggestionProvider;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.web.WebWorkerServer;
+import net.minecraft.commands.SuggestionBox;
+import net.minecraft.commands.suggestions.SuggestionContext;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.RegistryAccess;
@@ -59,6 +61,7 @@ final class WebModsClientApiV2 {
 
 	private static int lastClientCommandEpoch = Integer.MIN_VALUE;
 	private static ClientPacketListener lastBoundListener;
+	private static SuggestionBox lastBoundSuggestionBox;
 	private static final Set<String> boundClientCommands = new HashSet<>();
 
 	private WebModsClientApiV2() {
@@ -163,6 +166,7 @@ final class WebModsClientApiV2 {
 	static void onWorldLeave() {
 		clearInputOverride();
 		lastBoundListener = null;
+		lastBoundSuggestionBox = null;
 		boundClientCommands.clear();
 	}
 
@@ -171,29 +175,40 @@ final class WebModsClientApiV2 {
 		WebModsDynamicTextures.releaseAll();
 		lastClientCommandEpoch = Integer.MIN_VALUE;
 		lastBoundListener = null;
+		lastBoundSuggestionBox = null;
 		boundClientCommands.clear();
 	}
 
 	static void syncClientCommandsIfNeeded(final ClientPacketListener listener, final boolean force) {
-		if (listener == null || listener.getCommands() == null) {
+		if (listener == null) {
+			return;
+		}
+		SuggestionBox box = listener.commandSuggestions();
+		SuggestionContext ctx = listener.getSuggestionsProvider();
+		if (box == null || box == SuggestionBox.EMPTY || ctx == null) {
 			return;
 		}
 		int epoch = jsGetClientCommandEpoch();
-		if (!force && listener == lastBoundListener && epoch == lastClientCommandEpoch) {
+		if (!force && listener == lastBoundListener && box == lastBoundSuggestionBox && epoch == lastClientCommandEpoch) {
 			return;
 		}
-		if (listener != lastBoundListener || force) {
+		if (listener != lastBoundListener || box != lastBoundSuggestionBox || force) {
 			boundClientCommands.clear();
 		}
 		lastBoundListener = listener;
+		lastBoundSuggestionBox = box;
 		lastClientCommandEpoch = epoch;
 		String treeJson = jsGetClientCommandTreeJson();
 		if (treeJson == null || treeJson.isEmpty() || "[]".equals(treeJson)) {
 			return;
 		}
 		try {
-			WebWorkerServer.<ClientSuggestionProvider>bindModCommandsToDispatcher(
-				listener.getCommands(),
+			CommandDispatcher<SuggestionContext> dispatcher = box.parse("", ctx).parseResults().getContext().getDispatcher();
+			if (dispatcher == null) {
+				return;
+			}
+			WebWorkerServer.<SuggestionContext>bindModCommandsToDispatcher(
+				dispatcher,
 				treeJson,
 				"",
 				boundClientCommands,
