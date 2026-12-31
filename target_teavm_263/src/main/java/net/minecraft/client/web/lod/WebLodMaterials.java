@@ -105,10 +105,11 @@ public final class WebLodMaterials {
 	// Inverse luminance scaling factors to recover exact raw vanilla biome tint for grayscale atlas sprites:
 	// grass_block_top average luma = 220/256 -> inverse = 298/256
 	// water_still average luma     = 212/256 -> inverse = 309/256
-	// PixelGrain average luma      = 227/256 -> inverse = 288/256 (prevents double-darkening Grain water)
+	// PixelGrain average luma      = 227/256 -> inverse = 288/256 (prevents double-darkening Grain water/solid quads)
 	private static final int GRASS_UNSCALE_256 = 298;
 	private static final int WATER_UNSCALE_256 = 309;
 	private static final int GRAIN_WATER_UNSCALE_256 = 288;
+	private static final int GRAIN_SOLID_UNSCALE_256 = 288;
 
 	private static final String[] TOP_SPRITE_NAMES = new String[MATERIAL_COUNT];
 	private static final String[] CLIFF_TOP_SPRITE_NAMES = new String[MATERIAL_COUNT];
@@ -338,6 +339,15 @@ public final class WebLodMaterials {
 	 */
 	public static int grainWaterTintFor(final int storedWaterRgb) {
 		return scaleRgbClamp256(storedWaterRgb, GRAIN_WATER_UNSCALE_256);
+	}
+
+	/**
+	 * Compensates for {@code WebLodRenderer}'s {@code 227/256} average pixel-grain luminance on
+	 * mid/far greedy-merged solid terrain quads so Grain grass, foliage and rock match the
+	 * vanilla/Atlas ring average brightness instead of darkening across the LOD boundary.
+	 */
+	public static int grainSolidTintFor(final int storedSolidRgb) {
+		return scaleRgbClamp256(storedSolidRgb, GRAIN_SOLID_UNSCALE_256);
 	}
 
 	private static int scaleRgbClamp256(final int rgb, final int scale256) {

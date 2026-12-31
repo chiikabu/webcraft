@@ -6184,6 +6184,13 @@ const IS_HEADLESS_JS=(typeof window==="undefined")
 ||(typeof navigator==="undefined"||typeof navigator.userAgent!=="string"||navigator.userAgent.length===0)
 ||(typeof window.requestAnimationFrame!=="function")
 ||(typeof process!=="undefined"&&!!(process.versions&&process.versions.node));
+let _memCapBytesCached=0n;
+const _memCapBytes=function(){
+if(_memCapBytesCached!==0n)return _memCapBytesCached;
+const nav=(typeof navigator!=="undefined")?navigator:null;
+const dm=(nav&&typeof nav.deviceMemory==="number"&&nav.deviceMemory===nav.deviceMemory)?nav.deviceMemory:0;
+_memCapBytesCached=dm>=16?2147483648n:(dm>=8?1073741824n:536870912n);
+return _memCapBytesCached;};
 let _cachedLowEndDevice=(function(){
 try{
 if(globalScope&&typeof globalScope.__minecraftWebWeakGpu==="function"&&globalScope.__minecraftWebWeakGpu())return true;
@@ -16307,10 +16314,10 @@ staticMethods:withBare({
 methods:{
 "getRuntime()Ljava/lang/Runtime;"(){return runtimeSingleton;},
 "version()Ljava/lang/Runtime$Version;"(){return _runtimeVer25;},
-"availableProcessors()I"(){return(typeof navigator!=="undefined"&&navigator.hardwareConcurrency)?(navigator.hardwareConcurrency|0):4;},
-"freeMemory()J"(){return 268435456n;},
-"totalMemory()J"(){return 536870912n;},
-"maxMemory()J"(){return 1073741824n;},
+"availableProcessors()I"(){return 1;},
+"freeMemory()J"(){return _memCapBytes()>>2n;},
+"totalMemory()J"(){return _memCapBytes()>>1n;},
+"maxMemory()J"(){return _memCapBytes();},
 "addShutdownHook(Ljava/lang/Thread;)V":_NOOP,
 "removeShutdownHook(Ljava/lang/Thread;)Z":_RET1,
 "gc()V":_NOOP}});
@@ -28173,8 +28180,10 @@ if(mn==="hashCode"&&md==="()I")return rt._boxInt(rt._identityHash(proxy));
 if(mn==="equals"&&md===_DOZ)return(args&&args[0]===proxy)?rt._boolTrue:rt._boolFalse;
 if(mn==="getSystemCpuLoad"||mn==="getCpuLoad"||mn==="getProcessCpuLoad"||mn==="getSystemLoadAverage")return rt._boxDouble(-1.0);
 if(mn==="getAvailableProcessors")return rt._boxInt(cores);
-if(mn==="getTotalMemorySize"||mn==="getTotalPhysicalMemorySize"||mn==="getTotalSwapSpaceSize")return rt._boxLong(4294967296n);
-if(mn==="getFreeMemorySize"||mn==="getFreePhysicalMemorySize"||mn==="getFreeSwapSpaceSize")return rt._boxLong(2147483648n);
+if(mn==="getTotalMemorySize"||mn==="getTotalPhysicalMemorySize")return rt._boxLong(_memCapBytes());
+if(mn==="getTotalSwapSpaceSize")return rt._boxLong(0n);
+if(mn==="getFreeMemorySize"||mn==="getFreePhysicalMemorySize")return rt._boxLong(_memCapBytes()>>1n);
+if(mn==="getFreeSwapSpaceSize")return rt._boxLong(0n);
 if(mn==="getCommittedVirtualMemorySize"||mn==="getProcessCpuTime")return rt._boxLong(-1n);
 if(mn==="getName")return"Web";
 if(mn==="getArch")return"wasm-gc";
@@ -28222,10 +28231,10 @@ methods:withBare({
 "getCpuLoad()D"(){return-1.0;},
 "getProcessCpuLoad()D"(){return-1.0;},
 "getProcessCpuTime()J"(){return-1n;},
-"getTotalMemorySize()J"(){return 4294967296n;},
-"getTotalPhysicalMemorySize()J"(){return 4294967296n;},
-"getFreeMemorySize()J"(){return 2147483648n;},
-"getFreePhysicalMemorySize()J"(){return 2147483648n;},
+"getTotalMemorySize()J"(){return _memCapBytes();},
+"getTotalPhysicalMemorySize()J"(){return _memCapBytes();},
+"getFreeMemorySize()J"(){return _memCapBytes()>>1n;},
+"getFreePhysicalMemorySize()J"(){return _memCapBytes()>>1n;},
 "getCommittedVirtualMemorySize()J"(){return-1n;},
 "getTotalSwapSpaceSize()J"(){return 0n;},
 "getFreeSwapSpaceSize()J"(){return 0n;}})},false);
@@ -28270,7 +28279,7 @@ isInterface:true,
 interfaces:[_JL+"management/PlatformManagedObject"],
 methods:withBare({
 "getObjectPendingFinalizationCount()I":_RET0,
-"getHeapMemoryUsage()Ljava/lang/management/MemoryUsage;"(){return _mkMemUsage(67108864n,134217728n,268435456n,2147483648n);},
+"getHeapMemoryUsage()Ljava/lang/management/MemoryUsage;"(){return _mkMemUsage(67108864n,134217728n,268435456n,_memCapBytes());},
 "getNonHeapMemoryUsage()Ljava/lang/management/MemoryUsage;"(){return _mkMemUsage(16777216n,33554432n,67108864n,-1n);},
 "isVerbose()Z":_RET0,
 "setVerbose(Z)V":_NOOP,
@@ -89401,7 +89410,17 @@ site.engine=m;
 const opts=_OA({},options||{},{installImports:function(i){if(options&&options.installImports)options.installImports(i);m.imports(i);}});
 return real.call(T,src,opts).then(function(tv){
 m.attach(tv.instance.exports);
-if(!worker&&typeof o.onStage==="function"){try{o.onStage("Applying mixins...");}catch(_eSt){}}
+if(!worker&&typeof o.onStage==="function"){try{o.onStage("Applying mixins...",60);}catch(_eSt){}}
+const waitPaint=!worker&&typeof o.onStage==="function";
+const paintDone=function(ok){
+if(!waitPaint){ok();return;}
+if(typeof g.requestAnimationFrame!=="function"||typeof g.setTimeout!=="function"||(g.document&&g.document.hidden)){if(typeof g.setTimeout==="function")g.setTimeout(ok,0);else ok();return;}
+let settled=false,rafId=0;
+const finish=function(){if(settled)return;settled=true;ok();};
+try{rafId=g.requestAnimationFrame(function(){if(typeof g.setTimeout==="function")g.setTimeout(finish,0);else finish();});}catch(_e){if(typeof g.setTimeout==="function")g.setTimeout(finish,0);else finish();}
+g.setTimeout(function(){if(settled)return;settled=true;try{if(typeof g.cancelAnimationFrame==="function")g.cancelAnimationFrame(rafId);}catch(_eC){}ok();},150);
+};
+return new Promise(paintDone).then(function(){
 const put=m.configs(p.configs),records=m.load(),L=m.runtime._modLoader;
 for(const r of records)if(r&&!r.skippedDuplicate)reportModPlan(side,r);
 if(L&&L.aside)for(const mod of L.aside.values())if(mod.parent&&!L.byId.has(mod.id))reportModIssue(side,mod,"Checking requirements",mod.aside);
@@ -89421,6 +89440,7 @@ modBootProgress(g,worker,2);
 say("started with "+(L?L.mods.length:0)+" mod(s), "+put+" config file(s)"+(L&&L.mixins?", mixins left out "+L.mixins.dropped.length:"")+(m.runtime._engine&&m.runtime._engine.mixins?", dormant hooks "+m.runtime._engine.mixins.dormant.length:""));
 for(const r of records)if(r.errors&&r.errors.length&&typeof console!=="undefined"&&console.warn)console.warn("[mods] "+r.id+": "+r.errors.slice(0,6).join(" | "));
 return tv;});
+});
 }).catch(function(x){
 engineAbandon(site,x,"Starting mod engine",!worker);
 if(typeof console!=="undefined"&&console.error)console.error("[mods] The game could not start with mods: "+site.detail,x&&x.stack||"");

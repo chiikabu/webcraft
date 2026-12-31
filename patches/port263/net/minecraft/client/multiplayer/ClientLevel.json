@@ -103,9 +103,88 @@
     ]
   },
   {
+    "start": 14933,
+    "delete": 0,
+    "insert": "      long w263Mark = net.minecraft.client.ClientPhaseProbe.enabled ? System.nanoTime() : 0L;\n"
+  },
+  {
+    "start": 16040,
+    "delete": 0,
+    "insert": "      w263Mark = net.minecraft.client.Minecraft.web263TickPart(13, w263Mark);\n"
+  },
+  {
+    "start": 16156,
+    "delete": 0,
+    "insert": "      w263Mark = net.minecraft.client.Minecraft.web263TickPart(14, w263Mark);\n"
+  },
+  {
+    "start": 16281,
+    "delete": 0,
+    "insert": "      w263Mark = net.minecraft.client.Minecraft.web263TickPart(15, w263Mark);\n"
+  },
+  {
+    "start": 21418,
+    "delete": 0,
+    "insert": "private static final long[] w263EntityProbeNanos = new long[6];\n   private static final String[] w263EntityProbeNames = new String[6];\n\n   private static void w263EntityProbe(final long startNanos, final String name) {\n      long dt = System.nanoTime() - startNanos;\n      int slot = 0;\n      for (int i = 1; i < w263EntityProbeNanos.length; i++) {\n         if (w263EntityProbeNanos[i] < w263EntityProbeNanos[slot]) {\n            slot = i;\n         }\n      }\n      if (dt > w263EntityProbeNanos[slot]) {\n         w263EntityProbeNanos[slot] = dt;\n         w263EntityProbeNames[slot] = name;\n      }\n   }\n\n   "
+  },
+  {
+    "start": 21446,
+    "delete": 0,
+    "insert": "\n      final boolean w263Probe = net.minecraft.client.ClientPhaseProbe.enabled;\n      final long w263Start = w263Probe ? System.nanoTime() : 0L;\n      final int[] w263Counts = w263Probe ? new int[2] : null;\n      if (w263Probe) {\n         java.util.Arrays.fill(w263EntityProbeNanos, 0L);\n         java.util.Arrays.fill(w263EntityProbeNames, null);\n      }"
+  },
+  {
     "start": 21603,
     "delete": 0,
-    "insert": "            if (net.minecraft.client.renderer.Web263RenderFlags.TICK_CULLING\n               && net.minecraft.client.renderer.Web263Culling.tickCulled(entity, this.minecraft.player)) {\n               net.minecraft.client.renderer.Web263Culling.culledEntityTicks++;\n               entity.commonTick();\n               return;\n            }\n\n            net.minecraft.client.renderer.Web263Culling.fullEntityTicks++;\n"
+    "insert": [
+      "            if (net.minecraft.client.renderer.Web263RenderFlags.TICK_CULLING\n               && net.minecraft.client.renderer.Web263Culling.tickCulled(entity, this.minecraft.player)) {\n               net.minecraft.client.renderer.Web263Culling.culledEntityTicks++;\n               if (w263Probe) {\n                  w263Counts[1]++;\n                  long w263E0 = System.nanoTime();\n         ",
+      {
+        "copy": 22592,
+        "length": 39
+      },
+      "         w263EntityProbe(w263E0, \"culled:\" + entity.typeHolder().getRegisteredName());\n   ",
+      {
+        "copy": 19437,
+        "length": 36
+      },
+      {
+        "copy": 22598,
+        "length": 33
+      },
+      "      }\n               return;\n            }\n\n            net.minecraft.client.renderer.Web263Culling.fullEntityTicks++;\n"
+    ]
+  },
+  {
+    "start": 21615,
+    "delete": 0,
+    "insert": "if (w263Probe) {\n               w263Counts[0]++;\n               long w263E0 = System.nanoTime();\n               try {\n                  "
+  },
+  {
+    "start": 21668,
+    "delete": 0,
+    "insert": [
+      "\n               } finally {\n                  w263EntityProbe(w263E0, \"full:\" + entity.typeHolder().getRegisteredName());\n               }",
+      {
+        "copy": 19436,
+        "length": 37
+      },
+      {
+        "copy": 21615,
+        "length": 53
+      },
+      "\n            }"
+    ]
+  },
+  {
+    "start": 21690,
+    "delete": 0,
+    "insert": [
+      "      if (w263Probe) {\n         long w263Total = System.nanoTime() - w263Start;\n         if (w263Total >= 6_000_000L) {\n            StringBuilder sb = new StringBuilder(\"[26.3-web] entityTick \").append(w263Total / 1_000_000L)\n               .append(\"ms full=\").append(w263Counts[0]).append(\" culled=\").append(w263Counts[1]).append(\" top=\");\n            for (int i = 0; i < w263EntityProbeNanos.length; i++) {\n               if (w263EntityProbeNanos[i] >= 500_000L) {\n                  sb.append(w263EntityProbeNames[i]).append(':').append(w263EntityProbeNanos[i] / 1_000_000L).append(\"ms,\"",
+      {
+        "copy": 29062,
+        "length": 33
+      },
+      "\n            System.out.println(sb);\n         }\n      }\n"
+    ]
   },
   {
     "start": 22866,
@@ -116,7 +195,7 @@
         "copy": 14464,
         "length": 39
       },
-      "long start = System.nanoTime();\n      long totalBudget = throughput\n         ? 16_000_000L\n         : (WEB263_LOW_MEM ? (queueSize >= 64 ? 3_500_000L : 2_500_000L) : (queueSize >= 64 ? 6_000_000L : 4_000_000L));\n      long updateDeadline = start + totalBudget;\n      long pollDeadline = start + (totalBudget * 3L) / 5L;\n      "
+      "long start = System.nanoTime();\n      long totalBudget = throughput\n         ? 16_000_000L\n         : (WEB263_LOW_MEM ? (queueSize >= 64 ? 3_500_000L : 2_500_000L) : (queueSize >= 64 ? 6_000_000L : 4_000_000L));\n      long updateDeadline = start + totalBudget;\n      long pollDeadline = start + (totalBudget * 3L) / 5L;\n      boolean w263Probe = net.minecraft.client.ClientPhaseProbe.enabled;\n      if (w263Probe) {\n         net.minecraft.client.ClientPhaseProbe.lightEngineCheckNanos = 0L;\n         net.minecraft.client.ClientPhaseProbe.lightEngineDecreaseNanos = 0L;\n         net.minecraft.client.ClientPhaseProbe.lightEngineIncreaseNanos = 0L;\n         net.minecraft.client.ClientPhaseProbe.lightEngineMarkNanos = 0L;\n         net.minecraft.client.ClientPhaseProbe.lightEngineSwapNanos = 0L;\n         net.minecraft.client.ClientPhaseProbe.lightEngineCheckLeave = 0;\n         net.minecraft.client.ClientPhaseProbe.lightEngineDecreaseLeave = 0;\n         net.minecraft.client.ClientPhaseProbe.lightEngineIncreaseLeave = 0;\n         net.minecraft.client.ClientPhaseProbe.lightEnginePublishLeave = 0;\n         net.minecraft.client.ClientPhaseProbe.lightEngineMarkLeave = 0;\n      }\n      "
     ]
   },
   {
@@ -125,19 +204,24 @@
     "insert": "pollDeadline, throughput"
   },
   {
+    "start": 22936,
+    "delete": 0,
+    "insert": "      long w263PollT1 = w263Probe ? System.nanoTime() : 0L;\n"
+  },
+  {
     "start": 22985,
     "delete": 0,
-    "insert": "long lightMin = throughput ? 6_000_000L : 1_000_000L;\n      long lightDeadline = Math.max(updateDeadline, System.nanoTime() + lightMin);\n      net.minecraft.world.level.lighting.LightEngine.web263ClientDeadlineNanos = lightDeadline;\n      try {\n         if ("
+    "insert": "long lightMin = throughput ? 6_000_000L : 1_000_000L;\n      long lightDeadline = Math.max(updateDeadline, System.nanoTime() + lightMin);\n      net.minecraft.world.level.lighting.LightEngine.web263ClientDeadlineNanos = lightDeadline;\n      long w263EngineT0 = w263Probe ? System.nanoTime() : 0L;\n      int w263EngineCount;\n      try {\n         w263EngineCount = "
   },
   {
     "start": 23041,
     "delete": 0,
-    "insert": " > 0) {\n            web263LightUpdateSeq++"
+    "insert": ";\n         if (w263EngineCount > 0) {\n            web263LightUpdateSeq++"
   },
   {
     "start": 23042,
     "delete": 0,
-    "insert": "\n         }\n      } finally {\n         net.minecraft.world.level.lighting.LightEngine.web263ClientDeadlineNanos = 0L;\n      }"
+    "insert": "\n         }\n      } finally {\n         net.minecraft.world.level.lighting.LightEngine.web263ClientDeadlineNanos = 0L;\n      }\n      if (w263Probe) {\n         long w263End = System.nanoTime();\n         if (w263End - start >= 4_000_000L) {\n            System.out.println(\"[26.3-web] lightTick \" + (w263End - start) / 1000000L + \"ms poll=\" + (w263PollT1 - start) / 1000L\n               + \"us engine=\" + (w263End - w263PollT1) / 1000L + \"us n=\" + w263EngineCount + \" q=\" + queueSize\n               + \" | check=\" + net.minecraft.client.ClientPhaseProbe.lightEngineCheckNanos / 1000L + \"us\"\n               + \" dec=\" + net.minecraft.client.ClientPhaseProbe.lightEngineDecreaseNanos / 1000L + \"us\"\n               + \" inc=\" + net.minecraft.client.ClientPhaseProbe.lightEngineIncreaseNanos / 1000L + \"us\"\n               + \" mark=\" + net.minecraft.client.ClientPhaseProbe.lightEngineMarkNanos / 1000L + \"us\"\n               + \" swap=\" + net.minecraft.client.ClientPhaseProbe.lightEngineSwapNanos / 1000L + \"us\"\n               + \" left[check=\" + net.minecraft.client.ClientPhaseProbe.lightEngineCheckLeave\n               + \" dec=\" + net.minecraft.client.ClientPhaseProbe.lightEngineDecreaseLeave\n               + \" inc=\" + net.minecraft.client.ClientPhaseProbe.lightEngineIncreaseLeave + \"]\"\n               + \" pub=\" + net.minecraft.client.ClientPhaseProbe.lightEnginePublishLeave + \"/\" + net.minecraft.client.ClientPhaseProbe.lightEngineMarkLeave);\n         }\n      }"
   },
   {
     "start": 23172,
@@ -171,9 +255,19 @@
     "insert": "pos"
   },
   {
+    "start": 23367,
+    "delete": 0,
+    "insert": "      long w263T0 = net.minecraft.client.ClientPhaseProbe.chunkProbeActive ? System.nanoTime() : 0L;\n"
+  },
+  {
     "start": 23463,
     "delete": 0,
     "insert": "      this.getBiomeManager().clearPositionCache();\n"
+  },
+  {
+    "start": 23507,
+    "delete": 0,
+    "insert": "      if (w263T0 != 0L) {\n         net.minecraft.client.ClientPhaseProbe.chunkOnLoadedNanos += System.nanoTime() - w263T0;\n      }\n"
   },
   {
     "start": 23623,

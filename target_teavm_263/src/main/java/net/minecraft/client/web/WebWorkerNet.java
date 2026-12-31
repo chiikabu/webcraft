@@ -38,6 +38,14 @@ public final class WebWorkerNet {
 	};
 	private static int cachedInWorker = -1;
 	private static final WebWorkerInbox.SliceSink ON_MESSAGE_SLICE = WebWorkerNet::onMessageSlice;
+	private static boolean chunkPacketYield;
+	private static final WebWorkerInbox.YieldCheck YIELD_AFTER_CHUNK_PACKET = () -> {
+		if (net.minecraft.client.multiplayer.ClientPacketListener.web263ChunkPacketApplied) {
+			net.minecraft.client.multiplayer.ClientPacketListener.web263ChunkPacketApplied = false;
+			return true;
+		}
+		return false;
+	};
 	private static boolean pageDrainScheduled;
 	private static volatile boolean framePacedDrain;
 	private static final long PAGE_MICROTASK_DRAIN_BUDGET_NANOS = 2_000_000L;
@@ -58,6 +66,14 @@ public final class WebWorkerNet {
 		drainMessagesWithBudget(PAGE_MICROTASK_DRAIN_BUDGET_NANOS);
 		continuePageDrain();
 	};
+
+	public static void setChunkPacketYield(final boolean enabled) {
+		if (chunkPacketYield == enabled) {
+			return;
+		}
+		chunkPacketYield = enabled;
+		net.minecraft.client.multiplayer.ClientPacketListener.web263ChunkPacketApplied = false;
+	}
 
 	public static void setFramePacedDrain(final boolean enabled) {
 		if (framePacedDrain == enabled) {
@@ -431,21 +447,56 @@ public final class WebWorkerNet {
 		return drainMessages(isInWorker() ? 0L : PAGE_DRAIN_BUDGET_NANOS);
 	}
 
+	static int probeDrainCount;
+	static int probeDrainBytes;
+
 	static int drainMessages(final long budgetNanos) {
+		boolean probe = net.minecraft.client.ClientPhaseProbe.enabled && !isInWorker();
+		if (probe) {
+			probeDrainCount = 0;
+			probeDrainBytes = 0;
+		}
+		if (!isInWorker()) {
+			net.minecraft.client.multiplayer.ClientPacketListener.web263ChunkPacketApplied = false;
+		}
 		if (INBOUND.size() == 0) {
 			return 0;
 		}
-		return drainMessagesWithBudget(isInWorker() ? 0L : budgetNanos);
+		int drained = drainMessagesWithBudget(isInWorker() ? 0L : budgetNanos);
+		if (probe) {
+			probeDrainCount = drained;
+		}
+		return drained;
 	}
 
 	private static int drainMessagesWithBudget(final long budgetNanos) {
 		if (INBOUND.size() == 0) {
 			return 0;
 		}
-		return INBOUND.drainSlices(ON_MESSAGE_SLICE, budgetNanos);
+		return INBOUND.drainSlices(ON_MESSAGE_SLICE, budgetNanos, !isInWorker() && chunkPacketYield ? YIELD_AFTER_CHUNK_PACKET : null);
 	}
 
 	private static void onMessageSlice(final String channel, final byte[] data, final int offset, final int length) {
+		boolean probe = net.minecraft.client.ClientPhaseProbe.enabled && !isInWorker();
+		long probeT0 = probe ? System.nanoTime() : 0L;
+		if (probe) {
+			probeDrainBytes += length;
+			net.minecraft.client.ClientPhaseProbe.netMsgStartNanos = probeT0;
+		}
+		try {
+			onMessageSliceBody(channel, data, offset, length);
+		} finally {
+			if (probe) {
+				net.minecraft.client.ClientPhaseProbe.netMsgStartNanos = 0L;
+				long probeDt = System.nanoTime() - probeT0;
+				if (probeDt >= 2_000_000L) {
+					System.out.println("[26.3-web] netMsg " + channel + " len=" + length + " took " + probeDt / 1_000_000L + "ms");
+				}
+			}
+		}
+	}
+
+	private static void onMessageSliceBody(final String channel, final byte[] data, final int offset, final int length) {
 		if (channel == WebWorkerTransport.CH_PACKET || WebWorkerTransport.CH_PACKET.equals(channel)) {
 			WorkerChannelRegistry.deliver(data, offset, length);
 			return;

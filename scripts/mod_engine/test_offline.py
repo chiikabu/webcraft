@@ -123,17 +123,82 @@ class EnginePayload(unittest.TestCase):
         raw = self.files["wasm"][1]
         archive = {"version": "fixture", "meta": {"wasmSha256": hashlib.sha256(raw).hexdigest()},
                    "loader": base64.b64encode(raw).decode("ascii"), "wasm_packed": raw, "rest_packed": b"test"}
+        compact_encs = ("uutf4", "xutf3", "win1252")
         # Avoid optional minifiers and the native codec on this tiny fixture.
         with patch.object(bundle, "_minify_inline_js", lambda s: s), \
                 patch.object(bundle, "_pack_p_boot", lambda slots: "AA=="):
-            for fmt, encoding in (("html", "uutf4"), ("xhtml", "xutf3"), ("html", "b64")):
+            for fmt, encoding in (("html", "uutf4"), ("xhtml", "xutf3"), ("html", "win1252"), ("html", "b64")):
                 for has_loader in (True, False):
                     doc = bundle.render(fmt, page, dict(archive, loader=archive["loader"] if has_loader else ""),
                                         "test", html_encoding=encoding, xml_encoding=encoding, zig=None)
+                    if isinstance(doc, bytes):
+                        doc = bundle.win1252_bytes_to_str(doc)
+                    self.assertIn('name="webcraft-local-version" content="0"', doc)
+                    compact = has_loader and encoding in compact_encs
+                    meta_payload, _ = bundle._extract_script_payload_with_enc(doc, "p-engine")
+                    meta_out = json.loads(meta_payload)
+                    if compact:
+                        self.assertEqual(meta_out["wasmFormat"], "xz")
+                        self.assertEqual(meta_out["xzParts"], ["classes", "mixins", "table"])
+                        self.assertEqual(meta_out["wasmSha256"], hashlib.sha256(raw).hexdigest())
+                        self.assertEqual(meta_out["wasmRawSize"], len(raw))
+                        self.assertNotEqual(meta_out["cacheTag"], json.loads(engine[0])["cacheTag"])
                     for name, expected in engine[1].items():
                         payload, enc = bundle._extract_script_payload_with_enc(doc, "p-engine-" + name)
                         self.assertEqual(enc, encoding if has_loader else "b64")
-                        self.assertEqual(bundle._decode_payload_text(payload, enc), expected)
+                        decoded = bundle._decode_payload_text(payload, enc)
+                        if not compact or name in ("fabric", "intermediary"):
+                            self.assertEqual(decoded, expected)
+                        else:
+                            self.assertEqual(bundle.unpack_container(decoded).get(name), gzip.decompress(expected))
+                    if compact:
+                        wasm_payload, wasm_enc = bundle._extract_script_payload_with_enc(doc, "p-engine-wasm")
+                        self.assertEqual(meta_out["wasmPackedSize"],
+                                         len(bundle._decode_payload_text(wasm_payload, wasm_enc)))
+
+    def test_precomputed_mixin_cache_seed_embedding(self):
+        import make_offline as bundle
+        self.write_page(json.dumps(self.parts))
+        engine = offline.collect(self.site)
+        seed = gzip.compress(b"{\"key\":\"v16:client:test\",\"entry\":{}}", mtime=0)
+        page = {"css": "", "logo": "", "icon": "", "scripts": [], "mod_engine": engine, "mixin_cache": seed}
+        raw = self.files["wasm"][1]
+        archive = {"version": "fixture", "meta": {"wasmSha256": hashlib.sha256(raw).hexdigest()},
+                   "loader": base64.b64encode(raw).decode("ascii"), "wasm_packed": raw, "rest_packed": b"test"}
+        compact_encs = ("uutf4", "xutf3", "win1252")
+        with patch.object(bundle, "_minify_inline_js", lambda s: s), \
+                patch.object(bundle, "_pack_p_boot", lambda slots: "AA=="):
+            for has_loader in (True, False):
+                for fmt, encoding in (("html", "uutf4"), ("xhtml", "xutf3"), ("html", "win1252"), ("html", "b64")):
+                    doc = bundle.render(fmt, page, dict(archive, loader=archive["loader"] if has_loader else ""),
+                                        "test", html_encoding=encoding, xml_encoding=encoding, zig=None)
+                    if isinstance(doc, bytes):
+                        doc = bundle.win1252_bytes_to_str(doc)
+                    payload, enc = bundle._extract_script_payload_with_enc(doc, "p-mxcache")
+                    compact = has_loader and encoding in compact_encs
+                    self.assertEqual(enc, encoding if compact else "b64")
+                    self.assertEqual(bundle._decode_payload_text(payload, enc), seed)
+        self.assertIn("seedPrecomputedMixinCache(getLoaderModPromise)", bundle.BOOT_MAIN)
+        self.assertIn('el.getAttribute("data-enc")', bundle.BOOT_MAIN)
+
+    def test_mixin_cache_seed_validation(self):
+        import make_offline as bundle
+        doc = {"key": "v16:client:fixture", "entry": {
+            "v": 5, "side": "client",
+            "runtimeStamp": "embedded:minecraft-web-jvm-translator.js|embedded:minecraft-web-jvm-bridge.js|",
+            "byKey": [["k", [], 1, "sig", None]],
+        }}
+        path = self.site / "seed.json.gz"
+        path.write_bytes(gzip.compress(json.dumps(doc).encode("utf-8"), mtime=0))
+        raw, key, rows = bundle._load_mixin_cache_seed(str(path))
+        self.assertEqual((raw, key, rows), (path.read_bytes(), "v16:client:fixture", 1))
+        for bad in ({"key": "v15:fixture", "entry": doc["entry"]},
+                    {"key": doc["key"], "entry": dict(doc["entry"], side="server")},
+                    {"key": doc["key"], "entry": dict(doc["entry"], runtimeStamp="staged:minecraft-web-jvm-translator.js|")},
+                    {"key": doc["key"], "entry": dict(doc["entry"], byKey=[])}):
+            path.write_bytes(gzip.compress(json.dumps(bad).encode("utf-8"), mtime=0))
+            with self.assertRaises(ValueError):
+                bundle._load_mixin_cache_seed(str(path))
 
     def test_stale_or_external_parts(self):
         for key in self.files:
@@ -178,11 +243,60 @@ class EnginePayload(unittest.TestCase):
         self.assertNotEqual(info["cacheTag"], "base")
         self.assertEqual(packed["wasm"], b"MCXC-FIXTURE")
 
+    def test_compact_engine_transport_uses_lossless_xz(self):
+        import make_offline as bundle
+        wasm_raw = b"\0asm\x01\0\0\0fixture-wasm"
+        classes_raw = b"WCP\x02" + b"classes-fixture"
+        mixins_raw = b"WCP\x02" + b"mixins-fixture"
+        table_raw = b'{"chunk":256}'
+        meta = json.dumps({"sizes": {}, "fabric": False, "cacheTag": "base", "intermediary": {}})
+        payloads = {
+            "wasm": gzip.compress(wasm_raw, mtime=0),
+            "classes": gzip.compress(classes_raw, mtime=0),
+            "mixins": gzip.compress(mixins_raw, mtime=0),
+            "table": gzip.compress(table_raw, mtime=0),
+            "fabric": gzip.compress(b"fabric-fixture", mtime=0),
+            "intermediary": gzip.compress(b"intermediary-fixture", mtime=0),
+        }
+        updated, packed = bundle._pack_mod_engine_compact(meta, payloads)
+        info = json.loads(updated)
+        self.assertEqual(info["wasmFormat"], "xz")
+        self.assertEqual(info["xzParts"], ["classes", "mixins", "table"])
+        self.assertEqual(info["wasmSha256"], hashlib.sha256(wasm_raw).hexdigest())
+        self.assertEqual(info["wasmRawSize"], len(wasm_raw))
+        self.assertEqual(info["wasmPackedSize"], len(packed["wasm"]))
+        self.assertNotEqual(info["cacheTag"], "base")
+        self.assertEqual(bundle.unpack_container(packed["wasm"])["wasm"], wasm_raw)
+        for key, raw in (("classes", classes_raw), ("mixins", mixins_raw), ("table", table_raw)):
+            self.assertEqual(bundle.unpack_container(packed[key])[key], raw)
+        self.assertEqual(packed["fabric"], payloads["fabric"])
+        self.assertEqual(packed["intermediary"], payloads["intermediary"])
+
+    def test_compact_engine_transport_wsc05_wasm(self):
+        import make_offline as bundle
+        raw = b"\0asm\x01\0\0\0fixture-wasm"
+        meta = json.dumps({"sizes": {}, "fabric": False, "cacheTag": "base"})
+        payloads = {"wasm": gzip.compress(raw, mtime=0)}
+        with patch.object(bundle.wsc05, "pack_wsc05", return_value=b"WSC05-FIXTURE"), \
+                patch.object(bundle.wsc05, "unpack_wsc05", return_value=raw), \
+                patch.object(bundle, "xz_container", return_value=(b"MCXC-FIXTURE", 42, 13)), \
+                patch.object(bundle, "unpack_container", return_value={"wsc05": b"WSC05-FIXTURE"}):
+            updated, packed = bundle._pack_mod_engine_compact(meta, payloads, use_wsc05=True)
+        info = json.loads(updated)
+        self.assertEqual(info["wasmFormat"], "wsc05-xz")
+        self.assertEqual(info["wasmWsc05Size"], len(b"WSC05-FIXTURE"))
+        self.assertEqual(info["wasmPackedSize"], len(b"MCXC-FIXTURE"))
+        self.assertEqual(packed["wasm"], b"MCXC-FIXTURE")
+        self.assertNotIn("xzParts", info)
+
     def test_wsc05_engine_runtime_branch_is_loader_backed(self):
         import make_offline as bundle
         self.assertIn('engineMetaObj.wasmFormat === "wsc05-xz"', bundle.BOOT_MAIN)
+        self.assertIn('engineMetaObj.wasmFormat === "xz"', bundle.BOOT_MAIN)
         self.assertIn('window.__minecraftXZDecode(packedWasm, loader)', bundle.BOOT_MAIN)
         self.assertIn('WSC05 engine decoder is unavailable', bundle.BOOT_MAIN)
+        self.assertIn('engineMetaObj.xzParts', bundle.BOOT_MAIN)
+        self.assertIn('window.__minecraftXZDecode(bytes, loader)', bundle.BOOT_MAIN)
 
     def test_default_engine_transport_stays_gzip(self):
         import make_offline as bundle

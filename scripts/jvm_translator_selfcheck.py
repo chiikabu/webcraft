@@ -5216,6 +5216,47 @@ def build_live_js_harness(translator_path: Path, bridge_path: Path, jar_bytes: b
     curX15 === Math.floor(427 * 0.5) && curY15 === Math.floor(240 * 0.5),
     "keys=" + [kM15, kRB15, kSp15, kUnk15, kLmb15].join("/") + " biomes=" + bPlains15 + "/" + bDeep15 + " cursor=(" + curX15 + "," + curY15 + ")");
 
+  // 15c. HUD hooks must not fire without a live player (AppleSkin null player NPE regression),
+  // and Level.getLevelData() returns a LevelData implementation with working methods.
+  var savedPlayer15c = mockState.player;
+  var hudCalls15c = 0;
+  rt.registerHook("__sc_hud_player_guard__", "hudRender", function (ev) {{ hudCalls15c++; }});
+  var lvlDataOk15c = false;
+  var lvlDataName15c = "";
+  try {{
+    mockState.player = null;
+    mockState.inWorld = true;
+    mockState.frameSeq++;
+    B.renderHudOverlay({{ rt: rt, state: mockState, tickDelta: 0.5, guiWidth: 427, guiHeight: 240, guiScale: 2, inWorld: true }});
+    B.renderModHudNative(427, 240, 0.5);
+    var noPlayerCalls15c = hudCalls15c;
+    mockState.player = savedPlayer15c;
+    mockState.frameSeq++;
+    B.renderHudOverlay({{ rt: rt, state: mockState, tickDelta: 0.5, guiWidth: 427, guiHeight: 240, guiScale: 2, inWorld: true }});
+    B.renderModHudNative(427, 240, 0.5);
+    var withPlayerCalls15c = hudCalls15c - noPlayerCalls15c;
+    var pl15c = rt.getField(mc7, "net/minecraft/client/Minecraft", "player", "Lnet/minecraft/client/player/LocalPlayer;");
+    var lvl15c = rt.invokeVirtual(pl15c, "level", "()Lnet/minecraft/world/level/Level;", []);
+    var ld15c = rt.invokeVirtual(lvl15c, "getLevelData", "()Lnet/minecraft/world/level/storage/LevelData;", []);
+    lvlDataName15c = ld15c && ld15c.__cls ? String(ld15c.__cls) : "";
+    var hc15c = rt.invokeInterface(ld15c, "net/minecraft/world/level/storage/LevelData", "isHardcore", "()Z", []);
+    var diff15c = rt.invokeInterface(ld15c, "net/minecraft/world/level/storage/LevelData", "getDifficulty", "()Lnet/minecraft/world/Difficulty;", []);
+    var locked15c = rt.invokeInterface(ld15c, "net/minecraft/world/level/storage/LevelData", "isDifficultyLocked", "()Z", []);
+    var rd15c = rt.invokeInterface(ld15c, "net/minecraft/world/level/storage/LevelData", "getRespawnData", "()Lnet/minecraft/world/level/storage/LevelData$RespawnData;", []);
+    var gameTime15c = rt.invokeInterface(ld15c, "net/minecraft/world/level/storage/LevelData", "getGameTime", "()J", []);
+    lvlDataOk15c = lvlDataName15c === "net/minecraft/client/multiplayer/ClientLevel$ClientLevelData" &&
+      !hc15c && !!diff15c && !locked15c && !!rd15c && gameTime15c !== undefined && gameTime15c !== null;
+    check("hud_hooks_require_player_and_leveldata_bridge",
+      noPlayerCalls15c === 0 && withPlayerCalls15c > 0 && lvlDataOk15c,
+      "noPlayer=" + noPlayerCalls15c + " withPlayer=" + withPlayerCalls15c + " lvlData=" + lvlDataName15c +
+      " hc=" + hc15c + " diff=" + !!diff15c + " locked=" + locked15c + " rd=" + !!rd15c + " gt=" + gameTime15c + " ok=" + lvlDataOk15c);
+  }} finally {{
+    rt.unregisterMod("__sc_hud_player_guard__");
+    mockState.player = savedPlayer15c;
+    mockState.frameSeq++;
+    B.refreshStateCache(mockState, mockState.frameSeq);
+  }}
+
   var summary = {{ engine: {json.dumps(engine_kind)}, passed: passed.length, failed: failed.length, failures: failed }};
   if (failed.length === 0) {{
     console.log("LIVE_SELFCHECK_PASS:" + JSON.stringify(summary));

@@ -1441,7 +1441,7 @@
 								engineMods = await window.EaglerJvmTranslator.engineBegin({
 									parts: window.__minecraftEngineParts,
 									off: engineNoMods,
-									onStage: function (msg) { if (!engineNoMods && msg) stage(msg, null); }
+									onStage: function (msg, pct) { if (!engineNoMods && msg) stage(msg, pct == null ? null : pct); }
 								});
 							} else if (!engineNoMods) {
 								throw new Error("The Java mod runtime did not load");
@@ -1990,7 +1990,7 @@
 							var simdMem = window.__teavmMemory || teavmInstance.exports["teavm.memory"];
 							if (simdMem) { simd.bind(simdMem); }
 						}
-						stage("Starting", 100);
+						stage("Starting", 96);
 						glProbeReady = true;
 						fitCanvas();
 						shell.engineStarting();

@@ -222,7 +222,7 @@ public final class WebRelayAuth {
 	public static void join(final String serverId, final byte[] publicKeyDer, final byte[] challenge, final JoinCallback callback) {
 		final long epoch = authEpoch;
 		if (!WebAccountVault.hasRelayAccount()) {
-			callback.done(JoinResult.fail("Link a Microsoft account to join this server"));
+			callback.done(JoinResult.fail("Link a Microsoft account in Profile > Microsoft to join this server"));
 			return;
 		}
 		// Sealed account blob is injected strictly inside WebAccountVault's JS closure; never crosses into Java memory.

@@ -326,7 +326,9 @@
 		var custom = getQueryParam("updateurl");
 		if (custom) { return [custom]; }
 		var urls = [];
-		if (isHostedHttp()) {
+		// Standalone offline bundles have no sibling webcraft-version.json; skip the
+		// same-origin probe there so self-hosted copies do not log a 404 before the feed.
+		if (isHostedHttp() && readMeta("webcraft-local-version", "1") !== "0") {
 			try {
 				var localUrl = new URL("webcraft-version.json", location.href);
 				localUrl.searchParams.set("t", String(Date.now()));

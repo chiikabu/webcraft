@@ -68,6 +68,18 @@ class ToolTests(unittest.TestCase):
             self.assertEqual(compiler.call_count, 4)
 
 
+    def test_fixed_width_body_size_uleb_is_preserved(self):
+        padded = b"\x02\x82\x80\x80\x00\x00\x0b\x82\x80\x80\x00\x00\x0b"
+        module = b"\0asm\x01\0\0\0\x0a" + sized(padded)
+        flat = wsc05.pack_wsc05(module, bpe_k=0)
+        self.assertIsNotNone(flat)
+        self.assertEqual(wsc05.unpack_wsc05(flat), module)
+        self.assertEqual((struct.unpack_from("<I", flat, 8)[0] >> 8) & 7, 4)
+
+        mixed = b"\x02\x02\x00\x0b\x82\x80\x80\x00\x00\x0b"
+        self.assertIsNone(wsc05.pack_wsc05(b"\0asm\x01\0\0\0\x0a" + sized(mixed), bpe_k=0))
+
+
 class NativeScanTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

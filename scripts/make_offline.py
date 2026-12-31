@@ -639,7 +639,7 @@ CRITICAL_BOOT_CSS = (
     "transform:translate(-50%,-50%);mix-blend-mode:plus-lighter}"
     "#bar{position:absolute;left:50%;top:calc(83.25% - var(--gu)*5);transform:translateX(-50%);"
     "box-sizing:border-box;width:calc(var(--lh)*4);height:calc(var(--gu)*10);border:var(--gu) solid #fff;padding:var(--gu)}"
-    "#fill{height:100%;width:0;background:#fff}"
+    "#fill{height:100%;width:0;background:#fff;transition:width .35s ease-out}"
     "#stage,#joining{position:absolute;left:0;right:0;text-align:center;font-size:13px;color:rgba(255,255,255,.78)}"
     "#stage{top:calc(83.25% + var(--gu)*5 + 12px)}"
 )
@@ -2783,6 +2783,58 @@ window.__minecraftBootMain = async function (__ctx) {
 		return b && b.length >= 8 && b[0] === 0 && b[1] === 97 && b[2] === 115 && b[3] === 109;
 	}
 
+	async function seedPrecomputedMixinCache(loaderProvider) {
+		var otaMx = window.__webcraftOtaActive;
+		var raw = otaMx && otaMx.chunks && otaMx.chunks["p-mxcache"] ? await readOtaPayload("p-mxcache") : null;
+		var el = document.getElementById("p-mxcache");
+		if (!raw && el) {
+			var mxEnc = (el.getAttribute("data-enc") || "b64").toLowerCase();
+			if (mxEnc === "b64" || mxEnc === "base64") { raw = b64(payload("p-mxcache")); }
+			else {
+				var loaderSrc = loaderProvider ? loaderProvider() : null;
+				raw = await window.__minecraftPayloadDecodeAsync(el, mxEnc, loaderSrc);
+				removeEl(el);
+			}
+		}
+		else if (el) { removeEl(el); }
+		if (!raw || !raw.length || typeof DecompressionStream !== "function") { return false; }
+		var ds = new DecompressionStream("gzip"), w = ds.writable.getWriter();
+		w.write(raw).catch(function () {});
+		w.close().catch(function () {});
+		var obj = JSON.parse(new TextDecoder().decode(await new Response(ds.readable).arrayBuffer()));
+		if (!obj || typeof obj.key !== "string" || obj.key.indexOf("v16:client:") !== 0 || !obj.entry) { return false; }
+		function unpackMx(v) {
+			if (v && typeof v === "object" && typeof v.__u8 === "string") { return b64(v.__u8); }
+			if (Array.isArray(v)) { var a = new Array(v.length); for (var i = 0; i < v.length; i++) { a[i] = unpackMx(v[i]); } return a; }
+			if (v && typeof v === "object") { var o = {}; for (var k in v) { if (Object.prototype.hasOwnProperty.call(v, k)) { o[k] = unpackMx(v[k]); } } return o; }
+			return v;
+		}
+		var entry = unpackMx(obj.entry);
+		var db = await new Promise(function (ok) {
+			if (!window.indexedDB) { ok(null); return; }
+			var rq;
+			try { rq = indexedDB.open("minecraft_web263_mxcache", 1); } catch (e) { ok(null); return; }
+			rq.onupgradeneeded = function () { try { if (!rq.result.objectStoreNames.contains("entries")) { rq.result.createObjectStore("entries"); } } catch (e) {} };
+			rq.onerror = function () { ok(null); };
+			rq.onblocked = function () { ok(null); };
+			rq.onsuccess = function () { ok(rq.result); };
+		});
+		if (!db) { return false; }
+		var seeded = await new Promise(function (done) {
+			var finished = false;
+			var finish = function (v) { if (!finished) { finished = true; try { db.close(); } catch (e) {} done(!!v); } };
+			try {
+				var tx = db.transaction("entries", "readwrite"), os = tx.objectStore("entries");
+				var wrote = false, getRq = os.get(obj.key);
+				getRq.onsuccess = function () { try { if (getRq.result == null) { os.put(entry, obj.key); wrote = true; } } catch (e) {} };
+				tx.oncomplete = function () { finish(wrote); };
+				tx.onerror = tx.onabort = function () { finish(false); };
+				setTimeout(function () { finish(wrote); }, 5000);
+			} catch (e) { finish(false); }
+		});
+		return seeded;
+	}
+
 	function bytesToBinaryString(bytes) {
 		var len = bytes.length;
 		if (!len) { return ""; }
@@ -4114,10 +4166,20 @@ window.__minecraftBootMain = async function (__ctx) {
 			var engineParsed = document.readyState === "loading" && engineMetaObj
 				? new Promise(function (resolve) { document.addEventListener("DOMContentLoaded", resolve, {once: true}); })
 				: Promise.resolve();
-			async function engineData(name) {
+			async function finishEngineData(name, bytes) {
+				var xzParts = engineMetaObj && engineMetaObj.xzParts;
+				if (!bytes || !xzParts || xzParts.indexOf(name) < 0) { return bytes; }
+				var loader = await getLoaderModPromise();
+				if (!window.__minecraftXZDecode) { throw new Error("XZ engine decoder is unavailable"); }
+				var entries = await window.__minecraftXZDecode(bytes, loader);
+				var out = entries && entries[name];
+				if (!out) { throw new Error("XZ engine part " + name + " is missing"); }
+				return out;
+			}
+			async function readEnginePart(name) {
 				var id = "p-engine-" + name;
 				var bytes = await readOtaPayload(id);
-				if (bytes) return bytes;
+				if (bytes) { return bytes; }
 				// Unchanged OTA chunks reuse the original embedded data.
 				if (window.__webcraftOtaActive && !hasPayload(id)) { throw new Error("Missing OTA engine part " + name); }
 				await engineParsed;
@@ -4132,14 +4194,17 @@ window.__minecraftBootMain = async function (__ctx) {
 				}
 				return window.__minecraftPayloadDecodeAsync(s, enc, loader);
 			}
+			async function engineData(name) {
+				return finishEngineData(name, await readEnginePart(name));
+			}
 			function startEngineWasmCompile(capturedWasmRef) {
-				if (engineMetaObj && engineMetaObj.wasmFormat === "wsc05-xz") {
+				if (engineMetaObj && (engineMetaObj.wasmFormat === "wsc05-xz" || engineMetaObj.wasmFormat === "xz")) {
 					return engineData("wasm").then(async function (packedWasm) {
 						var loader = await getLoaderModPromise();
-						if (!window.__minecraftXZDecode) { throw new Error("WSC05 engine decoder is unavailable"); }
+						if (!window.__minecraftXZDecode) { throw new Error(engineMetaObj.wasmFormat === "wsc05-xz" ? "WSC05 engine decoder is unavailable" : "XZ engine decoder is unavailable"); }
 						var entries = await window.__minecraftXZDecode(packedWasm, loader);
 						var wasmBytes = entries && entries.wasm;
-						if (!wasmBytes || !isWasmMagic(wasmBytes)) { throw new Error("WSC05 engine Wasm decode failed"); }
+						if (!wasmBytes || !isWasmMagic(wasmBytes)) { throw new Error("Mod engine Wasm decode failed"); }
 						engineWasmBytes = wasmBytes;
 						if (capturedWasmRef) { capturedWasmRef.promise = Promise.resolve(wasmBytes); }
 						return WebAssembly.compile(wasmBytes, { builtins: ["js-string"] });
@@ -4261,8 +4326,15 @@ window.__minecraftBootMain = async function (__ctx) {
 						decodedParts = null;
 					}
 				}
+				if (!engineOff) {
+					try { if (await seedPrecomputedMixinCache(getLoaderModPromise)) { console.info("[26.3-offline] embedded Mixin cache ready"); } }
+					catch (eMx) { console.warn("[26.3-offline] embedded Mixin cache skipped", eMx); }
+				}
 				try {
-					engineMods = await window.EaglerJvmTranslator.engineBegin({ parts: parts, raw: rawEngine, off: engineOff });
+					engineMods = await window.EaglerJvmTranslator.engineBegin({
+						parts: parts, raw: rawEngine, off: engineOff,
+						onStage: function (msg, pct) { if (!engineOff && msg) { stage(msg, pct == null ? null : pct); } }
+					});
 				} catch (enginePrepErr) {
 					console.error("[26.3-offline] mods failed to prepare; continuing without broken mods", enginePrepErr);
 					var prepRec = null;
@@ -4519,7 +4591,7 @@ window.__minecraftBootMain = async function (__ctx) {
 				if (simdMem) { simd.bind(simdMem); }
 			}
 			glProbeReady = true;
-			stage("Starting", 100);
+			stage("Starting", 96);
 			fitCanvas();
 			shell.engineStarting();
 			startingMods = !!engineMods;
@@ -6384,6 +6456,102 @@ def _pack_mod_engine_wsc05(meta_text, payloads):
     return json.dumps(meta, separators=(",", ":")), payloads
 
 
+def _engine_xz_container(raw, cache_name, cache_extra, produce):
+    """Cache a lossless engine container by the SHA-256 of its raw input."""
+    entry = artifacts.Entry(OFFLINE_CACHE, "engine-xz",
+                            ["engine-xz-v1", cache_name, sha256(raw), 9, True, 64, *cache_extra])
+    fields = entry.load() if entry is not None and len(raw) >= 16384 else None
+    if not fields or not fields.get("data"):
+        fields = produce()
+        if entry is not None and len(raw) >= 16384:
+            entry.save(fields)
+    return fields
+
+
+def _pack_mod_engine_compact(meta_text, payloads, use_wsc05=False):
+    """Recompress engine modules with lossless MCXC/XZ containers for compact pages.
+
+    The page loader decodes classes, mixins and table through its XZ loader before
+    handing raw bytes to the mod runtime. The Wasm uses WSC05 when the page already
+    ships that loader, otherwise plain XZ. Gzip stays for the ZIP-packaged Fabric
+    API and mappings pack, because XZ cannot shrink them.
+    """
+    meta = json.loads(meta_text)
+    if not isinstance(meta, dict):
+        raise ValueError("mod engine metadata is not an object")
+    out = dict(payloads)
+    xz_parts = []
+    changed = False
+    if "wasm" in out and meta.get("wasmFormat", "gzip") == "gzip":
+        try:
+            raw = gzip.decompress(out["wasm"])
+        except (OSError, zlib.error) as exc:
+            raise ValueError("mod engine Wasm gzip payload is invalid") from exc
+        if not raw.startswith(b"\0asm"):
+            raise ValueError("mod engine Wasm is missing the Wasm magic")
+        digest = hashlib.sha256(raw).hexdigest()
+        if use_wsc05:
+            def produce_wsc05():
+                flat = wsc05.pack_wsc05(raw)
+                if not flat:
+                    raise ValueError("WSC05 could not pack the mod engine Wasm")
+                packed, _, _ = xz_container({"wsc05": flat}, preset=9, extreme=True, dictionary_mib=64)
+                unpacked = unpack_container(packed)
+                if unpacked.get("wsc05") != flat or wsc05.unpack_wsc05(unpacked["wsc05"]) != raw:
+                    raise ValueError("mod engine WSC05 MCXC roundtrip failed")
+                return {"data": packed, "flatLen": len(flat)}
+            fields = _engine_xz_container(raw, "wasm-wsc05", ["wsc05"], produce_wsc05)
+            packed = fields["data"]
+            meta["wasmFormat"] = "wsc05-xz"
+            meta["wasmSha256"] = digest
+            meta["wasmRawSize"] = len(raw)
+            meta["wasmWsc05Size"] = int(fields["flatLen"])
+            meta["wasmPackedSize"] = len(packed)
+        else:
+            def produce_wasm_xz():
+                packed, _, _ = xz_container({"wasm": raw}, preset=9, extreme=True, dictionary_mib=64)
+                if unpack_container(packed).get("wasm") != raw:
+                    raise ValueError("mod engine Wasm XZ roundtrip failed")
+                return {"data": packed}
+            fields = _engine_xz_container(raw, "wasm-xz", ["xz"], produce_wasm_xz)
+            packed = fields["data"]
+            meta["wasmFormat"] = "xz"
+            meta["wasmSha256"] = digest
+            meta["wasmRawSize"] = len(raw)
+            meta["wasmPackedSize"] = len(packed)
+        out["wasm"] = packed
+        changed = True
+    for key in ("classes", "mixins", "table"):
+        if key not in out:
+            continue
+        try:
+            raw = gzip.decompress(out[key])
+        except (OSError, zlib.error) as exc:
+            raise ValueError("mod engine %s gzip payload is invalid" % key) from exc
+        if key in ("classes", "mixins") and not raw.startswith(offline_engine.MAGIC):
+            raise ValueError("Unsupported class pack format in mod engine " + key)
+        def produce_part(raw=raw, key=key):
+            packed, _, _ = xz_container({key: raw}, preset=9, extreme=True, dictionary_mib=64)
+            if unpack_container(packed).get(key) != raw:
+                raise ValueError("mod engine %s XZ roundtrip failed" % key)
+            return {"data": packed}
+        out[key] = _engine_xz_container(raw, key, ["xz"], produce_part)["data"]
+        xz_parts.append(key)
+        changed = True
+    if xz_parts:
+        meta["xzParts"] = xz_parts
+    if changed:
+        meta["cacheTag"] = hashlib.sha256(
+            (str(meta.get("cacheTag", "")) + "|enginePack:v1|xz:" + ",".join(xz_parts)
+             + "|wasm:" + str(meta.get("wasmFormat", "gzip"))).encode("utf-8")
+        ).hexdigest()[:12]
+    print("[engine-compact] " + ", ".join(
+        "%s %.2f MB" % (key, len(out[key]) / 1e6)
+        for key in ("wasm", "classes", "mixins", "table", "fabric", "intermediary") if key in out
+    ), flush=True)
+    return json.dumps(meta, separators=(",", ":")), out
+
+
 def _collect_mod_engine(site, experiments=()):
     use_wsc05 = "engine-wsc05" in set(experiments or ())
 
@@ -6501,6 +6669,25 @@ def _encode_stream(archive, key, fmt, html_encoding="uutf4", xml_encoding="xutf3
     archive[cache_field] = encoded
     return encoded, enc
 
+def _load_mixin_cache_seed(path):
+    raw = read(path)
+    if not raw or len(raw) > 16 * 1024 * 1024:
+        raise ValueError("Mixin cache seed is empty or larger than 16 MiB")
+    try:
+        doc = json.loads(gzip.decompress(raw).decode("utf-8"))
+    except (OSError, zlib.error, ValueError) as err:
+        raise ValueError("Mixin cache seed is not a gzip JSON file: %s" % err) from err
+    key = doc.get("key") if isinstance(doc, dict) else None
+    entry = doc.get("entry") if isinstance(doc, dict) else None
+    if not isinstance(key, str) or not key.startswith("v16:client:") or len(key) > 256:
+        raise ValueError("Mixin cache seed has no client incremental key")
+    if (not isinstance(entry, dict) or entry.get("v") != 5 or entry.get("side") != "client"
+            or not isinstance(entry.get("runtimeStamp"), str)
+            or not entry["runtimeStamp"].startswith("embedded:minecraft-web-jvm-translator.js|embedded:minecraft-web-jvm-bridge.js|")
+            or not isinstance(entry.get("byKey"), list) or not entry["byKey"] or len(entry["byKey"]) > 1500):
+        raise ValueError("Mixin cache seed entry is not a compatible offline client cache")
+    return raw, key, len(entry["byKey"])
+
 def _app_version_info():
     for root in (SRC, REPO):
         candidate = os.path.join(root, "webcraft-version.json")
@@ -6577,6 +6764,8 @@ def render(fmt, parts, archive, variant, html_encoding="uutf4", xml_encoding="xu
         head.append('<meta name="webcraft-experiments" content="%s" />' % _xml_attr(",".join(active_exps)))
     if app_ver_info.get("version"):
         head.append('<meta name="webcraft-version" content="%s" />' % _xml_attr(app_ver_info["version"]))
+        # A single-file bundle has no sibling webcraft-version.json to probe.
+        head.append('<meta name="webcraft-local-version" content="0" />')
     if app_ver_info.get("feedUrl"):
         head.append('<meta name="webcraft-update-feed" content="%s" />' % _xml_attr(app_ver_info["feedUrl"]))
     if app_ver_info.get("downloadUrl"):
@@ -6598,6 +6787,10 @@ def render(fmt, parts, archive, variant, html_encoding="uutf4", xml_encoding="xu
     active_enc = html_encoding if fmt == "html" else xml_encoding
     strip_legacy = (active_enc in ("b64", "uutf4", "xutf3")) and use_p_boot
     use_wsc05 = (archive.get("wasm_format") == "wsc05") or (archive.get("meta", {}).get("wsc") == "v5") or ("engine-wsc05" in active_exps)
+    compact_transport = bool(use_p_boot and archive.get("loader") and active_enc in ("uutf4", "xutf3", "win1252"))
+    if parts.get("mod_engine") and compact_transport:
+        parts = dict(parts)
+        parts["mod_engine"] = _pack_mod_engine_compact(*parts["mod_engine"], use_wsc05=use_wsc05)
     use_wsc04 = (not use_wsc05) and ((archive.get("wasm_format") == "wsc04") or (archive.get("meta", {}).get("wsc") == "v4"))
     use_wsc03 = (not use_wsc05) and (not use_wsc04) and ((archive.get("wasm_format") == "wsc03") or (archive.get("meta", {}).get("wsc") == "v3"))
     if xml:
@@ -6643,6 +6836,8 @@ def render(fmt, parts, archive, variant, html_encoding="uutf4", xml_encoding="xu
             engine_meta, engine_payloads = parts["mod_engine"]
             chunks["p-engine"] = engine_meta.encode("utf-8")
             chunks.update(("p-engine-" + key, raw) for key, raw in engine_payloads.items())
+        if parts.get("mixin_cache"):
+            chunks["p-mxcache"] = parts["mixin_cache"]
         hashes = {key: sha256(raw) for key, raw in chunks.items()}
         manifest_url = ota_manifest_url or app_ver_info.get("otaManifestUrl") or "https://chiikabu.moe/dl/ota/manifest.json"
         github_url = app_ver_info.get("githubUrl") or "https://github.com/chiikabu/webcraft"
@@ -6695,7 +6890,7 @@ def render(fmt, parts, archive, variant, html_encoding="uutf4", xml_encoding="xu
         body.append(data("p-engine", engine_meta))
         # Only split archives ship the compact transport decoder in p-boot.
         # Preserve Base64 for fast, legacy and loader-free builds.
-        compact = use_p_boot and archive.get("loader") and active_enc in ("uutf4", "xutf3")
+        compact = compact_transport
         for key, raw in engine_payloads.items():
             if compact:
                 encoded, enc = _encode_stream({"engine_packed": raw}, "engine", fmt,
@@ -6703,6 +6898,13 @@ def render(fmt, parts, archive, variant, html_encoding="uutf4", xml_encoding="xu
             else:
                 encoded, enc = base64.b64encode(raw).decode("ascii"), "b64"
             (engine_tail if use_p_boot else body).append(data("p-engine-" + key, encoded, enc))
+    if parts.get("mixin_cache"):
+        if compact_transport:
+            mx_payload, mx_enc = _encode_stream({"mixin_cache_packed": parts["mixin_cache"]}, "mixin_cache", fmt,
+                                                html_encoding, xml_encoding, zig=zig)
+        else:
+            mx_payload, mx_enc = base64.b64encode(parts["mixin_cache"]).decode("ascii"), "b64"
+        (engine_tail if use_p_boot else body).append(data("p-mxcache", mx_payload, mx_enc))
     if use_p_boot:
         wasm_text, wasm_enc = _encode_stream(archive, "wasm", fmt, html_encoding, xml_encoding, zig=zig)
         rest_text, rest_enc = _encode_stream(archive, "rest", fmt, html_encoding, xml_encoding, zig=zig)
@@ -6830,6 +7032,8 @@ def _main():
                              "(default: keep staged site relays or use local relay settings)")
     parser.add_argument("--no-relays", action="store_true",
                         help="exclude all built-in relay entries, including those from the staged site")
+    parser.add_argument("--mixin-cache", metavar="PATH",
+                        help="embed a precomputed offline incremental Mixin cache (gzip JSON) for the stored mods")
     args = parser.parse_args()
     requested_profile = args.profile
     args.profile = args.profile or ("fast" if args.deflate_level is not None else "extreme")
@@ -6893,6 +7097,15 @@ def _main():
     if experiments:
         print("experiments enabled: %s" % ", ".join(experiments), flush=True)
     parts = page_parts(relays_file=args.relays, auto_relays=(not args.no_relays), experiments=experiments)
+    if args.mixin_cache:
+        if not parts.get("mod_engine"):
+            parser.error("--mixin-cache requires a staged site with a mod engine")
+        try:
+            mx_raw, mx_key, mx_rows = _load_mixin_cache_seed(args.mixin_cache)
+        except ValueError as err:
+            parser.error(str(err))
+        parts["mixin_cache"] = mx_raw
+        print("mixin cache seed: %d rows, %.2f MB (%s)" % (mx_rows, len(mx_raw) / 1e6, mx_key[:24]), flush=True)
 
     if args.reuse_archive_from:
         if parts.get("mod_engine"):

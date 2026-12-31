@@ -1,341 +1,421 @@
 [
-  {
-    "start": 54,
-    "delete": 0,
-    "insert": "import com.mojang.blaze3d.platform.NativeImage;\n"
-  },
-  {
-    "start": 118,
-    "delete": 0,
-    "insert": "import java.util.Comparator;\n"
-  },
-  {
-    "start": 360,
-    "delete": 0,
-    "insert": "import net.minecraft.client.Minecraft;\n"
-  },
-  {
-    "start": 477,
-    "delete": 0,
-    "insert": [
-      {
-        "copy": 405,
-        "length": 45
-      },
-      "SpriteContents;\n"
-    ]
-  },
-  {
-    "start": 793,
-    "delete": 0,
-    "insert": [
-      {
-        "copy": 793,
-        "length": 47
-      },
-      "animation.FrameSize;\n"
-    ]
-  },
-  {
-    "start": 864,
-    "delete": 0,
-    "insert": "import net.minecraft.client.web.WebWorkerTransport;\n"
-  },
-  {
-    "start": 1388,
-    "delete": 0,
-    "insert": "import net.minecraft.util.Util;\nimport org.jspecify.annotations.Nullable;\n"
-  },
-  {
-    "start": 3136,
-    "delete": 0,
-    "insert": "   private boolean web263InitialReloadDone;\n   private @Nullable DeferredBatch web263Deferred;\n"
-  },
-  {
-    "start": 3699,
-    "delete": 0,
-    "insert": [
-      "      Minecraft.web263OnWorldLoadStart = this::web263EnsureAllLoaded;\n      Minecraft.web263OnBeforeResourceReload = this::web263CancelOrAwait;\n   }\n\n   private boolean shouldDeferInitialReload() {\n      if (this.web263InitialReloadDone) {\n         return false;\n      }\n      if (!\"true\".equals(System.getProperty(\"web263.lazyModels\"))) {\n         return false;\n      }\n      if (\"false\".equals(System.getProperty(\"web263.lazyAtlases\"))) {\n         return false;\n      }\n      return WebWorkerTransport.queryInt(\"lazyatlases\", 1) != 0;\n   }\n\n   private static boolean isEagerBootAtlas",
-      {
-        "copy": 3743,
-        "length": 35
-      },
-      "// Only GUI is rendered on TitleScreen; PARTICLES and other world atlases warm lazily after TitleScreen\n      return AtlasIds.GUI.equals(atlasId);\n   }\n\n   private static int deferredWarmPriority",
-      {
-        "copy": 3743,
-        "length": 35
-      },
-      "if (AtlasIds.PARTICLES.equals(atlasId)) return 0;\n      if (AtlasIds.CELESTIALS.equals(atlasId)) return 1;\n      if (AtlasIds.SHULKER_BOXES.equals(atlasId)) return 2;\n      if (AtlasIds.CHESTS.equals(atlasId)) return 3;\n      if (AtlasIds.DECORATED_POT.equals(atlasId)) return 4;\n      if (AtlasIds.MAP_DECORATIONS.equals(atlasId)) return 5;\n      if (AtlasIds.BANNER_PATTERNS.equals(atlasId)) return 6;\n      if (AtlasIds.SHIELD_PATTERNS.equals(atlasId)) return 7;\n      if (AtlasIds.PAINTINGS.equals(atlasId)) return 8;\n      if (AtlasIds.ITEMS.equals(atlasId)) return 9;\n      if (AtlasIds.BLOCKS.equals(atlasId)) return 10;\n      return 11;\n"
-    ]
-  },
-  {
-    "start": 3968,
-    "delete": 0,
-    "insert": "         if (this.web263Deferred != null) {\n            Minecraft mc = Minecraft.getInstance();\n            if (mc != null && mc.isGameLoadFinished()) {\n               this.ensureDeferredUploadedById(atlasId);\n            }\n         }\n"
-  },
-  {
-    "start": 4339,
-    "delete": 0,
-    "insert": "      this.web263CancelOrAwait();\n"
-  },
-  {
-    "start": 4588,
-    "delete": 0,
-    "insert": "      if (this.web263Deferred != null) {\n         this.ensureDeferredUploadedByTexture(sprite.atlasLocation());\n      }\n"
-  },
-  {
-    "start": 5096,
-    "delete": 0,
-    "insert": [
-      "   public void web263WarmStep() {\n      AtlasManager.DeferredBatch batch = this.web263Deferred;\n      if (batch == null || batch.cancelled) {\n         return;\n      }\n      AtlasManager.DeferredAtlas inFlight = batch.inFlight;\n      if (inFlight != null) {\n         if (inFlight.uploaded) {\n            batch.inFlight = null;\n         } else if (inFlight.readyFuture != null && inFlight.readyFuture.isDone()) {\n            batch.inFlight = null;\n            this.finishAndUploadDeferred(batch, inFlight);\n            return",
-      {
-        "copy": 4996,
-        "length": 38
-      },
-      ";\n         }\n      }\n      for (int i = 0; i < batch.ordered.size(); i++) {\n         AtlasManager.DeferredAtlas candidate = batch.ordered.get(i);\n         if (!candidate.uploaded) {\n            if (!candidate.started) {\n               this.startDeferred(batch, candidate, batch.taskExecutor);\n            }\n            if (candidate.readyFuture != null && candidate.readyFuture.isDone()) {\n               this.finishAndUploadDeferred(batch, candidate);\n            } else {\n               batch.inFlight = candidate;\n            }\n            return;\n         }\n      }\n      this.completeDeferredBatch(batch);\n   }\n\n   public void web263EnsureAllLoaded() {\n      AtlasManager.DeferredBatch batch = this.web263Deferred;\n      if (batch == null || batch.cancelled) {\n         return;\n      }\n      for (int i = 0; i < batch.ordered.size(); i++) {\n         AtlasManager.DeferredAtlas item = batch.ordered.get(i);\n         if (!item.uploaded) {\n            this.finishAndUploadDeferred(batch, item);\n         }\n      }\n      this.completeDeferredBatch(batch);\n   }\n",
-      {
-        "copy": 2854,
-        "length": 34
-      },
-      "List<Runnable>> web263UploadListeners = new HashMap<>();\n\n   public void web263OnAtlasUploaded(final Identifier atlasId, final Runnable callback) {\n      AtlasManager.DeferredBatch batch = this.web263Deferred;\n      if (batch != null && !batch.cancelled) {\n         AtlasManager.DeferredAtlas item = batch.byId.get(atlasId);\n         if (item != null && !item.uploaded) {\n            this.web263UploadListeners.computeIfAbsent(atlasId, ignored -> new ArrayList<>(1)).add(callback);\n            return;\n         }\n      } else if (batch == null && !this.web263InitialReloadDone) {\n         this.web263UploadListeners.computeIfAbsent(atlasId, ignored -> new ArrayList<>(1)).add(callback);\n         return;\n      }\n      callback.run();\n   }\n\n   public boolean web263IsDeferred",
-      {
-        "copy": 3743,
-        "length": 48
-      },
-      "DeferredBatch batch = this.web263Deferred;\n      if (batch == null || batch.cancelled) {\n         return false;\n      }\n      AtlasManager.DeferredAtlas item = batch.byId.get(atlasId);\n      return item != null && !item.uploaded;\n   }\n\n   private void web263FireUploadListeners",
-      {
-        "copy": 3743,
-        "length": 35
-      },
-      "List<Runnable> callbacks = this.web263UploadListeners.remove(atlasId);\n      if (callbacks != null) {\n         for (int i = 0; i < callbacks.size(); i++) {\n            callbacks.get(i).run",
-      {
-        "copy": 5067,
-        "length": 32
-      },
-      "public void web263CancelOrAwait() {\n      this.web263UploadListeners.clear();\n      AtlasManager.DeferredBatch batch = this.web263Deferred;\n      if (batch == null) {\n         return;\n      }\n      batch.cancelled = true;\n      batch.inFlight = null;\n      this.web263Deferred = null;\n      for (int i = 0; i < batch.ordered.size(); i++) {\n         AtlasManager.DeferredAtlas item = batch.ordered.get(i);\n         if (item.started && !item.uploaded) {\n            CompletableFuture<Void> ready = item.readyFuture;\n            if (ready != null && !ready.isDone()) {\n               try {\n                  ready.join();\n               } catch (Throwable ignored) {",
-      {
-        "copy": 7966,
-        "length": 41
-      },
-      {
-        "copy": 5554,
-        "length": 35
-      },
-      "prepFuture = item.stitch.preparations;\n            if (prepFuture.isDone() && !prepFuture.isCompletedExceptionally()) {\n               try {\n                  Preparations prep = prepFuture.join();\n                  prep.regions().values().forEach(TextureAtlasSprite::close);\n               } catch (Throwable ignored) {",
-      {
-        "copy": 7966,
-        "length": 41
-      },
-      "}\n      }\n   }\n\n   private void ensureDeferredUploadedById",
-      {
-        "copy": 3743,
-        "length": 48
-      },
-      "DeferredBatch batch = this.web263Deferred;\n      if (batch == null || batch.cancelled) {\n         return;\n      }\n      AtlasManager.DeferredAtlas item = batch.byId.get(atlasId);\n      if (item != null && !item.uploaded) {\n         this.finishAndUploadDeferred(batch, item);\n      }\n   }\n\n   private void ensureDeferredUploadedByTexture(final Identifier atlasTextureId) {\n      AtlasManager.DeferredBatch batch = this.web263Deferred;\n      if (batch == null || batch.cancelled) {\n         return;\n      }\n      AtlasManager.DeferredAtlas item = batch.b",
-      {
-        "copy": 4838,
-        "length": 36
-      },
-      "if (item != null && !item.uploaded) {\n         this.finishAndUploadDeferred(batch, item);\n      }\n   }\n\n   private void startDeferred(final AtlasManager.DeferredBatch batch, final AtlasManager.DeferredAtlas item, final Executor executor) {\n      if (item.started || item.uploaded || batch.cancelled) {\n         return;\n      }\n      if (batch.startTimeMs == 0L) {\n         batch.startTimeMs = Util.getMillis();\n      }\n      item.started = true;\n",
-      {
-        "copy": 5551,
-        "length": 38
-      },
-      "loadFuture = item.stitch.entry.scheduleLoad(\n         batch.resourceManager, executor, batch.maxMipmapLevels\n      );\n      loadFuture",
-      {
-        "copy": 6657,
-        "length": 37
-      },
-      "\n         if (value != null) {\n            item.stitch.preparations.complete(value",
-      {
-        "copy": 4995,
-        "length": 33
-      },
-      "item.stitch",
-      {
-        "copy": 6824,
-        "length": 47
-      },
-      "\n         }\n      });\n      item.readyFuture = item.stitch.preparations",
-      {
-        "copy": 5819,
-        "length": 41
-      },
-      ");\n   }\n\n   private void finishAndUploadDeferred(final AtlasManager.DeferredBatch batch, final AtlasManager.DeferredAtlas item) {\n      if (item.uploaded || batch.cancelled) {\n         return;\n      }\n      if (!item.started) {\n         this.startDeferred(batch, item, Runnable::run);\n      }\n      CompletableFuture<Void> ready = item.readyFuture;\n      if (ready != null && !ready.isDone()) {\n         ready.join();\n      }\n      if (item.uploaded || batch.cancelled) {\n         return;\n      }\n      item.uploaded = true;\n      if (!(this.spriteLookup instanceof HashMap)) {\n         this.spriteLookup = new HashMap<>(this.spriteLookup);\n      }\n      item.stitch.joinAndUpload(this.spriteLookup);\n      batch.uploadedCount++;\n      if (batch.inFlight == item) {\n         batch.inFlight = null;\n      }\n      this.web263FireUploadListeners(item.stitch.entry.config.definitionLocation);\n      if (batch.uploadedCount >= batch.ordered.size()) {\n         this.completeDeferredBatch(batch);\n      }\n   }\n\n   private void completeDeferredBatch(final AtlasManager.DeferredBatch batch) {\n      if (this.web263Deferred == batch) {\n         this.web263Deferred = null;\n         if (!batch.cancelled && batch.startTimeMs > 0L) {\n            LOGGER.info(\"Deferred {} atlases uploaded in {} ms\", batch.ordered.size(), Util.getMillis() - batch.startTimeMs);\n         }\n      }\n   }\n\n   private static Preparations createStubPreparations(final Identifier atlasLocation) {\n      NativeImage image = new NativeImage(1, 1, false);\n      image.setPixel(0, 0, 0xFF000000);\n      Identifier missingId = ",
-      {
-        "copy": 7437,
-        "length": 39
-      },
-      ";\n      SpriteContents contents = new SpriteContents(missingId, new FrameSize(1, 1), image);\n      TextureAtlasSprite sprite = new AtlasManager.StubSprite(atlasLocation, contents);\n      return new Preparations(1, 1, 0, sprite, Map.of(missingId, sprite), CompletableFuture.completedFuture(null));\n   }\n\n"
-    ]
-  },
-  {
-    "start": 5178,
-    "delete": 0,
-    "insert": "      this.web263CancelOrAwait();\n      boolean defer = this.shouldDeferInitialReload();\n"
-  },
-  {
-    "start": 5786,
-    "delete": 0,
-    "insert": "if (!defer || isEagerBootAtlas(atlasId)) {\n            "
-  },
-  {
-    "start": 5863,
-    "delete": 0,
-    "insert": "\n         }"
-  },
-  {
-    "start": 6130,
-    "delete": 0,
-    "insert": ", defer ? this : null"
-  },
-  {
-    "start": 6517,
-    "delete": 0,
-    "insert": [
-      "if (pendingStitches.deferredOwner != null) {\n         AtlasManager.DeferredBatch batch = new AtlasManager.DeferredBatch",
-      {
-        "copy": 6604,
-        "length": 53
-      },
-      ";\n         for (AtlasManager.PendingStitch pending : "
-    ]
-  },
-  {
-    "start": 6548,
-    "delete": 0,
-    "insert": [
-      ") {\n            if (isEagerBootAtlas(pending.entry.config.definitionLocation)) {\n               ",
-      {
-        "copy": 6578,
-        "length": 116
-      },
-      "\n                  if (value != null) {\n                     ",
-      {
-        "copy": 6743,
-        "length": 37
-      },
-      "\n                  } else {\n                     ",
-      {
-        "copy": 6817,
-        "length": 54
-      },
-      {
-        "copy": 7946,
-        "length": 37
-      },
-      ");\n            } else {\n               batch.add(pending);\n            }"
-    ]
-  },
-  {
-    "start": 6558,
-    "delete": 0,
-    "insert": "}\n         batch.sortByWarmPriority();\n         this.web263Deferred = batch;\n      } else {\n         pendingStitches.pendingStitches\n            "
-  },
-  {
-    "start": 6694,
-    "delete": 13,
-    "insert": "\n               "
-  },
-  {
-    "start": 6727,
-    "delete": 16,
-    "insert": "\n                  "
-  },
-  {
-    "start": 6780,
-    "delete": 13,
-    "insert": "\n               "
-  },
-  {
-    "start": 6801,
-    "delete": 16,
-    "insert": "\n                  "
-  },
-  {
-    "start": 6871,
-    "delete": 0,
-    "insert": "\n               }"
-  },
-  {
-    "start": 6884,
-    "delete": 11,
-    "insert": ""
-  },
-  {
-    "start": 6899,
-    "delete": 0,
-    "insert": "\n      }"
-  },
-  {
-    "start": 7191,
-    "delete": 0,
-    "insert": [
-      "this.web263InitialReloadDone = true;\n      if (pendingStitches.deferredOwner != null",
-      {
-        "copy": 10183,
-        "length": 82
-      },
-      "AtlasManager.DeferredBatch batch = this.web263Deferred;\n         int deferredCount = 0;\n         for (AtlasManager.PendingStitch pending : pendingStitches.pendingStitches) {\n            Identifier atlasId = pending.entry.config.definitionLocation;\n            if (isEagerBootAtlas(atlasId)) {\n               pending.joinAndUpload(result);\n            } else {\n               AtlasManager.DeferredAtlas item = batch != null ? batch.byId.get(atlasId) : null;\n               if (item != null && item.uploaded && pending.preparations.isDone() && !pending.preparations.isCompletedExceptionally()) {\n                  Preparations preps = pending.preparations.join();\n                  preps.regions().forEach((spriteId, spriteContents) -> result.put(new SpriteId(pending.entry.config.textureId, spriteId), spriteContents));\n               } else {\n                  pending.entry.atlas.upload(createStubPreparations(pending.entry.config.textureId));\n                  deferredCount++;\n               }\n            }\n         }\n         this.spriteLookup = result;\n         if (deferredCount > 0) {\n            LOGGER.info(\"Deferred {} atlases past TitleScreen (?lazyatlases=0 to disable)\", deferredCount);\n         }\n      } else {\n         "
-    ]
-  },
-  {
-    "start": 7243,
-    "delete": 0,
-    "insert": "\n      }"
-  },
-  {
-    "start": 8010,
-    "delete": 0,
-    "insert": [
-      "   }\n\n   private static final class StubSprite extends TextureAtlasSprite {\n      StubSprite(final Identifier atlasLocation, final SpriteContents contents) {\n         super(atlasLocation, contents, contents.width(), contents.height(), 0, 0, 0);\n      }\n   }\n\n   private static final class DeferredAtlas {\n      final AtlasManager.PendingStitch stitch;\n      boolean started;\n      boolean uploaded;\n      @Nullable CompletableFuture<Void> readyFuture;\n\n      DeferredAtlas(final AtlasManager.PendingStitch stitch) {\n         this.stitch = stitch;\n      }\n   }\n\n   private static final class DeferredBatch {\n      final ResourceManager resourceManager;\n      final Executor taskExecutor;\n      final int maxMipmapLevels;\n      final List<AtlasManager.DeferredAtlas> ordered = new ArrayList<>();\n      final Map<Identifier, AtlasManager.DeferredAtlas> byId = new HashMap<>();\n      final Map<Identifier, AtlasManager.DeferredAtlas> byTexture = new HashMap<>();\n      @Nullable DeferredAtlas inFlight;\n      int uploadedCount;\n      long startTimeMs;\n      boolean cancelled;\n\n      DeferredBatch",
-      {
-        "copy": 8626,
-        "length": 55
-      },
-      "taskExecutor",
-      {
-        "copy": 8689,
-        "length": 40
-      },
-      "this.resourceManager = resourceManager;\n         this.taskExecutor = taskExecutor;\n         this.maxMipmapLevels = maxMipmapLevels;\n      }\n\n      void add(final AtlasManager.PendingStitch stitch) {\n         AtlasManager.DeferredAtlas item = new AtlasManager.DeferredAtlas(stitch);\n         this.ordered.add(item);\n         this.byId.put(stitch.entry.config.definitionLocation, item);\n         this.byTexture.put(stitch.entry.config.textureId, item);\n      }\n\n      void sortByWarmPriority() {\n         this.ordered.sort(Comparator.comparingInt(item -> deferredWarmPriority(item.stitch.entry.config.definitionLocation)));\n      }\n"
-    ]
-  },
-  {
-    "start": 9712,
-    "delete": 0,
-    "insert": "      private final @Nullable AtlasManager deferredOwner;\n"
-  },
-  {
-    "start": 9949,
-    "delete": 0,
-    "insert": ",\n         final @Nullable AtlasManager deferredOwner"
-  },
-  {
-    "start": 10113,
-    "delete": 0,
-    "insert": "         this.deferredOwner = deferredOwner;\n"
-  },
-  {
-    "start": 10382,
-    "delete": 0,
-    "insert": [
-      "      public boolean web263IsDeferred",
-      {
-        "copy": 10430,
-        "length": 38
-      },
-      "AtlasManager owner = this.deferredOwner;\n         return owner != null && !isEagerBootAtlas(atlasId) && (owner.web263IsDeferred(atlasId) || !owner.web263InitialReloadDone);\n      }\n\n      public void web263OnAtlasUploaded(final Identifier atlasId, final Runnable callback) {\n         AtlasManager owner = this.deferredOwner;\n         if (owner != null) {\n            owner.web263OnAtlasUploaded(atlasId, callback",
-      {
-        "copy": 4995,
-        "length": 33
-      },
-      "callback.run();\n         }\n      }\n\n"
-    ]
-  },
-  {
-    "start": 10459,
-    "delete": 0,
-    "insert": "         AtlasManager owner = this.deferredOwner;\n         if (owner != null) {\n            owner.ensureDeferredUploadedById(atlasId);\n         }\n"
-  }
+ {
+  "start": 54,
+  "delete": 0,
+  "insert": "import com.mojang.blaze3d.platform.NativeImage;\n"
+ },
+ {
+  "start": 118,
+  "delete": 0,
+  "insert": "import java.util.Comparator;\n"
+ },
+ {
+  "start": 360,
+  "delete": 0,
+  "insert": "import net.minecraft.client.Minecraft;\n"
+ },
+ {
+  "start": 477,
+  "delete": 0,
+  "insert": [
+   {
+    "copy": 405,
+    "length": 45
+   },
+   "SpriteContents;\n"
+  ]
+ },
+ {
+  "start": 793,
+  "delete": 0,
+  "insert": [
+   {
+    "copy": 793,
+    "length": 47
+   },
+   "animation.FrameSize;\n"
+  ]
+ },
+ {
+  "start": 864,
+  "delete": 0,
+  "insert": "import net.minecraft.client.web.WebWorkerTransport;\n"
+ },
+ {
+  "start": 1388,
+  "delete": 0,
+  "insert": "import net.minecraft.util.Util;\nimport org.jspecify.annotations.Nullable;\n"
+ },
+ {
+  "start": 1413,
+  "delete": 0,
+  "insert": "import org.teavm.jso.browser.Window;\n"
+ },
+ {
+  "start": 3034,
+  "delete": 0,
+  "insert": "   private static final int WEB263_WARM_POLL_MS = 4;\n"
+ },
+ {
+  "start": 3136,
+  "delete": 0,
+  "insert": "   private boolean web263InitialReloadDone;\n   private @Nullable DeferredBatch web263Deferred;\n"
+ },
+ {
+  "start": 3699,
+  "delete": 0,
+  "insert": [
+   "      Minecraft.web263OnWorldLoadStart = this::web263EnsureAllLoaded;\n      Minecraft.web263OnBeforeResourceReload = this::web263CancelOrAwait;\n   }\n\n   private boolean shouldDeferInitialReload() {\n      if (this.web263InitialReloadDone) {\n         return false;\n      }\n      if (!\"true\".equals(System.getProperty(\"web263.lazyModels\"))) {\n         return false;\n      }\n      if (\"false\".equals(System.getProperty(\"web263.lazyAtlases\"))) {\n         return false;\n      }\n      return WebWorkerTransport.queryInt(\"lazyatlases\", 1) != 0;\n   }\n\n   private static boolean isEagerBootAtlas",
+   {
+    "copy": 3743,
+    "length": 35
+   },
+   "// Only GUI is rendered on TitleScreen; PARTICLES and other world atlases warm lazily after TitleScreen\n      return AtlasIds.GUI.equals(atlasId);\n   }\n\n   private static int deferredWarmPriority",
+   {
+    "copy": 3743,
+    "length": 35
+   },
+   "if (AtlasIds.PARTICLES.equals(atlasId)) return 0;\n      if (AtlasIds.CELESTIALS.equals(atlasId)) return 1;\n      if (AtlasIds.SHULKER_BOXES.equals(atlasId)) return 2;\n      if (AtlasIds.CHESTS.equals(atlasId)) return 3;\n      if (AtlasIds.DECORATED_POT.equals(atlasId)) return 4;\n      if (AtlasIds.MAP_DECORATIONS.equals(atlasId)) return 5;\n      if (AtlasIds.BANNER_PATTERNS.equals(atlasId)) return 6;\n      if (AtlasIds.SHIELD_PATTERNS.equals(atlasId)) return 7;\n      if (AtlasIds.PAINTINGS.equals(atlasId)) return 8;\n      if (AtlasIds.ITEMS.equals(atlasId)) return 9;\n      if (AtlasIds.BLOCKS.equals(atlasId)) return 10;\n      return 11;\n"
+  ]
+ },
+ {
+  "start": 3968,
+  "delete": 0,
+  "insert": "         if (this.web263Deferred != null) {\n            Minecraft mc = Minecraft.getInstance();\n            if (mc != null && mc.isGameLoadFinished()) {\n               this.ensureDeferredUploadedById(atlasId);\n            }\n         }\n"
+ },
+ {
+  "start": 4339,
+  "delete": 0,
+  "insert": "      this.web263CancelOrAwait();\n"
+ },
+ {
+  "start": 4588,
+  "delete": 0,
+  "insert": "      if (this.web263Deferred != null) {\n         this.ensureDeferredUploadedByTexture(sprite.atlasLocation());\n      }\n"
+ },
+ {
+  "start": 5096,
+  "delete": 0,
+  "insert": [
+   "   public void web263WarmStep() {\n      AtlasManager.DeferredBatch batch = this.web263Deferred;\n      if (batch == null || batch.cancelled) {\n         return;\n      }\n      AtlasManager.DeferredAtlas inFlight = batch.inFlight;\n      if (inFlight != null) {\n         if (inFlight.uploaded) {\n            batch.inFlight = null;\n         } else if (inFlight.readyFuture != null && inFlight.readyFuture.isDone()) {\n            batch.inFlight = null;\n            this.finishAndUploadDeferred(batch, inFlight);\n            return",
+   {
+    "copy": 4996,
+    "length": 38
+   },
+   ";\n         }\n      }\n      for (int i = 0; i < batch.ordered.size(); i++) {\n         AtlasManager.DeferredAtlas candidate = batch.ordered.get(i);\n         if (!candidate.uploaded) {\n            if (!candidate.started) {\n               this.startDeferred(batch, candidate, batch.taskExecutor);\n            }\n            if (candidate.readyFuture != null && candidate.readyFuture.isDone()) {\n               this.finishAndUploadDeferred(batch, candidate);\n            } else {\n               batch.inFlight = candidate;\n            }\n            return;\n         }\n      }\n      this.completeDeferredBatch(batch);\n   }\n\n   private void scheduleDeferredWarm(final AtlasManager.DeferredBatch batch) {\n      if (batch.cancelled || this.web263Deferred != batch || batch.warmTimerId >= 0) {\n         return;\n      }\n      batch.warmTimerId = Window.setTimeout(() -> {\n         batch.warmTimerId = -1;\n         if (batch.cancelled || this.web263Deferred != batch) {\n            return;\n         }\n         this.web263WarmStep();\n         if (!batch.cancelled && this.web263Deferred == batch) {\n            this.scheduleDeferredWarm(batch);\n         }\n      }, WEB263_WARM_POLL_MS);\n   }\n\n   public void web263EnsureAllLoaded() {\n      AtlasManager.DeferredBatch batch = this.web263Deferred;\n      if (batch == null || batch.cancelled) {\n         return;\n      }\n      for (int i = 0; i < batch.ordered.size(); i++) {\n         AtlasManager.DeferredAtlas item = batch.ordered.get(i);\n         if (!item.uploaded) {\n            this.finishAndUploadDeferred(batch, item);\n         }\n      }\n      this.completeDeferredBatch(batch);\n   }\n",
+   {
+    "copy": 2854,
+    "length": 34
+   },
+   "List<Runnable>> web263UploadListeners = new HashMap<>();\n\n   public void web263OnAtlasUploaded(final Identifier atlasId, final Runnable callback) {\n      AtlasManager.DeferredBatch batch = this.web263Deferred;\n      if (batch != null && !batch.cancelled) {\n         AtlasManager.DeferredAtlas item = batch.byId.get(atlasId);\n         if (item != null && !item.uploaded) {\n            this.web263UploadListeners.computeIfAbsent(atlasId, ignored -> new ArrayList<>(1)).add(callback);\n            return;\n         }\n      } else if (batch == null && !this.web263InitialReloadDone) {\n         this.web263UploadListeners.computeIfAbsent(atlasId, ignored -> new ArrayList<>(1)).add(callback);\n         return;\n      }\n      callback.run();\n   }\n\n   public boolean web263IsDeferred",
+   {
+    "copy": 3743,
+    "length": 48
+   },
+   "DeferredBatch batch = this.web263Deferred;\n      if (batch == null || batch.cancelled) {\n         return false;\n      }\n      AtlasManager.DeferredAtlas item = batch.byId.get(atlasId);\n      return item != null && !item.uploaded;\n   }\n\n   private void web263FireUploadListeners",
+   {
+    "copy": 3743,
+    "length": 35
+   },
+   "List<Runnable> callbacks = this.web263UploadListeners.remove(atlasId);\n      if (callbacks != null) {\n         for (int i = 0; i < callbacks.size(); i++) {\n            callbacks.get(i).run",
+   {
+    "copy": 5067,
+    "length": 32
+   },
+   "public void web263CancelOrAwait() {\n      this.web263UploadListeners.clear();\n      AtlasManager.DeferredBatch batch = this.web263Deferred;\n      if (batch == null) {\n         return;\n      }\n      batch.cancelled = true;\n      batch.inFlight = null;\n      if (batch.warmTimerId >= 0) {\n         Window.clearTimeout(batch.warmTimerId);\n         batch.warmTimerId = -1;\n      }\n      this.web263Deferred = null;\n      for (int i = 0; i < batch.ordered.size(); i++) {\n         AtlasManager.DeferredAtlas item = batch.ordered.get(i);\n         if (item.started && !item.uploaded) {\n            CompletableFuture<Void> ready = item.readyFuture;\n            if (ready != null && !ready.isDone()) {\n               try {\n                  ready.join();\n               } catch (Throwable ignored) {",
+   {
+    "copy": 7966,
+    "length": 41
+   },
+   {
+    "copy": 5554,
+    "length": 35
+   },
+   "prepFuture = item.stitch.preparations;\n            if (prepFuture.isDone() && !prepFuture.isCompletedExceptionally()) {\n               try {\n                  Preparations prep = prepFuture.join();\n                  prep.regions().values().forEach(TextureAtlasSprite::close);\n               } catch (Throwable ignored) {",
+   {
+    "copy": 7966,
+    "length": 41
+   },
+   "}\n      }\n      batch.warmDone.complete(null);\n   }\n\n   private void ensureDeferredUploadedById",
+   {
+    "copy": 3743,
+    "length": 48
+   },
+   "DeferredBatch batch = this.web263Deferred;\n      if (batch == null || batch.cancelled) {\n         return;\n      }\n      AtlasManager.DeferredAtlas item = batch.byId.get(atlasId);\n      if (item != null && !item.uploaded) {\n         this.finishAndUploadDeferred(batch, item);\n      }\n   }\n\n   private void ensureDeferredUploadedByTexture(final Identifier atlasTextureId) {\n      AtlasManager.DeferredBatch batch = this.web263Deferred;\n      if (batch == null || batch.cancelled) {\n         return;\n      }\n      AtlasManager.DeferredAtlas item = batch.b",
+   {
+    "copy": 4838,
+    "length": 36
+   },
+   "if (item != null && !item.uploaded) {\n         this.finishAndUploadDeferred(batch, item);\n      }\n   }\n\n   private void startDeferred(final AtlasManager.DeferredBatch batch, final AtlasManager.DeferredAtlas item, final Executor executor) {\n      if (item.started || item.uploaded || batch.cancelled) {\n         return;\n      }\n      if (batch.startTimeMs == 0L) {\n         batch.startTimeMs = Util.getMillis();\n      }\n      item.started = true;\n",
+   {
+    "copy": 5551,
+    "length": 38
+   },
+   "loadFuture = item.stitch.entry.scheduleLoad(\n         batch.resourceManager, executor, batch.maxMipmapLevels\n      );\n      loadFuture",
+   {
+    "copy": 6657,
+    "length": 37
+   },
+   "\n         if (value != null) {\n            item.stitch.preparations.complete(value",
+   {
+    "copy": 4995,
+    "length": 33
+   },
+   "item.stitch",
+   {
+    "copy": 6824,
+    "length": 47
+   },
+   "\n         }\n      });\n      item.readyFuture = item.stitch.preparations",
+   {
+    "copy": 5819,
+    "length": 41
+   },
+   ");\n   }\n\n   private void finishAndUploadDeferred(final AtlasManager.DeferredBatch batch, final AtlasManager.DeferredAtlas item) {\n      if (item.uploaded || batch.cancelled) {\n         return;\n      }\n      if (!item.started) {\n         this.startDeferred(batch, item, Runnable::run);\n      }\n      CompletableFuture<Void> ready = item.readyFuture;\n      if (ready != null && !ready.isDone()) {\n         ready.join();\n      }\n      if (item.uploaded || batch.cancelled) {\n         return;\n      }\n      item.uploaded = true;\n      if (!(this.spriteLookup instanceof HashMap)) {\n         this.spriteLookup = new HashMap<>(this.spriteLookup);\n      }\n      item.stitch.joinAndUpload(this.spriteLookup);\n      batch.uploadedCount++;\n      if (batch.inFlight == item) {\n         batch.inFlight = null;\n      }\n      this.web263FireUploadListeners(item.stitch.entry.config.definitionLocation);\n      if (batch.uploadedCount >= batch.ordered.size()) {\n         this.completeDeferredBatch(batch);\n      }\n   }\n\n   private void completeDeferredBatch(final AtlasManager.DeferredBatch batch) {\n      if (batch.warmTimerId >= 0) {\n         Window.clearTimeout(batch.warmTimerId);\n         batch.warmTimerId = -1;\n      }\n      if (this.web263Deferred == batch) {\n         this.web263Deferred = null;\n         if (!batch.cancelled && batch.startTimeMs > 0L) {\n            LOGGER.info(\"Deferred {} atlases uploaded in {} ms\", batch.ordered.size(), Util.getMillis() - batch.startTimeMs);\n         }\n      }\n      batch.warmDone.complete(null);\n   }\n\n   private static Preparations createStubPreparations(final Identifier atlasLocation) {\n      NativeImage image = new NativeImage(1, 1, false);\n      image.setPixel(0, 0, 0xFF000000);\n      Identifier missingId = ",
+   {
+    "copy": 7437,
+    "length": 39
+   },
+   ";\n      SpriteContents contents = new SpriteContents(missingId, new FrameSize(1, 1), image);\n      TextureAtlasSprite sprite = new AtlasManager.StubSprite(atlasLocation, contents);\n      return new Preparations(1, 1, 0, sprite, Map.of(missingId, sprite), CompletableFuture.completedFuture(null));\n   }\n\n"
+  ]
+ },
+ {
+  "start": 5178,
+  "delete": 0,
+  "insert": "      this.web263CancelOrAwait();\n      boolean defer = this.shouldDeferInitialReload();\n"
+ },
+ {
+  "start": 5786,
+  "delete": 0,
+  "insert": "if (!defer || isEagerBootAtlas(atlasId)) {\n            "
+ },
+ {
+  "start": 5863,
+  "delete": 0,
+  "insert": "\n         }"
+ },
+ {
+  "start": 6130,
+  "delete": 0,
+  "insert": ", defer ? this : null"
+ },
+ {
+  "start": 6517,
+  "delete": 0,
+  "insert": [
+   "if (pendingStitches.deferredOwner != null) {\n         AtlasManager.DeferredBatch batch = new AtlasManager.DeferredBatch",
+   {
+    "copy": 6604,
+    "length": 53
+   },
+   ";\n         for (AtlasManager.PendingStitch pending : "
+  ]
+ },
+ {
+  "start": 6548,
+  "delete": 0,
+  "insert": [
+   ") {\n            if (isEagerBootAtlas(pending.entry.config.definitionLocation)) {\n               ",
+   {
+    "copy": 6578,
+    "length": 116
+   },
+   "\n                  if (value != null) {\n                     ",
+   {
+    "copy": 6743,
+    "length": 37
+   },
+   "\n                  } else {\n                     ",
+   {
+    "copy": 6817,
+    "length": 54
+   },
+   {
+    "copy": 7946,
+    "length": 37
+   },
+   ");\n            } else {\n               batch.add(pending);\n            }"
+  ]
+ },
+ {
+  "start": 6558,
+  "delete": 0,
+  "insert": "}\n         batch.sortByWarmPriority();\n         this.web263Deferred = batch;\n      } else {\n         pendingStitches.pendingStitches\n            "
+ },
+ {
+  "start": 6694,
+  "delete": 13,
+  "insert": "\n               "
+ },
+ {
+  "start": 6727,
+  "delete": 16,
+  "insert": "\n                  "
+ },
+ {
+  "start": 6780,
+  "delete": 13,
+  "insert": "\n               "
+ },
+ {
+  "start": 6801,
+  "delete": 16,
+  "insert": "\n                  "
+ },
+ {
+  "start": 6871,
+  "delete": 0,
+  "insert": "\n               }"
+ },
+ {
+  "start": 6884,
+  "delete": 11,
+  "insert": ""
+ },
+ {
+  "start": 6899,
+  "delete": 0,
+  "insert": "\n      }"
+ },
+ {
+  "start": 6906,
+  "delete": 6,
+  "insert": "CompletableFuture<Void> applied ="
+ },
+ {
+  "start": 7087,
+  "delete": 0,
+  "insert": "      if (pendingStitches.deferredOwner != null) {\n         return applied.thenCompose(unused -> {\n            AtlasManager.DeferredBatch batch = this.web263Deferred;\n            return batch != null ? batch.warmDone : CompletableFuture.completedFuture(null);\n         });\n      }\n      return applied;\n"
+ },
+ {
+  "start": 7191,
+  "delete": 0,
+  "insert": [
+   "this.web263InitialReloadDone = true;\n      if (pendingStitches.deferredOwner != null",
+   {
+    "copy": 10183,
+    "length": 82
+   },
+   "AtlasManager.DeferredBatch batch = this.web263Deferred;\n         int deferredCount = 0;\n         for (AtlasManager.PendingStitch pending :",
+   {
+    "copy": 6516,
+    "length": 32
+   },
+   ") {\n            Identifier atlasId = pending.entry.config.definitionLocation;\n            if (isEagerBootAtlas(atlasId)) {\n               pending.joinAndUpload(result);\n            } else {\n               AtlasManager.DeferredAtlas item = batch != null ? batch.byId.get(atlasId) : null;\n               if (item != null && item.uploaded && pending.preparations.isDone() && !pending.preparations.isCompletedExceptionally()) {\n                  Preparations preps = pending.preparations.join();\n                  preps",
+   {
+    "copy": 9304,
+    "length": 73
+   },
+   "pending",
+   {
+    "copy": 9381,
+    "length": 53
+   },
+   "\n               } else {\n                  pending.entry.atlas.upload(createStubPreparations(pending.entry.config.textureId));\n                  deferredCount++;",
+   {
+    "copy": 7966,
+    "length": 41
+   },
+   "}\n         this.spriteLookup = result;\n         if (deferredCount > 0) {\n            LOGGER.info(\"Deferred {} atlases past TitleScreen (?lazyatlases=0 to disable)\", deferredCount);\n            if (batch != null && !batch.cancelled) {\n               this.scheduleDeferredWarm(batch);\n            }\n         }\n      } else {\n         "
+  ]
+ },
+ {
+  "start": 7243,
+  "delete": 0,
+  "insert": "\n      }"
+ },
+ {
+  "start": 8010,
+  "delete": 0,
+  "insert": [
+   "   }\n\n   private static final class StubSprite extends TextureAtlasSprite {\n      StubSprite(final Identifier atlasLocation, final SpriteContents contents) {\n         super(atlasLocation, contents, contents.width(), contents.height(), 0, 0, 0);\n      }\n   }\n\n   private static final class DeferredAtlas {\n      ",
+   {
+    "copy": 7126,
+    "length": 32
+   },
+   " stitch;\n      boolean started;\n      boolean uploaded;\n      @Nullable CompletableFuture<Void> readyFuture;\n\n      DeferredAtla",
+   {
+    "copy": 7124,
+    "length": 34
+   },
+   " stitch) {\n         this.stitch = stitch;\n      }\n   }\n\n   private static final class DeferredBatch {\n      ",
+   {
+    "copy": 8627,
+    "length": 37
+   },
+   ";\n      final Executor taskExecutor;\n      final int maxMipmapLevels;\n      final List<AtlasManager.DeferredAtlas> ordered = new ArrayList<>();\n     ",
+   {
+    "copy": 2865,
+    "length": 36
+   },
+   "DeferredAtlas> byId = new HashMap<>();\n     ",
+   {
+    "copy": 2865,
+    "length": 36
+   },
+   "DeferredAtlas> byTexture = new HashMap<>();\n      @Nullable DeferredAtlas inFlight;\n      int uploadedCount;\n      long startTimeMs;\n      boolean cancelled;\n      final CompletableFuture<Void> warm",
+   {
+    "copy": 5598,
+    "length": 40
+   },
+   "int warmTimerId = -1;\n\n      DeferredBatch",
+   {
+    "copy": 8626,
+    "length": 55
+   },
+   "taskExecutor",
+   {
+    "copy": 8689,
+    "length": 40
+   },
+   "this.resourceManager = resourceManager;\n         this.taskExecutor = taskExecutor;\n         ",
+   {
+    "copy": 3659,
+    "length": 39
+   },
+   "\n      }\n\n      void add",
+   {
+    "copy": 7125,
+    "length": 33
+   },
+   " stitch) {\n         AtlasManager.DeferredAtlas item = new AtlasManager.DeferredAtlas(stitch);\n         this.ordered.add(item);\n         this.byId.put(stitch.entry.config.definitionLocation, item);\n         this.byTexture.put(stitch.entry.config.textureId, item);\n      }\n\n      void sortByWarmPriority() {\n         this.ordered.sort(Comparator.comparingInt(item -> deferredWarmPriority(item.stitch.entry.config.definitionLocation)));\n      }\n"
+  ]
+ },
+ {
+  "start": 9712,
+  "delete": 0,
+  "insert": "      private final @Nullable AtlasManager deferredOwner;\n"
+ },
+ {
+  "start": 9949,
+  "delete": 0,
+  "insert": ",\n         final @Nullable AtlasManager deferredOwner"
+ },
+ {
+  "start": 10113,
+  "delete": 0,
+  "insert": "         this.deferredOwner = deferredOwner;\n"
+ },
+ {
+  "start": 10382,
+  "delete": 0,
+  "insert": [
+   "      public boolean web263IsDeferred",
+   {
+    "copy": 10430,
+    "length": 38
+   },
+   "AtlasManager owner = this.deferredOwner;\n         return owner != null && !isEagerBootAtlas(atlasId) && (owner.web263IsDeferred(atlasId) || !owner.web263InitialReloadDone);\n      }\n\n      public void web263OnAtlasUploaded(final Identifier atlasId, final Runnable callback) {\n         AtlasManager owner = this.deferredOwner;\n         if (owner != null) {\n            owner.web263OnAtlasUploaded(atlasId, callback",
+   {
+    "copy": 4995,
+    "length": 33
+   },
+   "callback.run();\n         }\n      }\n\n"
+  ]
+ },
+ {
+  "start": 10459,
+  "delete": 0,
+  "insert": "         AtlasManager owner = this.deferredOwner;\n         if (owner != null) {\n            owner.ensureDeferredUploadedById(atlasId);\n         }\n"
+ }
 ]

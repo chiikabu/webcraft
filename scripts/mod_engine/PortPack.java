@@ -24,6 +24,7 @@ import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Handle;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
@@ -495,6 +496,42 @@ public final class PortPack {
 			return a.getTag() == b.getTag() && a.getDesc().equals(b.getDesc());
 		}
 
+		/** Mojang's lambda, or the port's copy of it with captured values added in front. */
+		private static boolean fits(Handle model, Handle port) {
+			if (model.getTag() != port.getTag()) {
+				return false;
+			}
+			if (model.getDesc().equals(port.getDesc())) {
+				return true;
+			}
+			Type[] expected = Type.getArgumentTypes(model.getDesc()), actual = Type.getArgumentTypes(port.getDesc());
+			if (actual.length <= expected.length || !Type.getReturnType(model.getDesc()).equals(Type.getReturnType(port.getDesc()))) {
+				return false;
+			}
+			int skip = actual.length - expected.length;
+			for (int i = 0; i < expected.length; i++) {
+				if (!expected[i].equals(actual[skip + i])) {
+					return false;
+				}
+			}
+			return true;
+		}
+
+		/** The index of the matching Mojang lambda, trying the same position first. */
+		private int matching(List<Handle> mine, Handle handle, int preferred) {
+			for (int pass = 0; pass < 2; pass++) {
+				int from = pass == 0 && preferred >= 0 ? preferred : 0;
+				int to = pass == 0 && preferred >= 0 ? preferred + 1 : mine.size();
+				for (int j = from; j < to; j++) {
+					Handle candidate = mine.get(j);
+					if (candidate != null && fits(candidate, handle) && !taken.contains(candidate.getName() + candidate.getDesc())) {
+						return j;
+					}
+				}
+			}
+			return -1;
+		}
+
 		void replace(MethodNode method, MethodNode other, List<MethodNode> into) {
 			into.add(other);
 			List<Handle> mine = method == null ? new ArrayList<>() : made(method), port = made(other);
@@ -507,13 +544,11 @@ public final class PortPack {
 				if (body == null || renamed.containsKey(key)) {
 					continue;
 				}
-				for (int j = paired ? i : 0; j < (paired ? i + 1 : mine.size()); j++) {
+				int j = matching(mine, handle, paired ? i : -1);
+				if (j >= 0) {
 					Handle candidate = mine.get(j);
-					if (candidate != null && compatible(candidate, handle) && !taken.contains(candidate.getName() + candidate.getDesc())) {
-						model = theirs.get(candidate.getName() + candidate.getDesc());
-						mine.set(j, null);
-						break;
-					}
+					model = theirs.get(candidate.getName() + candidate.getDesc());
+					mine.set(j, null);
 				}
 				String name = model != null ? model.name : handle.getName();
 				while (model == null && reserved.contains(name)) {

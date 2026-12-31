@@ -25,6 +25,7 @@ import net.minecraft.client.telemetry.TelemetryProperty;
 import net.minecraft.client.telemetry.events.GameLoadTimesEvent;
 import net.minecraft.core.MappedRegistry;
 import net.minecraft.server.Bootstrap;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.level.chunk.ChunkGeneratorStructureState;
 import org.teavm.classlib.PlatformDetector;
 import org.teavm.classlib.impl.Trampoline;
@@ -213,6 +214,8 @@ public class WebMain {
 		net.minecraft.server.MinecraftServer.worldScreenshotsSupported = false;
 		net.minecraft.server.packs.resources.ReloadableResourceManager.forceProfiledReload = true;
 		net.minecraft.client.sounds.SoundManager.web263BeforePrepareHook = WebPackResources::ensureAudioIndexed;
+		net.minecraft.client.sounds.SoundManager.web263ParseSoundsJsonHook = WebAudio::parseSoundsJsonFast;
+		net.minecraft.client.sounds.SoundManager.web263SetTimeoutHook = r -> org.teavm.jso.browser.Window.setTimeout(() -> r.run(), 4);
 
 		WebPackResources.preload();
 
@@ -222,6 +225,10 @@ public class WebMain {
 
 	private static final String KEY_DEFAULTS = "minecraft_web:defaults";
 	private static final String FAST_DEFAULTS_VERSION = "3";
+	private static final String KEY_LOWEND_CLOUDS = "minecraft_web:lowend_clouds";
+	private static final String LOWEND_CLOUDS_VERSION = "1";
+	private static final String KEY_PAUSE_FOCUS_DEFAULT = "minecraft_web:pause_focus_default";
+	private static final String PAUSE_FOCUS_DEFAULT_VERSION = "1";
 
 	private static void applyFastDefaults(final net.minecraft.client.Options options) {
 		options.renderDistance().set(4);
@@ -243,6 +250,48 @@ public class WebMain {
 		}
 		System.out.println("[26.3-web] fast defaults: view 4, simulation 5, fast leaves, no shadows,"
 			+ " minimal particles, no biome blend, flat lighting, no menu blur, no vignette, mipmap 1, weather radius 5");
+	}
+
+	// Low-end devices that keep clouds on (4 cores, ChromeOS) still pay for fancy
+	// extruded clouds. Switch them to flat clouds once: one face per cloud cell
+	// instead of up to six. A separate marker keeps this from touching other saved
+	// options and from undoing a later cloud choice.
+	private static void applyLowEndCloudDefaults(final net.minecraft.client.Options options) {
+		if (!cachedLowEnd) {
+			return;
+		}
+		String applied = lsGet(KEY_LOWEND_CLOUDS);
+		if (LOWEND_CLOUDS_VERSION.equals(applied)) {
+			return;
+		}
+		net.minecraft.client.CloudStatus current = options.cloudStatus().get();
+		net.minecraft.client.CloudStatus next = lowEndCloudStatus(true, applied, current);
+		if (next != current) {
+			options.cloudStatus().set(next);
+			options.save();
+			System.out.println("[26.3-web] low-end clouds: FANCY -> FAST (flat clouds)");
+		}
+		lsSet(KEY_LOWEND_CLOUDS, LOWEND_CLOUDS_VERSION);
+	}
+
+	private static void applyPauseFocusDefault(final net.minecraft.client.Options options) {
+		if (PAUSE_FOCUS_DEFAULT_VERSION.equals(lsGet(KEY_PAUSE_FOCUS_DEFAULT))) {
+			return;
+		}
+		if (options.pauseOnLostFocus) {
+			options.pauseOnLostFocus = false;
+			options.save();
+			System.out.println("[26.3-web] pause on lost focus: on -> off");
+		}
+		lsSet(KEY_PAUSE_FOCUS_DEFAULT, PAUSE_FOCUS_DEFAULT_VERSION);
+	}
+
+	static net.minecraft.client.CloudStatus lowEndCloudStatus(final boolean lowEnd, final String appliedVersion,
+			final net.minecraft.client.CloudStatus current) {
+		if (!lowEnd || LOWEND_CLOUDS_VERSION.equals(appliedVersion)) {
+			return current;
+		}
+		return current == net.minecraft.client.CloudStatus.FANCY ? net.minecraft.client.CloudStatus.FAST : current;
 	}
 
 	@JSBody(params = { "k" }, script = "try { return window.localStorage.getItem(k) || ''; } catch (e) { return ''; }")
@@ -272,7 +321,8 @@ public class WebMain {
 			+ "menuBackgroundBlurriness:0\n"
 			+ "vignette:false\n"
 			+ "mipmapLevels:1\n"
-			+ "weatherRadius:5\n";
+			+ "weatherRadius:5\n"
+			+ "pauseOnLostFocus:false\n";
 	}
 
 	private static void boot(HTMLCanvasElement canvas) {
@@ -285,7 +335,8 @@ public class WebMain {
 			}
 			Minecraft.allowOfflineProfileKeys = true;
 			Minecraft.web263MaxTicksPerFrame = Math.max(1, Math.min(10, queryInt("maxticks", 4)));
-			Minecraft.web263TickBudgetNanos = queryInt("maxticks", -1) >= 0 ? 0L : (cachedLowEnd ? 12_000_000L : 18_000_000L);
+			tickBudgetAuto = queryInt("maxticks", -1) < 0;
+			Minecraft.web263TickBudgetNanos = tickBudgetAuto ? 18_000_000L : 0L;
 			net.minecraft.client.FramerateLimiter.externallyPaced = true;
 			minecraft = new Minecraft(gameConfig(canvas));
 			MappedRegistry.webCompleteBuiltInRegistries();
@@ -303,6 +354,8 @@ public class WebMain {
 				}
 				lsSet(KEY_DEFAULTS, FAST_DEFAULTS_VERSION);
 			}
+			applyLowEndCloudDefaults(minecraft.options);
+			applyPauseFocusDefault(minecraft.options);
 			if (!com.mojang.blaze3d.webgpu.WebGpuBackend.live()) {
 				minecraft.options.cloudStatus().set(net.minecraft.client.CloudStatus.OFF);
 			}
@@ -454,7 +507,7 @@ public class WebMain {
 	@JSBody(script = "var s = window.__minecraftWebServer; return typeof s === 'string' ? s : null;")
 	private static native String quickPlayServer();
 
-	private static final FrameCallback PUMP = WebMain::pumpFrame;
+	private static final FrameCallback PUMP = WebMain::onFrameCallback;
 	private static final FrameCallback SCHEDULE = WebMain::scheduleReadyFrame;
 	private static JSObject guardedPump;
 
@@ -465,6 +518,70 @@ public class WebMain {
 
 	private static boolean visibilitySyncInstalled;
 	private static boolean pageHiddenCached;
+	private static boolean frameCallbackScheduled;
+	private static boolean frameLoopSuspended;
+	private static boolean windowFocusedCached;
+	private static long focusLostAtMs;
+
+	private static void pauseForBackgroundTab() {
+		focusLostAtMs = 0L;
+		if (minecraft != null && minecraft.isRunning()) {
+			if (minecraft.level != null && minecraft.options.pauseOnLostFocus && !WebMods.isReloading()) {
+				minecraft.pauseGame(false);
+				WebWorkerLifecycle.setPaused(true);
+			}
+			minecraft.getSoundManager().pauseAllExcept();
+		}
+		WebSimdKernels.releaseTransientArenas();
+		com.mojang.blaze3d.webgpu.WebGpuBackend.trimForBackground();
+	}
+
+	private static void suspendFrameLoop() {
+		if (!frameLoopSuspended) {
+			pauseForBackgroundTab();
+		}
+		frameLoopSuspended = true;
+		WebWorkerNet.setFramePacedDrain(false);
+		WebWorkerLifecycle.setTabHidden(true);
+	}
+
+	private static void markFocusLost() {
+		windowFocusedCached = false;
+		if (focusLostAtMs == 0L) {
+			focusLostAtMs = System.currentTimeMillis();
+		}
+	}
+
+	private static void applyLostFocusPause() {
+		if (focusLostAtMs == 0L || pageHidden()) {
+			return;
+		}
+		long elapsed = System.currentTimeMillis() - focusLostAtMs;
+		if (elapsed < 500L) {
+			if (windowFocusedCached) {
+				focusLostAtMs = 0L;
+			}
+			return;
+		}
+		focusLostAtMs = 0L;
+		if (minecraft != null && minecraft.isRunning() && minecraft.level != null
+				&& minecraft.options.pauseOnLostFocus && !WebMods.isReloading()) {
+			minecraft.pauseGame(false);
+		}
+	}
+
+	@JSBody(script = "return typeof document.hasFocus === 'function' ? document.hasFocus() : true;")
+	private static native boolean queryWindowFocusRaw();
+
+	private static void onFrameCallback() {
+		frameCallbackScheduled = false;
+		if (pageHidden()) {
+			suspendFrameLoop();
+			return;
+		}
+		applyLostFocusPause();
+		pumpFrame();
+	}
 
 	private static void installVisibilitySync() {
 		if (visibilitySyncInstalled) {
@@ -472,16 +589,39 @@ public class WebMain {
 		}
 		visibilitySyncInstalled = true;
 		pageHiddenCached = queryPageHiddenRaw();
+		windowFocusedCached = queryWindowFocusRaw();
+		if (pageHiddenCached) {
+			suspendFrameLoop();
+		}
 		Window.current().getDocument().addEventListener("visibilitychange", event -> {
 			boolean hidden = queryPageHiddenRaw();
 			pageHiddenCached = hidden;
 			if (hidden) {
-				WebWorkerNet.setFramePacedDrain(false);
+				markFocusLost();
+				suspendFrameLoop();
+				return;
 			}
-			if (!hidden && !WebMods.isReloading() && com.mojang.blaze3d.webgpu.WebGpuBackend.live()) {
+			windowFocusedCached = queryWindowFocusRaw();
+			if (!frameLoopSuspended) {
+				return;
+			}
+			frameLoopSuspended = false;
+			WebWorkerLifecycle.setTabHidden(false);
+			if (minecraft != null && minecraft.isRunning()) {
+				minecraft.getSoundManager().resume();
+				if (minecraft.gui.isPausing()) {
+					minecraft.getSoundManager().pauseAllExcept(SoundSource.MUSIC, SoundSource.UI);
+				}
+			}
+			if (!WebMods.isReloading() && com.mojang.blaze3d.webgpu.WebGpuBackend.live()) {
 				com.mojang.blaze3d.webgpu.WebGpuNatives.reconfigureSwapchain();
 			}
+			if (minecraft != null && minecraft.isRunning() && !frameCallbackScheduled) {
+				scheduleFrame();
+			}
 		});
+		Window.current().addEventListener("blur", event -> markFocusLost());
+		Window.current().addEventListener("focus", event -> windowFocusedCached = queryWindowFocusRaw());
 	}
 
 	private static int trackedFramerateLimit() {
@@ -506,6 +646,14 @@ public class WebMain {
 	}
 
 	private static void scheduleFrame() {
+		if (pageHidden()) {
+			suspendFrameLoop();
+			return;
+		}
+		if (frameCallbackScheduled) {
+			return;
+		}
+		frameCallbackScheduled = true;
 		if (com.mojang.blaze3d.webgpu.WebGpuBackend.live()) {
 			paceGpuFrame(SCHEDULE);
 		} else if (glPacer != null && minecraft != null
@@ -517,6 +665,11 @@ public class WebMain {
 	}
 
 	private static void scheduleReadyFrame() {
+		if (pageHidden()) {
+			frameCallbackScheduled = false;
+			suspendFrameLoop();
+			return;
+		}
 		final long delay = minecraft == null ? -1L
 			: FRAME_PACER.nextDelayMs(minecraft.options.enableVsync().get(),
 				trackedFramerateLimit(), frameStartMs, System.nanoTime() / 1_000_000L);
@@ -737,6 +890,7 @@ public class WebMain {
 	private static final long[] frameMarks = new long[6];
 	private static final int[] innerPhaseMicros = new int[net.minecraft.client.ClientPhaseProbe.PHASES];
 	private static boolean cachedLowEnd;
+	private static boolean tickBudgetAuto = true;
 
 	private static void pumpFrame() {
 		if (WebMods.isReloading()) {
@@ -745,6 +899,7 @@ public class WebMain {
 		if (glContextLost) {
 			WebWorkerNet.setFramePacedDrain(false);
 			WebWorkerNet.drainMessages();
+			frameCallbackScheduled = true;
 			setTimeoutRaw(guardedPump(), 50);
 			return;
 		}
@@ -757,6 +912,7 @@ public class WebMain {
 			boolean throughput = meshThroughputMode();
 			boolean framePaced = !throughput && minecraft != null && minecraft.level != null && !pageHidden();
 			WebWorkerNet.setFramePacedDrain(framePaced);
+			WebWorkerNet.setChunkPacketYield(framePaced);
 			long netBudgetNanos;
 			if (throughput) {
 				netBudgetNanos = 16_000_000L;
@@ -772,7 +928,9 @@ public class WebMain {
 					netBudgetNanos = cachedLowEnd ? 2_500_000L : 4_000_000L;
 				}
 			}
+			long w263Def0 = System.nanoTime();
 			WebWorkerNet.drainMessages(netBudgetNanos);
+			long w263DefNet = System.nanoTime();
 			if (WebMods.isReloading()) {
 				return;
 			}
@@ -783,14 +941,25 @@ public class WebMain {
 			long frameDeadline = mark[0] + 920_000_000L / chunkRate;
 			long meshDeadline = Math.min(frameDeadline - lastRenderAndSaveNanos,
 				mark[0] + WebChunkBuildQueue.frameBudgetNanos(chunkRate, 0L));
+			long w263DefPre = System.nanoTime();
 			drainDeferredWork(throughput ? Long.MAX_VALUE : meshDeadline - System.nanoTime());
-			mark[1] = System.nanoTime();
+			long w263DefTramp = System.nanoTime();
+			mark[1] = w263DefTramp;
+			if (net.minecraft.client.ClientPhaseProbe.enabled && w263DefTramp - w263Def0 >= 12_000_000L) {
+				System.out.println("[26.3-web] deferredSpike " + (w263DefTramp - w263Def0) / 1_000_000L + "ms net=" + (w263DefNet - w263Def0) / 1_000_000L
+					+ " msgs=" + WebWorkerNet.probeDrainCount + " bytes=" + WebWorkerNet.probeDrainBytes + " pre=" + (w263DefPre - w263DefNet) / 1_000_000L
+					+ " tramp=" + (w263DefTramp - w263DefPre) / 1_000_000L + " queued=" + WebWorkerNet.inboundSize());
+			}
 			if (throughput) {
 				meshDeadline = mark[1] + (long)(WebChunkBuildQueue.LOADING_BUDGET_MS * 1_000_000.0);
 			}
 			WebMeshWorker.publishUntil(throughput ? 0L : meshDeadline);
 			long floor = throughput ? 4_000_000L : MIN_CHUNK_PROGRESS_NANOS;
 			WebChunkBuildQueue.drainForFrame(Math.max(floor, meshDeadline - System.nanoTime()), throughput);
+			if (tickBudgetAuto) {
+				long tickAllowance = frameDeadline - System.nanoTime() - lastRenderAndSaveNanos;
+				Minecraft.web263TickBudgetNanos = Math.max(1L, tickAllowance);
+			}
 			mark[2] = System.nanoTime();
 			minecraft.runFrame();
 			if (WebMods.isReloading()) {
@@ -1090,7 +1259,7 @@ public class WebMain {
 	private static boolean workPumpArmed;
 
 	private static boolean backgroundWorkWanted() {
-		return !glContextLost && !WebMods.isReloading() && minecraft != null && minecraft.level == null && !deferredIdle && Trampoline.hasDeferred();
+		return !glContextLost && !WebMods.isReloading() && !pageHidden() && minecraft != null && minecraft.level == null && !deferredIdle && Trampoline.hasDeferred();
 	}
 
 	private static void armWorkPump() {

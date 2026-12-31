@@ -137,6 +137,43 @@ public final class WebAudio {
 		return assetPaths;
 	}
 
+	@JSBody(params = { "json" }, script = ""
+		+ "var o; try { o = JSON.parse(json); } catch (e) { return null; }"
+		+ "if (!o || typeof o !== 'object' || Array.isArray(o)) { return null; }"
+		+ "var ev = [], snd = [];"
+		+ "for (var k in o) {"
+		+ " if (!Object.prototype.hasOwnProperty.call(o, k)) { continue; }"
+		+ " var e = o[k];"
+		+ " if (!e || typeof e !== 'object' || Array.isArray(e)) { return null; }"
+		+ " if (/[\\n\\t\\u0002\\u0003]/.test(k)) { return null; }"
+		+ " var rep = e.replace;"
+		+ " if (rep === undefined) { rep = false; } else if (typeof rep !== 'boolean') { return null; }"
+		+ " var sub = e.subtitle;"
+		+ " if (sub === undefined || sub === null) { sub = '\\u0003'; } else if (typeof sub === 'string') { if (/[\\n\\t\\u0002\\u0003]/.test(sub)) { return null; } } else { return null; }"
+		+ " var arr = e.sounds; if (arr === undefined || arr === null) { arr = []; } if (!Array.isArray(arr)) { return null; }"
+		+ " var start = snd.length;"
+		+ " for (var i = 0; i < arr.length; i++) {"
+		+ "  var s = arr[i]; var name, vol = 1, pitch = 1, weight = 1, stream = false, preload = false, att = 16, type = 'file';"
+		+ "  if (typeof s === 'string') { name = s; }"
+		+ "  else if (s && typeof s === 'object' && !Array.isArray(s)) {"
+		+ "   name = s.name;"
+		+ "   if (typeof name !== 'string') { return null; }"
+		+ "   if (s.volume !== undefined) { if (typeof s.volume !== 'number' || !isFinite(s.volume)) { return null; } vol = s.volume; }"
+		+ "   if (s.pitch !== undefined) { if (typeof s.pitch !== 'number' || !isFinite(s.pitch)) { return null; } pitch = s.pitch; }"
+		+ "   if (s.weight !== undefined) { if (typeof s.weight !== 'number' || !isFinite(s.weight) || Math.floor(s.weight) !== s.weight) { return null; } weight = s.weight; }"
+		+ "   if (s.stream !== undefined) { if (typeof s.stream !== 'boolean') { return null; } stream = s.stream; }"
+		+ "   if (s.preload !== undefined) { if (typeof s.preload !== 'boolean') { return null; } preload = s.preload; }"
+		+ "   if (s.attenuation_distance !== undefined) { if (typeof s.attenuation_distance !== 'number' || !isFinite(s.attenuation_distance) || Math.floor(s.attenuation_distance) !== s.attenuation_distance) { return null; } att = s.attenuation_distance; }"
+		+ "   if (s.type !== undefined) { if (typeof s.type !== 'string') { return null; } type = s.type; }"
+		+ "  } else { return null; }"
+		+ "  if (/[\\n\\t\\u0002\\u0003]/.test(name) || /[\\n\\t\\u0002\\u0003]/.test(type)) { return null; }"
+		+ "  snd.push([name, String(vol), String(pitch), String(weight), stream ? '1' : '0', preload ? '1' : '0', String(att), type].join('\\t'));"
+		+ " }"
+		+ " ev.push([k, rep ? '1' : '0', sub, String(start), String(snd.length - start)].join('\\t'));"
+		+ "}"
+		+ "return ev.join('\\n') + '\\u0002' + snd.join('\\n');")
+	public static native @Nullable String parseSoundsJsonFast(String json);
+
 	public static boolean isAvailable() {
 		ensureArmed();
 		return audioAvailable;

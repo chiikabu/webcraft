@@ -1,124 +1,173 @@
 [
-  {
-    "start": 899,
-    "delete": 0,
-    "insert": "@Nullable\n   "
-  },
-  {
-    "start": 913,
-    "delete": 9,
-    "insert": "PalettedContainer<BlockState>"
-  },
-  {
-    "start": 923,
-    "delete": 29,
-    "insert": "section;\n   @Nullable\n   private final BlockState singleState;\n   private"
-  },
-  {
-    "start": 953,
-    "delete": 7,
-    "insert": "static final int[] UNPACK_SCRATCH = new int[4096]"
-  },
-  {
-    "start": 1052,
-    "delete": 0,
-    "insert": "   private final net.minecraft.core.@Nullable Holder<net.minecraft.world.level.biome.Biome> singleBiome;\n"
-  },
-  {
-    "start": 1233,
-    "delete": 79,
-    "insert": ""
-  },
-  {
-    "start": 1371,
-    "delete": 7,
-    "insert": "blockEntities = Map.of();\n         this.section = null;\n         this.singleState = null;\n         this.singleBiome"
-  },
-  {
-    "start": 1627,
-    "delete": 7,
-    "insert": "singleBiome"
-  },
-  {
-    "start": 1655,
-    "delete": 0,
-    "insert": "web263SingleBiome();\n            if (levelChunkSection."
-  },
-  {
-    "start": 1665,
-    "delete": 0,
-    "insert": "()) {\n               this.blockEntities = Map.of();\n               this.section = null;\n               this.singleState = null;\n            } else {\n               Map<BlockPos, BlockEntity> bes = levelChunk.getBlockEntities();\n               if (bes.isEmpty()) {\n                  this.blockEntities = Map.of();\n               } else {\n                  int minY = levelChunk.getSectionYFromSectionIndex(sectionIndex) << 4;\n                  int maxY = minY + 15;\n                  BlockPos firstKey = null;\n                  BlockEntity firstVal = null;\n                  ImmutableMap.Builder<BlockPos, BlockEntity> builder = null;\n                  for (Map.Entry<BlockPos, BlockEntity> e : bes.entrySet"
-  },
-  {
-    "start": 1667,
-    "delete": 0,
-    "insert": ")"
-  },
-  {
-    "start": 1668,
-    "delete": 1,
-    "insert": "{\n                     BlockPos p = e.getKey();\n                     int py = p.getY();\n                     if (py >= minY && py <= maxY) {\n                        if (firstKey == null) {\n                           firstKey = p;\n                           firstVal = e.getValue();\n                        } else {\n                           if (builder == null) {\n                              builder = ImmutableMap.builder();\n                              builder.put(firstKey, firstVal);\n                           }\n                           builder.put(p, e.getValue());\n                        }\n                     }\n                  }\n                  if (builder != null) {\n                     this.blockEntities = builder.build();\n                  } else if (firstKey != null) {\n                     this.blockEntities = Map.of(firstKey, firstVal);\n                  } else {\n                     this.blockEntities ="
-  },
-  {
-    "start": 1670,
-    "delete": 4,
-    "insert": "Map.of();\n                  }\n               }\n               PalettedContainer<BlockState>"
-  },
-  {
-    "start": 1675,
-    "delete": 1,
-    "insert": "copied ="
-  },
-  {
-    "start": 1707,
-    "delete": 4,
-    "insert": "copy"
-  },
-  {
-    "start": 1714,
-    "delete": 0,
-    "insert": "\n               this.section = copied;\n               this.singleState = copied.web263SingleValue();\n            }"
-  },
-  {
-    "start": 1750,
-    "delete": 7,
-    "insert": "blockEntities = Map.of();\n            this.section = null;\n            this.singleState = null;\n            this.singleBiome"
-  },
-  {
-    "start": 1785,
-    "delete": 0,
-    "insert": [
-      "   }\n\n   public net.minecraft.core.@Nullable Holder<net.minecraft.world.level.biome.Biome> web263SingleBiome() {\n      return this.singleBiome;\n   }\n\n   public boolean web263HasBlocks() {\n      return this.section != null;",
-      {
-        "copy": 1784,
-        "length": 32
-      },
-      "State web263SingleState() {\n      return this.singleState;\n   }\n\n   public boolean web263UnpackInto(final BlockState[] dst) {\n      if (this.section == null) {\n         return false;\n      }\n      if (this.singleState != null) {\n         java.util.Arrays.fill(dst, this.singleState);\n         return true;\n      }\n      this.section.unpackInto(dst, UNPACK_SCRATCH);\n      return true;\n   }\n\n   public int web263CopyPalette(final Object[] paletteOut) {\n      if (this.section == null) {\n         return 0;\n      }\n      if (this.singleState != null) {\n         paletteOut[0] = this.singleState;\n         return 1;\n      }\n      return this.section.web263CopyPalette(paletteOut);\n   }\n\n   public long web263UsedMask(final int pSize) {\n      return this.section == null ? 0L : this.section.web263UsedMask(pSize);\n   }\n\n   public void web263UnpackStorage(final int[] indexOut) {\n      if (this.section != null) {\n         this.section.web263UnpackStorage(indexOut);\n      }\n   }\n\n   public void web263UnpackRow(final int startIndex, final int count, final int[] indexOut) {\n      if (this.section != null) {\n         this.section.web263UnpackRow(startIndex, count, indexOut);\n      }\n   }\n\n   public BlockState web263GetLocal(final int x, final int y, final int z) {\n      if (this.singleState != null) {\n         return this.singleState;\n      }\n      return this.section",
-      {
-        "copy": 2331,
-        "length": 44
-      },
-      "this.section.get(x, y, z);\n   }\n\n   public boolean web263Debug() {\n      return this.debug;\n"
-    ]
-  },
-  {
-    "start": 2409,
-    "delete": 7,
-    "insert": "singleState != null) {\n         return this.singleState;\n      } else if (this.section"
-  },
-  {
-    "start": 2500,
-    "delete": 18,
-    "insert": ""
-  },
-  {
-    "start": 2530,
-    "delete": 34,
-    "insert": "section.get(x & 15, y & 15, z & 15"
-  },
-  {
-    "start": 2566,
-    "delete": 387,
-    "insert": ""
-  }
+ {
+  "start": 899,
+  "delete": 0,
+  "insert": "@Nullable\n   "
+ },
+ {
+  "start": 913,
+  "delete": 9,
+  "insert": "PalettedContainer<BlockState>"
+ },
+ {
+  "start": 923,
+  "delete": 29,
+  "insert": "section;\n   @Nullable\n   private final BlockState singleState;\n   private"
+ },
+ {
+  "start": 953,
+  "delete": 7,
+  "insert": "static final int[] UNPACK_SCRATCH = new int[4096]"
+ },
+ {
+  "start": 1052,
+  "delete": 0,
+  "insert": "   private final net.minecraft.core.@Nullable Holder<net.minecraft.world.level.biome.Biome> singleBiome;\n   private final @Nullable LevelChunkSection liveSection;\n"
+ },
+ {
+  "start": 1130,
+  "delete": 0,
+  "insert": [
+   "      this(levelChunk, sectionIndex, true);\n   }",
+   {
+    "copy": 1051,
+    "length": 75
+   },
+   ", final boolean copy) {\n"
+  ]
+ },
+ {
+  "start": 1227,
+  "delete": 0,
+  "insert": [
+   "      if (!copy && !",
+   {
+    "copy": 1315,
+    "length": 40
+   },
+   "&& ",
+   {
+    "copy": 1481,
+    "length": 36
+   },
+   "levelChunk.getSections().length) {\n         this.blockEntities = levelChunk.getBlockEntities();\n         this.section = null;\n         this.singleState = null;\n         this.singleBiome = null;\n         this.liveSection = levelChunk.getSections()[sectionIndex];\n         return;\n      }\n      this.liveSection = null;\n"
+  ]
+ },
+ {
+  "start": 1233,
+  "delete": 79,
+  "insert": ""
+ },
+ {
+  "start": 1371,
+  "delete": 7,
+  "insert": "blockEntities = Map.of();\n         this.section = null;\n         this.singleState = null;\n         this.singleBiome"
+ },
+ {
+  "start": 1627,
+  "delete": 7,
+  "insert": "singleBiome"
+ },
+ {
+  "start": 1655,
+  "delete": 0,
+  "insert": "web263SingleBiome();\n            if (levelChunkSection."
+ },
+ {
+  "start": 1665,
+  "delete": 0,
+  "insert": "()) {\n               this.blockEntities = Map.of();\n               this.section = null;\n               this.singleState = null;\n            } else {\n               Map<BlockPos, BlockEntity> bes = levelChunk.getBlockEntities();\n               if (bes.isEmpty()) {\n                  this.blockEntities = Map.of();\n               } else {\n                  int minY = levelChunk.getSectionYFromSectionIndex(sectionIndex) << 4;\n                  int maxY = minY + 15;\n                  BlockPos firstKey = null;\n                  BlockEntity firstVal = null;\n                  ImmutableMap.Builder<BlockPos, BlockEntity> builder = null;\n                  for (Map.Entry<BlockPos, BlockEntity> e : bes.entrySet"
+ },
+ {
+  "start": 1667,
+  "delete": 0,
+  "insert": ")"
+ },
+ {
+  "start": 1668,
+  "delete": 1,
+  "insert": "{\n                     BlockPos p = e.getKey();\n                     int py = p.getY();\n                     if (py >= minY && py <= maxY) {\n                        if (firstKey == null) {\n                           firstKey = p;\n                           firstVal = e.getValue();\n                        } else {\n                           if (builder == null) {\n                              builder = ImmutableMap.builder();\n                              builder.put(firstKey, firstVal);\n                           }\n                           builder.put(p, e.getValue());\n                        }\n                     }\n                  }\n                  if (builder != null) {\n                     this.blockEntities = builder.build();\n                  } else if (firstKey != null) {\n                     this.blockEntities = Map.of(firstKey, firstVal);\n                  } else {\n                     this.blockEntities ="
+ },
+ {
+  "start": 1670,
+  "delete": 4,
+  "insert": "Map.of();\n                  }\n               }\n               PalettedContainer<BlockState>"
+ },
+ {
+  "start": 1675,
+  "delete": 1,
+  "insert": "copied ="
+ },
+ {
+  "start": 1707,
+  "delete": 4,
+  "insert": "copy"
+ },
+ {
+  "start": 1714,
+  "delete": 0,
+  "insert": "\n               this.section = copied;\n               this.singleState = copied.web263SingleValue();\n            }"
+ },
+ {
+  "start": 1750,
+  "delete": 7,
+  "insert": "blockEntities = Map.of();\n            this.section = null;\n            this.singleState = null;\n            this.singleBiome"
+ },
+ {
+  "start": 1785,
+  "delete": 0,
+  "insert": [
+   "   }\n\n   private @Nullable PalettedContainer<BlockState> web263States() {\n      if (this.liveSection != null) {\n         return this.liveSection.hasOnlyAir() ? null : this.liveSection.getStates();\n      }\n      return this.section;\n   }\n\n   private @Nullable BlockState web263Single() {\n      if (this.liveSection != null) {\n         PalettedContainer<BlockState> states = this.web263States();\n         return states == null ? null : states.web263SingleValue();\n      }\n      return this.singleState;\n   }\n\n   public net.minecraft.core.@Nullable Holder<net.minecraft.world.level.biome.Biome> web263SingleBiome() {\n      return this.liveSection != null ? this.liveSection.web263SingleBiome() : this.singleBiome;\n   }\n\n   public boolean web263HasBlocks() {\n      return this.liveSection != null ? !this.liveSection.hasOnlyAir() : this.section != null;",
+   {
+    "copy": 1784,
+    "length": 32
+   },
+   "State web263SingleState() {\n      return this.web263Single();\n   }\n\n   public boolean web263UnpackInto(final BlockState[] dst) {\n      PalettedContainer<BlockState> states = this.web263States();\n      if (states == null) {\n         return false;\n      }\n      BlockState single = this.web263Single();\n      if (single != null) {\n         java.util.Arrays.fill(dst, single);\n         return true;\n      }\n      states.unpackInto(dst, UNPACK_SCRATCH);\n      return true;\n   }\n\n   public int web263CopyPalette(final Object[] paletteOut) {\n      PalettedContainer<BlockState> states = this.web263States();\n      if (states == null) {\n         return 0;\n      }\n      BlockState single = this.web263Single();\n      if (single != null) {\n         paletteOut[0] = single;\n         return 1;\n      }\n      return states.web263CopyPalette(paletteOut);\n   }\n\n   public long web263UsedMask(final int pSize) {\n      PalettedContainer<BlockState> states = this.web263States();\n      return states == null ? 0L : states.web263UsedMask(pSize);\n   }\n\n   public void web263UnpackStorage(final int[] indexOut) {\n      PalettedContainer<BlockState> states = this.web263States();\n      if (states != null) {\n         states.web263UnpackStorage(indexOut);\n      }\n   }\n\n   public void web263UnpackRow(final int startIndex, final int count, final int[] indexOut) {\n      PalettedContainer<BlockState> states = this.web263States();\n      if (states != null) {\n         states.web263UnpackRow(startIndex, count, indexOut);\n      }\n   }\n\n   public BlockState web263GetLocal(final int x, final int y, final int z) {\n      BlockState single = this.web263Single();\n      if (single != null) {\n         return single;\n      }\n      PalettedContainer<BlockState> states = this.web263States();\n      return states",
+   {
+    "copy": 2331,
+    "length": 44
+   },
+   "states.get(x, y, z);\n   }\n\n   public boolean web263Debug() {\n      return this.debug;\n"
+  ]
+ },
+ {
+  "start": 2400,
+  "delete": 0,
+  "insert": "{\n         BlockState single = this.web263Single();\n         "
+ },
+ {
+  "start": 2404,
+  "delete": 12,
+  "insert": "single != null) {\n            return single;\n         }\n         PalettedContainer<BlockState> states = this.web263States();\n         if (states"
+ },
+ {
+  "start": 2437,
+  "delete": 0,
+  "insert": "   "
+ },
+ {
+  "start": 2482,
+  "delete": 0,
+  "insert": "   "
+ },
+ {
+  "start": 2483,
+  "delete": 7,
+  "insert": ""
+ },
+ {
+  "start": 2500,
+  "delete": 18,
+  "insert": ""
+ },
+ {
+  "start": 2525,
+  "delete": 39,
+  "insert": "states.get(x & 15, y & 15, z & 15"
+ },
+ {
+  "start": 2566,
+  "delete": 387,
+  "insert": ""
+ }
 ]

@@ -1,1 +1,47 @@
-[{"start":1820,"delete":6,"insert":"long"},{"start":1827,"delete":38,"insert":"key = "},{"start":1912,"delete":1,"insert":";\n      SectionCopy"},{"start":1914,"delete":1,"insert":"copy"},{"start":1916,"delete":2,"insert":"= this.sectionCopyCache.get(key);\n      if (copy == null)"},{"start":1994,"delete":6,"insert":"copy ="},{"start":2069,"delete":0,"insert":"\n         this.sectionCopyCache.put(key, copy);"},{"start":2077,"delete":1,"insert":"\n      return copy"}]
+[
+ {
+  "start": 1820,
+  "delete": 6,
+  "insert": "long"
+ },
+ {
+  "start": 1827,
+  "delete": 38,
+  "insert": "key = "
+ },
+ {
+  "start": 1912,
+  "delete": 1,
+  "insert": ";\n      SectionCopy"
+ },
+ {
+  "start": 1914,
+  "delete": 1,
+  "insert": "copy"
+ },
+ {
+  "start": 1916,
+  "delete": 2,
+  "insert": "= this.sectionCopyCache.get(key);\n      if (copy == null)"
+ },
+ {
+  "start": 1994,
+  "delete": 6,
+  "insert": "copy ="
+ },
+ {
+  "start": 2067,
+  "delete": 0,
+  "insert": ", false"
+ },
+ {
+  "start": 2069,
+  "delete": 0,
+  "insert": "\n         this.sectionCopyCache.put(key, copy);"
+ },
+ {
+  "start": 2077,
+  "delete": 1,
+  "insert": "\n      return copy"
+ }
+]

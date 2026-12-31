@@ -1,5 +1,10 @@
 [
   {
+    "start": 105,
+    "delete": 0,
+    "insert": "import net.minecraft.client.ClientPhaseProbe;\n"
+  },
+  {
     "start": 3425,
     "delete": 0,
     "insert": [
@@ -10,6 +15,53 @@
       },
       ";\n"
     ]
+  },
+  {
+    "start": 5467,
+    "delete": 0,
+    "insert": "      boolean w263Probe = ClientPhaseProbe.chunkProbeActive;\n      long w263T0 = w263Probe ? System.nanoTime() : 0L;\n"
+  },
+  {
+    "start": 5595,
+    "delete": 0,
+    "insert": "      long w263T1 = w263Probe ? System.nanoTime() : 0L;\n"
+  },
+  {
+    "start": 5648,
+    "delete": 15,
+    "insert": "web263MutableBiomes"
+  },
+  {
+    "start": 5722,
+    "delete": 0,
+    "insert": "      if (w263Probe) {\n         long w263T2 = System.nanoTime();\n         ClientPhaseProbe.chunkStatesNanos += w263T1 - w263T0;\n         ClientPhaseProbe.chunkBiomesNanos += w263T2 - w263T1;\n      }\n"
+  },
+  {
+    "start": 5731,
+    "delete": 0,
+    "insert": [
+      "// web263: read into the section's own mutable biome container so storage and palette are reused\n   // instead of allocating a fresh container, storage and palette per section on every chunk read\n   private ",
+      {
+        "copy": 5601,
+        "length": 33
+      },
+      "web263MutableBiomes() {\n      if (this.biomes instanceof PalettedContainer<?> existing) {\n         @SuppressWarnings(\"unchecked\")\n   ",
+      {
+        "copy": 5595,
+        "length": 39
+      },
+      "mutable = (",
+      {
+        "copy": 5601,
+        "length": 32
+      },
+      ")existing;\n         return mutable;\n      }\n\n      return this.biomes.recreate();\n   }\n\n   "
+    ]
+  },
+  {
+    "start": 5839,
+    "delete": 15,
+    "insert": "web263MutableBiomes"
   },
   {
     "start": 6136,

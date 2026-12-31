@@ -574,6 +574,21 @@ def verify_bundle(
                     f"  [PASS] p-engine-wasm decode({ew_enc}) + MCXC/WSC05 roundtrip: "
                     f"{len(ew_packed):,} packed -> {len(ew_flat):,} WSC05 -> {len(ew_raw):,} Wasm B"
                 )
+            elif ew_format == "xz":
+                ew_entries = mxz.unpack_container(ew_packed)
+                ew_raw = ew_entries.get("wasm")
+                if not ew_raw or ew_raw[:4] != b"\0asm":
+                    raise ValueError("XZ engine MCXC has no valid wasm entry")
+                if engine_meta.get("wasmSha256") != hashlib.sha256(ew_raw).hexdigest():
+                    raise ValueError("XZ engine Wasm SHA-256 metadata mismatch")
+                if engine_meta.get("wasmRawSize") != len(ew_raw):
+                    raise ValueError("XZ engine raw size metadata mismatch")
+                if engine_meta.get("wasmPackedSize") != len(ew_packed):
+                    raise ValueError("XZ engine packed size metadata mismatch")
+                print(
+                    f"  [PASS] p-engine-wasm decode({ew_enc}) + MCXC/XZ roundtrip: "
+                    f"{len(ew_packed):,} packed -> {len(ew_raw):,} Wasm B"
+                )
             elif ew_format == "gzip":
                 ew_raw = gzip.decompress(ew_packed)
                 if ew_raw[:4] != b"\0asm":
@@ -583,6 +598,23 @@ def verify_bundle(
                 print(f"  [PASS] p-engine-wasm decode({ew_enc}) + gzip: {len(ew_packed):,} -> {len(ew_raw):,} B")
             else:
                 raise ValueError(f"unsupported p-engine wasmFormat {ew_format!r}")
+            engine_sizes = engine_meta.get("sizes") if isinstance(engine_meta.get("sizes"), dict) else {}
+            for part in engine_meta.get("xzParts", []):
+                if part not in ("classes", "mixins", "table"):
+                    raise ValueError(f"unsupported engine xzParts entry {part!r}")
+                pid = "p-engine-" + part
+                if pid not in payloads:
+                    raise ValueError(f"p-engine metadata lists missing {pid}")
+                ep_attrs, ep_body = payloads[pid]
+                if is_win1252 and "data-enc" not in ep_attrs and not is_xml:
+                    ep_attrs = dict(ep_attrs, **{"data-enc": "win1252"})
+                ep_packed, ep_enc = decode_payload(ep_body, ep_attrs, is_xml)
+                ep_raw = mxz.unpack_container(ep_packed).get(part)
+                if not ep_raw:
+                    raise ValueError(f"{pid} MCXC has no {part} entry")
+                if part in engine_sizes and engine_sizes[part] != len(ep_raw):
+                    raise ValueError(f"{pid} raw size differs from sizes metadata")
+                print(f"  [PASS] {pid} decode({ep_enc}) + MCXC/XZ: {len(ep_packed):,} -> {len(ep_raw):,} B")
         except Exception as e:
             errors.append(f"p-engine-wasm decode/decompress FAILED: {e}")
 

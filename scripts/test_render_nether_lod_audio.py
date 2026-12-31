@@ -495,6 +495,7 @@ class GraphicsPresetTests(unittest.TestCase):
         self.assertEqual(values["graphicsPreset"], "custom")
         self.assertEqual(values["textureFiltering"], 0)
         self.assertEqual((values["maxAnisotropyBit"], values["cloudRange"]), (1, 64))
+        self.assertIs(values["pauseOnLostFocus"], False)
         boot = web.split("private static void boot(", 1)[1]
         self.assertLess(boot.index("write(optionsFile, seedFastOptions())"), boot.index("new Minecraft("))
         # A returning player may have explicitly selected RGSS or anisotropic filtering.
@@ -688,7 +689,8 @@ class ChunkLoadPacingTests(unittest.TestCase):
         self.assertIn("WebWorkerNet.setFramePacedDrain(framePaced);", web_main)
         self.assertIn("WebWorkerNet.inboundSize()", web_main)
         self.assertIn("WebWorkerNet.drainMessages(netBudgetNanos);", web_main)
-        self.assertIn("if (hidden) {\n\t\t\t\tWebWorkerNet.setFramePacedDrain(false);", web_main)
+        self.assertIn("private static void suspendFrameLoop() {\n\t\tif (!frameLoopSuspended) {\n\t\t\tpauseForBackgroundTab();\n\t\t}\n\t\tframeLoopSuspended = true;\n\t\tWebWorkerNet.setFramePacedDrain(false);\n\t\tWebWorkerLifecycle.setTabHidden(true);\n\t}", web_main)
+        self.assertIn("if (hidden) {\n\t\t\t\tmarkFocusLost();\n\t\t\t\tsuspendFrameLoop();\n\t\t\t\treturn;", web_main)
         self.assertIn("WebWorkerNet.setFramePacedDrain(false);\n\t\t\tSystem.out.println(\"[26.3-web] client stopped", web_main)
 
     def test_client_light_updates_and_light_engine_are_budgeted_without_breaking_server_lighting(self):
@@ -709,8 +711,11 @@ class ChunkLoadPacingTests(unittest.TestCase):
         web_main = (ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web/WebMain.java").read_text(encoding="utf-8")
 
         self.assertIn("public static long web263TickBudgetNanos;", mc_patch)
-        self.assertIn("if (i > 0 && tickBudget > 0L && System.nanoTime() - tickStart >= tickBudget)", mc_patch)
-        self.assertIn("Minecraft.web263TickBudgetNanos =", web_main)
+        self.assertIn("long tickDeadline = tickStart != 0L ? tickStart + tickBudget : 0L;", mc_patch)
+        self.assertIn("if (i > 0 && tickDeadline != 0L && System.nanoTime() >= tickDeadline)", mc_patch)
+        self.assertIn("tickBudgetAuto = queryInt(\"maxticks\", -1) < 0;", web_main)
+        self.assertIn("long tickAllowance = frameDeadline - System.nanoTime() - lastRenderAndSaveNanos;", web_main)
+        self.assertIn("Minecraft.web263TickBudgetNanos = Math.max(1L, tickAllowance);", web_main)
 
         java = find_java()
         if not java:
@@ -719,22 +724,33 @@ class ChunkLoadPacingTests(unittest.TestCase):
 class TestTickCatchupBudget {
     static int runLoop(int maxTicks, int ticksToDo, long tickBudget, long perTickCostNanos) {
         int tickCount = Math.min(maxTicks, ticksToDo);
+        long tickStart = tickBudget > 0L && tickCount > 1 ? System.nanoTime() : 0L;
+        long tickDeadline = tickStart != 0L ? tickStart + tickBudget : 0L;
         long elapsed = 0L;
         int ran = 0;
         for (int i = 0; i < tickCount; i++) {
-            if (i > 0 && tickBudget > 0L && elapsed >= tickBudget) {
+            boolean pastDeadline = tickDeadline != 0L && System.nanoTime() >= tickDeadline;
+            if (i > 0 && pastDeadline) {
                 break;
             }
             ran++;
             elapsed += perTickCostNanos;
+            if (perTickCostNanos > 0L) {
+                try {
+                    Thread.sleep(perTickCostNanos / 1_000_000L);
+                } catch (InterruptedException e) {
+                    throw new AssertionError(e);
+                }
+            }
         }
         return ran;
     }
     public static void main(String[] args) {
         assert runLoop(4, 0, 12_000_000L, 25_000_000L) == 0 : "zero ticks due";
         assert runLoop(4, 4, 12_000_000L, 25_000_000L) == 1 : "slow tick must run once and break catchup spiral";
-        assert runLoop(4, 4, 12_000_000L, 5_000_000L) == 3 : "fast ticks catch up within budget";
-        assert runLoop(4, 4, 0L, 25_000_000L) == 4 : "zero budget disables cap";
+        assert runLoop(4, 4, 200_000_000L, 5_000_000L) == 4 : "fast ticks catch up within budget";
+        assert runLoop(4, 4, 1L, 5_000_000L) == 1 : "frame-aware near-zero budget allows one tick only";
+        assert runLoop(4, 4, 0L, 5_000_000L) == 4 : "zero budget disables cap";
     }
 }
 """
@@ -742,6 +758,57 @@ class TestTickCatchupBudget {
             p = Path(tmp) / "TestTickCatchupBudget.java"
             p.write_text(fixture, encoding="utf-8")
             subprocess.run([java, "-ea", str(p)], check=True)
+
+    def test_network_drain_yields_after_one_chunk_packet(self):
+        net = (ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web/WebWorkerNet.java").read_text(encoding="utf-8")
+        web_main = (ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web/WebMain.java").read_text(encoding="utf-8")
+        inbox = (ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web/WebWorkerInbox.java").read_text(encoding="utf-8")
+        cl_patch = patch_inserted_text("patches/port263/net/minecraft/client/multiplayer/ClientPacketListener.json")
+
+        self.assertIn("public static boolean web263ChunkPacketApplied;", cl_patch)
+        self.assertIn("web263ChunkPacketApplied = true;", cl_patch)
+        self.assertIn("public static void setChunkPacketYield(final boolean enabled)", net)
+        self.assertIn("YIELD_AFTER_CHUNK_PACKET", net)
+        self.assertIn("WebWorkerNet.setChunkPacketYield(framePaced);", web_main)
+        self.assertIn("if (yieldCheck != null && yieldCheck.shouldYield()) {\n\t\t\t\tbreak;\n\t\t\t}", inbox)
+
+        java = find_java()
+        if not java:
+            self.skipTest("JDK required")
+        with tempfile.TemporaryDirectory() as tmp:
+            pkg = Path(tmp) / "net/minecraft/client/web"
+            pkg.mkdir(parents=True)
+            (pkg / "WebWorkerInbox.java").write_text(inbox, encoding="utf-8")
+            test = pkg / "TestChunkPacketYield.java"
+            test.write_text("""
+package net.minecraft.client.web;
+
+public class TestChunkPacketYield {
+    public static void main(String[] args) {
+        WebWorkerInbox inbox = new WebWorkerInbox();
+        inbox.offer("NET", new byte[] {1});
+        inbox.offer("NET", new byte[] {2});
+        inbox.offer("NET", new byte[] {3});
+        boolean[] yieldFlag = new boolean[1];
+        int[] seen = new int[1];
+        int drained = inbox.drainSlices((ch, data, off, len) -> {
+            seen[0]++;
+            if (data[off] == 1) {
+                yieldFlag[0] = true;
+            }
+        }, 0L, () -> {
+            boolean y = yieldFlag[0];
+            yieldFlag[0] = false;
+            return y;
+        });
+        assert drained == 1 : "drain must stop after the yielding message, got " + drained;
+        assert inbox.size() == 2 : "remaining messages must stay queued, got " + inbox.size();
+        int rest = inbox.drainSlices((ch, data, off, len) -> seen[0]++, 0L, () -> false);
+        assert rest == 2 && seen[0] == 3 : "remaining messages must drain later";
+    }
+}
+""", encoding="utf-8")
+            subprocess.run([java, "-ea", str(test), str(pkg / "WebWorkerInbox.java")], check=True)
 
     def test_mesh_publish_pacing_and_level_extractor_early_budget_skip(self):
         offload = (ROOT / "port263/java/net/minecraft/client/renderer/chunk/Web263MeshOffload.java").read_text(encoding="utf-8")
@@ -758,6 +825,250 @@ class TestTickCatchupBudget {
         skip_pos = ext_patch.index("if (copyBudgetSpent && !playerDirty)")
         light_pos = ext_patch.index("hasAllNeighborLights(lightEngine, chunkCache, sectionNode, uncompiled)")
         self.assertLess(skip_pos, light_pos, "copyBudgetSpent must short-circuit BEFORE neighbor light/chunk lookups")
+
+
+class TabVisibilityPauseTests(unittest.TestCase):
+    def test_hidden_tab_suspends_frame_loop_and_visible_resumes_it(self):
+        web_main = (ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web/WebMain.java").read_text(encoding="utf-8")
+
+        self.assertIn("private static final FrameCallback PUMP = WebMain::onFrameCallback;", web_main)
+        self.assertIn("private static void onFrameCallback() {\n\t\tframeCallbackScheduled = false;\n\t\tif (pageHidden()) {\n\t\t\tsuspendFrameLoop();\n\t\t\treturn;\n\t\t}\n\t\tapplyLostFocusPause();\n\t\tpumpFrame();\n\t}", web_main)
+        self.assertIn("if (!frameLoopSuspended) {\n\t\t\t\treturn;\n\t\t\t}\n\t\t\tframeLoopSuspended = false;\n\t\t\tWebWorkerLifecycle.setTabHidden(false);", web_main)
+        self.assertIn("if (minecraft != null && minecraft.isRunning() && !frameCallbackScheduled) {\n\t\t\t\tscheduleFrame();", web_main)
+        self.assertIn("private static void scheduleFrame() {\n\t\tif (pageHidden()) {\n\t\t\tsuspendFrameLoop();\n\t\t\treturn;\n\t\t}\n\t\tif (frameCallbackScheduled) {\n\t\t\treturn;\n\t\t}\n\t\tframeCallbackScheduled = true;", web_main)
+        self.assertIn("private static void scheduleReadyFrame() {\n\t\tif (pageHidden()) {\n\t\t\tframeCallbackScheduled = false;\n\t\t\tsuspendFrameLoop();\n\t\t\treturn;\n\t\t}", web_main)
+        self.assertIn("frameCallbackScheduled = true;\n\t\t\tsetTimeoutRaw(guardedPump(), 50);", web_main)
+        self.assertIn("return !glContextLost && !WebMods.isReloading() && !pageHidden() && minecraft != null && minecraft.level == null", web_main)
+
+    def test_hidden_tab_pauses_game_immediately_and_trims_memory(self):
+        web_main = (ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web/WebMain.java").read_text(encoding="utf-8")
+        backend = (ROOT / "target_teavm_263/src/main/java/com/mojang/blaze3d/webgpu/WebGpuBackend.java").read_text(encoding="utf-8")
+
+        self.assertIn("private static void pauseForBackgroundTab() {\n"
+            "\t\tfocusLostAtMs = 0L;\n"
+            "\t\tif (minecraft != null && minecraft.isRunning()) {\n"
+            "\t\t\tif (minecraft.level != null && minecraft.options.pauseOnLostFocus && !WebMods.isReloading()) {\n"
+            "\t\t\t\tminecraft.pauseGame(false);\n"
+            "\t\t\t\tWebWorkerLifecycle.setPaused(true);\n"
+            "\t\t\t}\n"
+            "\t\t\tminecraft.getSoundManager().pauseAllExcept();\n"
+            "\t\t}\n"
+            "\t\tWebSimdKernels.releaseTransientArenas();\n"
+            "\t\tcom.mojang.blaze3d.webgpu.WebGpuBackend.trimForBackground();\n"
+            "\t}", web_main)
+        self.assertIn("frameLoopSuspended = false;\n"
+            "\t\t\tWebWorkerLifecycle.setTabHidden(false);\n"
+            "\t\t\tif (minecraft != null && minecraft.isRunning()) {\n"
+            "\t\t\t\tminecraft.getSoundManager().resume();\n"
+            "\t\t\t\tif (minecraft.gui.isPausing()) {\n"
+            "\t\t\t\t\tminecraft.getSoundManager().pauseAllExcept(SoundSource.MUSIC, SoundSource.UI);\n"
+            "\t\t\t\t}\n"
+            "\t\t\t}", web_main)
+        self.assertIn("public static void trimForBackground() {\n\t\tWebGpuBuffer.releaseMapScratch();\n\t}", backend)
+
+    def test_background_hidden_tab_suspends_worker_and_prewarm(self):
+        server = (ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web/WebWorkerServer.java").read_text(encoding="utf-8")
+        server_main = (ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web/WebServerMain.java").read_text(encoding="utf-8")
+
+        self.assertIn("setBackgroundSuspended(pauseBeforeOpen);", server)
+        self.assertIn("static boolean backgroundInactive() {\n"
+            "\t\tif (!backgroundSuspended) {\n"
+            "\t\t\treturn false;\n"
+            "\t\t}\n"
+            "\t\tWebWorkerServer srv = current;\n"
+            "\t\treturn srv == null || srv.isPaused();\n"
+            "\t}", server)
+        self.assertIn("private static void setBackgroundSuspended(final boolean suspended) {\n"
+            "\t\tif (backgroundSuspended == suspended) {\n"
+            "\t\t\treturn;\n"
+            "\t\t}\n"
+            "\t\tif (suspended) {\n"
+            "\t\t\tboolean hadPrewarm = prewarm != null || prewarmAwaitingStructures || fallbackPrewarmWanted || clientTitleKnown;\n"
+            "\t\t\tbackgroundSuspended = true;\n"
+            "\t\t\tclearFallbackPrewarmTimer();\n"
+            "\t\t\tdiscardPrewarm();", server)
+        self.assertIn("if (backgroundSuspended) {\n"
+            "\t\t\tresumePrewarmOnVisible = true;\n"
+            "\t\t\treturn;\n"
+            "\t\t}\n"
+            "\t\tif (WebWorkerTransport.queryInt(\"prewarm\", 1) == 0) {", server)
+        self.assertIn("private static final int BACKGROUND_IDLE_POLL_MS = 1000;", server_main)
+        self.assertIn("backgroundIdle = WebWorkerServer.backgroundInactive();", server_main)
+        self.assertIn("if (WebWorkerServer.backgroundInactive()) {\n"
+            "\t\t\tscheduleTurn(LOOP, BACKGROUND_IDLE_POLL_MS);\n"
+            "\t\t\treturn;\n"
+            "\t\t}", server_main)
+
+    def test_pause_on_lost_focus_is_turned_off_automatically_once(self):
+        web = (ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web/WebMain.java").read_text(encoding="utf-8")
+        boot = web.split("private static void boot(", 1)[1]
+        self.assertIn('private static final String KEY_PAUSE_FOCUS_DEFAULT = "minecraft_web:pause_focus_default";', web)
+        self.assertIn('private static final String PAUSE_FOCUS_DEFAULT_VERSION = "1";', web)
+        self.assertIn("private static void applyPauseFocusDefault(final net.minecraft.client.Options options) {\n"
+            "\t\tif (PAUSE_FOCUS_DEFAULT_VERSION.equals(lsGet(KEY_PAUSE_FOCUS_DEFAULT))) {\n"
+            "\t\t\treturn;\n"
+            "\t\t}\n"
+            "\t\tif (options.pauseOnLostFocus) {\n"
+            "\t\t\toptions.pauseOnLostFocus = false;\n"
+            "\t\t\toptions.save();\n"
+            "\t\t\tSystem.out.println(\"[26.3-web] pause on lost focus: on -> off\");\n"
+            "\t\t}\n"
+            "\t\tlsSet(KEY_PAUSE_FOCUS_DEFAULT, PAUSE_FOCUS_DEFAULT_VERSION);\n"
+            "\t}", web)
+        self.assertEqual(web.count("applyPauseFocusDefault(minecraft.options)"), 1)
+        self.assertLess(boot.index("applyLowEndCloudDefaults(minecraft.options);"), boot.index("applyPauseFocusDefault(minecraft.options);"))
+        self.assertLess(boot.index("applyPauseFocusDefault(minecraft.options);"), boot.index("WebPacks.install();"))
+
+    def test_pause_on_lost_focus_option_and_focus_hook(self):
+        video_patch = patch_inserted_text("patches/port263/net/minecraft/client/gui/screens/options/VideoSettingsScreen.json")
+        web_main = (ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web/WebMain.java").read_text(encoding="utf-8")
+
+        self.assertIn("OptionInstance<Boolean> pauseOnLostFocusOption = OptionInstance.createBoolean(\"Pause on Lost Focus\", options.pauseOnLostFocus, value -> options.pauseOnLostFocus = value);", video_patch)
+        self.assertIn("out[base.length] = pauseOnLostFocusOption;", video_patch)
+        self.assertIn("out[base.length + 1] = pauseOnLostFocusOption;", video_patch)
+        self.assertIn('Window.current().addEventListener("blur", event -> markFocusLost());', web_main)
+        self.assertIn('Window.current().addEventListener("focus", event -> windowFocusedCached = queryWindowFocusRaw());', web_main)
+        self.assertIn("private static void markFocusLost() {\n\t\twindowFocusedCached = false;\n\t\tif (focusLostAtMs == 0L) {\n\t\t\tfocusLostAtMs = System.currentTimeMillis();\n\t\t}\n\t}", web_main)
+        self.assertIn("private static void applyLostFocusPause() {\n\t\tif (focusLostAtMs == 0L || pageHidden()) {\n\t\t\treturn;\n\t\t}\n\t\tlong elapsed = System.currentTimeMillis() - focusLostAtMs;\n\t\tif (elapsed < 500L) {\n\t\t\tif (windowFocusedCached) {\n\t\t\t\tfocusLostAtMs = 0L;\n\t\t\t}\n\t\t\treturn;\n\t\t}\n\t\tfocusLostAtMs = 0L;\n\t\tif (minecraft != null && minecraft.isRunning() && minecraft.level != null\n\t\t\t\t&& minecraft.options.pauseOnLostFocus && !WebMods.isReloading()) {\n\t\t\tminecraft.pauseGame(false);\n\t\t}\n\t}", web_main)
+
+    def test_tab_and_manual_pause_share_one_state_machine_java(self):
+        lifecycle = (ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web/WebWorkerLifecycle.java").read_text(encoding="utf-8")
+        match = re.search(
+            r"\tpublic static void setTabHidden\(final boolean hidden\) \{.*?\n\t\}\n\n"
+            r"\tpublic static void setPaused\(final boolean paused\) \{.*?\n\t\}\n\n"
+            r"\tprivate static void sendPause\(final boolean paused\) \{.*?\n\t\}",
+            lifecycle, re.S)
+        self.assertIsNotNone(match)
+        java = find_java()
+        if not java:
+            self.skipTest("JDK required")
+        fixture = """
+import java.util.ArrayList;
+import java.util.List;
+class TestTabPauseState {
+    static final class Pipe { void post(byte[] message) { sent.add(message[0]); } }
+    static final class WebLifecycleMsg { static byte[] encodePause(boolean paused) { return new byte[]{(byte)(paused ? 1 : 0)}; } }
+    static final List<Byte> sent = new ArrayList<>();
+    static Pipe pipe = new Pipe();
+    static boolean open = true, stopping = false;
+    static boolean tabHidden, clientPaused;
+    static int pauseSent = -1;
+    static void post(byte[] message) { pipe.post(message); }
+""" + match.group(0) + """
+    static void expect(String label, int start, int... expected) {
+        if (sent.size() - start != expected.length) {
+            throw new AssertionError(label + ": sent " + sent.subList(start, sent.size()) + ", expected " + java.util.Arrays.toString(expected));
+        }
+        for (int i = 0; i < expected.length; i++) {
+            if (sent.get(start + i) != (byte) expected[i]) {
+                throw new AssertionError(label + ": message " + i);
+            }
+        }
+    }
+    public static void main(String[] args) {
+        int n = sent.size();
+        setTabHidden(true);
+        expect("tab hidden while playing pauses", n, 1);
+        n = sent.size();
+        setTabHidden(true);
+        expect("repeat hidden is deduplicated", n);
+        n = sent.size();
+        setTabHidden(false);
+        expect("tab visible resumes", n, 0);
+
+        n = sent.size();
+        setPaused(true);
+        expect("manual pause pauses", n, 1);
+        n = sent.size();
+        setPaused(true);
+        expect("repeat manual pause is deduplicated", n);
+        n = sent.size();
+        setTabHidden(true);
+        expect("tab hidden while manually paused stays paused", n);
+        n = sent.size();
+        setTabHidden(false);
+        expect("tab visible keeps manual pause", n);
+        n = sent.size();
+        setPaused(false);
+        expect("back to game resumes after tab return", n, 0);
+
+        n = sent.size();
+        setTabHidden(true);
+        expect("hide first", n, 1);
+        n = sent.size();
+        setPaused(true);
+        expect("manual pause while hidden stays paused", n);
+        n = sent.size();
+        setPaused(false);
+        expect("manual resume while hidden stays paused", n);
+        n = sent.size();
+        setTabHidden(false);
+        expect("visible resumes once manual pause cleared", n, 0);
+
+        open = false;
+        pauseSent = -1;
+        n = sent.size();
+        setPaused(false);
+        expect("title screen updates no worker pause state", n);
+        n = sent.size();
+        setTabHidden(true);
+        expect("hidden before world open pauses the next server", n, 1);
+        open = true;
+        pauseSent = -1;
+        n = sent.size();
+        setPaused(false);
+        expect("first frame of a world opened while hidden keeps it paused", n, 1);
+        n = sent.size();
+        setTabHidden(false);
+        expect("visible unpauses new world", n, 0);
+    }
+}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "TestTabPauseState.java"
+            p.write_text(fixture, encoding="utf-8")
+            subprocess.run([java, str(p)], check=True)
+
+    def test_tab_pause_lifecycle_worker_edges(self):
+        lifecycle = (ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web/WebWorkerLifecycle.java").read_text(encoding="utf-8")
+
+        self.assertIn("public static void attach(final WebLifecycleMsg.Pipe out) {\n\t\tpipe = out;\n\t\tworkerModsRuntimeSent = false;\n\t\tif (tabHidden) {\n\t\t\tsendPause(true);\n\t\t}\n\t}", lifecycle)
+        self.assertIn("if (tabHidden || clientPaused) {\n\t\t\tsendPause(tabHidden || clientPaused);\n\t\t}", lifecycle)
+        self.assertIn("pauseSent = -1;\n\t\tclientPaused = false;\n\t\tsendPause(tabHidden);", lifecycle)
+        self.assertIn("pauseSent = -1;\n\t\tclientPaused = false;\n\t\torg.slf4j.LoggerFactory.getLogger(\"26.3-web\").error(\"worker server failed: \" + message);", lifecycle)
+
+    def test_hidden_tab_pauses_singleplayer_server_but_not_lan_host(self):
+        server = (ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web/WebWorkerServer.java").read_text(encoding="utf-8")
+        sampler = (ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web/WebWorkerLodSampler.java").read_text(encoding="utf-8")
+
+        self.assertIn("private static boolean pauseBeforeOpen;", server)
+        self.assertIn("server.pauseRequested = pauseBeforeOpen;", server)
+        self.assertIn("pauseBeforeOpen = requested.booleanValue();", server)
+        self.assertIn("current.pauseRequested = pauseBeforeOpen;", server)
+        self.assertIn("static boolean shouldPause(final boolean requested, final boolean published) {\n\t\treturn requested && !published;\n\t}", server)
+        tick = re.search(r"@Override\n\tprotected void tickServer\(.*?\n\t\}\n\n\tstatic boolean shouldPause", server, re.S)
+        self.assertIsNotNone(tick)
+        self.assertIn("this.paused = shouldPause(this.pauseRequested, this.published);", tick.group(0))
+        self.assertIn("if (this.paused) {\n\t\t\tthis.tickPaused();", tick.group(0))
+        self.assertIn("this.saveEverything(false, false, false);", tick.group(0))
+        self.assertIn("super.tickServer(haveTime);", tick.group(0))
+        tick_paused = re.search(r"private void tickPaused\(\) \{.*?\n\t\}", server, re.S)
+        self.assertIsNotNone(tick_paused)
+        self.assertIn("this.tickConnection();", tick_paused.group(0))
+        self.assertIn("Stats.TOTAL_WORLD_TIME", tick_paused.group(0))
+        self.assertNotIn("super.tickServer", tick_paused.group(0))
+        self.assertIn("if (server == null || server.isPaused()) {\n\t\t\treturn false;\n\t\t}", sampler)
+
+    def test_runtime_memory_threshold_reports_2048_mib_for_16gb_devices(self):
+        runtime = (ROOT / "target_teavm_263/src/main/java/org/teavm/classlib/java/lang/TRuntime.java").read_text(encoding="utf-8")
+        info = (ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web/WebMemoryInfo.java").read_text(encoding="utf-8")
+
+        self.assertIn("private static final long DEFAULT_MAX_MEMORY = 512L * 1024L * 1024L;", runtime)
+        self.assertIn("private static final long DESKTOP_MAX_MEMORY = 1024L * 1024L * 1024L;", runtime)
+        self.assertIn("private static final long HIGH_MEMORY_MAX_MEMORY = 2048L * 1024L * 1024L;", runtime)
+        self.assertIn("double deviceMemory = WebMemoryInfo.deviceMemoryGb();\n            if (deviceMemory >= 16.0) {\n                max = HIGH_MEMORY_MAX_MEMORY;\n            } else if (deviceMemory >= 8.0) {\n                max = DESKTOP_MAX_MEMORY;\n            }", runtime)
+        self.assertIn("this.cachedMaxMemory = max;", runtime)
+        self.assertIn("navigator.deviceMemory === navigator.deviceMemory ? navigator.deviceMemory : 0", info)
 
 
 class NetherHitch261Tests(unittest.TestCase):
@@ -875,6 +1186,232 @@ assert.strictEqual(ramFn(strongWin, {{ hardwareConcurrency: 8, userAgent: 'Mozil
             m = re.search(r"public void uploadTerrainBuffersToGpu\(\) \{.*?\n   \}", src, re.S)
             self.assertIsNotNone(m)
             self.assertNotIn("break;", m.group(0), "uploadTerrainBuffersToGpu must not break early on resize and strand StagingBuffer usedBufferCount > 0")
+
+
+class LowEndCloudDefaultsTests(unittest.TestCase):
+    def test_low_end_flat_clouds_once_without_resetting_other_options(self):
+        web = (ROOT / "target_teavm_263/src/main/java/net/minecraft/client/web/WebMain.java").read_text(encoding="utf-8")
+        boot = web.split("private static void boot(", 1)[1]
+
+        # The global defaults version must not change, or every player gets fast defaults again.
+        self.assertIn('private static final String FAST_DEFAULTS_VERSION = "3";', web)
+        self.assertIn('private static final String KEY_LOWEND_CLOUDS = "minecraft_web:lowend_clouds";', web)
+        self.assertNotIn('KEY_LOWEND_CLOUDS = KEY_DEFAULTS', web)
+        self.assertIn("applyLowEndCloudDefaults(minecraft.options);", boot)
+        self.assertLess(boot.index("lsSet(KEY_DEFAULTS, FAST_DEFAULTS_VERSION);"), boot.index("applyLowEndCloudDefaults(minecraft.options);"))
+        self.assertLess(boot.index("applyLowEndCloudDefaults(minecraft.options);"), boot.index("WebPacks.install();"))
+        self.assertLess(boot.index("applyLowEndCloudDefaults(minecraft.options);"), boot.index("!com.mojang.blaze3d.webgpu.WebGpuBackend.live()"))
+        self.assertEqual(web.count("applyLowEndCloudDefaults(minecraft.options)"), 1)
+
+        method = re.search(r"\tprivate static void applyLowEndCloudDefaults\(.*?\n\t\}", web, re.S)
+        rule = re.search(r"\tstatic net\.minecraft\.client\.CloudStatus lowEndCloudStatus\(.*?\n\t\}", web, re.S)
+        self.assertIsNotNone(method)
+        self.assertIsNotNone(rule)
+        body = method.group(0)
+        self.assertIn("options.cloudStatus().set(next);", body)
+        self.assertIn("options.save();", body)
+        self.assertIn("lsSet(KEY_LOWEND_CLOUDS, LOWEND_CLOUDS_VERSION);", body)
+        version = re.search(r'LOWEND_CLOUDS_VERSION = "(\d+)"', web).group(1)
+        self.assertIn("return current == net.minecraft.client.CloudStatus.FANCY ? net.minecraft.client.CloudStatus.FAST : current;", rule.group(0))
+
+        java = find_java()
+        if not java:
+            self.skipTest("JDK required")
+        javac = Path(java).with_name("javac" + (".exe" if java.lower().endswith(".exe") else ""))
+        if not javac.is_file():
+            self.skipTest("javac required")
+        fixture = """
+import java.util.HashMap;
+import java.util.Map;
+
+class TestLowEndCloudDefaults {
+    static final String KEY_LOWEND_CLOUDS = "minecraft_web:lowend_clouds";
+    static final String LOWEND_CLOUDS_VERSION = "__VERSION__";
+    static boolean cachedLowEnd;
+    static final Map<String, String> store = new HashMap<>();
+
+    static String lsGet(String k) { return store.getOrDefault(k, ""); }
+    static void lsSet(String k, String v) { store.put(k, v); }
+
+__RULE__
+
+__METHOD__
+
+    public static void main(String[] args) {
+        // First boot on an 8 GB 4-core or CrOS device: FANCY becomes FAST, the change is saved, and the marker is set.
+        cachedLowEnd = true;
+        store.clear();
+        net.minecraft.client.Options o = new net.minecraft.client.Options(net.minecraft.client.CloudStatus.FANCY);
+        applyLowEndCloudDefaults(o);
+        assert o.cloudStatus().get() == net.minecraft.client.CloudStatus.FAST : "low-end fancy clouds must become flat";
+        assert o.saves == 1 : "the one-time change must be saved so it survives reload";
+        assert LOWEND_CLOUDS_VERSION.equals(store.get(KEY_LOWEND_CLOUDS));
+
+        // User selects FANCY again later: marker keeps that choice on the next boot.
+        o.cloudStatus().set(net.minecraft.client.CloudStatus.FANCY);
+        applyLowEndCloudDefaults(o);
+        assert o.cloudStatus().get() == net.minecraft.client.CloudStatus.FANCY : "a later cloud choice must be kept";
+        assert o.saves == 1;
+
+        // FAST or OFF already: no change and no save, marker still set.
+        for (net.minecraft.client.CloudStatus kept : new net.minecraft.client.CloudStatus[]{net.minecraft.client.CloudStatus.FAST, net.minecraft.client.CloudStatus.OFF}) {
+            store.clear();
+            o = new net.minecraft.client.Options(kept);
+            applyLowEndCloudDefaults(o);
+            assert o.cloudStatus().get() == kept && o.saves == 0;
+            assert LOWEND_CLOUDS_VERSION.equals(store.get(KEY_LOWEND_CLOUDS));
+        }
+
+        // Stale marker from an older rule version reapplies once.
+        store.clear();
+        store.put(KEY_LOWEND_CLOUDS, "0");
+        o = new net.minecraft.client.Options(net.minecraft.client.CloudStatus.FANCY);
+        applyLowEndCloudDefaults(o);
+        assert o.cloudStatus().get() == net.minecraft.client.CloudStatus.FAST && o.saves == 1;
+
+        // High-end device: nothing changes and no marker is written.
+        cachedLowEnd = false;
+        store.clear();
+        o = new net.minecraft.client.Options(net.minecraft.client.CloudStatus.FANCY);
+        applyLowEndCloudDefaults(o);
+        assert o.cloudStatus().get() == net.minecraft.client.CloudStatus.FANCY && o.saves == 0;
+        assert !store.containsKey(KEY_LOWEND_CLOUDS);
+
+        // The pure rule keeps every non-FANCY value and ignores the marker only when asked.
+        assert lowEndCloudStatus(true, "", net.minecraft.client.CloudStatus.FANCY) == net.minecraft.client.CloudStatus.FAST;
+        assert lowEndCloudStatus(true, null, net.minecraft.client.CloudStatus.FANCY) == net.minecraft.client.CloudStatus.FAST;
+        assert lowEndCloudStatus(true, LOWEND_CLOUDS_VERSION, net.minecraft.client.CloudStatus.FANCY) == net.minecraft.client.CloudStatus.FANCY;
+        assert lowEndCloudStatus(false, "", net.minecraft.client.CloudStatus.FANCY) == net.minecraft.client.CloudStatus.FANCY;
+        assert lowEndCloudStatus(true, "", net.minecraft.client.CloudStatus.FAST) == net.minecraft.client.CloudStatus.FAST;
+        assert lowEndCloudStatus(true, "", net.minecraft.client.CloudStatus.OFF) == net.minecraft.client.CloudStatus.OFF;
+    }
+}
+"""
+        fixture = fixture.replace("__VERSION__", version).replace("__RULE__", rule.group(0)).replace("__METHOD__", body)
+        cloud_enum = """package net.minecraft.client;
+public enum CloudStatus { OFF, FAST, FANCY }
+"""
+        options_stub = """package net.minecraft.client;
+public class Options {
+    public int saves;
+    private CloudStatus value;
+    public Options(CloudStatus value) { this.value = value; }
+    public Status cloudStatus() { return new Status(); }
+    public void save() { this.saves++; }
+    public class Status {
+        public CloudStatus get() { return Options.this.value; }
+        public void set(CloudStatus next) { Options.this.value = next; }
+    }
+}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pkg = root / "net" / "minecraft" / "client"
+            pkg.mkdir(parents=True)
+            (pkg / "CloudStatus.java").write_text(cloud_enum, encoding="utf-8")
+            (pkg / "Options.java").write_text(options_stub, encoding="utf-8")
+            test_java = root / "TestLowEndCloudDefaults.java"
+            test_java.write_text(fixture, encoding="utf-8")
+            classes = root / "classes"
+            classes.mkdir()
+            subprocess.run([str(javac), "-d", str(classes), str(pkg / "CloudStatus.java"), str(pkg / "Options.java"), str(test_java)], check=True)
+            subprocess.run([java, "-ea", "-cp", str(classes), "TestLowEndCloudDefaults"], check=True)
+
+
+class ModRuntimeMemoryAndDeviceTests(unittest.TestCase):
+    def test_mod_runtime_memory_beacons_follow_tuntime_thresholds(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node required for JS behavioral checks")
+        script = r"""
+const assert = require('assert');
+const fs = require('fs');
+const vm = require('vm');
+const TRANSLATOR = __TRANSLATOR__;
+const BRIDGE = __BRIDGE__;
+const MiB = 1024n * 1024n;
+const translatorSrc = fs.readFileSync(TRANSLATOR, 'utf8');
+const bridgeSrc = fs.readFileSync(BRIDGE, 'utf8');
+function boot(dev, withBridge, cores) {
+  const nav = { hardwareConcurrency: cores, userAgent: 'Mozilla/5.0 (X11; Linux x86_64) Chrome/140.0' };
+  if (dev !== undefined) nav.deviceMemory = dev;
+  const sb = {
+    navigator: nav,
+    console: { log() {}, warn() {}, error() {} },
+    performance: { now: () => 1 },
+    setTimeout, clearTimeout, TextDecoder, TextEncoder, BigInt,
+    atob: (s) => Buffer.from(s, 'base64').toString('binary'),
+    btoa: (s) => Buffer.from(s, 'binary').toString('base64'),
+    URL, URLSearchParams, crypto: require('crypto').webcrypto
+  };
+  sb.window = sb; sb.self = sb; sb.globalThis = sb;
+  vm.createContext(sb);
+  vm.runInContext(translatorSrc, sb, { filename: 'translator.js' });
+  const rt = sb.EaglerJvmTranslator.getSharedRuntime();
+  if (withBridge) {
+    vm.runInContext(bridgeSrc, sb, { filename: 'bridge.js' });
+    sb.EaglerJvmBridge.install(rt);
+  }
+  return rt;
+}
+function eq(label, actual, expected) {
+  assert.strictEqual(BigInt(actual), expected, label + ': got ' + actual + ', expected ' + expected);
+}
+const cases = [
+  { dev: 16, cap: 2048n * MiB },
+  { dev: 8, cap: 1024n * MiB },
+  { dev: 4, cap: 512n * MiB },
+  { dev: undefined, cap: 512n * MiB }
+];
+for (const withBridge of [false, true]) {
+  for (const c of cases) {
+    const mode = (withBridge ? 'bridge' : 'translator') + ' deviceMemory=' + c.dev;
+    const rt = boot(c.dev, withBridge, 6);
+    const runtime = rt.invokeStatic('java/lang/Runtime', 'getRuntime', '()Ljava/lang/Runtime;', []);
+    eq(mode + ' Runtime.maxMemory', rt.invokeVirtual(runtime, 'maxMemory', '()J', []), c.cap);
+    eq(mode + ' Runtime.totalMemory', rt.invokeVirtual(runtime, 'totalMemory', '()J', []), c.cap / 2n);
+    eq(mode + ' Runtime.freeMemory', rt.invokeVirtual(runtime, 'freeMemory', '()J', []), c.cap / 4n);
+    eq(mode + ' Runtime.availableProcessors', rt.invokeVirtual(runtime, 'availableProcessors', '()I', []), 1n);
+
+    const os = rt.invokeStatic('java/lang/management/ManagementFactory', 'getOperatingSystemMXBean', '()Ljava/lang/management/OperatingSystemMXBean;', []);
+    eq(mode + ' OS total', rt.invokeVirtual(os, 'getTotalMemorySize', '()J', []), c.cap);
+    eq(mode + ' OS total physical', rt.invokeVirtual(os, 'getTotalPhysicalMemorySize', '()J', []), c.cap);
+    eq(mode + ' OS free', rt.invokeVirtual(os, 'getFreeMemorySize', '()J', []), c.cap / 2n);
+    eq(mode + ' OS free physical', rt.invokeVirtual(os, 'getFreePhysicalMemorySize', '()J', []), c.cap / 2n);
+    eq(mode + ' OS swap total', rt.invokeVirtual(os, 'getTotalSwapSpaceSize', '()J', []), 0n);
+    eq(mode + ' OS swap free', rt.invokeVirtual(os, 'getFreeSwapSpaceSize', '()J', []), 0n);
+    eq(mode + ' OS processors', rt.invokeVirtual(os, 'getAvailableProcessors', '()I', []), 6n);
+
+    const mem = rt.invokeStatic('java/lang/management/ManagementFactory', 'getMemoryMXBean', '()Ljava/lang/management/MemoryMXBean;', []);
+    const heap = rt.invokeVirtual(mem, 'getHeapMemoryUsage', '()Ljava/lang/management/MemoryUsage;', []);
+    eq(mode + ' heap max', rt.invokeVirtual(heap, 'getMax', '()J', []), c.cap);
+    eq(mode + ' heap used', rt.invokeVirtual(heap, 'getUsed', '()J', []), 128n * MiB);
+    eq(mode + ' heap committed', rt.invokeVirtual(heap, 'getCommitted', '()J', []), 256n * MiB);
+
+    const proxy = rt.invokeStatic('javax/management/JMX', 'newMXBeanProxy',
+      '(Ljavax/management/MBeanServerConnection;Ljavax/management/ObjectName;Ljava/lang/Class;)Ljava/lang/Object;',
+      [null, { _name: 'com.sun.management:type=OperatingSystem' }, { _internalName: 'com/sun/management/OperatingSystemMXBean' }]);
+    assert.ok(proxy, mode + ' OS JMX proxy');
+    eq(mode + ' proxy total', rt.invokeVirtual(proxy, 'getTotalMemorySize', '()J', []), c.cap);
+    eq(mode + ' proxy total physical', rt.invokeVirtual(proxy, 'getTotalPhysicalMemorySize', '()J', []), c.cap);
+    eq(mode + ' proxy free', rt.invokeVirtual(proxy, 'getFreeMemorySize', '()J', []), c.cap / 2n);
+    eq(mode + ' proxy free physical', rt.invokeVirtual(proxy, 'getFreePhysicalMemorySize', '()J', []), c.cap / 2n);
+    eq(mode + ' proxy swap total', rt.invokeVirtual(proxy, 'getTotalSwapSpaceSize', '()J', []), 0n);
+    eq(mode + ' proxy swap free', rt.invokeVirtual(proxy, 'getFreeSwapSpaceSize', '()J', []), 0n);
+  }
+}
+"""
+        script = script.replace("__TRANSLATOR__", json.dumps(str(ROOT / "target_teavm_263/wasm-gc/minecraft-web-jvm-translator.js")))
+        script = script.replace("__BRIDGE__", json.dumps(str(ROOT / "target_teavm_263/wasm-gc/minecraft-web-jvm-bridge.js")))
+        subprocess.run([node, "-e", script], check=True)
+
+    def test_low_end_tick_culling_covers_non_player_living_entities(self):
+        culling = (ROOT / "port263/java/net/minecraft/client/renderer/Web263Culling.java").read_text(encoding="utf-8")
+        self.assertIn("public static boolean tickCulled", culling)
+        self.assertIn("entity instanceof net.minecraft.world.entity.LivingEntity", culling)
+        self.assertIn("!(entity instanceof net.minecraft.world.entity.player.Player)", culling)
+        self.assertIn("entity instanceof net.minecraft.world.entity.item.ItemEntity", culling)
+        self.assertIn("entity instanceof net.minecraft.world.entity.ExperienceOrb", culling)
 
 
 if __name__ == "__main__":

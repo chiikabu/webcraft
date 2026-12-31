@@ -13,6 +13,11 @@ public final class WebWorkerInbox {
 		void message(String channel, byte[] data, int offset, int length);
 	}
 
+	@FunctionalInterface
+	public interface YieldCheck {
+		boolean shouldYield();
+	}
+
 	private static final long STARVE_LOG_MS = 250L;
 	private static final long LOG_EVERY_MS = 1000L;
 	private static final int INITIAL_CAPACITY = 64;
@@ -170,6 +175,10 @@ public final class WebWorkerInbox {
 	}
 
 	public int drainSlices(final SliceSink sink, final long budgetNanos) {
+		return this.drainSlices(sink, budgetNanos, null);
+	}
+
+	public int drainSlices(final SliceSink sink, final long budgetNanos, final YieldCheck yieldCheck) {
 		int limit = this.count;
 		if (limit == 0) {
 			return 0;
@@ -200,6 +209,9 @@ public final class WebWorkerInbox {
 			}
 			drained++;
 			sink.message(ch, data, off, len);
+			if (yieldCheck != null && yieldCheck.shouldYield()) {
+				break;
+			}
 		}
 		recordDwell(worst, worstChannel, drained, now);
 		return drained;

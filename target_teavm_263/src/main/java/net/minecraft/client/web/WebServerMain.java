@@ -20,6 +20,7 @@ public final class WebServerMain {
 	static final int F3_CONTROL = Integer.MIN_VALUE;
 
 	private static final int MAX_POLL_MS = 8;
+	private static final int BACKGROUND_IDLE_POLL_MS = 1000;
 	private static final long IDLE_DRAIN_NANOS = 40L * 1_000_000L;
 	private static final long HELD_DRAIN_NANOS = 8L * 1_000_000L;
 	private static final long PREWARM_SLICE_NANOS = 12L * 1_000_000L;
@@ -132,63 +133,71 @@ public final class WebServerMain {
 		try {
 			long deadline = turnStart + INLINE_BUDGET_NANOS;
 			org.teavm.classlib.impl.Trampoline.setInlineDeadline(deadline);
-			hold = WebServerPump.holdForPlayerChunks();
+			boolean backgroundIdle = WebWorkerServer.backgroundInactive();
+			hold = backgroundIdle ? false : WebServerPump.holdForPlayerChunks();
 			if (!hold) {
 				int drained = WebWorkerNet.drainMessages();
 				boolean lanActive = WebWorkerServer.drainLan();
+				backgroundIdle = WebWorkerServer.backgroundInactive();
 				if (drained > 0 || lanActive) {
 					// a packet handled just now may have moved a player into a chunk that is not loaded
-					hold = WebServerPump.holdForPlayerChunks();
+					hold = backgroundIdle ? false : WebServerPump.holdForPlayerChunks();
 				}
 			}
-			boolean genResults = WebGenLane.drainResults(GEN_RESULT_BUDGET_NANOS);
-			WebServerPump.publishStats();
-			if (!hold) {
-				WebServerPump.pumpIfRunning();
-			}
-			long afterPump = System.nanoTime();
-			boolean slice = true;
-			int share = WebWorkerServer.lanGenShare();
-			if (share > 0) {
-				if (genCreditStamp != 0L) {
-					genCreditNanos = Math.min(GEN_CREDIT_MAX_NANOS, genCreditNanos + (afterPump - genCreditStamp) * share / 100L);
+			if (!backgroundIdle) {
+				boolean genResults = WebGenLane.drainResults(GEN_RESULT_BUDGET_NANOS);
+				WebServerPump.publishStats();
+				if (!hold) {
+					WebServerPump.pumpIfRunning();
 				}
-				genCreditStamp = afterPump;
-				if (genCreditNanos <= 0L && WebServerPump.millisUntilNextTick(1) == 0) {
-					slice = false;
-					net.minecraft.server.Web263Lan.genSlicesSkipped++;
+				long afterPump = System.nanoTime();
+				boolean slice = true;
+				int share = WebWorkerServer.lanGenShare();
+				if (share > 0) {
+					if (genCreditStamp != 0L) {
+						genCreditNanos = Math.min(GEN_CREDIT_MAX_NANOS, genCreditNanos + (afterPump - genCreditStamp) * share / 100L);
+					}
+					genCreditStamp = afterPump;
+					if (genCreditNanos <= 0L && WebServerPump.millisUntilNextTick(1) == 0) {
+						slice = false;
+						net.minecraft.server.Web263Lan.genSlicesSkipped++;
+					}
+				} else {
+					genCreditStamp = 0L;
+					genCreditNanos = 0L;
 				}
-			} else {
-				genCreditStamp = 0L;
-				genCreditNanos = 0L;
-			}
-			if (slice) {
-				org.teavm.classlib.impl.Trampoline.drainUntil(Math.max(deadline, afterPump + 2_000_000L));
-			}
-			more = genResults || (hold ? WebServerPump.drainHeld(HELD_DRAIN_NANOS) : WebServerPump.drainIdle(IDLE_DRAIN_NANOS));
-			if (!more && WebWorkerServer.current() == null) {
-				more = WebWorkerServer.tickPrewarm(PREWARM_SLICE_NANOS);
-			} else if (!hold && !more && WebWorkerServer.current() != null
-				&& net.minecraft.server.Web263Lan.ticketsInExecution == 0) {
-				MinecraftServer srv = WebWorkerServer.current();
-				boolean inWorld = srv != null && srv.getPlayerList() != null && srv.getPlayerList().getPlayerCount() > 0;
-				if (inWorld) {
-					int genInflight = WebGenLane.inflightCount();
-					if (genInflight == 0) {
-						lodFollowup = WebWorkerLodSampler.tickIdle(false);
-					} else if (WebServerPump.millisUntilNextTick(MAX_POLL_MS) >= 4) {
-						WebWorkerLodSampler.tickIdle(true);
+				if (slice) {
+					org.teavm.classlib.impl.Trampoline.drainUntil(Math.max(deadline, afterPump + 2_000_000L));
+				}
+				more = genResults || (hold ? WebServerPump.drainHeld(HELD_DRAIN_NANOS) : WebServerPump.drainIdle(IDLE_DRAIN_NANOS));
+				if (!more && WebWorkerServer.current() == null) {
+					more = WebWorkerServer.tickPrewarm(PREWARM_SLICE_NANOS);
+				} else if (!hold && !more && WebWorkerServer.current() != null
+					&& net.minecraft.server.Web263Lan.ticketsInExecution == 0) {
+					MinecraftServer srv = WebWorkerServer.current();
+					boolean inWorld = srv != null && srv.getPlayerList() != null && srv.getPlayerList().getPlayerCount() > 0;
+					if (inWorld) {
+						int genInflight = WebGenLane.inflightCount();
+						if (genInflight == 0) {
+							lodFollowup = WebWorkerLodSampler.tickIdle(false);
+						} else if (WebServerPump.millisUntilNextTick(MAX_POLL_MS) >= 4) {
+							WebWorkerLodSampler.tickIdle(true);
+						}
 					}
 				}
-			}
-			if (share > 0) {
-				genCreditNanos = Math.max(GEN_CREDIT_MIN_NANOS, genCreditNanos - (System.nanoTime() - afterPump));
+				if (share > 0) {
+					genCreditNanos = Math.max(GEN_CREDIT_MIN_NANOS, genCreditNanos - (System.nanoTime() - afterPump));
+				}
 			}
 			WebSaves.tick();
 		} catch (Throwable e) {
 			org.slf4j.LoggerFactory.getLogger("26.3-server").error("server loop turn failed", e);
 		}
 		busyNanos += System.nanoTime() - turnStart;
+		if (WebWorkerServer.backgroundInactive()) {
+			scheduleTurn(LOOP, BACKGROUND_IDLE_POLL_MS);
+			return;
+		}
 		scheduleNextTurn(more, hold, lodFollowup);
 	}
 

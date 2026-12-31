@@ -86,6 +86,13 @@ def _encode_be_leb(v):
     return bytes(out)
 
 
+def _encode_uleb_fixed(v, width):
+    out = bytearray(width)
+    for i in range(width):
+        out[i] = ((v >> (7 * i)) & 0x7F) | (0x80 if i + 1 < width else 0)
+    return bytes(out)
+
+
 # =============================================================================
 # PART 1: UNIFIED INTEGER STREAM V5 (adds fl & 16 max_seen+1 frontier tracking)
 # =============================================================================
@@ -315,9 +322,30 @@ def pack_wsc05_parts(wasm_bytes, bpe_k=80, ppmd_encode=None, ppmd_decode=None,
             noncode_misc += eb
 
     p = 0; nfuncs, p = wsc04._uleb(code_sec, p)
+    if wsc04._encode_uleb(nfuncs) != code_sec[:p]:
+        return None, None, ()
     loc_buf = bytearray(); body_spans = []; orig_ops_len = 0
+    body_leb_width = 0; body_mode_set = False
     for _ in range(nfuncs):
-        bsz, p = wsc04._uleb(code_sec, p); bend = p + bsz
+        s0 = p; bsz, p = wsc04._uleb(code_sec, p); bend = p + bsz
+        raw_sz = code_sec[s0:p]
+        if not body_mode_set:
+            body_mode_set = True
+            if raw_sz != wsc04._encode_uleb(bsz):
+                w = p - s0
+                ok = (2 <= w <= 5 and bsz < (1 << (7 * w)) and (w < 5 or bsz < (1 << 32))
+                      and raw_sz == _encode_uleb_fixed(bsz, w))
+                body_leb_width = w if ok else -1
+        elif body_leb_width >= 0:
+            if body_leb_width == 0:
+                expected = wsc04._encode_uleb(bsz)
+            else:
+                expected = (_encode_uleb_fixed(bsz, body_leb_width)
+                            if bsz < (1 << (7 * body_leb_width)) else b"")
+            if raw_sz != expected:
+                body_leb_width = -1
+        if body_leb_width < 0:
+            return None, None, ()
         l0 = p; nd, p = wsc04._uleb(code_sec, p)
         for _ in range(nd): _, p = wsc04._uleb(code_sec, p); p = wsc04._skip_reftype(code_sec, p)
         loc_buf += code_sec[l0:p]
@@ -673,6 +701,7 @@ def pack_wsc05_parts(wasm_bytes, bpe_k=80, ppmd_encode=None, ppmd_decode=None,
         | (16 if ppmd_mask else 0)
         | (32 if enable_unified_types else 0)
         | (64 if enable_inline_be else 0)
+        | ((body_leb_width if body_leb_width > 0 else 0) << 8)
     )
     hdr_blob = bytearray(WSC05_MAGIC)
     hdr_blob += struct.pack("<6I", wsc_flags, nfuncs, orig_ops_len, len(meta_secs), len(chunk_items), ppmd_mask)
@@ -701,6 +730,9 @@ def unpack_wsc05(packed, ppmd_decode=None):
     rfn_use_elem = bool(wsc_flags & 2)
     enable_unified_types = bool(wsc_flags & 32)
     enable_inline_be = bool(wsc_flags & 64)
+    body_leb_width = (wsc_flags >> 8) & 7
+    if body_leb_width not in (0, 2, 3, 4, 5):
+        raise ValueError(f"bad WSC05 body size width {body_leb_width}")
 
     off = 32 + 4 * nchunks
     if off + meta_len > len(packed):
@@ -921,7 +953,11 @@ def unpack_wsc05(packed, ppmd_decode=None):
     code_out = bytearray(); wsc04._put_uleb(code_out, nfuncs)
     for i in range(nfuncs):
         ls, le = l_spans[i]; os_, oe_ = o_spans[i]
-        wsc04._put_uleb(code_out, (le - ls) + (oe_ - os_))
+        body_len = (le - ls) + (oe_ - os_)
+        if body_leb_width:
+            code_out += _encode_uleb_fixed(body_len, body_leb_width)
+        else:
+            wsc04._put_uleb(code_out, body_len)
         code_out += loc_buf[ls:le]; code_out += raw_ops[os_:oe_]
 
     out = bytearray(b"\x00asm\x01\x00\x00\x00")
@@ -970,6 +1006,8 @@ WSC05_JS_UNPACKER = r"""globalThis.__minecraftUnpackWsc05 = function (packed, pp
   if (nchunks !== 28 || 32 + 4 * nchunks + metaLen > packed.length) { throw new Error('Truncated WSC05 header'); }
   var rfnUseElem = (wscFlags & 2) !== 0, enableBlkFold = (wscFlags & 4) !== 0;
   var enableUniT = (wscFlags & 32) !== 0, enableInlBe = (wscFlags & 64) !== 0;
+  var bodyLebWidth = (wscFlags >>> 8) & 7;
+  if (bodyLebWidth !== 0 && (bodyLebWidth < 2 || bodyLebWidth > 5)) { throw new Error('Bad WSC05 body size width'); }
   var off = 32 + 4 * nchunks;
   var metaSecs = packed.subarray(off, off + metaLen); off += metaLen;
   var chunks = new Array(nchunks);
@@ -1014,6 +1052,7 @@ WSC05_JS_UNPACKER = r"""globalThis.__minecraftUnpackWsc05 = function (packed, pp
     throw new Error('WSC05 unknown FB ' + sub);
   }
   function putUleb(out, pos, v) { v >>>= 0; while (v >= 128) { out[pos++] = (v & 127) | 128; v >>>= 7; } out[pos++] = v; return pos; }
+  function putUlebFixed(out, pos, v, width) { v >>>= 0; for (var i = 0; i < width; i++) { var b = (v >>> (7 * i)) & 127; if (i + 1 < width) { b |= 128; } out[pos++] = b; } return pos; }
   function putSleb(out, pos, v) {
     v |= 0;
     while (true) {
@@ -1660,7 +1699,7 @@ WSC05_JS_UNPACKER = r"""globalThis.__minecraftUnpackWsc05 = function (packed, pp
   }
 
   var codeLen = ulebLen(nfuncs);
-  for (var fk = 0; fk < nfuncs; fk++) { var bsz = (lEnds[fk] - lStarts[fk]) + (oEnds[fk] - oStarts[fk]); codeLen += ulebLen(bsz) + bsz; }
+  for (var fk = 0; fk < nfuncs; fk++) { var bsz = (lEnds[fk] - lStarts[fk]) + (oEnds[fk] - oStarts[fk]); codeLen += (bodyLebWidth || ulebLen(bsz)) + bsz; }
   var total = 8;
   for (var si4 = 0; si4 < nsecs; si4++) {
     var sid4 = secIds[si4];
@@ -1680,7 +1719,8 @@ WSC05_JS_UNPACKER = r"""globalThis.__minecraftUnpackWsc05 = function (packed, pp
       wp = putUleb(out, wp, codeLen); wp = putUleb(out, wp, nfuncs);
       for (var fm = 0; fm < nfuncs; fm++) {
         var ls2 = lStarts[fm], le2 = lEnds[fm], os2 = oStarts[fm], oe2 = oEnds[fm];
-        wp = putUleb(out, wp, (le2 - ls2) + (oe2 - os2));
+        var bszOut = (le2 - ls2) + (oe2 - os2);
+        wp = bodyLebWidth ? putUlebFixed(out, wp, bszOut, bodyLebWidth) : putUleb(out, wp, bszOut);
         out.set(locBuf.subarray(ls2, le2), wp); wp += (le2 - ls2);
         out.set(rawOps.subarray(os2, oe2), wp); wp += (oe2 - os2);
       }
